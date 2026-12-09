@@ -53,7 +53,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 37 | Sounds and attention settings | Yes | Yes | Partial | S8 |
 | 38 | UI language switching | Yes | Yes | No | S7 |
 | 39 | Theme: light, dark, system | Yes | Yes | Yes | — |
-| 40 | Custom palette and density | Partial | Partial | No | S7 |
+| 40 | Custom palette and density | Partial | Partial | Partial | S7 |
 | 41 | Responsive and narrow layouts | Yes | Yes | Partial | S7 |
 
 ## Navigation and workspace

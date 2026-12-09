@@ -1049,7 +1049,29 @@ impl Default for App {
 impl App {
     /// The appearance for this frame.
     pub fn theme(&self, system_dark: bool) -> Theme {
-        Theme::resolve(self.scheme, system_dark)
+        let mut theme = Theme::resolve(self.scheme, system_dark);
+        let accent = match self.session_state.accent {
+            1 => Some(("#8b5cf6", "#7c3aed")),
+            2 => Some(("#10b981", "#059669")),
+            3 => Some(("#f59e0b", "#d97706")),
+            _ => None,
+        };
+        if let Some((accent, hover)) = accent {
+            if let Some(accent) = rune::color::hex(accent) {
+                theme.accent = accent;
+            }
+            if let Some(hover) = rune::color::hex(hover) {
+                theme.accent_hover = hover;
+            }
+        }
+        theme
+    }
+
+    /// Switch the accent preset and persist it.
+    pub fn set_accent(&mut self, accent: u8, tx: &mut Tx) {
+        self.session_state.accent = accent;
+        self.session_state.save();
+        tx.instant();
     }
 
     /// Open a fresh session, keeping the current one when it has content.

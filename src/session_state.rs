@@ -38,6 +38,9 @@ pub struct SessionState {
     /// Unsent composer drafts by session id.
     #[serde(default)]
     pub drafts: std::collections::BTreeMap<String, String>,
+    /// Accent preset index.
+    #[serde(default)]
+    pub accent: u8,
 }
 
 fn enabled() -> bool {
@@ -67,6 +70,7 @@ impl Default for SessionState {
             onboarding_done: false,
             inspector_width: default_inspector_width(),
             drafts: std::collections::BTreeMap::new(),
+            accent: 0,
         }
     }
 }

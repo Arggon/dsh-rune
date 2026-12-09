@@ -112,6 +112,21 @@ fn settings_general(app: &App, t: &Theme) -> El {
             .child(scheme_button(t, app.scheme, ColorScheme::Light))
             .child(scheme_button(t, app.scheme, ColorScheme::Dark)),
     );
+    let mut accents = row().w_full().gap(8.0).center_y().child(
+        text("Accent")
+            .font(FONT_UI_MED)
+            .color(t.text)
+            .grow(1.0),
+    );
+    for (index, color) in [
+        (0, t.accent),
+        (1, rune::color::hex("#8b5cf6").unwrap_or(t.accent)),
+        (2, rune::color::hex("#10b981").unwrap_or(t.accent)),
+        (3, rune::color::hex("#f59e0b").unwrap_or(t.accent)),
+    ] {
+        accents = accents.child(accent_button(t, app.session_state.accent, index, color));
+    }
+    page = page.child(accents);
     page = page.child(
         row()
             .w_full()
@@ -1129,6 +1144,24 @@ fn settings_profile(app: &App, t: &Theme) -> El {
         } else {
             rune::el()
         })
+}
+
+
+fn accent_button(t: &Theme, current: u8, index: u8, color: rune::Color) -> El {
+    let selected = current == index;
+    rune::el()
+        .size(22.0, 22.0)
+        .center()
+        .radius(11.0)
+        .fill(color)
+        .border(selected as u8 as f32 * 2.0 + 1.0, if selected { t.text } else { t.hairline_weak })
+        .hover(t.hover)
+        .cursor(rune::Cursor::Pointer)
+        .role("button")
+        .label(format!("Accent {index}"))
+        .focusable(true)
+        .press_on_return()
+        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| app.set_accent(index, tx))
 }
 
 fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
