@@ -510,7 +510,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
         }),
         ("actions", |app| {
             app.session = fixtures::chat();
-            app.overlay = Overlay::Actions;
+            app.overlay = Overlay::AttachChooser;
             app.phase = RuntimePhase::Idle;
         }),
         ("terminal", |app| {

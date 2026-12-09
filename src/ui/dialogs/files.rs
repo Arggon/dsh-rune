@@ -1,11 +1,101 @@
 //! Attachment and file editor dialogs.
 
-use rune::{El, col, row, text};
+use rune::{Cursor, El, col, row, text};
 use rune_kit::Dialog;
+use rune_theme_opencode::icons;
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, RADIUS_MD, Theme};
 
 use super::button;
+
+pub(super) fn attach_chooser(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let mut body = col().w_full().padding(8.0).gap(2.0);
+    body = body
+        .child(attach_row(
+            t,
+            &icons::CLOUD_UPLOAD,
+            "Attach image",
+            "Stage a PNG, JPEG, WebP, or GIF for the next prompt",
+            |app: &mut App, _tx: &mut rune::Tx| {
+                app.attachment_error = None;
+                app.overlay = Overlay::AttachImage;
+            },
+        ))
+        .child(attach_row(
+            t,
+            &icons::CLOUD_UPLOAD,
+            "Attach file",
+            "Upload a non-image file for the next prompt",
+            |app: &mut App, _tx: &mut rune::Tx| {
+                app.attach_file_error = None;
+                app.overlay = Overlay::AttachFile;
+            },
+        ))
+        .child(attach_row(
+            t,
+            &icons::FOLDER,
+            "Workspace reference",
+            "Insert a workspace file reference into the message",
+            |app: &mut App, tx: &mut rune::Tx| app.compose_reference(tx),
+        ));
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .child(
+            button(t, "Close", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        );
+    let _ = app;
+    Dialog::new("attach-chooser-dialog", "Attach")
+        .open(true)
+        .modal(true)
+        .width(460.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+fn attach_row(
+    t: &Theme,
+    icon: &'static rune::Icon,
+    label: &str,
+    detail: &str,
+    action: impl Fn(&mut App, &mut rune::Tx) + 'static,
+) -> El {
+    row()
+        .w_full()
+        .padding(9.0)
+        .gap(10.0)
+        .center_y()
+        .radius(RADIUS_MD)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .press_on_return()
+        .on_press(action)
+        .child(
+            row()
+                .size(26.0, 26.0)
+                .center()
+                .radius(6.0)
+                .fill(t.code_bg)
+                .child(rune::icon(icon, 14.0).color(t.text_tertiary)),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .gap(1.0)
+                .child(text(label.to_string()).font(FONT_UI).color(t.text))
+                .child(text(detail.to_string()).font(FONT_SMALL).color(t.text_faint)),
+        )
+        .child(rune::icon(&icons::CHEVRON_RIGHT, 12.0).color(t.text_faint))
+}
 
 pub(super) fn attach_file(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let field = rune::text_input(&app.attach_file_path, FONT_UI)

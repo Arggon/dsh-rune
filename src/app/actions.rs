@@ -22,6 +22,11 @@ impl App {
         self.overlay = Overlay::Settings;
     }
 
+    /// Open the composer attach choices.
+    pub fn open_attach_chooser(&mut self) {
+        self.overlay = Overlay::AttachChooser;
+    }
+
     /// Move the Activity drill-down to the given state.
     ///
     /// This is the one transition path for Activity selection. Selecting

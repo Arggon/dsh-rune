@@ -59,6 +59,39 @@ mod tests {
     }
 
     #[test]
+    fn open_attach_chooser_opens_the_chooser() {
+        let mut app = App::default();
+        app.open_attach_chooser();
+        assert!(matches!(app.overlay, Overlay::AttachChooser));
+    }
+
+    #[test]
+    fn slash_commands_surface_goal_plan_compact_and_permission() {
+        let mut app = App::default();
+        app.commands = ["goal", "plan", "compact", "permission"]
+            .iter()
+            .map(|name| crate::host_state::CommandInfo {
+                name: (*name).to_string(),
+                description: String::new(),
+                hint: None,
+            })
+            .collect();
+        let names = |app: &mut App, draft: &str| {
+            app.draft = rune::TextEdit::new(draft);
+            app.matching_commands()
+                .iter()
+                .map(|command| command.name.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&mut app, "/g"), ["goal"]);
+        assert_eq!(names(&mut app, "/pl"), ["plan"]);
+        assert_eq!(names(&mut app, "/pe"), ["permission"]);
+        assert_eq!(names(&mut app, "/c"), ["compact"]);
+        assert_eq!(names(&mut app, "/p"), ["plan", "permission"]);
+        assert!(names(&mut app, "/missing").is_empty());
+    }
+
+    #[test]
     fn open_extensions_sets_view_and_tab_together() {
         let mut app = App::default();
         for tab in [

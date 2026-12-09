@@ -458,6 +458,19 @@ impl App {
         tx.focus("composer", true);
     }
 
+    /// Put a workspace-reference marker in the composer and focus it for completion.
+    pub fn compose_reference(&mut self, tx: &mut Tx) {
+        let mut text = self.draft.text.clone();
+        if text.chars().last().is_some_and(|c| !c.is_whitespace()) {
+            text.push(' ');
+        }
+        text.push('@');
+        self.draft = TextEdit::new(text);
+        self.overlay = Overlay::None;
+        self.refresh_inspector();
+        tx.focus("composer", true);
+    }
+
     /// Request the command inventory when the composer enters slash-command mode.
     pub fn on_composer_changed(&mut self) {
         let text = self.draft.text.trim_start();

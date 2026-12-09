@@ -30,7 +30,7 @@ pub(super) fn settings_permissions(app: &App, t: &Theme) -> El {
             false,
         ))
         .child(
-            text("Change the permission preset from the composer with /permission, or use the Actions menu.")
+            text("Change the permission preset from the composer with /permission.")
                 .font(FONT_SMALL)
                 .color(t.text_faint)
                 .wrap(),

@@ -3,7 +3,7 @@
 use rune::{Cursor, El, el, row};
 use rune_theme_opencode::icons;
 
-use crate::app::{App, Overlay, SettingsTab, runtime_presentation};
+use crate::app::{App, SettingsTab, runtime_presentation};
 use crate::theme::{FONT_SMALL, FONT_UI_MED, HEADER_H, Theme};
 
 /// Header band: title, workspace, route, and status.
@@ -54,17 +54,11 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
         .map(|route| route.label())
         .unwrap_or_else(|| crate::model::session::model_label(&app.config.model));
     let chip = row()
-        .key("model-chip")
+        .key("header-route")
         .h(26.0)
         .px(8.0)
         .center_y()
         .gap(6.0)
-        .radius(6.0)
-        .hover(t.hover)
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .label("Choose model")
-        .on_press(|app: &mut App| app.overlay = Overlay::Model)
         .child(rune::icon(&icons::MODELS, 14.0).color(t.text_tertiary))
         .child(
             rune::text(route)
@@ -73,8 +67,7 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
                 .single_line()
                 .truncate()
                 .max_w(if narrow { 74.0 } else { 180.0 }),
-        )
-        .child(rune::icon(&icons::CHEVRON_DOWN, 12.0).color(t.text_faint));
+        );
     let settings = icon_button(t, &icons::SETTINGS_GEAR, "Settings", "open-settings", |app| {
         app.open_settings(SettingsTab::General);
     });

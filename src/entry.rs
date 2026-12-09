@@ -167,7 +167,7 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         app.toggle_inspector();
         true
     } else if event.is_command('k') {
-        app.overlay = Overlay::Actions;
+        app.open_attach_chooser();
         true
     } else if event.is_command('s') {
         if matches!(app.overlay, Overlay::FileEditor) {

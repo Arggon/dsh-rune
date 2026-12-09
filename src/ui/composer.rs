@@ -219,7 +219,7 @@ fn size_label(bytes: u64) -> String {
 
 fn add_button(t: &Theme) -> El {
     el()
-        .key("composer-actions")
+        .key("composer-attach")
         .size(24.0, 24.0)
         .center()
         .radius(6.0)
@@ -228,10 +228,10 @@ fn add_button(t: &Theme) -> El {
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label("Actions")
+        .label("Attach")
         .focusable(true)
         .press_on_return()
-        .on_press(|app: &mut App| app.overlay = Overlay::Actions)
+        .on_press(|app: &mut App| app.open_attach_chooser())
         .child(rune::icon(&icons::PLUS, 13.0).color(t.text_tertiary))
 }
 

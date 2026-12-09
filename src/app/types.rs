@@ -383,8 +383,8 @@ pub enum Overlay {
     Model,
     /// Appearance and runtime details.
     Settings,
-    /// Composer action list.
-    Actions,
+    /// Attach choices for the next prompt.
+    AttachChooser,
     /// Install or remove a profile plugin by package name.
     InstallPlugin {
         /// Whether the confirmed command adds or removes the package.

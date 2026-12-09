@@ -14,9 +14,9 @@ use crate::theme::{FONT_UI_MED, Theme};
 use crate::ui::settings;
 
 use self::account::{credential, feedback_dialog, sign_out_account};
-use self::files::{attach_file, attach_image, file_editor};
+use self::files::{attach_chooser, attach_file, attach_image, file_editor};
 use self::general::{about, confirm_quit, delete_schedule};
-use self::model_actions::{actions, install_plugin, model};
+use self::model_actions::{install_plugin, model};
 use self::prompt::{approval, connector_auth, edit_prompt, question};
 use self::review::{market_detail, pr_inline, pr_review, pull_diff};
 use self::session::{edit_queued, rename_session, rename_workspace, session_menu};
@@ -28,7 +28,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::Approval(request) => approval(app, t, request, layer),
         Overlay::Question(request) => question(t, request, layer),
         Overlay::Model => model(app, t, layer),
-        Overlay::Actions => actions(app, t, layer),
+        Overlay::AttachChooser => attach_chooser(app, t, layer),
         Overlay::Settings => settings::dialog(app, t, layer),
         Overlay::InstallPlugin { action } => install_plugin(app, t, *action, layer),
         Overlay::ProfileEditor => crate::ui::profile::editor(app, t, layer),
