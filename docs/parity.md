@@ -25,7 +25,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 8 | Unread and activity state dots | Yes | Yes | Partial | S1 |
 | 9 | Session export or archive download | Yes | Yes | Yes | — |
 | 10 | Share or public deployment link | Yes | Yes | Partial | S9 |
-| 11 | Live prompt streaming | Yes | Yes | Partial | S2 |
+| 11 | Live prompt streaming | Yes | Yes | Yes | S2 |
 | 12 | Markdown, tables, and syntax highlighting | Yes | Yes | Yes | S2 |
 | 13 | Code block copy and message copy | Yes | Yes | Yes | S2 |
 | 14 | Reasoning disclosure | Yes | Yes | Yes | — |

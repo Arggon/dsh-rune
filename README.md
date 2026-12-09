@@ -36,6 +36,10 @@ This is a community client, not an official DeepSeek product. See
 | ![Finished turn](docs/chat-dark.png) | ![Finished turn in light mode](docs/chat-light.png) |
 | ![Working turn with a running tool](docs/working.png) | ![Approval dialog](docs/approval.png) |
 
+| Live streaming |
+| --- |
+| ![Provisional assistant text before the Working row](docs/streaming.png) |
+
 | Empty | Question | Narrow |
 | --- | --- | --- |
 | ![Empty state](docs/empty.png) | ![Structured question](docs/question.png) | ![Narrow window](docs/narrow.png) |
@@ -293,11 +297,11 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 71 Yes / 34 Partial / 15 No across 120 rows.
+Parity counts: 72 Yes / 33 Partial / 15 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
-| Chat, Activity | Native tabs over the same events; Activity aggregates per-turn statistics and drills into a step's tool calls and covering session-log events | Token streaming when the SDK exposes deltas |
+| Chat, Activity | Native tabs over the same events; Activity aggregates per-turn statistics and drills into a step's tool calls and covering session-log events | Markdown rendering of provisional text |
 | Workspace files | Inspector tree, bounded previews, atomic text editing, and `@` file references | Drag and drop and richer file actions |
 | Goals (under Environment) | Active goal and plugin timeline reports in the inspector Environment tab | Full timeline tree and controls |
 | Session log (in Activity) | Covering events in the step drill-down plus an outside-steps section in the overview; bounded, newest-first, searchable | Export from the log view |
@@ -493,9 +497,10 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 
 ## Limits
 
-- The SDK profile commits one assistant message per model step and exposes no token deltas.
-  The client shows activity as it happens (turns, tool calls, results) and commits the whole
-  message when the step lands; it does not fake typing.
+- Live assistant text streams while a step runs: provisional reasoning and text render as
+  plain text (text at reduced opacity) before the Working row and are replaced by the committed
+  message when the step lands. Tool-call arguments accumulate unrendered, and a session joined
+  mid-turn shows no provisional text.
 - Stopping a turn has no wire method. Stop restarts the runtime, resumes the session, and
   lets the repaired `interrupted` turn close.
 - Schedule creation goes through the schedule tools in a session or a template prompt.

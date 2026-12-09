@@ -32,6 +32,10 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | ![已完成的对话](docs/chat-dark.png) | ![浅色模式下的对话](docs/chat-light.png) |
 | ![带运行中工具的工作状态](docs/working.png) | ![审批对话框](docs/approval.png) |
 
+| 实时流式输出 |
+| --- |
+| ![Working 行之前的临时 assistant 文本](docs/streaming.png) |
+
 | 空状态 | 提问 | 窄窗口 |
 | --- | --- | --- |
 | ![空状态](docs/empty.png) | ![结构化提问](docs/question.png) | ![窄窗口](docs/narrow.png) |
@@ -257,11 +261,11 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
 部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 
-对齐计数：71 Yes / 34 Partial / 15 No，共 120 行。
+对齐计数：72 Yes / 33 Partial / 15 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |
-| Chat、Activity | 基于同一事件流的原生标签页；Activity 聚合按轮次统计，并钻取一步的工具调用与覆盖它的会话日志事件 | SDK 暴露增量后支持 token 流式输出 |
+| Chat、Activity | 基于同一事件流的原生标签页；Activity 聚合按轮次统计，并钻取一步的工具调用与覆盖它的会话日志事件 | 临时文本的 Markdown 渲染 |
 | 工作区文件 | 检查器文件树、有界预览、原子文本编辑与 `@` 文件引用 | 拖放与更丰富的文件操作 |
 | Goals（位于 Environment 下） | 检查器 Environment 标签中的当前目标与插件时间线报告 | 完整时间线树与操作 |
 | 会话日志（位于 Activity） | 步骤钻取中覆盖它的事件，加上概览的步骤外区域；有界、从新到旧、可搜索 | 在日志视图中导出 |
@@ -444,8 +448,9 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 
 ## 限制
 
-- SDK profile 每个模型步骤只提交一条完整的 assistant 消息，不暴露 token 增量。客户端会实时
-  显示轮次、工具调用与结果等活动，并在步骤落地时提交整条消息；不会伪造逐字输出。
+- 步骤运行期间会实时显示 assistant 文本：临时推理与正文以纯文本呈现（正文降低不透明度），
+  位于 Working 行之前，步骤落地时由完整消息取代。工具调用参数只累积不渲染；中途加入的会话
+  看不到临时文本。
 - 协议没有取消方法。停止会重启运行时、恢复会话，并让被修复的 `interrupted` 轮次结束。
 - 定时任务创建通过会话中的 schedule 工具或模板提示词完成。暂停、恢复、立即运行与删除
   通过 Host scheduler（`schedule/edit` 与 `schedule/run`）执行。

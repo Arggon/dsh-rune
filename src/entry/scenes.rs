@@ -22,6 +22,10 @@ pub fn scenes() -> &'static [Scene] {
             app.session = fixtures::working();
             app.phase = RuntimePhase::Idle;
         }),
+        ("streaming", |app| {
+            app.session = fixtures::streaming();
+            app.phase = RuntimePhase::Idle;
+        }),
         ("review", |app| {
             app.session = fixtures::review();
             app.phase = RuntimePhase::Idle;

@@ -189,6 +189,62 @@ pub fn working() -> Session {
     session
 }
 
+/// A running session whose current step is streaming provisional text.
+pub fn streaming() -> Session {
+    use crate::model::provisional::{
+        AssistantChunk, AssistantStreamFrame, apply_frame,
+    };
+    let mut session = working();
+    let attempt = "session-fixture-streaming:2";
+    apply_frame(
+        &mut session.provisional,
+        &AssistantStreamFrame::Start {
+            attempt_id: attempt.into(),
+            revision: 1,
+            started_after_seq: 41,
+            turn: 1,
+            step: 2,
+        },
+    );
+    let chunks = [
+        AssistantChunk::BlockStart {
+            block_index: 0,
+            block_type: "reasoning".into(),
+        },
+        AssistantChunk::ReasoningDelta {
+            block_index: 0,
+            text: "Profile first, then stream the reply so progress shows before the step settles."
+                .into(),
+        },
+        AssistantChunk::BlockStart {
+            block_index: 1,
+            block_type: "text".into(),
+        },
+        AssistantChunk::TextDelta {
+            block_index: 1,
+            text: "The profile is in: layout owns most of the frame time, "
+                .into(),
+        },
+        AssistantChunk::TextDelta {
+            block_index: 1,
+            text: "and rows below the fold never paint."
+                .into(),
+        },
+    ];
+    for (index, chunk) in chunks.into_iter().enumerate() {
+        apply_frame(
+            &mut session.provisional,
+            &AssistantStreamFrame::Chunk {
+                attempt_id: attempt.into(),
+                revision: index as u64 + 2,
+                index: index as u64,
+                chunk,
+            },
+        );
+    }
+    session
+}
+
 /// One finished turn for a top-aligned review snapshot.
 pub fn review() -> Session {
     let mut session = chat();
