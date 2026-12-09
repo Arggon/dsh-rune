@@ -359,7 +359,7 @@ impl App {
                 Ok(value) => match crate::settings_form::parse_namespace(&value) {
                     Some(namespace) => {
                         if let Some(rows) = &mut self.settings_namespaces
-                            && let Some(row) = rows.get_mut(self.settings_selected) {
+                            && let Some(row) = rows.iter_mut().find(|row| row.ns == namespace.ns) {
                                 *row = namespace;
                             }
                         self.seed_settings_edits();

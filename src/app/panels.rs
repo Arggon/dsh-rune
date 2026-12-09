@@ -610,4 +610,35 @@ impl App {
             self.settings_error = None;
         }
     }
+
+    /// Save one subagent model selection state through the settings controller.
+    /// Validation runs before any request, mirroring the host setting rules.
+    pub fn save_subagent_models(
+        &mut self,
+        enabled: bool,
+        allowed: &[crate::settings_form::ModelRoute],
+        default: &Option<crate::settings_form::ModelRoute>,
+        _tx: &mut Tx,
+    ) {
+        if let Err(error) = crate::settings_form::subagent_validate(enabled, allowed) {
+            self.settings_error = Some(error);
+            return;
+        }
+        let Some(namespace) = self
+            .settings_namespaces
+            .as_ref()
+            .and_then(|rows| crate::settings_form::subagent_namespace(rows))
+        else {
+            self.settings_error = Some("Subagent model settings are not mounted in this runtime.".into());
+            return;
+        };
+        let ns = namespace.ns.clone();
+        let revision = namespace.revision;
+        let ops = crate::settings_form::subagent_ops(enabled, allowed, default);
+        if let Some(bridge) = &self.bridge {
+            self.settings_save_request = Some(bridge.settings_mutate(&ns, &ops, revision));
+            self.settings_busy = true;
+            self.settings_error = None;
+        }
+    }
 }

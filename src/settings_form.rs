@@ -311,6 +311,91 @@ pub fn credential_refs(namespaces: &[SettingsNamespace]) -> Vec<String> {
     refs.into_iter().collect()
 }
 
+/// Settings namespace that authorizes model-selected subagent delegation.
+pub const SUBAGENT_MODEL_SELECTION_NS: &str = "subagent-model-selection-settings";
+
+/// One provider and model route a subagent delegation may run on.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ModelRoute {
+    /// Provider id.
+    pub provider: String,
+    /// Model id within the provider.
+    pub model: String,
+}
+
+impl ModelRoute {
+    /// The route as its settings wire object.
+    pub fn to_json(&self) -> Value {
+        json!({"provider": self.provider, "model": self.model})
+    }
+}
+
+fn model_route(value: &Value) -> Option<ModelRoute> {
+    let provider = value.get("provider")?.as_str()?;
+    let model = value.get("model")?.as_str()?;
+    if provider.is_empty() || model.is_empty() {
+        return None;
+    }
+    Some(ModelRoute { provider: provider.to_string(), model: model.to_string() })
+}
+
+/// The subagent model selection namespace in a described set, when mounted.
+pub fn subagent_namespace(namespaces: &[SettingsNamespace]) -> Option<&SettingsNamespace> {
+    namespaces.iter().find(|row| row.ns == SUBAGENT_MODEL_SELECTION_NS)
+}
+
+/// Read enabled, allowed routes, and default route from the namespace value.
+pub fn subagent_value(namespace: &SettingsNamespace) -> (bool, Vec<ModelRoute>, Option<ModelRoute>) {
+    let enabled = namespace.value.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+    let allowed = namespace
+        .value
+        .get("allowedModels")
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().filter_map(model_route).collect())
+        .unwrap_or_default();
+    let default = namespace.value.get("defaultModel").and_then(model_route);
+    (enabled, allowed, default)
+}
+
+/// The allowed list with one route toggled in or out, preserving order.
+pub fn subagent_toggle(allowed: &[ModelRoute], route: &ModelRoute) -> Vec<ModelRoute> {
+    if allowed.contains(route) {
+        allowed.iter().filter(|candidate| *candidate != route).cloned().collect()
+    } else {
+        let mut next = allowed.to_vec();
+        next.push(route.clone());
+        next
+    }
+}
+
+/// The default route after an edit: the kept default when still allowed, else the first allowed route.
+pub fn subagent_default_after(allowed: &[ModelRoute], default: &Option<ModelRoute>) -> Option<ModelRoute> {
+    match default {
+        Some(route) if allowed.contains(route) => Some(route.clone()),
+        _ => allowed.first().cloned(),
+    }
+}
+
+/// Refuse an enabled selection with no allowed route, mirroring the host setting validation.
+pub fn subagent_validate(enabled: bool, allowed: &[ModelRoute]) -> Result<(), String> {
+    if enabled && allowed.is_empty() {
+        return Err("Enable at least one allowed model before turning subagent model selection on.".to_string());
+    }
+    Ok(())
+}
+
+/// Path operations that write one subagent model selection state.
+pub fn subagent_ops(enabled: bool, allowed: &[ModelRoute], default: &Option<ModelRoute>) -> Vec<Value> {
+    let mut ops = vec![
+        json!({"op": "set", "path": ["enabled"], "value": enabled}),
+        json!({"op": "set", "path": ["allowedModels"], "value": allowed.iter().map(ModelRoute::to_json).collect::<Vec<_>>() }),
+    ];
+    match default {
+        Some(route) => ops.push(json!({"op": "set", "path": ["defaultModel"], "value": route.to_json()})),
+        None => ops.push(json!({"op": "unset", "path": ["defaultModel"]})),
+    }
+    ops
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,5 +496,55 @@ mod tests {
         let fields = fields(&namespace);
         assert_eq!(fields.len(), 1);
         assert_eq!(fields[0].kind, FieldKind::Boolean);
+    }
+
+    #[test]
+    fn subagent_value_reads_routes_and_skips_malformed_rows() {
+        let namespace = SettingsNamespace {
+            ns: SUBAGENT_MODEL_SELECTION_NS.into(),
+            revision: 7,
+            value: json!({
+                "enabled": true,
+                "allowedModels": [
+                    {"provider": "deepseek-official", "model": "deepseek-v4-pro"},
+                    {"provider": "", "model": "x"},
+                    {"model": "orphan"}
+                ],
+                "defaultModel": {"provider": "deepseek-official", "model": "deepseek-v4-pro"}
+            }),
+            secrets: vec![],
+            schema: json!({}),
+        };
+        let (enabled, allowed, default) = subagent_value(&namespace);
+        assert!(enabled);
+        assert_eq!(allowed.len(), 1);
+        assert_eq!(allowed[0].model, "deepseek-v4-pro");
+        assert_eq!(default, allowed.first().cloned());
+        assert!(subagent_namespace(&[namespace]).is_some());
+    }
+
+    #[test]
+    fn subagent_toggle_and_default_follow_the_allowed_list() {
+        let pro = ModelRoute { provider: "p".into(), model: "pro".into() };
+        let flash = ModelRoute { provider: "p".into(), model: "flash".into() };
+        let allowed = subagent_toggle(&[], &pro);
+        assert_eq!(allowed, vec![pro.clone()]);
+        let allowed = subagent_toggle(&allowed, &flash);
+        assert_eq!(subagent_default_after(&allowed, &Some(pro.clone())), Some(pro.clone()));
+        let allowed = subagent_toggle(&allowed, &pro);
+        assert_eq!(subagent_default_after(&allowed, &Some(pro)), Some(flash));
+    }
+
+    #[test]
+    fn subagent_validate_and_ops_mirror_the_host_setting() {
+        let route = ModelRoute { provider: "p".into(), model: "m".into() };
+        assert!(subagent_validate(true, &[]).is_err());
+        assert!(subagent_validate(false, &[]).is_ok());
+        assert!(subagent_validate(true, std::slice::from_ref(&route)).is_ok());
+        let ops = subagent_ops(true, std::slice::from_ref(&route), &Some(route.clone()));
+        assert_eq!(ops[0], json!({"op": "set", "path": ["enabled"], "value": true}));
+        assert_eq!(ops[2]["value"], json!({"provider": "p", "model": "m"}));
+        let ops = subagent_ops(false, &[], &None);
+        assert_eq!(ops[2], json!({"op": "unset", "path": ["defaultModel"]}));
     }
 }

@@ -131,6 +131,129 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                 .color(t.text_faint),
         );
     }
+    page = page.child(
+        text("Subagent models")
+            .font(FONT_UI_MED)
+            .color(t.text)
+            .pt(6.0),
+    );
+    let subagent = app
+        .settings_namespaces
+        .as_deref()
+        .and_then(crate::settings_form::subagent_namespace)
+        .map(crate::settings_form::subagent_value);
+    match subagent {
+        Some((enabled, allowed, default)) => {
+            let allowed_for_toggle_enabled = allowed.clone();
+            let default_for_toggle_enabled = default.clone();
+            let unnamed = default
+                .as_ref()
+                .map(|route| crate::model::session::model_label(&route.model))
+                .unwrap_or_else(|| "the parent route".to_string());
+            page = page
+                .child(
+                    row()
+                        .w_full()
+                        .padding(8.0)
+                        .gap(8.0)
+                        .radius(RADIUS_MD)
+                        .border(1.0, t.hairline_weak)
+                        .child(
+                            text(if enabled { "Model-selected delegation is on" } else { "Model-selected delegation is off" })
+                                .font(FONT_UI)
+                                .color(t.text)
+                                .grow(1.0),
+                        )
+                        .child(button(t, if enabled { "Turn off" } else { "Turn on" }, false, false).on_press(move |app: &mut App, tx: &mut Tx| {
+                            app.save_subagent_models(!enabled, &allowed_for_toggle_enabled, &default_for_toggle_enabled, tx);
+                        })),
+                )
+                .child(
+                    text(format!("Delegations that name no route use {unnamed}."))
+                        .font(FONT_SMALL)
+                        .color(t.text_faint),
+                );
+            let mut catalog = Vec::new();
+            if let Some(profile) = &app.profile {
+                for route in &profile.routes {
+                    for model in &route.models {
+                        catalog.push(crate::settings_form::ModelRoute {
+                            provider: route.provider.clone(),
+                            model: model.clone(),
+                        });
+                    }
+                }
+            }
+            for route in &catalog {
+                let is_allowed = allowed.contains(route);
+                let is_default = default.as_ref() == Some(route);
+                let label = crate::model::session::model_label(&route.model);
+                let mut row_el = row()
+                    .key(format!("settings-subagent-{}-{}", route.provider, route.model))
+                    .w_full()
+                    .padding(8.0)
+                    .gap(8.0)
+                    .radius(RADIUS_MD)
+                    .border(1.0, t.hairline_weak)
+                    .child(text(label).font(FONT_UI).color(t.text).grow(1.0))
+                    .child(text(route.provider.clone()).font(FONT_CAPTION).color(t.text_faint));
+                if is_default {
+                    row_el = row_el.child(text("Default").font(FONT_CAPTION).color(t.success));
+                }
+                if is_allowed && !is_default {
+                    let route_for_default = route.clone();
+                    let allowed_for_default = allowed.clone();
+                    row_el = row_el.child(button(t, "Use as default", false, false).on_press(move |app: &mut App, tx: &mut Tx| {
+                        app.save_subagent_models(enabled, &allowed_for_default, &Some(route_for_default.clone()), tx);
+                    }));
+                }
+                let route_for_toggle = route.clone();
+                let allowed_for_toggle = allowed.clone();
+                let default_for_toggle = default.clone();
+                row_el = row_el.child(button(t, if is_allowed { "Remove" } else { "Allow" }, false, false).on_press(move |app: &mut App, tx: &mut Tx| {
+                    let next = crate::settings_form::subagent_toggle(&allowed_for_toggle, &route_for_toggle);
+                    let next_default = crate::settings_form::subagent_default_after(&next, &default_for_toggle);
+                    app.save_subagent_models(enabled, &next, &next_default, tx);
+                }));
+                page = page.child(row_el);
+            }
+            for route in allowed.iter().filter(|route| !catalog.contains(route)) {
+                let label = crate::model::session::model_label(&route.model);
+                let route_for_toggle = route.clone();
+                let allowed_for_toggle = allowed.clone();
+                let default_for_toggle = default.clone();
+                page = page.child(
+                    row()
+                        .w_full()
+                        .padding(8.0)
+                        .gap(8.0)
+                        .radius(RADIUS_MD)
+                        .border(1.0, t.hairline_weak)
+                        .child(text(label).font(FONT_UI).color(t.text).grow(1.0))
+                        .child(text("Saved route · not in catalog").font(FONT_CAPTION).color(t.text_faint))
+                        .child(button(t, "Remove", false, false).on_press(move |app: &mut App, tx: &mut Tx| {
+                            let next = crate::settings_form::subagent_toggle(&allowed_for_toggle, &route_for_toggle);
+                            let next_default = crate::settings_form::subagent_default_after(&next, &default_for_toggle);
+                            app.save_subagent_models(enabled, &next, &next_default, tx);
+                        })),
+                );
+            }
+            if let Some(error) = &app.settings_error {
+                page = page.child(text(error.clone()).font(FONT_SMALL).color(t.danger));
+            }
+        }
+        None => {
+            page = page.child(
+                text(if app.settings_namespaces.is_some() {
+                    "Subagent model settings are not mounted in this runtime."
+                } else {
+                    "Loading subagent model settings…"
+                })
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+            );
+        }
+    }
     page.child(
         text("Applying a route restarts the runtime and resumes the active session.")
             .font(FONT_CAPTION)
