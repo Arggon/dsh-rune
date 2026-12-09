@@ -11,7 +11,8 @@ English | [中文](README.zh.md)
 ## Summary
 
 DSH Rune is a native desktop client for DeepSeek Harness. It renders the transcript in Rune,
-anomalyco's GPU UI framework: no Electron, no Chromium, one Rust binary. The design uses
+anomalyco's GPU UI framework: no Electron and no system webview for the main interface, in
+one Rust binary. The optional browser pane embeds a Chromium engine sidecar. The design uses
 anomalyco's OpenCode design language (Inter, IBM Plex Mono, flat hairlines, spring motion)
 with DeepSeek Harness identity: the whale mark, DeepSeek blue, DSH's bluish neutral ramp, and
 the Session Spine.
@@ -253,13 +254,14 @@ a store from the view.
 | Panel | Source | Actions |
 | --- | --- | --- |
 | Workspaces | `$DSH_HOME/storages/workspace.json` | Start a session in a workspace |
-| Automation tasks | `$DSH_HOME/storages/schedule.json` | Refresh; create a task with the agent |
+| Automation tasks | `$DSH_HOME/storages/schedule.json` | Refresh; Pause, Resume, Run now, and Delete through the Host scheduler; create a task with the agent |
 | Plugins | `dsh --profile sdk --dump-config` | Install or remove a package |
 | Review | Write/edit result `meta.diffs` | Browse files and hunks; ask for a review |
 | Providers | Profile adapter entries | Apply a route and reasoning effort |
 
 Automation tasks are Host-owned: the panel reads the durable store and links creation to the
-schedule tools instead of writing the store behind the Host's back. Plugin changes are applied
+schedule tools instead of writing the store behind the Host's back; Pause, Resume, Run now,
+and Delete go through `schedule/edit` and `schedule/run`. Plugin changes are applied
 by `pnpm` in the profile and require the runtime restart the client performs.
 
 ## Web parity
@@ -268,26 +270,29 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
+Parity counts: 71 Yes / 34 Partial / 15 No across 120 rows.
+
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
 | Chat, Trajectory, Statistics | Native tabs over the same events | Token streaming when the SDK exposes deltas |
-| Workspace files | Inspector tree, bounded previews, and atomic text editing | Uploads and file references |
+| Workspace files | Inspector tree, bounded previews, atomic text editing, and `@` file references | Drag and drop and richer file actions |
 | Timeline | Goals and plugin timeline reports | Full timeline tree and controls |
-| Session log | Bounded, newest-first event list | Filtering and export |
-| Environment | Branch, worktree, diff counts, subagents, tasks, jobs | Connector accounts and remote environments |
-| Actions | Model, Plan, Compact, Goal, Permission, Settings | Session export archive |
-| Terminal | Interactive PTY in the inspector | Colors, copy/paste, scrollback |
-| Connectors and MCP | Configured inventory, add form, profile patch install | Host connector API, OAuth |
-| Plugin configuration | Generated forms over `settings/describe` and `settings/mutate`, plus raw patch editing | Array/dict editors and field reset |
+| Session log | Bounded, newest-first, searchable event list | Export from the log view |
+| Environment | Branch, worktree, diff counts, subagents, tasks, jobs | Remote environments |
+| Actions | Model, Plan, Compact, Goal, Permission, Settings | Keyboard shortcut customization |
+| Terminal | Interactive PTY in the inspector with copy, paste, and scrollback | Per-cell colors |
+| Connectors and MCP | Configured inventory, add form, profile patch install, Host connector API, and OAuth authorization | Connector catalog and official connectors |
+| Plugin configuration | Generated forms over `settings/describe` and `settings/mutate`, plus raw patch editing | Structured array/dict editors and field reset |
 | GitHub code review | Local hunks and review pane | Change requests through a forge provider |
-| Settings | General, models, permissions, plugins, configuration forms, runtime, profile | Account, remote connection |
+| Settings | General, models, permissions, plugins, configuration forms, account, runtime, profile | Remote connection |
 
 The Web GUI talks to the Host's Typert gateway and WebSocket API and mounts dozens of client
 packages; the SDK profile exposes the agent loop, session logs, and a smaller image of the
 Host. Full parity means either adopting that Host protocol or implementing each surface
-natively. This wave closes the terminal and settings gaps and adds validated profile editing,
-so plugin state and connector entries are changeable without hand-editing YAML. OAuth connector
-authorization and structured per-plugin forms remain the next Host-bound work.
+natively. This wave closes the terminal copy, paste, and scrollback gaps and the settings
+gaps, and adds validated profile editing, so plugin state and connector entries are changeable
+without hand-editing YAML. Per-cell terminal colors, a connector catalog, and structured
+array and dict editors in plugin forms remain the next work.
 
 ## Run it
 
@@ -377,10 +382,8 @@ cargo run -- --scene approval --snap approval.png --size 1280x820
 cargo run -- --scene working --tree tree.json
 ```
 
-Scenes: `empty`, `chat`, `review`, `changes`, `working`, `approval`, `question`, `models`,
-`settings`, `settings-models`, `settings-profile`, `offline`, `light`, `workspaces`,
-`automation`, `plugins`, `providers`, `trajectory`, `statistics`, `inspector`, `environment`,
-`actions`, `terminal`, `profile-editor`, and `connector-form`.
+Run `cargo run -- --list-scenes` for the current scene list. The scenes cover chat states,
+panels, dialogs, settings, review, the terminal, attachments, and pull requests.
 
 `cargo run` needs a GPU for snapshots. On a headless host use a Vulkan software driver, or
 inspect the element tree with `--tree` where the renderer can fall back.
@@ -412,8 +415,9 @@ reaper. The UI drains typed events in `poll` and never blocks on a pipe. Approva
 questions are answered from the UI thread after the dialog decision, so the reader keeps
 streaming while a turn waits.
 
-Files stay under Rune's 800-line cap. Behaviour with phases is an explicit enum plus one
-transition path; the runtime, turn, overlay, and session-loading states follow that rule.
+The 800-line file cap is checked by `scripts/check_line_cap.py` (see Tests). Behaviour with
+phases is an explicit enum plus one transition path; the runtime, turn, overlay, and
+session-loading states follow that rule.
 There is no file or network I/O in a view.
 
 ## Tests
@@ -421,6 +425,18 @@ There is no file or network I/O in a view.
 ```sh
 cargo test
 ```
+
+Two stdlib-only checkers live in `scripts/` and resolve paths from their own location, so
+they run from the repository root or from `apps/rune`:
+
+```sh
+python3 apps/rune/scripts/check_parity.py
+python3 apps/rune/scripts/check_line_cap.py
+```
+
+`check_parity.py` validates every row of `docs/parity.md` and fails when its Yes, Partial,
+and No counts differ from the counts stated in this README. `check_line_cap.py` lists every
+`src/**/*.rs` file over 800 lines and exits non-zero while any file exceeds the cap.
 
 Unit tests cover launch resolution, frame framing and classification, the event reducer,
 approval and question shapes, session-log decoding (including multi-frame zstd and corrupt
@@ -452,21 +468,26 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   message when the step lands; it does not fake typing.
 - Stopping a turn has no wire method. Stop restarts the runtime, resumes the session, and
   lets the repaired `interrupted` turn close.
-- The automation panel is read-only: the SDK exposes no schedule mutation, so creation and
-  edits go through the schedule tools in a session. Run-now, pause, and delete are absent.
-- Plugin install and remove need `pnpm`, network access, and a Profile the user owns,
-  `~/.dsh/profiles/sdk`; they are not exercised against the network by the tests.
+- Schedule creation goes through the schedule tools in a session or a template prompt.
+  Pause, Resume, Run now, and Delete act through the Host scheduler (`schedule/edit` and
+  `schedule/run`).
+- Plugin install and remove use the Host plugin manager when the runtime mounts it and
+  otherwise fall back to the `dsh plugin --profile sdk` command on a worker thread. Either
+  path needs network access and a profile the user owns; the tests do not exercise the network.
 - Review covers hunks reported by filesystem write/edit tools. Read-only tools, renames, and
   Host-side changes outside those results do not appear.
 - Provider routes come from the composed profile; edits to `cordis.patch.yml` need a profile
   refresh (the panels' Refresh button), not a client restart.
-- The inspector is read-only: files preview at most 64 KiB and cannot be edited; the tree
-  respects `.gitignore` and skips noise directories.
-- Per-plugin settings, connector installation and OAuth, remote environments, forge change
-  requests, and the full settings backend are not native yet; see the parity table.
-- The terminal renders plain text from the VT parser, without per-cell color, copy/paste, or
-  scrollback; connectors can be added through the profile patch, but OAuth authorization
-  remains Host-bound.
+- Inspector previews are bounded: text previews cap at 64 KiB, while PDF and Office/HTML
+  documents show extracted text and images show through the image cache. Edit saves UTF-8
+  text atomically after a workspace path check, and Save a copy writes through the native
+  save dialog. The tree respects `.gitignore` and skips noise directories.
+- Remote environments, forge change requests beyond GitHub through `gh`, and the full Web
+  settings backend are not native yet; see the parity table.
+- The terminal renders plain text from the VT parser in a single color (the cursor cell
+  excepted), without per-cell colors. Copy, Paste, and Older/Newer/Live scrollback are
+  available; connectors can be added through the profile patch, and OAuth authorization runs
+  through the SDK runtime loopback server.
 - Profile editing is raw YAML with composition validation only: it does not type-check every
   plugin config, and environment secrets entered in the connector form are stored in plain
   YAML. Enabling a Conditional entry overrides its gate only when the loader accepts the id.
@@ -482,8 +503,10 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   but the SDK server still composes each session from its configured route rather than a
   selected preset. The shipped standard, PTC, minimal, and Cordis declarations ride as extra
   patches, with standard as the registry default.
-- File attachments, drag/drop, the browser pane, and a multi-window command palette are not
-  part of this version. Image attachments are staged from a path; the workspace editor, PTY,
-  and file preview are text-first.
-- One runtime serves one window. A second client on the same `$DSH_HOME` is subject to the
-  session lock.
+- File drag and drop is not supported. Images and files attach from a path: images inline
+  into the next prompt and files upload to the Host for a durable file block. The embedded
+  browser pane needs its Chromium engine sidecar configured; see
+  [browser-engine.md](docs/browser-engine.md). The workspace editor, PTY, and file preview
+  are text-first, and PDFs and Office documents preview as extracted text.
+- One runtime serves one window. New windows are separate Rune processes, each with its own
+  runtime, so a second client on the same `$DSH_HOME` is subject to the session lock.

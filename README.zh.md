@@ -11,7 +11,8 @@ description: "DSH Rune 是 DeepSeek Harness 的原生桌面客户端，使用 Ru
 ## 概述
 
 DSH Rune 是 DeepSeek Harness 的原生桌面客户端，使用 anomalyco 的 GPU UI 框架 Rune 绘制：
-没有 Electron，没有 Chromium，只有一个 Rust 二进制。设计沿用 anomalyco 的 OpenCode 设计语言
+没有 Electron，主界面没有系统 WebView，只有一个 Rust 二进制。可选的浏览器面板内嵌
+Chromium 引擎 sidecar。设计沿用 anomalyco 的 OpenCode 设计语言
 （Inter、IBM Plex Mono、细发丝线、弹簧动画），并融入 DeepSeek Harness 的身份：鲸鱼标志、
 DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 
@@ -225,38 +226,40 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | 面板 | 数据源 | 操作 |
 | --- | --- | --- |
 | 工作区 | `$DSH_HOME/storages/workspace.json` | 在某个工作区启动会话 |
-| 自动化任务 | `$DSH_HOME/storages/schedule.json` | 刷新；让 agent 创建任务 |
+| 自动化任务 | `$DSH_HOME/storages/schedule.json` | 刷新；通过 Host scheduler 暂停、恢复、立即运行与删除；让 agent 创建任务 |
 | 插件 | `dsh --profile sdk --dump-config` | 安装或移除软件包 |
 | 审查 | write/edit 结果的 `meta.diffs` | 浏览文件与 hunks；请求审查 |
 | 供应商 | Profile 的适配器条目 | 应用路由与推理强度 |
 
 自动化任务归 Host 所有：面板读取持久化存储，并把创建链接到 schedule 工具，而不是绕过 Host
-直接写存储。插件变更由 profile 中的 `pnpm` 应用，并需要客户端随后执行的运行时重启。
+直接写存储；暂停、恢复、立即运行与删除走 `schedule/edit` 与 `schedule/run`。插件变更由 profile 中的 `pnpm` 应用，并需要客户端随后执行的运行时重启。
 
 ## Web 对齐
 
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
-完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
-部分与仍待完成的部分。
+部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
+
+对齐计数：71 Yes / 34 Partial / 15 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |
 | Chat、Trajectory、Statistics | 基于同一事件流的原生标签页 | SDK 暴露增量后支持 token 流式输出 |
-| 工作区文件 | 检查器文件树与有界预览 | 编辑、上传、文件引用 |
+| 工作区文件 | 检查器文件树、有界预览、原子文本编辑与 `@` 文件引用 | 拖放与更丰富的文件操作 |
 | 时间线 | 目标与插件时间线报告 | 完整时间线树与操作 |
-| 会话日志 | 有界、从新到旧的事件列表 | 过滤与导出 |
-| 环境 | 分支、工作树、差异计数、子代理、任务、作业 | 连接器账户与远程环境 |
-| 操作 | Model、Plan、Compact、Goal、Permission、Settings | 会话导出归档 |
-| 终端 | 检查器内的交互式 PTY | 颜色、复制粘贴、滚动历史 |
-| 连接器与 MCP | 已配置清单、添加表单、profile patch 安装 | Host 连接器 API、OAuth |
-| 插件配置 | 基于 `settings/describe` 与 `settings/mutate` 生成表单，并保留原始 patch 编辑 | 数组/字典编辑器与字段重置 |
+| 会话日志 | 有界、从新到旧、可搜索的事件列表 | 在日志视图中导出 |
+| 环境 | 分支、工作树、差异计数、子代理、任务、作业 | 远程环境 |
+| 操作 | Model、Plan、Compact、Goal、Permission、Settings | 快捷键自定义 |
+| 终端 | 检查器内的交互式 PTY，支持复制、粘贴与滚动历史 | 逐格颜色 |
+| 连接器与 MCP | 已配置清单、添加表单、profile patch 安装、Host 连接器 API 与 OAuth 授权 | 连接器目录与官方连接器 |
+| 插件配置 | 基于 `settings/describe` 与 `settings/mutate` 生成表单，并保留原始 patch 编辑 | 结构化数组/字典编辑器与字段重置 |
 | GitHub 代码审查 | 本地 hunks 与审查面板 | 通过 forge 提供方读取变更请求 |
-| 设置 | 常规、模型、权限、插件、配置表单、运行时、Profile | 账户、远程连接 |
+| 设置 | 常规、模型、权限、插件、配置表单、账户、运行时、Profile | 远程连接 |
 
 Web GUI 通过 Host 的 Typert 网关与 WebSocket API 通信，并挂载数十个客户端包；SDK profile
 只暴露 agent 循环、会话日志与 Host 的一小部分。完全对齐意味着采用该 Host 协议，或逐面
-原生实现。这一轮补齐了终端与设置，并加入带校验的 profile 编辑，因此无需手写 YAML 就能修改
-插件状态与连接器条目。OAuth 连接器授权与结构化插件表单仍是下一批依赖 Host 的工作。
+原生实现。这一轮补齐了终端的复制、粘贴与滚动历史以及设置，并加入带校验的 profile 编辑，
+因此无需手写 YAML 就能修改插件状态与连接器条目。逐格终端颜色、连接器目录与插件表单中的
+结构化数组和字典编辑器仍是下一步工作。
 
 ## 运行
 
@@ -344,10 +347,8 @@ cargo run -- --scene approval --snap approval.png --size 1280x820
 cargo run -- --scene working --tree tree.json
 ```
 
-场景：`empty`、`chat`、`review`、`changes`、`working`、`approval`、`question`、`models`、
-`settings`、`settings-models`、`settings-profile`、`offline`、`light`、`workspaces`、
-`automation`、`plugins`、`providers`、`trajectory`、`statistics`、`inspector`、`environment`、
-`actions`、`terminal`、`profile-editor`、`connector-form`。
+运行 `cargo run -- --list-scenes` 查看当前场景列表。场景覆盖对话状态、面板、对话框、设置、
+审查、终端、附件与 pull requests。
 
 渲染快照需要 GPU。无头主机可使用 Vulkan 软件驱动；在渲染器能够回退时，也可以用 `--tree`
 检查元素树。
@@ -378,7 +379,8 @@ cargo run -- --scene working --tree tree.json
 `poll` 中排空类型化事件，从不阻塞管道。审批与提问在用户决定后由 UI 线程回答，因此 reader
 在轮次等待期间仍可继续流式读取。
 
-文件保持在 Rune 的 800 行上限内。带阶段的行为使用显式枚举与单一转换路径；运行时、轮次、
+800 行文件上限由 `scripts/check_line_cap.py` 检查（见测试）。带阶段的行为使用显式枚举与
+单一转换路径；运行时、轮次、
 覆盖层与会话加载状态都遵循该规则。视图中没有文件或网络 I/O。
 
 ## 测试
@@ -386,6 +388,18 @@ cargo run -- --scene working --tree tree.json
 ```sh
 cargo test
 ```
+
+两个仅依赖标准库的检查器位于 `scripts/`，路径按脚本自身位置解析，从仓库根目录或
+`apps/rune` 都可以运行：
+
+```sh
+python3 apps/rune/scripts/check_parity.py
+python3 apps/rune/scripts/check_line_cap.py
+```
+
+`check_parity.py` 校验 `docs/parity.md` 的每一行，当其 Yes、Partial、No 计数与本 README
+中的计数不一致时失败。`check_line_cap.py` 列出超过 800 行的每个 `src/**/*.rs` 文件，
+任一文件超限时以非零码退出。
 
 单元测试覆盖启动解析、帧分帧与分类、事件归约器、审批与提问结构，以及会话日志解码（包括
 多帧 zstd 与损坏尾部）、工作区与定时任务存储、profile dump 解析、软件包校验与审查 hunk
@@ -410,19 +424,22 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - SDK profile 每个模型步骤只提交一条完整的 assistant 消息，不暴露 token 增量。客户端会实时
   显示轮次、工具调用与结果等活动，并在步骤落地时提交整条消息；不会伪造逐字输出。
 - 协议没有取消方法。停止会重启运行时、恢复会话，并让被修复的 `interrupted` 轮次结束。
-- 自动化面板是只读的：SDK 不暴露 schedule 变更，因此创建与编辑通过会话中的 schedule 工具
-  完成。立即运行、暂停与删除尚未提供。
-- 插件安装与移除需要 `pnpm`、网络访问以及用户自己的 profile `~/.dsh/profiles/sdk`；测试不会
+- 定时任务创建通过会话中的 schedule 工具或模板提示词完成。暂停、恢复、立即运行与删除
+  通过 Host scheduler（`schedule/edit` 与 `schedule/run`）执行。
+- 插件安装与移除在运行时挂载插件管理器时走 Host plugin manager，否则在工作线程回退到
+  `dsh plugin --profile sdk` 命令。两条路径都需要网络访问与用户自己的 profile；测试不会
   对网络执行这些路径。
 - 审查只覆盖文件系统 write/edit 工具报告的 hunks。只读工具、重命名以及这些结果之外的 Host
   变更不会出现。
 - 供应商路由来自已组合的 profile；修改 `cordis.patch.yml` 后使用面板的刷新按钮，而不是重启
   客户端。
-- 检查器是只读的：文件预览上限为 64 KiB，不能编辑；文件树遵循 `.gitignore` 并跳过噪声目录。
-- 每个插件的设置、连接器安装与 OAuth、远程环境、forge 变更请求以及完整设置后端尚未原生
-  实现；参见对齐表。
-- 终端只渲染 VT 解析后的纯文本，没有逐格颜色、复制粘贴或滚动历史；连接器可从 profile
-  patch 添加，但尚不支持 OAuth 授权。
+- 检查器预览有界：文本预览上限 64 KiB，PDF 与 Office/HTML 文档显示提取文本，图片通过图片
+  缓存显示。Edit 在工作区路径检查后原子保存 UTF-8 文本，Save a copy 通过原生保存对话框
+  写入；文件树遵循 `.gitignore` 并跳过噪声目录。
+- 远程环境、GitHub 之外的 forge 变更请求以及完整 Web 设置后端尚未原生实现；参见对齐表。
+- 终端以单一颜色渲染 VT 解析后的纯文本（光标单元格除外），没有逐格颜色。复制、粘贴与
+  Older/Newer/Live 滚动历史可用；连接器可从 profile patch 添加，OAuth 授权通过 SDK 运行时
+  回环服务器进行。
 - Profile 编辑是原始 YAML，只做组合校验：不会逐插件类型检查配置，连接器表单中的环境密钥
   以明文写入 YAML。启用 Conditional 条目只在 loader 接受该 id 时才会覆盖其条件。
 - 实时阶段与 SDK 启停要求运行时实现 host-management 方法。旧 SDK 运行时仍会列出已组合
@@ -434,6 +451,9 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - preset 清单只用于展示：运行时为盘点启用 preset registry，但 SDK server 仍按已配置的
   路由组合会话，而不是按选中的 preset。standard、PTC、minimal 与 Cordis 声明通过额外
   patch 传入，registry 默认选择 standard。
-- 本版本不包含文件附件、拖放、浏览器面板或多窗口命令面板。图片附件通过路径暂存；
-  工作区编辑器、PTY 与文件预览以文本为主。
-- 一个运行时服务一个窗口。同一 `$DSH_HOME` 上的第二个客户端会受会话锁约束。
+- 不支持文件拖放。图片与文件通过路径附加：图片内联到下一条提示词，文件上传到 Host 并生成
+  持久化文件块。内嵌浏览器面板需要配置其 Chromium 引擎 sidecar，见
+  [browser-engine.md](docs/browser-engine.md)。工作区编辑器、PTY 与文件预览以文本为主，PDF 与
+  Office 文档预览为提取文本。
+- 一个运行时服务一个窗口。新窗口是独立的 Rune 进程，各自有自己的运行时，因此同一
+  `$DSH_HOME` 上的第二个客户端会受会话锁约束。
