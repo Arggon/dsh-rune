@@ -482,6 +482,8 @@ pub struct App {
     action_card_request: Option<(u64, String, String)>,
     /// Width of the inspector dock in points.
     pub inspector_width: f32,
+    /// Set once the user confirms quitting with active work.
+    pub allow_quit: bool,
     draft_owner: String,
     draft_seen: String,
     /// Selected review surface.
@@ -826,6 +828,7 @@ impl Default for App {
         Self {
             session,
             inspector_width,
+            allow_quit: false,
             draft_owner: String::new(),
             draft_seen: String::new(),
             action_card_request: None,
@@ -3439,6 +3442,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             self.overlay = Overlay::ConfirmQuit;
             tx.instant();
         } else {
+            self.allow_quit = true;
             tx.quit();
         }
     }

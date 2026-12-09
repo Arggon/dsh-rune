@@ -196,6 +196,7 @@ This is a community client, not an official DeepSeek product. See
   and stages its receipt for a durable file block.
 - **System tray.** A status-notifier icon exposes Show window, Hide to tray, New window, and Quit.
   Closing the main window hides it instead of exiting, and activating the icon restores it.
+  Quitting while a turn is active asks for confirmation first.
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
   Multiple shell tabs can be opened, switched, and closed independently. Copy writes the

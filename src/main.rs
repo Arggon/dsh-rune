@@ -24,7 +24,7 @@ mod workspace_files;
 mod theme;
 mod ui;
 
-use rune::{AppSpec, CloseResponse, Tx, Waker, WindowSpec};
+use rune::{AppSpec, CloseResponse, QuitResponse, Tx, Waker, WindowSpec};
 
 use crate::app::App;
 
@@ -52,10 +52,22 @@ fn setup(app: &mut App, waker: Waker) {
 
 fn poll(app: &mut App, time: f64, tx: &mut Tx) -> bool {
     if entry::take_tray_quit() {
-        tx.quit();
+        app.request_quit(tx);
         return true;
     }
     app.poll(time, tx)
+}
+
+fn confirm_quit(app: &mut App, _tx: &mut Tx) -> QuitResponse {
+    if app.allow_quit {
+        return QuitResponse::Quit;
+    }
+    if matches!(app.session.status, crate::model::RunStatus::Running) || app.awaiting_turn {
+        app.overlay = crate::app::Overlay::ConfirmQuit;
+        QuitResponse::Defer
+    } else {
+        QuitResponse::Quit
+    }
 }
 
 fn close_to_tray(_app: &mut App, _tx: &mut Tx) -> CloseResponse {
@@ -77,6 +89,7 @@ fn main() {
     };
     let window = WindowSpec::new("main", spec)
         .on_close_request(close_to_tray)
+        .on_quit_request(confirm_quit)
         .on_created(entry::set_window);
     rune::run_windows(move |_| [window]);
 }

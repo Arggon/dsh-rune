@@ -289,8 +289,10 @@ fn confirm_quit(t: &Theme, layer: &mut Vec<El>) {
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Quit", true, false)
-                .on_press_tx(|_app: &mut App, tx: &mut rune::Tx| tx.quit()),
+            button(t, "Quit", true, false).on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                app.allow_quit = true;
+                tx.quit();
+            }),
         );
     Dialog::new("confirm-quit-dialog", "Quit DSH Rune")
         .open(true)
