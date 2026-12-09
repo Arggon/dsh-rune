@@ -85,6 +85,9 @@ This is a community client, not an official DeepSeek product. See
   `plugins/install` / `plugins/remove`, Enable/Disable uses `plugins/set-enabled`, and
   `plugins/list` adds the live fiber phase and read-only mark. Without the manager the
   installer falls back to the official `dsh plugin --profile sdk` command on a worker thread.
+- **Bundles.** When the manager reports bundles, Plugins groups them under Bundles with
+  version, description, selection state, and Select/Deselect through
+  `plugins/set-bundle-enabled`. Core base and SDK-app bundles are protected.
 - **Review.** Write, edit, and apply-patch results carry their applied hunks; the review pane
   collects them per file and renders added, removed, and context lines.
 - **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The

@@ -36,6 +36,25 @@ pub struct SdkConnector {
     pub url: Option<String>,
 }
 
+/// One bundle returned by `plugins/bundles`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SdkBundle {
+    /// Package name.
+    pub name: String,
+    /// Whether the bundle's patch layer is selected.
+    pub enabled: bool,
+    /// Whether the profile declares the dependency.
+    pub installed: bool,
+    /// Manifest version, when reported.
+    pub version: Option<String>,
+    /// Package description, when reported.
+    pub description: Option<String>,
+    /// Whether removal is available.
+    pub removable: bool,
+    /// Whether the installation offers it as an optional bundle.
+    pub optional: bool,
+}
+
 /// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     let rows = value
@@ -112,6 +131,45 @@ pub fn parse_connectors(value: &Value) -> Result<Vec<SdkConnector>, String> {
     Ok(connectors)
 }
 
+/// Parse the `plugins/bundles` result.
+pub fn parse_bundles(value: &Value) -> Result<Vec<SdkBundle>, String> {
+    let rows = value
+        .get("bundles")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "plugins/bundles returned no bundles array".to_string())?;
+    let mut bundles = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Some(name) = row.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        bundles.push(SdkBundle {
+            name: name.to_string(),
+            enabled: row.get("enabled").and_then(Value::as_bool).unwrap_or(false),
+            installed: row
+                .get("installed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            version: row
+                .get("version")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            description: row
+                .get("description")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            removable: row
+                .get("removable")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            optional: row
+                .get("optional")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        });
+    }
+    Ok(bundles)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,5 +206,21 @@ mod tests {
     fn rejects_missing_arrays() {
         assert!(parse_plugins(&json!({})).is_err());
         assert!(parse_connectors(&json!({})).is_err());
+        assert!(parse_bundles(&json!({})).is_err());
+    }
+
+    #[test]
+    fn parses_bundle_rows() {
+        let value = json!({"bundles": [
+            {"name": "@deepseek-ai/dsh-web", "enabled": true, "installed": true,
+             "version": "0.2.3", "description": "Web bundle", "removable": true, "optional": false},
+            {"name": "@deepseek-ai/dsh-optional", "enabled": false, "installed": false,
+             "removable": true, "optional": true}
+        ]});
+        let bundles = parse_bundles(&value).unwrap();
+        assert_eq!(bundles.len(), 2);
+        assert_eq!(bundles[0].version.as_deref(), Some("0.2.3"));
+        assert!(bundles[1].optional);
+        assert!(!bundles[1].installed);
     }
 }

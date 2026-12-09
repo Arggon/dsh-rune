@@ -450,8 +450,12 @@ pub struct App {
     pub sdk_plugins: Option<Vec<crate::host_state::SdkPlugin>>,
     /// Live connector inventory returned by the SDK host methods.
     pub sdk_connectors: Option<Vec<crate::host_state::SdkConnector>>,
+    /// Live bundle inventory returned by the SDK host methods.
+    pub sdk_bundles: Option<Vec<crate::host_state::SdkBundle>>,
     plugins_request: Option<u64>,
     connectors_request: Option<u64>,
+    bundles_request: Option<u64>,
+    bundle_toggle_request: Option<u64>,
     plugin_toggle_request: Option<u64>,
     plugin_install_request: Option<u64>,
     plugin_remove_request: Option<u64>,
@@ -541,8 +545,11 @@ impl Default for App {
             terminal_error: None,
             sdk_plugins: None,
             sdk_connectors: None,
+            sdk_bundles: None,
             plugins_request: None,
             connectors_request: None,
+            bundles_request: None,
+            bundle_toggle_request: None,
             plugin_toggle_request: None,
             plugin_install_request: None,
             plugin_remove_request: None,
@@ -737,6 +744,9 @@ impl App {
         if self.connectors_request.is_none() {
             self.connectors_request = Some(bridge.connectors_list());
         }
+        if self.bundles_request.is_none() {
+            self.bundles_request = Some(bridge.plugins_bundles());
+        }
     }
 
     /// Toggle a plugin through the SDK manager, falling back to the profile patch.
@@ -761,6 +771,16 @@ impl App {
     pub fn restart_connector(&mut self, name: &str) {
         if let Some(bridge) = &self.bridge {
             self.connector_restart_request = Some(bridge.restart_connector(name));
+        }
+    }
+
+    /// Select or deselect one bundle through the SDK plugin manager.
+    pub fn toggle_bundle(&mut self, name: &str, enabled: bool) {
+        if !self.phase.is_ready() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.bundle_toggle_request = Some(bridge.set_bundle_enabled(name, enabled));
         }
     }
 
@@ -1536,6 +1556,34 @@ impl App {
                             Err(error) => self.notify(error, tx),
                         },
                         Err(error) => self.notify(format!("Connectors inventory · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.bundles_request {
+                    self.bundles_request = None;
+                    match result {
+                        Ok(value) => match crate::host_state::parse_bundles(&value) {
+                            Ok(bundles) => self.sdk_bundles = Some(bundles),
+                            Err(error) => self.notify(error, tx),
+                        },
+                        Err(error) => self.notify(format!("Bundles inventory · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.bundle_toggle_request {
+                    self.bundle_toggle_request = None;
+                    match result {
+                        Ok(value) => {
+                            let application = value
+                                .get("application")
+                                .and_then(Value::as_str)
+                                .unwrap_or("applied");
+                            self.notify(format!("Bundle updated · {application}"), tx);
+                            self.request_host_state();
+                            self.refresh_panels();
+                            self.restart_runtime(tx);
+                        }
+                        Err(error) => self.notify(format!("Bundle change · {error}"), tx),
                     }
                     return true;
                 }

@@ -77,6 +77,16 @@ pub fn view(app: &App, t: &Theme) -> El {
             }
         }
     }
+    if let Some(bundles) = &app.sdk_bundles {
+        if !bundles.is_empty() {
+            body = body.child(panel::group_label(t, "Bundles"));
+            let mut rows = col().w_full().gap(4.0);
+            for bundle in bundles {
+                rows = rows.child(bundle_row(t, bundle));
+            }
+            body = body.child(rows);
+        }
+    }
     body = body.child(panel::group_label(t, "Connectors (MCP)"));
     if app.connectors.is_empty() {
         body = body.child(
@@ -189,6 +199,95 @@ fn connector_row(
                     .color(t.text_tertiary),
                 ),
         )
+}
+
+fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle) -> El {
+    let name = bundle.name.clone();
+    let enable = !bundle.enabled;
+    let (state_label, color) = if !bundle.installed {
+        ("Available", t.text_faint)
+    } else if bundle.enabled {
+        ("Selected", t.success)
+    } else {
+        ("Not selected", t.text_faint)
+    };
+    let mut card = row()
+        .key(format!("bundle-{}", bundle.name))
+        .w_full()
+        .padding(10.0)
+        .gap(10.0)
+        .center_y()
+        .radius(6.0)
+        .fill(t.raised)
+        .border(1.0, t.hairline_weak)
+        .child(
+            col()
+                .w_full()
+                .min_w(0.0)
+                .gap(1.0)
+                .grow(1.0)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .center_y()
+                        .child(
+                            text(bundle.name.clone())
+                                .font(FONT_CODE)
+                                .color(t.text)
+                                .single_line()
+                                .truncate(),
+                        )
+                        .child(
+                            text(bundle.version.clone().unwrap_or_default())
+                                .font(FONT_CAPTION)
+                                .color(t.text_faint),
+                        )
+                        .child(if bundle.optional {
+                            panel::badge(t, "Optional", t.text_faint)
+                        } else {
+                            el()
+                        }),
+                )
+                .child(
+                    text(bundle.description.clone().unwrap_or_default())
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .single_line()
+                        .truncate(),
+                ),
+        )
+        .child(el().size(6.0, 6.0).radius(3.0).fill(color))
+        .child(text(state_label).font(FONT_CAPTION).color(color));
+    let core = bundle.name == "@deepseek-ai/dsh-base" || bundle.name == "@deepseek-ai/dsh-sdk-app";
+    if core {
+        card = card.child(panel::badge(t, "Core", t.text_faint));
+    } else if bundle.installed {
+        card = card.child(
+            rune::el()
+                .key(format!("bundle-toggle-{}", bundle.name))
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .border(1.0, t.hairline_weak)
+                .hover(t.hover)
+                .cursor(rune::Cursor::Pointer)
+                .role("button")
+                .label(if enable { "Select bundle" } else { "Deselect bundle" })
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App| app.toggle_bundle(&name, enable))
+                .child(
+                    text(if enable { "Select" } else { "Deselect" })
+                        .font(FONT_CAPTION)
+                        .color(t.text_tertiary),
+                ),
+        );
+    } else {
+        card = card.child(panel::badge(t, "Not installed", t.text_faint));
+    }
+    card
 }
 
 fn plugin_row(

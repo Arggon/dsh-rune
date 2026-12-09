@@ -252,6 +252,17 @@ impl Bridge {
         id
     }
 
+    /// Select or deselect one bundle layer through the plugin manager.
+    pub fn set_bundle_enabled(&self, name: &str, enabled: bool) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "plugins/set-bundle-enabled",
+            json!({ "name": name, "enabled": enabled }),
+        );
+        id
+    }
+
     /// Restart one managed MCP connector.
     pub fn restart_connector(&self, name: &str) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

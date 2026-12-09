@@ -182,6 +182,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.connectors = fixtures::panel_connectors();
             app.sdk_plugins = Some(fixtures::sdk_plugins());
             app.sdk_connectors = Some(fixtures::sdk_connectors());
+            app.sdk_bundles = Some(fixtures::sdk_bundles());
             app.view = View::Plugins;
             app.phase = RuntimePhase::Idle;
         }),

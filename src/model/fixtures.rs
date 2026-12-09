@@ -598,6 +598,39 @@ pub fn sdk_connectors() -> Vec<crate::host_state::SdkConnector> {
     ]
 }
 
+/// Sample live bundle rows for the Plugins scene.
+pub fn sdk_bundles() -> Vec<crate::host_state::SdkBundle> {
+    vec![
+        crate::host_state::SdkBundle {
+            name: "@deepseek-ai/dsh-base".into(),
+            enabled: true,
+            installed: true,
+            version: Some("0.2.3-alpha.4".into()),
+            description: Some("Core agent, session, and provider services".into()),
+            removable: false,
+            optional: false,
+        },
+        crate::host_state::SdkBundle {
+            name: "@deepseek-ai/dsh-sdk-app".into(),
+            enabled: true,
+            installed: true,
+            version: Some("0.2.3-alpha.4".into()),
+            description: Some("SDK JSON-RPC app and server".into()),
+            removable: false,
+            optional: false,
+        },
+        crate::host_state::SdkBundle {
+            name: "@deepseek-ai/dsh-web".into(),
+            enabled: false,
+            installed: false,
+            version: Some("0.2.3-alpha.4".into()),
+            description: Some("Browser host and web client".into()),
+            removable: true,
+            optional: true,
+        },
+    ]
+}
+
 /// Sample profile file locations for scenes.
 pub fn panel_profile_files() -> crate::connectors::ProfileFiles {
     crate::connectors::ProfileFiles {

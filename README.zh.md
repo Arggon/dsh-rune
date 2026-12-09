@@ -79,6 +79,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   plugin manager 时，安装与移除使用 `plugins/install` / `plugins/remove`，Enable/Disable
   使用 `plugins/set-enabled`，`plugins/list` 补充实时 fiber 阶段与只读标记。没有该
   manager 时，安装器回退到后台线程中的官方 `dsh plugin --profile sdk` 命令。
+- **Bundles。** manager 报告 bundle 时，Plugins 会在 Bundles 分组下列出版本、描述与选择状态，
+  并通过 `plugins/set-bundle-enabled` 执行 Select/Deselect。核心 base 与 sdk-app bundle 受保护。
 - **审查。** write、edit 与 apply-patch 结果携带实际应用的 hunks；审查面板按文件收集，并
   渲染新增、删除与上下文行。
 - **会话视图。** Chat、Trajectory 与 Statistics 是同一会话上的三个标签页。轨迹从持久化
