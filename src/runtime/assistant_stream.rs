@@ -1,17 +1,13 @@
 //! Mapping for `session.assistant-stream` notifications.
 //!
-//! Well-formed params become one typed frame; malformed params (missing
-//! session or frame fields, unknown frame types, wrong field types) drop
-//! silently, following the unknown-method drop pattern in
-//! [`super::protocol`]. An unknown chunk variant inside a well-formed chunk
-//! frame maps to [`AssistantChunk::Unknown`] so ordering counters still
-//! advance and rendering waits for the durable settlement.
+//! Malformed params drop silently. An unknown chunk variant inside a
+//! well-formed chunk frame maps to [`AssistantChunk::Unknown`], which
+//! advances ordering counters and renders nothing.
 
 use serde_json::Value;
 
 use crate::model::provisional::{AssistantChunk, AssistantStreamFrame, AssistantStreamOutcome};
 
-/// Parse `session.assistant-stream` params into `(session_id, frame)`.
 pub(crate) fn parse(params: &Value) -> Option<(String, AssistantStreamFrame)> {
     let session_id = string_field(params, "sessionId")?;
     if session_id.is_empty() {

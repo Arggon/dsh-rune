@@ -1,10 +1,7 @@
 //! Provisional (live, uncommitted) assistant rendering.
 //!
-//! Provisional text renders as plain text, not through the committed
-//! markdown path: that helper reparses the whole prose on every redraw, so
-//! its cost grows quadratically over a long reply, and partial markdown
-//! (unclosed fences or tables) flickers before settlement replaces it. The
-//! durable settlement re-renders through markdown.
+//! Provisional text renders as plain text outside the committed markdown
+//! path; settlement replaces it.
 
 use rune::{El, col, text};
 
@@ -16,8 +13,7 @@ use crate::theme::{FONT_BODY, FONT_THOUGHT, Theme};
 ///
 /// Buffers render in committed-assistant shape: reasoning first as plain
 /// thought text, then prose. Tool-call argument buffers never render here.
-/// The block carries no copy, feedback, or action controls, because a
-/// provisional block has no durable message id.
+/// The block carries no copy, feedback, or action controls.
 pub fn provisional_row(t: &Theme, live: &LiveAttempt) -> Option<El> {
     if !live.has_visible_content() {
         return None;

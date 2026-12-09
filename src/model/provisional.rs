@@ -10,14 +10,10 @@ use std::collections::BTreeMap;
 /// Deployment-invariant bound on retained provisional bytes across all blocks.
 ///
 /// A single step that streams more than this degrades to settlement-only
-/// display instead of growing memory without limit. This is a safety bound,
-/// not a per-deployment tunable.
+/// display instead of growing memory without limit.
 pub const MAX_PROVISIONAL_BYTES: usize = 1024 * 1024;
 
-/// Bound on distinct provisional block buffers in one attempt.
-///
-/// Kept generous for steps with many tool calls while still stopping a
-/// hostile or buggy stream from growing the block map without limit.
+/// Bound on retained provisional blocks.
 pub const MAX_PROVISIONAL_BLOCKS: usize = 512;
 
 /// One transient live assistant frame, mirroring the SDK wire frame.
@@ -38,9 +34,7 @@ pub enum AssistantStreamFrame {
     },
     /// One raw model stream chunk of an attempt.
     Chunk {
-        /// Identity of the model attempt.
         attempt_id: String,
-        /// Dense revision within one attached agent lifecycle.
         revision: u64,
         /// Dense zero-based position of the chunk within the attempt.
         index: u64,
@@ -49,9 +43,7 @@ pub enum AssistantStreamFrame {
     },
     /// Closes one model attempt after its settlement, or abandons it.
     End {
-        /// Identity of the model attempt.
         attempt_id: String,
-        /// Dense revision within one attached agent lifecycle.
         revision: u64,
         /// Number of chunk frames emitted by the attempt.
         index: u64,
@@ -63,44 +55,35 @@ pub enum AssistantStreamFrame {
 /// Settlement outcome carried by an end frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AssistantStreamOutcome {
-    /// One durable settlement committed before the end frame.
     Committed {
-        /// Durable event type of the settlement.
         event_type: String,
-        /// Seq of the durable settlement event.
         seq: u64,
     },
-    /// No durable settlement was committed for the attempt.
     Abandoned,
 }
 
 /// One raw stream chunk, reduced to provisional-display kinds.
+///
+/// `Usage`, `Finish`, and `Unknown` advance ordering counters and render
+/// nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AssistantChunk {
     /// Registers the kind of the block at `block_index`.
     BlockStart {
-        /// Block index the deltas that follow belong to.
         block_index: u32,
-        /// Content block type named by the adapter.
         block_type: String,
     },
-    /// Appends text to the buffer at `block_index`.
     TextDelta {
-        /// Block index the text belongs to.
         block_index: u32,
-        /// Text fragment; one model token boundary, not a whole block.
+        /// Text fragment.
         text: String,
     },
-    /// Appends reasoning text to the buffer at `block_index`.
     ReasoningDelta {
-        /// Block index the reasoning belongs to.
         block_index: u32,
         /// Reasoning fragment.
         text: String,
     },
-    /// Appends raw tool-call arguments; never rendered as prose.
     ToolCallDelta {
-        /// Block index the arguments belong to.
         block_index: u32,
         /// Raw JSON arguments fragment.
         arguments_delta: String,
@@ -108,17 +91,11 @@ pub enum AssistantChunk {
     /// Acknowledges the block at `block_index`; its assembled content is not
     /// appended, because the deltas already carried it.
     BlockEnd {
-        /// Block index that ended.
         block_index: u32,
-        /// Content block type of the assembled block, when reported.
         block_type: Option<String>,
     },
-    /// Adapter-reported usage; the settlement carries authoritative usage.
     Usage,
-    /// Terminal finish marker; the settlement carries the outcome that matters.
     Finish,
-    /// A chunk variant this build does not know; it advances ordering
-    /// counters and renders nothing.
     Unknown,
 }
 
@@ -171,14 +148,18 @@ pub enum SuppressionReason {
     Overflow,
 }
 
+impl SuppressionReason {
+    /// Whether a same-attempt start may restart after this suppression.
+    fn allows_restart(self) -> bool {
+        self == Self::Gap
+    }
+}
+
 /// One in-flight model attempt with its provisional buffers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LiveAttempt {
-    /// Identity of the model attempt.
     pub attempt_id: String,
-    /// Turn number owning the attempt.
     pub turn: u32,
-    /// Step number within the turn.
     pub step: u32,
     /// Revision of the last applied frame.
     pub last_revision: u64,
@@ -236,19 +217,14 @@ pub enum ProvisionalAttempt {
     Live(LiveAttempt),
     /// Buffers for this attempt were dropped; see `reason`.
     Suppressed {
-        /// Identity of the dropped attempt.
         attempt_id: String,
-        /// Turn the dropped attempt belonged to.
         turn: u32,
-        /// Step the dropped attempt belonged to.
         step: u32,
-        /// Why its buffers were dropped.
         reason: SuppressionReason,
     },
 }
 
 impl ProvisionalAttempt {
-    /// The live attempt, when one is streaming.
     pub fn live(&self) -> Option<&LiveAttempt> {
         match self {
             Self::Live(live) => Some(live),
@@ -256,15 +232,11 @@ impl ProvisionalAttempt {
         }
     }
 
-    /// The live attempt owning `turn`, when one is streaming for that turn.
     pub fn live_for_turn(&self, turn: u32) -> Option<&LiveAttempt> {
         self.live().filter(|live| live.turn == turn)
     }
 
     /// Drop all provisional state, including any tombstone.
-    ///
-    /// The bridge calls this on disconnect or start failure, where no further
-    /// frames for the attempt can arrive on this connection.
     pub fn clear(&mut self) {
         *self = Self::None;
     }
@@ -273,7 +245,7 @@ impl ProvisionalAttempt {
     /// `assistant/attempt` for (`turn`, `step`).
     ///
     /// Returns whether state changed. With no matching live attempt this is a
-    /// no-op, so settlement without prior frames behaves exactly as before.
+    /// no-op.
     pub fn settle_step(&mut self, turn: u32, step: u32) -> bool {
         let target = match self {
             Self::Live(live) if live.turn == turn && live.step == step => {
@@ -303,7 +275,7 @@ impl ProvisionalAttempt {
         }
     }
 
-    /// Tombstone the live attempt owned by `turn`, as turn end does.
+    /// Tombstone the live attempt owned by `turn`.
     ///
     /// Returns whether state changed.
     pub fn settle_turn(&mut self, turn: u32) -> bool {
@@ -334,16 +306,13 @@ impl ProvisionalAttempt {
     }
 }
 
-/// Apply one live frame to provisional state; the single transition path.
+/// Apply one live frame to provisional state.
 ///
-/// Returns whether state changed. A chunk applies only when its attempt is
-/// the live attempt, its index is the next expected index, and its revision
-/// is the previous revision plus one. An exact replay (`index` below the next
-/// expected index) is an ignore-only no-op; any other mismatch on the live
-/// attempt suppresses it, because the dense ordering has been lost. Chunks
-/// for a non-live attempt never disturb the live attempt. A same-attempt
-/// start after a gap suppression restarts the attempt; after settlement,
-/// abandonment, or overflow it cannot resurrect dropped buffers.
+/// Returns whether state changed. A chunk applies only for the live attempt
+/// with the next expected index and revision previous-plus-one; an exact
+/// replay (`index` below next) is ignore-only, and any other mismatch
+/// suppresses the live attempt. A same-attempt start restarts after a gap
+/// suppression, but not after settlement, abandonment, or overflow.
 pub fn apply_frame(state: &mut ProvisionalAttempt, frame: &AssistantStreamFrame) -> bool {
     match frame {
         AssistantStreamFrame::Start {
@@ -359,7 +328,7 @@ pub fn apply_frame(state: &mut ProvisionalAttempt, frame: &AssistantStreamFrame)
                     attempt_id: held,
                     reason,
                     ..
-                } => held == attempt_id && *reason != SuppressionReason::Gap,
+                } => held == attempt_id && !reason.allows_restart(),
                 ProvisionalAttempt::None => false,
             };
             if blocked {
