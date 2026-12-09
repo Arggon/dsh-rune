@@ -12,6 +12,9 @@ use crate::ui::panel;
 pub fn view(app: &App, t: &Theme) -> El {
     let actions = vec![
         panel::refresh_action(t),
+        panel::action(t, &icons::REFRESH, if app.updates_busy { "Checking…" } else { "Check updates" }, |app: &mut App| {
+            app.check_plugin_updates();
+        }),
         panel::primary_action(t, &icons::PLUS, "Install plugin", |app: &mut App| {
             app.overlay = Overlay::InstallPlugin { action: crate::dsh_state::PluginAction::Add };
         }),
@@ -71,7 +74,10 @@ pub fn view(app: &App, t: &Theme) -> El {
                     let live = app.sdk_plugins.as_ref().and_then(|plugins| {
                         plugins.iter().find(|row| row.module == plugin.package)
                     });
-                    rows = rows.child(plugin_row(t, plugin, live, app.plugin_versions.get(&plugin.package).map(String::as_str)));
+                    let installed = app.plugin_versions.get(&plugin.package).map(String::as_str);
+                    let latest = app.plugin_updates.as_ref().and_then(|updates| updates.get(&plugin.package)).map(String::as_str);
+                    let update = latest.filter(|latest| installed != Some(*latest));
+                    rows = rows.child(plugin_row(t, plugin, live, installed, update));
                 }
                 body = body.child(rows);
             }
@@ -326,6 +332,7 @@ fn plugin_row(
     plugin: &crate::dsh_state::PluginRow,
     live: Option<&crate::host_state::SdkPlugin>,
     version: Option<&str>,
+    update: Option<&str>,
 ) -> El {
     let (label, color) = match plugin.state {
         PluginState::Enabled => ("Enabled", t.success),
@@ -373,6 +380,11 @@ fn plugin_row(
         )
         .child(if let Some(version) = badge {
             panel::badge(t, version, t.info)
+        } else {
+            el()
+        })
+        .child(if let Some(update) = update {
+            panel::badge(t, &format!("Registry {update}"), t.info)
         } else {
             el()
         })

@@ -93,6 +93,10 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
                 app.view = View::Skills;
                 app.request_skills();
             }
+            'u' => {
+                app.view = View::Plugins;
+                app.check_plugin_updates();
+            }
             'x' => {
                 app.inspector_open = true;
                 app.set_inspector_tab(crate::app::InspectorTab::Terminal);

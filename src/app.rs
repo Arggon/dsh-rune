@@ -499,6 +499,13 @@ pub struct App {
     pub profile: Option<crate::dsh_state::ProfileInventory>,
     /// Installed package versions by package name.
     pub plugin_versions: BTreeMap<String, String>,
+    /// Latest registry versions by package, when checked.
+    pub plugin_updates: Option<BTreeMap<String, String>>,
+    /// Whether a registry update check is running.
+    pub updates_busy: bool,
+    /// Registry check failure.
+    pub updates_error: Option<String>,
+    updates_rx: Option<mpsc::Receiver<BTreeMap<String, String>>>,
     /// Human-readable panel read failure.
     pub panel_error: Option<String>,
     /// Whether a panel refresh or plugin command is in flight.
@@ -723,6 +730,10 @@ impl Default for App {
             automation: Vec::new(),
             profile: None,
             plugin_versions: BTreeMap::new(),
+            plugin_updates: None,
+            updates_busy: false,
+            updates_error: None,
+            updates_rx: None,
             panel_error: None,
             panel_busy: false,
             review_file: 0,
@@ -1293,6 +1304,58 @@ impl App {
         } else {
             self.attach_file_error = Some("The runtime is not running".into());
         }
+    }
+
+
+    /// Query the npm registry for the latest version of every installed plugin package.
+    pub fn check_plugin_updates(&mut self) {
+        if self.updates_busy {
+            return;
+        }
+        let Some(profile) = &self.profile else {
+            return;
+        };
+        let packages: Vec<String> = {
+            let mut names: Vec<String> = profile
+                .plugins
+                .iter()
+                .map(|plugin| plugin.package.clone())
+                .filter(|package| package.starts_with('@'))
+                .collect();
+            names.sort();
+            names.dedup();
+            names
+        };
+        if packages.is_empty() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.updates_rx = Some(rx);
+        self.updates_busy = true;
+        self.updates_error = None;
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        let payload = serde_json::to_string(&packages).unwrap_or_else(|_| "[]".into());
+        let script = r#"const pkgs=JSON.parse(process.argv[1]); const out={}; let index=0;
+async function worker(){ while(index<pkgs.length){ const name=pkgs[index++]; try { const response=await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}/latest`,{signal:AbortSignal.timeout(8000)}); if(!response.ok) continue; const body=await response.json(); if(typeof body.version==='string') out[name]=body.version; } catch {} } }
+await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringify(out));"#;
+        let _ = std::thread::Builder::new()
+            .name("dsh-plugin-updates".into())
+            .spawn(move || {
+                let output = std::process::Command::new("node")
+                    .args(["--input-type=module", "-e", script, "--", &payload])
+                    .output();
+                let map = match output {
+                    Ok(output) if output.status.success() => {
+                        serde_json::from_slice::<BTreeMap<String, String>>(&output.stdout)
+                            .unwrap_or_default()
+                    }
+                    _ => BTreeMap::new(),
+                };
+                let _ = tx.send(map);
+                wake();
+            });
     }
 
     /// Refresh workspaces, automation tasks, and the profile inventory on a worker thread.
@@ -2539,6 +2602,14 @@ impl App {
                     self.panel_busy = false;
                     changed = true;
                 }
+            }
+        }
+        if let Some(rx) = &self.updates_rx {
+            if let Ok(updates) = rx.try_recv() {
+                self.plugin_updates = Some(updates);
+                self.updates_busy = false;
+                self.updates_rx = None;
+                changed = true;
             }
         }
         let mut inspector = Vec::new();

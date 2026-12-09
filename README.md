@@ -105,7 +105,8 @@ This is a community client, not an official DeepSeek product. See
   their recommended templates start a session with a ready-to-send instruction for the
   schedule tools.
 - **Plugins.** Every entry in the composed `sdk` profile is grouped by bundle with its
-  effective state and installed package version. When the runtime mounts the plugin manager, install and remove use
+  effective state and installed package version. Check updates queries each package's npm registry
+  latest version and shows a Registry badge when it differs. When the runtime mounts the plugin manager, install and remove use
   `plugins/install` / `plugins/remove`, Enable/Disable uses `plugins/set-enabled`, and
   `plugins/list` adds the live fiber phase and read-only mark. Without the manager the
   installer falls back to the official `dsh plugin --profile sdk` command on a worker thread.
@@ -267,6 +268,7 @@ shown in the transcript with actionable copy; the raw provider detail is not hid
 | `Ctrl+Shift+T` | Trajectory tab |
 | `Ctrl+Shift+K` | Fork the current session |
 | `Ctrl+Shift+L` | Skills inventory |
+| `Ctrl+Shift+U` | Check plugin updates |
 | `Ctrl+Q` | Quit; confirms while a turn runs |
 | `Ctrl+Shift+S` | Statistics tab |
 | `Ctrl+Shift+X` | Terminal tab |
