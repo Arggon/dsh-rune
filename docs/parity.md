@@ -68,9 +68,9 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 46 | File previews | Yes | Yes | Yes | — |
 | 47 | Office, PDF, HTML, and image previews | Yes | Yes | Partial | W2 |
 | 48 | File editing and saving | Yes | Yes | Yes | — |
-| 49 | File upload and download | Yes | Yes | Partial | W2 |
+| 49 | File upload and download | Yes | Yes | Yes | W2 |
 | 50 | File drag and drop | Yes | Yes | No | W2 |
-| 51 | File actions and save original | Yes | Yes | Partial | W2 |
+| 51 | File actions and save original | Yes | Yes | Yes | W2 |
 | 52 | Native directory picker | Yes | Yes | Yes | — |
 | 53 | Open file or directory in app | Yes | Yes | Yes | — |
 | 54 | Sidebar terminal | Yes | Yes | Yes | W4 |

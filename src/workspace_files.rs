@@ -5,7 +5,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, Read};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use ignore::{DirEntry, WalkBuilder};
@@ -40,6 +40,23 @@ const GIT_OUTPUT_LIMIT: usize = 64 * 1024;
 
 /// Maximum lines consumed from a `git` command's standard output.
 const GIT_LINE_LIMIT: usize = 200;
+
+/// Copy uploaded files into the workspace root by file name.
+///
+/// Returns how many files were copied. Fails on the first source that is
+/// missing, is not a regular file, or has no file name.
+pub fn copy_uploads(root: &Path, sources: &[PathBuf]) -> Result<usize, String> {
+    let mut copied = 0;
+    for source in sources {
+        let name = source.file_name().ok_or_else(|| format!("cannot upload {}: no file name", source.display()))?;
+        if !source.is_file() {
+            return Err(format!("cannot upload {}: not a file", source.display()));
+        }
+        fs::copy(source, root.join(name)).map_err(|error| format!("cannot upload {}: {error}", source.display()))?;
+        copied += 1;
+    }
+    Ok(copied)
+}
 
 /// One flattened tree row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -409,4 +426,16 @@ mod tests {
         assert!(write_file(&temp.path, "../outside", "no").is_err());
         assert!(write_file(&temp.path, "/tmp/outside", "no").is_err());
     }
+    #[test]
+    fn copy_uploads_copies_files_by_name_and_rejects_directories() {
+        let root = TempDir::new("upload-root");
+        let outside = TempDir::new("upload-src");
+        let source = outside.write("report.md", b"hello");
+        assert_eq!(copy_uploads(root.path(), std::slice::from_ref(&source)).expect("copy"), 1);
+        assert_eq!(fs::read(root.path().join("report.md")).expect("read back"), b"hello");
+        let dir = outside.dir("subdir");
+        assert!(copy_uploads(root.path(), &[dir]).is_err());
+        assert!(copy_uploads(root.path(), &[outside.path().join("missing.txt")]).is_err());
+    }
+
 }

@@ -56,6 +56,15 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                         .min_w(0.0)
                         .grow(1.0),
                 );
+            if selected && !dir {
+                let open_relative = relative.clone();
+                let save_relative = relative.clone();
+                let copy_absolute = app.inspector_root.as_ref().map(|root| root.join(&relative).display().to_string()).unwrap_or_else(|| relative.clone());
+                row_el = row_el
+                    .child(file_action(t, "Open", &format!("file-open-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.open_inspector_file(&open_relative.clone(), tx)))
+                    .child(file_action(t, "Save", &format!("file-save-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.save_inspector_file_as(&save_relative.clone(), tx)))
+                    .child(file_action(t, "Copy path", &format!("file-copy-path-{index}"), move |app: &mut App, tx: &mut rune::Tx| { tx.copy(copy_absolute.clone()); app.notify("Copied path", tx); }));
+            }
             if !dir {
                 row_el = row_el
                     .cursor(Cursor::Pointer)
@@ -73,6 +82,19 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
         .h_full()
         .min_h(0.0)
         .child(
+            row()
+                .key("inspector-files-header")
+                .w_full()
+                .h(28.0)
+                .px(8.0)
+                .gap(6.0)
+                .center_y()
+                .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
+                .child(text("Files").font(FONT_CAPTION).color(t.text_faint))
+                .child(el().grow(1.0))
+                .child(file_action(t, "Upload", "workspace-upload", |app: &mut App, tx: &mut rune::Tx| app.upload_files(tx))),
+        )
+        .child(
             col()
                 .key("inspector-tree")
                 .w_full()
@@ -82,6 +104,23 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
         )
         .child(el().h(1.0).w_full().fill(t.hairline_weak))
         .child(preview(app, t))
+}
+
+fn file_action(t: &Theme, label: &str, key: &str, on_press: impl Fn(&mut App, &mut rune::Tx) + 'static) -> El {
+    el()
+        .key(key.to_string())
+        .h(18.0)
+        .px(5.0)
+        .center()
+        .radius(3.0)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .press_on_return()
+        .on_press(on_press)
+        .child(text(label.to_string()).font(FONT_CAPTION).color(t.text_tertiary).single_line())
 }
 
 fn preview(app: &App, t: &Theme) -> El {
@@ -152,6 +191,25 @@ fn preview(app: &App, t: &Theme) -> El {
             })
             .child(text("Save").font(FONT_CAPTION).color(t.text_tertiary)),
     );
+    if app.file_image.is_some() {
+        header = header.child(
+            row()
+                .key("preview-copy-image")
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .border(1.0, t.hairline_weak)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Copy image")
+                .focusable(true)
+                .press_on_return()
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.copy_preview_image(tx))
+                .child(text("Copy image").font(FONT_CAPTION).color(t.text_tertiary)),
+        );
+    }
     header = header.child(
         row()
             .h(22.0)

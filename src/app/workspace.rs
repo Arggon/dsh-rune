@@ -120,6 +120,57 @@ impl App {
         }
     }
 
+    /// Pick files with the native chooser and copy them into the workspace.
+    pub fn upload_files(&mut self, tx: &mut Tx) {
+        let Some(root) = self.inspector_root.clone() else {
+            self.notify("The workspace file tree is not loaded", tx);
+            return;
+        };
+        let output = std::process::Command::new("zenity")
+            .args(["--file-selection", "--multiple", "--title=Upload to workspace"])
+            .output();
+        let text = match output {
+            Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout).into_owned(),
+            Ok(_) => return,
+            Err(error) => {
+                self.notify(format!("Could not open the file chooser · {error}"), tx);
+                return;
+            }
+        };
+        let sources: Vec<PathBuf> = text.lines().filter(|line| !line.trim().is_empty()).map(PathBuf::from).collect();
+        if sources.is_empty() {
+            return;
+        }
+        if self.inspector_rx.is_none() {
+            let (tx_channel, rx) = mpsc::channel();
+            self.inspector_tx = Some(tx_channel);
+            self.inspector_rx = Some(rx);
+        }
+        let (Some(upload_tx), Some(wake)) = (self.inspector_tx.clone(), self.wake.clone()) else {
+            self.notify("Panel channel is not ready", tx);
+            return;
+        };
+        self.inspector_busy = true;
+        let _ = std::thread::Builder::new()
+            .name("dsh-workspace-upload".into())
+            .spawn(move || {
+                let result = crate::workspace_files::copy_uploads(&root, &sources);
+                let _ = upload_tx.send(InspectorEvent::Uploaded { result });
+                wake();
+            });
+    }
+
+    /// Copy the previewed image to the clipboard, when an image is showing.
+    pub fn copy_preview_image(&mut self, tx: &mut Tx) {
+        let (Some(cache), Some(bytes)) = (self.image_cache.clone(), self.file_image.clone()) else {
+            self.notify("Preview an image first", tx);
+            return;
+        };
+        let image = cache.load(bytes);
+        tx.copy_image(&image);
+        self.notify("Copied image", tx);
+    }
+
     /// Open the active workspace in the desktop file manager.
     pub fn open_workspace(&mut self, tx: &mut Tx) {
         let path = self.config.workspace.display().to_string();

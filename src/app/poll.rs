@@ -272,6 +272,19 @@ impl App {
                     }
                     Err(error) => self.notify(error, tx),
                 },
+                InspectorEvent::Uploaded { result } => {
+                    self.inspector_busy = false;
+                    match result {
+                        Ok(count) => {
+                            self.inspector_root = None;
+                            self.files.clear();
+                            self.refresh_inspector();
+                            self.notify(format!("Uploaded {count} {}", if count == 1 { "file" } else { "files" }), tx);
+                        }
+                        Err(error) => self.notify(format!("Upload failed · {error}"), tx),
+                    }
+                    changed = true;
+                }
             }
         }
         let mut profile_events = Vec::new();

@@ -239,6 +239,10 @@ pub(super) enum InspectorEvent {
         relative: String,
         result: PreviewResult,
     },
+    /// Workspace upload copies finished; carries the copied count.
+    Uploaded {
+        result: Result<usize, String>,
+    },
 }
 
 /// The panel reader's loaded inventory, boxed inside [`PanelEvent::Loaded`].
