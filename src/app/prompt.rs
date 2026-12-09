@@ -316,24 +316,15 @@ impl App {
                         ProfileJob::Connector(spec) => {
                             crate::profile_config::append_connector(&patch.text, &spec)?
                         }
-                        ProfileJob::ConnectorEdit {
-                            original_server,
-                            spec,
-                        } => crate::profile_config::replace_connector(
-                            &patch.text,
-                            &original_server,
-                            &spec,
+                        ProfileJob::ConnectorEdit { original_server, spec } => crate::profile_config::replace_connector(
+                            &patch.text, &original_server, &spec,
                         )?,
                         ProfileJob::ConnectorRemove { server } => {
                             crate::profile_config::remove_connector(&patch.text, &server)?
                         }
-                        ProfileJob::ConnectorEnabled { server, enabled } => {
-                            crate::profile_config::set_connector_enabled(
-                                &patch.text,
-                                &server,
-                                enabled,
-                            )?
-                        }
+                        ProfileJob::ConnectorEnabled { server, enabled } => crate::profile_config::set_connector_enabled(
+                            &patch.text, &server, enabled,
+                        )?,
                         ProfileJob::Preset { id, plugins } => {
                             crate::profile_config::preset_override(&patch.text, &id, &plugins)?
                         }

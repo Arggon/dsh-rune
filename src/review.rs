@@ -271,7 +271,6 @@ pub fn parse_gh_auth_status(
                 let (_, rest) = line.split_once("Logged in to")?;
                 let (_, account) = rest.split_once("account ")?;
                 account
-                    .trim()
                     .split_whitespace()
                     .next()
                     .map(|token| token.trim_matches(|ch| ch == '(' || ch == ')'))

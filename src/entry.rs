@@ -3,6 +3,7 @@
 use crate::app::{App, Overlay, View};
 
 mod scenes;
+mod scenes_extra;
 
 pub use scenes::scenes;
 

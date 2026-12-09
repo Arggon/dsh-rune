@@ -264,8 +264,10 @@ mod tests {
 
     #[test]
     fn settings_reset_then_edit_unstages_and_secret_never_resets() {
-        let mut app = App::default();
-        app.settings_namespaces = Some(crate::model::fixtures::settings_namespaces());
+        let mut app = App {
+            settings_namespaces: Some(crate::model::fixtures::settings_namespaces()),
+            ..App::default()
+        };
         app.select_settings(0);
         app.toggle_settings_reset("ui-settings:mode");
         assert!(app.settings_resets.contains("ui-settings:mode"));
@@ -279,8 +281,10 @@ mod tests {
 
     #[test]
     fn permission_danger_selection_is_two_step() {
-        let mut app = App::default();
-        app.settings_namespaces = Some(vec![crate::model::fixtures::permission_namespace()]);
+        let mut app = App {
+            settings_namespaces: Some(vec![crate::model::fixtures::permission_namespace()]),
+            ..App::default()
+        };
         let mut tx = rune::Tx::default();
         app.select_permission_default("danger-full-access", &mut tx);
         assert!(app.permission_confirm_danger, "first click only arms confirmation");
@@ -290,11 +294,13 @@ mod tests {
     }
     #[test]
     fn plugin_dialog_retains_state_on_failure_and_retry_clears_it() {
-        let mut app = App::default();
-        app.plugin_field = rune::TextEdit::new("@acme/dsh-tools");
-        app.plugin_enabled_choice = false;
-        app.overlay = Overlay::InstallPlugin {
-            action: crate::dsh_state::PluginAction::Add,
+        let mut app = App {
+            plugin_field: rune::TextEdit::new("@acme/dsh-tools"),
+            plugin_enabled_choice: false,
+            overlay: Overlay::InstallPlugin {
+                action: crate::dsh_state::PluginAction::Add,
+            },
+            ..App::default()
         };
         app.fail_plugin_change(
             crate::dsh_state::PluginAction::Add,
@@ -319,8 +325,10 @@ mod tests {
 
     #[test]
     fn plugin_remove_dialog_needs_confirmation_before_submit() {
-        let mut app = App::default();
-        app.plugin_field = rune::TextEdit::new("@acme/dsh-tools");
+        let mut app = App {
+            plugin_field: rune::TextEdit::new("@acme/dsh-tools"),
+            ..App::default()
+        };
         let mut tx = rune::Tx::default();
         app.submit_plugin_dialog(crate::dsh_state::PluginAction::Remove, &mut tx);
         assert!(app.plugin_confirm_remove, "first remove submit only arms");

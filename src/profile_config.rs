@@ -84,6 +84,7 @@ struct CapturedOutput {
 }
 
 mod apply;
+mod connector_parse;
 mod entries;
 mod helpers;
 
