@@ -83,6 +83,14 @@ pub fn view(app: &App, t: &Theme) -> El {
             } else {
                 el()
             },
+        )
+        .child(
+            if app.review_tab == ReviewTab::PullRequests {
+                button(t, "GitHub sign-in", false, false)
+                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.github_sign_in(tx))
+            } else {
+                el()
+            },
         );
     let body = if app.review_tab == ReviewTab::PullRequests {
         pull_requests(app, t)

@@ -2282,6 +2282,17 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
+    /// Start the GitHub CLI sign-in flow in a terminal tab.
+    pub fn github_sign_in(&mut self, tx: &mut Tx) {
+        self.new_terminal();
+        if let Some(terminal) = self.terminals.last() {
+            let _ = terminal.write(b"gh auth login --web\n");
+        }
+        self.inspector_open = true;
+        self.inspector_tab = InspectorTab::Terminal;
+        self.notify("Complete GitHub sign-in in the terminal", tx);
+    }
+
     /// Close one terminal tab and keep the active index in range.
     pub fn close_terminal(&mut self, index: usize) {
         if index >= self.terminals.len() {
