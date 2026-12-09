@@ -263,6 +263,8 @@ pub enum Overlay {
         /// Stored revision to send with the delete.
         updated_at: Option<String>,
     },
+    /// Edit the selected workspace file.
+    FileEditor,
 }
 
 /// Live OAuth attempt shown by the connector authorization dialog.
@@ -462,6 +464,14 @@ pub struct App {
     pub environment: crate::workspace_files::Environment,
     /// Loaded preview, when a file is selected.
     pub file_preview: Option<FilePreview>,
+    /// Workspace file editor buffer.
+    pub file_editor: TextEdit,
+    /// Workspace-relative path being edited.
+    pub file_editor_path: Option<String>,
+    /// Root the edited file belongs to.
+    pub file_editor_root: Option<PathBuf>,
+    /// Save failure shown in the editor.
+    pub file_editor_error: Option<String>,
     /// Selected workspace-relative file path.
     pub selected_file: Option<String>,
     /// Root the current inspector data belongs to.
@@ -596,6 +606,10 @@ impl Default for App {
             files: Vec::new(),
             environment: crate::workspace_files::Environment::default(),
             file_preview: None,
+            file_editor: TextEdit::new(""),
+            file_editor_path: None,
+            file_editor_root: None,
+            file_editor_error: None,
             selected_file: None,
             inspector_root: None,
             inspector_busy: false,
@@ -1180,6 +1194,47 @@ impl App {
                 let _ = tx.send(InspectorEvent::Preview { relative, result });
                 wake();
             });
+    }
+
+    /// Open the selected file in a text editor overlay.
+    pub fn open_file_editor(&mut self, tx: &mut Tx) {
+        let Some(preview) = &self.file_preview else {
+            self.notify("Select a text file first", tx);
+            return;
+        };
+        if preview.truncated {
+            self.notify("Truncated previews cannot be edited safely", tx);
+            return;
+        }
+        self.file_editor = TextEdit::new(&preview.text);
+        self.file_editor_path = Some(preview.relative.clone());
+        self.file_editor_root = self
+            .inspector_root
+            .clone()
+            .or_else(|| Some(self.config.workspace.clone()));
+        self.file_editor_error = None;
+        self.overlay = Overlay::FileEditor;
+        tx.focus("file-editor", true);
+    }
+
+    /// Save the file editor buffer into the workspace.
+    pub fn save_file_editor(&mut self, tx: &mut Tx) {
+        let (Some(relative), Some(root)) =
+            (self.file_editor_path.clone(), self.file_editor_root.clone())
+        else {
+            return;
+        };
+        if let Err(error) =
+            crate::workspace_files::write_file(&root, &relative, &self.file_editor.text)
+        {
+            self.file_editor_error = Some(error);
+            return;
+        }
+        if let Some(preview) = &mut self.file_preview {
+            preview.text = self.file_editor.text.clone();
+        }
+        self.notify(format!("Saved {relative}"), tx);
+        self.overlay = Overlay::None;
     }
 
     /// Send a native command such as `/compact` through the normal composer path.

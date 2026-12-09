@@ -211,6 +211,22 @@ fn preview(app: &App, t: &Theme) -> El {
                 .color(t.warning),
         );
     }
+    header = header.child(
+        row()
+            .h(22.0)
+            .px(7.0)
+            .center()
+            .radius(4.0)
+            .border(1.0, t.hairline_weak)
+            .hover(t.hover)
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label("Edit file")
+            .focusable(true)
+            .press_on_return()
+            .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.open_file_editor(tx))
+            .child(text("Edit").font(FONT_CAPTION).color(t.text_tertiary)),
+    );
     col()
         .w_full()
         .grow(1.0)

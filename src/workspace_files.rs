@@ -229,6 +229,41 @@ pub fn read_preview(root: &Path, relative: &str, max_bytes: usize) -> Result<Pre
     })
 }
 
+/// Replace one workspace file with UTF-8 text after checking that the path stays inside the root.
+pub fn write_file(root: &Path, relative: &str, contents: &str) -> Result<(), String> {
+    let requested = Path::new(relative);
+    if relative.is_empty()
+        || requested.is_absolute()
+        || requested.components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return Err("path escapes the workspace".to_string());
+    }
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|_| "workspace folder is unavailable".to_string())?;
+    let target = canonical_root.join(requested);
+    let parent = target
+        .parent()
+        .ok_or_else(|| "file has no parent directory".to_string())?
+        .canonicalize()
+        .map_err(|_| "file directory is unavailable".to_string())?;
+    if !parent.starts_with(&canonical_root) {
+        return Err("path escapes the workspace".to_string());
+    }
+    let temp = parent.join(format!(".rune-save-{}", std::process::id()));
+    fs::write(&temp, contents)
+        .and_then(|()| fs::rename(&temp, &target))
+        .map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            format!("could not save {relative}: {error}")
+        })
+}
+
 /// Git facts shown beside the workspace tree.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Environment {
@@ -743,5 +778,19 @@ mod tests {
                 .expect("temp dir name")
                 .to_string_lossy()
         );
+    }
+
+    #[test]
+    fn writes_inside_the_workspace_and_rejects_escapes() {
+        let temp = TempDir::new("write");
+        fs::create_dir_all(temp.path.join("src")).expect("create src");
+        fs::write(temp.path.join("src/lib.rs"), "before").expect("seed file");
+        write_file(&temp.path, "src/lib.rs", "after\n").expect("write file");
+        assert_eq!(
+            fs::read_to_string(temp.path.join("src/lib.rs")).expect("read file"),
+            "after\n"
+        );
+        assert!(write_file(&temp.path, "../outside", "no").is_err());
+        assert!(write_file(&temp.path, "/tmp/outside", "no").is_err());
     }
 }

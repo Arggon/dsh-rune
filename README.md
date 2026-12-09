@@ -58,9 +58,9 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Generated plugin settings form](docs/settings-config.png) |
 
-| Profile patch | Add connector |
-| --- | --- |
-| ![Validated profile patch editor](docs/profile-editor.png) | ![MCP connector form](docs/connector-form.png) |
+| Profile patch | Add connector | File editor |
+| --- | --- | --- |
+| ![Validated profile patch editor](docs/profile-editor.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
 
 ## What works
 
@@ -95,7 +95,8 @@ This is a community client, not an official DeepSeek product. See
 - **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The
   trajectory derives turns, steps, tool calls, durations, and token usage from the persisted
   event stream; statistics aggregate wall time, tool time, cache reads, and output speed.
-- **Inspector.** A right panel opens workspace files (gitignore-aware, with bounded previews),
+- **Inspector.** A right panel opens workspace files (gitignore-aware, with bounded previews
+  and an Edit action that saves UTF-8 text atomically after a workspace path check),
   timeline reports and goals, the session event log, and an environment card with git facts,
   subagents, team tasks, and background jobs.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,
@@ -147,7 +148,7 @@ The living, complete checklist is [docs/parity.md](docs/parity.md).
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
 | Chat, Trajectory, Statistics | Native tabs over the same events | Token streaming when the SDK exposes deltas |
-| Workspace files | Inspector tree and bounded previews | Editing, uploads, file references |
+| Workspace files | Inspector tree, bounded previews, and atomic text editing | Uploads and file references |
 | Timeline | Goals and plugin timeline reports | Full timeline tree and controls |
 | Session log | Bounded, newest-first event list | Filtering and export |
 | Environment | Branch, worktree, diff counts, subagents, tasks, jobs | Connector accounts and remote environments |

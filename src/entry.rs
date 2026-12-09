@@ -59,6 +59,13 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
     } else if event.is_command('k') {
         app.overlay = Overlay::Actions;
         true
+    } else if event.is_command('s') {
+        if matches!(app.overlay, Overlay::FileEditor) {
+            app.save_file_editor(tx);
+            true
+        } else {
+            false
+        }
     } else if event.is_command('f') {
         tx.focus("session-search", true);
         true
@@ -217,6 +224,20 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.settings_tab = crate::app::SettingsTab::Config;
             app.select_settings(0);
             app.overlay = Overlay::Settings;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("file-editor", |app| {
+            app.session = fixtures::chat();
+            app.inspector_open = true;
+            app.file_preview = Some(crate::app::FilePreview {
+                relative: "apps/rune/src/main.rs".into(),
+                text: "fn main() {\n    run();\n}\n".into(),
+                truncated: false,
+            });
+            app.file_editor = rune::TextEdit::new("fn main() {\n    run();\n}\n");
+            app.file_editor_path = Some("apps/rune/src/main.rs".into());
+            app.file_editor_root = Some(app.config.workspace.clone());
+            app.overlay = Overlay::FileEditor;
             app.phase = RuntimePhase::Idle;
         }),
         ("settings-models", |app| {

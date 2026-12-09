@@ -29,7 +29,69 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
             title,
             updated_at,
         } => delete_schedule(t, id, title, updated_at.as_deref(), layer),
+        Overlay::FileEditor => file_editor(app, t, layer),
     }
+}
+
+fn file_editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let path = app.file_editor_path.clone().unwrap_or_default();
+    let input = rune::text_input(&app.file_editor, FONT_CODE)
+        .key("file-editor")
+        .label("File contents")
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(10.0)
+        .w_full()
+        .min_h(420.0)
+        .on_edit(|app: &mut App| &mut app.file_editor);
+    let mut body = col().w_full().padding(20.0).gap(8.0).child(
+        text(path)
+            .font(FONT_CODE)
+            .color(t.text_tertiary)
+            .single_line()
+            .truncate(),
+    );
+    body = body.child(
+        row()
+            .w_full()
+            .padding(8.0)
+            .radius(RADIUS_MD)
+            .fill(t.code_bg)
+            .border(1.0, t.hairline_weak)
+            .child(input),
+    );
+    if let Some(error) = &app.file_editor_error {
+        body = body.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
+    }
+    body = body.child(
+        text("Ctrl+S saves. Saves replace the file in place after a workspace path check.")
+            .font(FONT_CAPTION)
+            .color(t.text_faint),
+    );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, "Save", true, false).on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                app.save_file_editor(tx);
+            }),
+        );
+    Dialog::new("file-editor-dialog", "Edit file")
+        .open(true)
+        .modal(true)
+        .width(760.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
 }
 
 fn delete_schedule(
