@@ -147,7 +147,7 @@ impl Bridge {
         name: &str,
         time_zone: Option<&str>,
     ) -> u64 {
-        self.prompt_blocks(session_id, text, Some((mime, data, name)), None, time_zone, None)
+        self.prompt_blocks(session_id, text, &[(mime, data, name)], &[], time_zone, None)
     }
 
     /// Submit a prompt with either or both attachment kinds.
@@ -155,16 +155,16 @@ impl Bridge {
         &self,
         session_id: &str,
         text: &str,
-        image: Option<(&str, &str, &str)>,
-        file_receipt: Option<&str>,
+        images: &[(&str, &str, &str)],
+        file_receipts: &[&str],
         time_zone: Option<&str>,
         agent_preset: Option<&str>,
     ) -> u64 {
         let mut blocks = vec![json!({ "type": "text", "text": text })];
-        if let Some((mime, data, name)) = image {
+        for (mime, data, name) in images {
             blocks.push(json!({ "type": "image", "mimeType": mime, "data": data, "name": name }));
         }
-        if let Some(receipt) = file_receipt {
+        for receipt in file_receipts {
             blocks.push(json!({ "type": "file", "receiptId": receipt }));
         }
         let mut params = json!({

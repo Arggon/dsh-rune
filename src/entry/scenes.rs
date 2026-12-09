@@ -277,21 +277,16 @@ pub fn scenes() -> &'static [Scene] {
         ("attachment", |app| {
             app.session = fixtures::chat();
             app.draft = rune::TextEdit::new("Explain this diagram");
-            app.attachment = Some(crate::app::ImageAttachment {
-                name: "diagram.png".into(),
-                mime: "image/png".into(),
-                data: "AAAA".into(),
-            });
+            app.attachments = vec![
+                crate::app::StagedAttachment::Image(crate::app::ImageAttachment { name: "diagram.png".into(), mime: "image/png".into(), data: "AAAA".into() }),
+                crate::app::StagedAttachment::Image(crate::app::ImageAttachment { name: "chart.png".into(), mime: "image/png".into(), data: "BBBB".into() }),
+            ];
             app.phase = RuntimePhase::Idle;
         }),
         ("attachment-file", |app| {
             app.session = fixtures::chat();
             app.draft = rune::TextEdit::new("Summarize this report");
-            app.file_attachment = Some(crate::app::FileAttachment {
-                name: "report.pdf".into(),
-                receipt_id: "receipt-fixture".into(),
-                bytes: 184_320,
-            });
+            app.attachments = vec![crate::app::StagedAttachment::File(crate::app::FileAttachment { name: "report.pdf".into(), receipt_id: "receipt-fixture".into(), bytes: 184_320 })];
             app.phase = RuntimePhase::Idle;
         }),
         ("attach-file", |app| {

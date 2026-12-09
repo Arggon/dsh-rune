@@ -84,80 +84,79 @@ impl App {
 
     /// Read one image path into a staged attachment.
     pub fn attach_image(&mut self, tx: &mut Tx) {
-        let input = self.attachment_path.text.trim();
+        let input = self.attachment_path.text.trim().to_string();
         if input.is_empty() {
             self.attachment_error = Some("Enter an image path".into());
             return;
         }
-        let path = input
-            .strip_prefix("~/")
-            .and_then(|rest| {
-                std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(rest))
-            })
-            .unwrap_or_else(|| std::path::PathBuf::from(input));
-        let mime = match path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(str::to_ascii_lowercase)
-            .as_deref()
-        {
-            Some("png") => "image/png",
-            Some("jpg" | "jpeg") => "image/jpeg",
-            Some("webp") => "image/webp",
-            Some("gif") => "image/gif",
-            _ => {
-                self.attachment_error = Some("Use a PNG, JPEG, WebP, or GIF image".into());
-                return;
-            }
-        };
-        let bytes = match std::fs::read(&path) {
+        let path = expand_home(&input);
+        self.attach_image_path(&path, tx);
+    }
+
+    /// Pick one image with the native chooser and stage it.
+    pub fn pick_attach_image(&mut self, tx: &mut Tx) {
+        match pick_paths(true) {
+            Ok(paths) if !paths.is_empty() => self.attach_image_path(&paths[0].clone(), tx),
+            Ok(_) => {}
+            Err(error) => self.attachment_error = Some(error),
+        }
+    }
+
+    /// Stage one image file at `path`.
+    pub fn attach_image_path(&mut self, path: &std::path::Path, tx: &mut Tx) {
+        let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) => {
                 self.attachment_error = Some(format!("Could not read the image · {error}"));
                 return;
             }
         };
-        if bytes.len() > 10 * 1024 * 1024 {
-            self.attachment_error = Some("Images must be 10 MiB or smaller".into());
-            return;
+        match stage_image_bytes(path, &bytes) {
+            Ok(image) => {
+                self.attachments.push(StagedAttachment::Image(image));
+                self.attachment_error = None;
+                self.overlay = Overlay::None;
+                self.notify("Image attached", tx);
+                tx.focus("composer", true);
+            }
+            Err(error) => self.attachment_error = Some(error),
         }
-        self.attachment = Some(ImageAttachment {
-            name: path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or("image")
-                .to_string(),
-            mime: mime.to_string(),
-            data: base64_encode(&bytes),
-        });
-        self.file_attachment = None;
-        self.attachment_error = None;
-        self.overlay = Overlay::None;
-        self.notify("Image attached", tx);
-        tx.focus("composer", true);
     }
 
-    /// Drop the staged attachment.
-    pub fn clear_attachment(&mut self, tx: &mut Tx) {
-        self.attachment = None;
-        self.file_attachment = None;
+    /// Drop one staged attachment by position.
+    pub fn remove_attachment(&mut self, index: usize, tx: &mut Tx) {
+        if index < self.attachments.len() {
+            self.attachments.remove(index);
+        }
         tx.instant();
     }
 
     /// Upload one non-image file for the next prompt.
     pub fn attach_file(&mut self, tx: &mut Tx) {
-        let input = self.attach_file_path.text.trim();
+        let input = self.attach_file_path.text.trim().to_string();
         if input.is_empty() {
             self.attach_file_error = Some("Enter a file path".into());
             return;
         }
-        let path = input
-            .strip_prefix("~/")
-            .and_then(|rest| {
-                std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(rest))
-            })
-            .unwrap_or_else(|| std::path::PathBuf::from(input));
-        let bytes = match std::fs::read(&path) {
+        let path = expand_home(&input);
+        self.attach_file_path(&path, tx);
+    }
+
+    /// Pick files with the native chooser and queue their uploads.
+    pub fn pick_attach_files(&mut self, tx: &mut Tx) {
+        match pick_paths(false) {
+            Ok(paths) => {
+                for path in &paths {
+                    self.attach_file_path(path, tx);
+                }
+            }
+            Err(error) => self.attach_file_error = Some(error),
+        }
+    }
+
+    /// Queue one file at `path` for upload as a staged attachment.
+    pub fn attach_file_path(&mut self, path: &std::path::Path, tx: &mut Tx) {
+        let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) => {
                 self.attach_file_error = Some(format!("Could not read the file · {error}"));
@@ -168,27 +167,36 @@ impl App {
             self.attach_file_error = Some("Files must be 10 MiB or smaller".into());
             return;
         }
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("file")
-            .to_string();
+        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("file").to_string();
         if self.session.id.is_empty() {
             self.session.id = crate::entry::mint_session_id();
             self.session.workspace = self.config.workspace.display().to_string();
             self.session.status = RunStatus::Idle;
         }
-        if let Some(bridge) = &self.bridge {
-            let data = base64_encode(&bytes);
-            self.file_upload_request = Some(bridge.upload_file(&self.session.id, &name, &data));
-            self.pending_file_name = Some(name.clone());
-            self.attach_file_error = None;
-            self.attachment = None;
-            self.file_attachment = None;
-            self.overlay = Overlay::None;
-            self.notify("Uploading file…", tx);
-        } else {
+        if self.bridge.is_none() {
             self.attach_file_error = Some("The runtime is not running".into());
+            return;
+        }
+        self.file_upload_queue.push_back((name, base64_encode(&bytes)));
+        self.attach_file_error = None;
+        self.overlay = Overlay::None;
+        self.notify("Uploading file…", tx);
+        self.start_next_file_upload();
+    }
+
+    /// Start the next queued file upload when none is in flight.
+    pub(super) fn start_next_file_upload(&mut self) {
+        if self.file_upload_request.is_some() {
+            return;
+        }
+        let Some((name, data)) = self.file_upload_queue.pop_front() else {
+            return;
+        };
+        if let Some(bridge) = &self.bridge {
+            self.file_upload_request = Some(bridge.upload_file(&self.session.id, &name, &data));
+            self.pending_file_name = Some(name);
+        } else {
+            self.file_upload_queue.push_front((name, data));
         }
     }
 
@@ -542,9 +550,55 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     }
 }
 
+/// Expand a leading ~/ in a user-typed path.
+fn expand_home(input: &str) -> std::path::PathBuf {
+    input.strip_prefix("~/").and_then(|rest| std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(rest))).unwrap_or_else(|| std::path::PathBuf::from(input))
+}
+
+/// Pick one image or many files with the native chooser.
+fn pick_paths(single_image: bool) -> Result<Vec<std::path::PathBuf>, String> {
+    let mut cmd = std::process::Command::new("zenity");
+    cmd.args(["--file-selection", "--title=Attach"]);
+    if !single_image {
+        cmd.args(["--multiple", "--separator=\n"]);
+    }
+    let output = cmd.output().map_err(|error| format!("Could not open the file chooser · {error}"))?;
+    if !output.status.success() {
+        return Ok(Vec::new());
+    }
+    let picked = String::from_utf8_lossy(&output.stdout).into_owned();
+    Ok(picked.lines().filter(|line| !line.trim().is_empty()).map(std::path::PathBuf::from).collect())
+}
+
+/// Validate and stage image bytes read from `path`.
+pub(super) fn stage_image_bytes(path: &std::path::Path, bytes: &[u8]) -> Result<ImageAttachment, String> {
+    let mime = match path.extension().and_then(|ext| ext.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        _ => return Err("Use a PNG, JPEG, WebP, or GIF image".to_string()),
+    };
+    if bytes.len() > 10 * 1024 * 1024 {
+        return Err("Images must be 10 MiB or smaller".to_string());
+    }
+    Ok(ImageAttachment { name: path.file_name().and_then(|name| name.to_str()).unwrap_or("image").to_string(), mime: mime.to_string(), data: base64_encode(bytes) })
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stage_image_bytes_validates_mime_size_and_name() {
+        let png = stage_image_bytes(std::path::Path::new("/tmp/diagram.PNG"), &[1, 2, 3]).expect("png stage");
+        assert_eq!(png.mime, "image/png");
+        assert_eq!(png.name, "diagram.PNG");
+        assert!(!png.data.is_empty());
+        assert!(stage_image_bytes(std::path::Path::new("notes.txt"), &[1]).is_err());
+        assert!(stage_image_bytes(std::path::Path::new("big.jpg"), &vec![0u8; 10 * 1024 * 1024 + 1]).is_err());
+    }
 
     #[test]
     fn diagnostics_include_origin_but_never_cookie_or_token() {

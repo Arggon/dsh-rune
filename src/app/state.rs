@@ -241,10 +241,8 @@ pub struct App {
     pub feedback_note: TextEdit,
     /// Selected feedback category.
     pub feedback_category: Option<String>,
-    /// Image staged for the next prompt.
-    pub attachment: Option<ImageAttachment>,
-    /// Uploaded file staged for the next prompt.
-    pub file_attachment: Option<FileAttachment>,
+    /// Attachments staged for the next prompt, in staging order.
+    pub attachments: Vec<StagedAttachment>,
     /// Attach-image path draft.
     pub attachment_path: TextEdit,
     /// Attach-image validation error.
@@ -255,8 +253,9 @@ pub struct App {
     pub attach_file_error: Option<String>,
     pub(super) file_upload_request: Option<u64>,
     pub(super) pending_file_name: Option<String>,
-    pub(super) pending_attachment: Option<ImageAttachment>,
-    pub(super) pending_file_attachment: Option<FileAttachment>,
+    /// File uploads queued behind the in-flight upload, as (name, base64 data).
+    pub(super) file_upload_queue: std::collections::VecDeque<(String, String)>,
+    pub(super) pending_attachments: Vec<StagedAttachment>,
     /// Identity of the displayed queued prompt.
     pub(crate) queued_id: Option<String>,
     /// Queued-prompt editor draft.
@@ -545,16 +544,15 @@ impl Default for App {
             workspace_rename_target: None,
             feedback_note: TextEdit::new(""),
             feedback_category: None,
-            attachment: None,
-            file_attachment: None,
+            attachments: Vec::new(),
             attachment_path: TextEdit::new(""),
             attachment_error: None,
             attach_file_path: TextEdit::new(""),
             attach_file_error: None,
             file_upload_request: None,
             pending_file_name: None,
-            pending_attachment: None,
-            pending_file_attachment: None,
+            file_upload_queue: std::collections::VecDeque::new(),
+            pending_attachments: Vec::new(),
             queued_id: None,
             queued_edit: TextEdit::new(""),
             queued_edit_item: None,

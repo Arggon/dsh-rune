@@ -67,8 +67,7 @@ impl App {
         self.feedback_action_request = None;
         self.pending_cwd = None;
         self.pending_prompt = None;
-        self.pending_attachment = None;
-        self.pending_file_attachment = None;
+        self.pending_attachments = Vec::new();
         self.session_tab = SessionTab::Chat;
         self.set_activity_drill_down(ActivityDrillDown::Overview);
     }

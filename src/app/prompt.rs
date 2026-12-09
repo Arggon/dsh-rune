@@ -275,7 +275,7 @@ impl App {
     /// Send the composer contents as the next prompt.
     pub fn send(&mut self, tx: &mut Tx) {
         let text = self.draft.text.trim().to_string();
-        if text.is_empty() && self.attachment.is_none() && self.file_attachment.is_none() {
+        if text.is_empty() && self.attachments.is_empty() {
             return;
         }
         if !self.phase.is_ready() {
@@ -296,8 +296,7 @@ impl App {
             let request = bridge.set_working_directory(&self.session.id, &cwd);
             self.cwd_request = Some(request);
             self.pending_prompt = Some(text.clone());
-            self.pending_attachment = self.attachment.take();
-            self.pending_file_attachment = self.file_attachment.take();
+            self.pending_attachments = std::mem::take(&mut self.attachments);
             self.session.queued = Some(text);
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
@@ -309,8 +308,7 @@ impl App {
             let request = bridge.resume(&self.session.id);
             self.resume_request = Some(request);
             self.pending_prompt = Some(text.clone());
-            self.pending_attachment = self.attachment.take();
-            self.pending_file_attachment = self.file_attachment.take();
+            self.pending_attachments = std::mem::take(&mut self.attachments);
             self.session.queued = Some(text);
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
@@ -318,9 +316,8 @@ impl App {
             tx.scroll_to_bottom("transcript");
             return;
         }
-        let attachment = self.attachment.take();
-        let file_attachment = self.file_attachment.take();
-        self.dispatch_prompt(text.clone(), attachment, file_attachment, tx);
+        let attachments = std::mem::take(&mut self.attachments);
+        self.dispatch_prompt(text.clone(), attachments, tx);
         if busy {
             self.session.queued = Some(text);
         }
@@ -372,8 +369,7 @@ impl App {
     pub(super) fn dispatch_prompt(
         &mut self,
         text: String,
-        attachment: Option<ImageAttachment>,
-        file_attachment: Option<FileAttachment>,
+        attachments: Vec<StagedAttachment>,
         tx: &mut Tx,
     ) {
         let current_id = self.session.id.clone();
@@ -381,13 +377,8 @@ impl App {
             return;
         }
         if let Some(bridge) = &self.bridge {
-            let image = attachment.as_ref().map(|attachment| {
-                (
-                    attachment.mime.as_str(),
-                    attachment.data.as_str(),
-                    attachment.name.as_str(),
-                )
-            });
+            let images: Vec<(&str, &str, &str)> = attachments.iter().filter_map(|staged| match staged { StagedAttachment::Image(image) => Some((image.mime.as_str(), image.data.as_str(), image.name.as_str())), StagedAttachment::File(_) => None }).collect();
+            let receipts: Vec<&str> = attachments.iter().filter_map(|staged| match staged { StagedAttachment::File(file) => Some(file.receipt_id.as_str()), StagedAttachment::Image(_) => None }).collect();
             let preset = if self.session.turns.is_empty() {
                 self.staged_preset.clone()
             } else {
@@ -397,10 +388,8 @@ impl App {
                 bridge.prompt_blocks(
                     &self.session.id,
                     &text,
-                    image,
-                    file_attachment
-                        .as_ref()
-                        .map(|file| file.receipt_id.as_str()),
+                    &images,
+                    &receipts,
                     None,
                     preset.as_deref(),
                 ),

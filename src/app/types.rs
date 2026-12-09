@@ -540,6 +540,15 @@ pub struct FileAttachment {
     pub bytes: u64,
 }
 
+/// One staged attachment for the next prompt, image or uploaded file.
+#[derive(Clone, Debug)]
+pub enum StagedAttachment {
+    /// An inline image attachment.
+    Image(ImageAttachment),
+    /// An uploaded file attachment.
+    File(FileAttachment),
+}
+
 /// One structured question batch from the runtime.
 #[derive(Clone, Debug)]
 pub struct QuestionRequest {

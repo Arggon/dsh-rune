@@ -210,7 +210,8 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
   选中的名称；`/goal`、`/plan`、`/compact` 与 `/permission` 在运行时列出它们时走该
   斜杠命令路径。图片路径会把 PNG、JPEG、WebP 或 GIF 暂存给下一条提示词；
   输入 `@` 会补全工作区相对路径。Attach file 会把非图片文件上传到 Host 并暂存 receipt，
-  用于持久化文件块。
+  用于持久化文件块。可以同时暂存多张图片和多个文件，各自带移除控件，
+  Browse… 打开系统 Zenity 选择器。
 - **系统托盘。** 系统托盘图标提供 Show window、Hide to tray、New window 与 Quit。关闭主窗口会隐藏而不是退出，激活图标会恢复窗口。
   有回合运行时退出会先请求确认。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
@@ -264,7 +265,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
 部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 
-对齐计数：84 Yes / 26 Partial / 10 No，共 120 行。
+对齐计数：85 Yes / 25 Partial / 10 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |

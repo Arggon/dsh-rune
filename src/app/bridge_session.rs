@@ -257,8 +257,7 @@ impl App {
                         self.needs_resume = false;
                         self.awaiting_turn = false;
                         self.pending_prompt = None;
-                        self.pending_attachment = None;
-                        self.pending_file_attachment = None;
+                        self.pending_attachments = Vec::new();
                         self.overlay = Overlay::None;
                         self.view = View::Session;
                         self.set_activity_drill_down(ActivityDrillDown::Overview);
@@ -335,11 +334,11 @@ impl App {
                     if receipt.is_empty() {
                         self.notify("File upload returned no receipt", tx);
                     } else {
-                        self.file_attachment = Some(FileAttachment {
+                        self.attachments.push(StagedAttachment::File(FileAttachment {
                             name: name.clone(),
                             receipt_id: receipt,
                             bytes,
-                        });
+                        }));
                         self.notify(format!("{name} attached"), tx);
                     }
                 }
@@ -347,6 +346,7 @@ impl App {
                     self.notify(format!("File upload · {error}"), tx);
                 }
             }
+            self.start_next_file_upload();
             return true;
         }
         if Some(id) == self.cwd_request {
@@ -354,9 +354,8 @@ impl App {
             match result {
                 Ok(_) => {
                     if let Some(text) = self.pending_prompt.take() {
-                        let attachment = self.pending_attachment.take();
-                        let file = self.pending_file_attachment.take();
-                        self.dispatch_prompt(text, attachment, file, tx);
+                        let attachments = std::mem::take(&mut self.pending_attachments);
+                        self.dispatch_prompt(text, attachments, tx);
                     }
                 }
                 Err(error) => {
@@ -375,9 +374,8 @@ impl App {
                 Ok(_) => {
                     self.needs_resume = false;
                     if let Some(text) = self.pending_prompt.take() {
-                        let attachment = self.pending_attachment.take();
-                        let file = self.pending_file_attachment.take();
-                        self.dispatch_prompt(text, attachment, file, tx);
+                        let attachments = std::mem::take(&mut self.pending_attachments);
+                        self.dispatch_prompt(text, attachments, tx);
                     }
                 }
                 Err(error) => {

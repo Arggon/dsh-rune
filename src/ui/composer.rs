@@ -184,51 +184,46 @@ fn reference_menu(app: &App, t: &Theme) -> Option<El> {
 }
 
 fn attachment_chip(app: &App, t: &Theme) -> El {
-    let (name, bytes) = if let Some(file) = &app.file_attachment {
-        (file.name.clone(), Some(file.bytes))
-    } else if let Some(image) = &app.attachment {
-        (image.name.clone(), None)
-    } else {
+    if app.attachments.is_empty() {
         return el();
-    };
-    row()
-        .key("composer-attachment")
-        .h(24.0)
-        .px(6.0)
-        .gap(4.0)
-        .center_y()
-        .radius(6.0)
-        .border(1.0, t.hairline_weak)
-        .fill(t.panel)
-        .child(rune::icon(&icons::CLOUD_UPLOAD, 12.0).color(t.accent))
-        .child(
-            text(name)
-                .font(FONT_CAPTION)
-                .color(t.text_secondary)
-                .max_w(140.0)
-                .single_line()
-                .truncate(),
-        )
-        .child(
-            text(bytes.map(|bytes| format!(" · {}", size_label(bytes))).unwrap_or_default())
-                .font(FONT_CAPTION)
-                .color(t.text_faint),
-        )
-        .child(
-            el()
-                .key("composer-attachment-remove")
-                .size(16.0, 16.0)
-                .center()
-                .radius(3.0)
-                .hover(t.hover)
-                .cursor(Cursor::Pointer)
-                .role("button")
-                .label("Remove attachment")
-                .focusable(true)
-                .press_on_return()
-                .on_press(|app: &mut App, tx: &mut Tx| app.clear_attachment(tx))
-                .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
-        )
+    }
+    let mut bar = row().key("composer-attachments").gap(4.0).center_y();
+    for (index, staged) in app.attachments.iter().enumerate() {
+        let (name, bytes) = match staged {
+            crate::app::StagedAttachment::Image(image) => (image.name.clone(), None),
+            crate::app::StagedAttachment::File(file) => (file.name.clone(), Some(file.bytes)),
+        };
+        bar = bar.child(
+            row()
+                .key(format!("composer-attachment-{index}"))
+                .h(24.0)
+                .px(6.0)
+                .gap(4.0)
+                .center_y()
+                .radius(6.0)
+                .border(1.0, t.hairline_weak)
+                .fill(t.panel)
+                .child(rune::icon(&icons::CLOUD_UPLOAD, 12.0).color(t.accent))
+                .child(text(name).font(FONT_CAPTION).color(t.text_secondary).max_w(140.0).single_line().truncate())
+                .child(text(bytes.map(|bytes| format!(" · {}", size_label(bytes))).unwrap_or_default()).font(FONT_CAPTION).color(t.text_faint))
+                .child(
+                    el()
+                        .key(format!("composer-attachment-remove-{index}"))
+                        .size(16.0, 16.0)
+                        .center()
+                        .radius(3.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label("Remove attachment")
+                        .focusable(true)
+                        .press_on_return()
+                        .on_press(move |app: &mut App, tx: &mut Tx| app.remove_attachment(index, tx))
+                        .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
+                ),
+        );
+    }
+    bar
 }
 
 fn size_label(bytes: u64) -> String {

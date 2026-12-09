@@ -139,6 +139,10 @@ pub(super) fn attach_file(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
+            button(t, "Browse…", false, false)
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.pick_attach_files(tx)),
+        )
+        .child(
             button(t, "Upload", true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.attach_file(tx)),
         );
@@ -194,6 +198,10 @@ pub(super) fn attach_image(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .child(
             button(t, "Cancel", false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, "Browse…", false, false)
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.pick_attach_image(tx)),
         )
         .child(
             button(t, "Attach", true, false)

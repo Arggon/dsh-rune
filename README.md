@@ -235,7 +235,8 @@ This is a community client, not an official DeepSeek product. See
   `/compact`, and `/permission` run through that slash-command path when the runtime lists
   them. Image paths stage a PNG, JPEG, WebP, or GIF for the next prompt; typing `@`
   completes workspace-relative file paths. Attach file uploads a non-image file to the Host
-  and stages its receipt for a durable file block.
+  and stages its receipt for a durable file block. Several images and files can be staged
+  together, each with its own remove control, and Browse… opens the native Zenity chooser.
 - **System tray.** A tray icon exposes Show window, Hide to tray, New window, and Quit.
   Closing the main window hides it instead of exiting, and activating the icon restores it.
   Quitting while a turn is active asks for confirmation first.
@@ -302,7 +303,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 84 Yes / 26 Partial / 10 No across 120 rows.
+Parity counts: 85 Yes / 25 Partial / 10 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
