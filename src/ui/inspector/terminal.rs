@@ -157,7 +157,7 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                 ),
         );
     };
-    let font = TextStyle::new(10.5, 420.0).lh(13.0).mono();
+    let font = t.terminal_font;
     let mut grid = col().w_full().gap(0.0).padding(6.0);
     for (row_index, line) in screen.lines.iter().enumerate() {
         let cursor = screen

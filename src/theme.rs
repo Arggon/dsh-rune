@@ -9,7 +9,7 @@
 
 #![allow(dead_code)]
 
-use rune::{Color, Curve, Easing, Spring, TextStyle};
+use rune::{Color, Curve, Easing, Family, Spring, TextStyle};
 use rune_kit::Kit;
 
 /// Window page behind the inset content card.
@@ -115,6 +115,13 @@ pub struct Theme {
     pub bubble: Color,
     pub scrim: Color,
 
+    /// Conversation text style, from the per-role font settings.
+    pub text_font: TextStyle,
+    /// Code and tool-output style, from the per-role font settings.
+    pub code_font: TextStyle,
+    /// Sidebar terminal style, from the per-role font settings.
+    pub terminal_font: TextStyle,
+
     pub syntax_keyword: Color,
     pub syntax_string: Color,
     pub syntax_type: Color,
@@ -166,6 +173,9 @@ impl Theme {
                 code_inline: c("#ffffff0f"),
                 bubble: c("#2c2c2e"),
                 scrim: Color::BLACK.alpha(0.60),
+                text_font: FONT_BODY,
+                code_font: FONT_CODE,
+                terminal_font: TextStyle::new(10.5, 420.0).lh(13.0).mono(),
                 syntax_keyword: token("syntax-keyword"),
                 syntax_string: token("syntax-string"),
                 syntax_type: token("syntax-type"),
@@ -206,6 +216,9 @@ impl Theme {
                 code_inline: c("#0000000d"),
                 bubble: c("#edf0f4"),
                 scrim: Color::BLACK.alpha(0.40),
+                text_font: FONT_BODY,
+                code_font: FONT_CODE,
+                terminal_font: TextStyle::new(10.5, 420.0).lh(13.0).mono(),
                 syntax_keyword: token("syntax-keyword"),
                 syntax_string: token("syntax-string"),
                 syntax_type: token("syntax-type"),
@@ -221,6 +234,21 @@ impl Theme {
         rune_theme_opencode::kit(self.dark)
     }
 
+    /// Conversation text style at one size and family.
+    pub fn text_style(size: f32, family: Family) -> TextStyle {
+        TextStyle::new(size, 440.0).lh(size * 1.6).family(family)
+    }
+
+    /// Code style at one size and family.
+    pub fn code_style(size: f32, family: Family) -> TextStyle {
+        TextStyle::new(size, 440.0).lh(size * 20.0 / 13.0).family(family)
+    }
+
+    /// Terminal style at one size and family.
+    pub fn terminal_style(size: f32, family: Family) -> TextStyle {
+        TextStyle::new(size, 420.0).lh(size * 13.0 / 10.5).family(family)
+    }
+
     /// The appearance follows the window unless an explicit scheme is selected.
     pub fn resolve(scheme: crate::model::ColorScheme, system_dark: bool) -> Self {
         Self::new(match scheme {
@@ -228,5 +256,51 @@ impl Theme {
             crate::model::ColorScheme::Light => false,
             crate::model::ColorScheme::Dark => true,
         })
+    }
+}
+
+/// Resolve a stored font-family choice to a framework family.
+///
+/// Named families need a static name in the framework, so only the catalog
+/// choices resolve by name; anything else falls back to the role default.
+pub fn resolve_family(stored: &str, fallback: Family) -> Family {
+    match stored {
+        "" => fallback,
+        "sans" => Family::Sans,
+        "mono" => Family::Mono,
+        "system-mono" => Family::SystemMono,
+        "Inter" => Family::Named("Inter"),
+        "IBM Plex Mono" => Family::Named("IBM Plex Mono"),
+        "JetBrains Mono" => Family::Named("JetBrains Mono"),
+        _ => fallback,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_font_defaults_match_the_rune_baselines() {
+        let theme = Theme::new(true);
+        assert_eq!(theme.text_font, FONT_BODY);
+        assert_eq!(theme.code_font, FONT_CODE);
+        assert_eq!(theme.terminal_font.size, 10.5);
+    }
+
+    #[test]
+    fn resolve_family_maps_catalog_choices_and_falls_back() {
+        assert_eq!(resolve_family("", Family::Mono), Family::Mono);
+        assert_eq!(resolve_family("sans", Family::Mono), Family::Sans);
+        assert_eq!(resolve_family("system-mono", Family::Sans), Family::SystemMono);
+        assert_eq!(resolve_family("Inter", Family::Sans), Family::Named("Inter"));
+        assert_eq!(resolve_family("Comic Sans", Family::Mono), Family::Mono);
+    }
+
+    #[test]
+    fn role_styles_scale_line_height_with_size() {
+        assert_eq!(Theme::text_style(20.0, Family::Sans).line_height, 32.0);
+        assert_eq!(Theme::code_style(13.0, Family::Mono), FONT_CODE);
+        assert_eq!(Theme::terminal_style(21.0, Family::Mono).line_height, 26.0);
     }
 }

@@ -44,6 +44,91 @@ pub struct SessionState {
     /// Accent preset index.
     #[serde(default)]
     pub accent: u8,
+    /// Conversation text font size in points.
+    #[serde(default = "default_text_font_size")]
+    pub font_text_size: f32,
+    /// Code font size in points.
+    #[serde(default = "default_code_font_size")]
+    pub font_code_size: f32,
+    /// Sidebar terminal font size in points.
+    #[serde(default = "default_terminal_font_size")]
+    pub font_terminal_size: f32,
+    /// Conversation text family choice; empty keeps the built-in sans.
+    #[serde(default)]
+    pub font_text_family: String,
+    /// Code family choice; empty keeps the built-in mono.
+    #[serde(default)]
+    pub font_code_family: String,
+    /// Sidebar terminal family choice; empty keeps the built-in mono.
+    #[serde(default)]
+    pub font_terminal_family: String,
+}
+
+/// One configurable font role: conversation text, code, or the sidebar terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontRole {
+    /// Conversation content text.
+    Text,
+    /// Code blocks, inline code, and tool output.
+    Code,
+    /// The sidebar terminal.
+    Terminal,
+}
+
+impl FontRole {
+    /// Settings row label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Text => "Text font",
+            Self::Code => "Code font",
+            Self::Terminal => "Terminal font",
+        }
+    }
+
+    /// Accepted size range in points, mirroring the Web ui-theme ranges.
+    pub fn range(self) -> (f32, f32) {
+        match self {
+            Self::Text => (10.0, 22.0),
+            Self::Code => (10.0, 16.0),
+            Self::Terminal => (10.0, 20.0),
+        }
+    }
+
+    /// Default size: the Web text default, and the Rune code/terminal baselines.
+    pub fn default_size(self) -> f32 {
+        match self {
+            Self::Text => 14.0,
+            Self::Code => 13.0,
+            Self::Terminal => 10.5,
+        }
+    }
+}
+
+/// Font family choices offered in settings, as (label, stored value) pairs.
+///
+/// Named families resolve only through this catalog because the framework
+/// family type holds a static name; an unlisted stored value falls back to
+/// the role default.
+pub const FONT_FAMILY_CHOICES: &[(&str, &str)] = &[
+    ("Default", ""),
+    ("Sans", "sans"),
+    ("Mono", "mono"),
+    ("System mono", "system-mono"),
+    ("Inter", "Inter"),
+    ("IBM Plex Mono", "IBM Plex Mono"),
+    ("JetBrains Mono", "JetBrains Mono"),
+];
+
+fn default_text_font_size() -> f32 {
+    FontRole::Text.default_size()
+}
+
+fn default_code_font_size() -> f32 {
+    FontRole::Code.default_size()
+}
+
+fn default_terminal_font_size() -> f32 {
+    FontRole::Terminal.default_size()
 }
 
 fn enabled() -> bool {
@@ -75,6 +160,12 @@ impl Default for SessionState {
             inspector_width: default_inspector_width(),
             drafts: std::collections::BTreeMap::new(),
             accent: 0,
+            font_text_size: default_text_font_size(),
+            font_code_size: default_code_font_size(),
+            font_terminal_size: default_terminal_font_size(),
+            font_text_family: String::new(),
+            font_code_family: String::new(),
+            font_terminal_family: String::new(),
         }
     }
 }
@@ -141,6 +232,57 @@ impl SessionState {
         };
         self.save();
         marked
+    }
+
+    /// Font size for one role, clamped to its accepted range.
+    pub fn font_size(&self, role: FontRole) -> f32 {
+        let (min, max) = role.range();
+        let stored = match role {
+            FontRole::Text => self.font_text_size,
+            FontRole::Code => self.font_code_size,
+            FontRole::Terminal => self.font_terminal_size,
+        };
+        stored.clamp(min, max)
+    }
+
+    /// Step one role font size by `delta` points, clamped, and persist.
+    pub fn bump_font_size(&mut self, role: FontRole, delta: f32) {
+        let (min, max) = role.range();
+        let next = (self.font_size(role) + delta).clamp(min, max);
+        match role {
+            FontRole::Text => self.font_text_size = next,
+            FontRole::Code => self.font_code_size = next,
+            FontRole::Terminal => self.font_terminal_size = next,
+        }
+        self.save();
+    }
+
+    /// Stored family choice for one role.
+    pub fn font_family(&self, role: FontRole) -> &str {
+        match role {
+            FontRole::Text => &self.font_text_family,
+            FontRole::Code => &self.font_code_family,
+            FontRole::Terminal => &self.font_terminal_family,
+        }
+    }
+
+    /// Display label for one role family choice.
+    pub fn font_family_label(&self, role: FontRole) -> &'static str {
+        let stored = self.font_family(role);
+        FONT_FAMILY_CHOICES.iter().find(|(_, value)| *value == stored).map(|(label, _)| *label).unwrap_or("Default")
+    }
+
+    /// Advance one role family to the next catalog choice, wrapping, and persist.
+    pub fn cycle_font_family(&mut self, role: FontRole) {
+        let stored = self.font_family(role).to_string();
+        let index = FONT_FAMILY_CHOICES.iter().position(|(_, value)| *value == stored).unwrap_or(0);
+        let next = FONT_FAMILY_CHOICES[(index + 1) % FONT_FAMILY_CHOICES.len()].1.to_string();
+        match role {
+            FontRole::Text => self.font_text_family = next,
+            FontRole::Code => self.font_code_family = next,
+            FontRole::Terminal => self.font_terminal_family = next,
+        }
+        self.save();
     }
 
     /// Toggle a pin and persist.
@@ -230,6 +372,36 @@ mod tests {
         assert_eq!(row_dot(RunStatus::Starting, true), RowDot::Running);
         assert_eq!(row_dot(RunStatus::Idle, true), RowDot::Unread);
         assert_eq!(row_dot(RunStatus::Idle, false), RowDot::None);
+    }
+
+    #[test]
+    fn font_roles_clamp_to_web_ranges_and_cycle_families() {
+        let mut state = SessionState::default();
+        assert_eq!(state.font_size(FontRole::Text), 14.0);
+        assert_eq!(state.font_size(FontRole::Code), 13.0);
+        assert_eq!(state.font_size(FontRole::Terminal), 10.5);
+        state.font_code_size = 99.0;
+        assert_eq!(state.font_size(FontRole::Code), 16.0);
+        state.bump_font_size(FontRole::Code, 1.0);
+        assert_eq!(state.font_code_size, 16.0);
+        state.bump_font_size(FontRole::Text, -100.0);
+        assert_eq!(state.font_size(FontRole::Text), 10.0);
+        assert_eq!(state.font_family_label(FontRole::Terminal), "Default");
+        state.cycle_font_family(FontRole::Terminal);
+        assert_eq!(state.font_family(FontRole::Terminal), "sans");
+        for _ in 0..FONT_FAMILY_CHOICES.len() - 1 {
+            state.cycle_font_family(FontRole::Terminal);
+        }
+        assert_eq!(state.font_family(FontRole::Terminal), "");
+    }
+
+    #[test]
+    fn state_without_font_fields_loads_role_defaults() {
+        let state: SessionState = serde_json::from_str("{\"pinned\":[\"s\"]}").expect("legacy state");
+        assert_eq!(state.font_text_size, 14.0);
+        assert_eq!(state.font_code_size, 13.0);
+        assert_eq!(state.font_terminal_size, 10.5);
+        assert!(state.font_text_family.is_empty());
     }
 
     #[test]

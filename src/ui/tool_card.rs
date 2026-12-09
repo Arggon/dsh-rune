@@ -5,7 +5,7 @@ use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::model::ToolStatus;
-use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_UI_MED, RADIUS_LG, RADIUS_MD, Theme};
+use crate::theme::{FONT_CAPTION, FONT_UI_MED, RADIUS_LG, RADIUS_MD, Theme};
 
 /// Generic tool row variant, mirroring the Web TOOL_VARIANTS table.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -155,7 +155,7 @@ pub fn tool_card(
         .child(variant_chip(t, classify_tool(name)))
         .child(
             text(summary)
-                .font(FONT_CODE)
+                .font(t.code_font)
                 .color(t.text_faint)
                 .single_line()
                 .truncate()
@@ -207,7 +207,7 @@ pub fn tool_card(
             body = body.child(section_label(t, "Error"));
             body = body.child(
                 text(error.to_string())
-                    .font(FONT_CODE)
+                    .font(t.code_font)
                     .color(t.danger)
                     .wrap()
                     .padding(10.0)
@@ -238,7 +238,7 @@ fn diff_block(t: &Theme, lines: &[(DiffKind, String)]) -> El {
             DiffKind::Removed => ("-", t.danger),
             DiffKind::Context => (" ", t.text_secondary),
         };
-        block = block.child(text(format!("{prefix}{line}")).font(FONT_CODE).color(color).single_line());
+        block = block.child(text(format!("{prefix}{line}")).font(t.code_font).color(color).single_line());
     }
     block
 }
@@ -301,7 +301,7 @@ fn code_block(t: &Theme, body: &str) -> El {
         .border(1.0, t.hairline_weak)
         .child(
             text(body.to_string())
-                .font(FONT_CODE)
+                .font(t.code_font)
                 .color(t.text_secondary)
                 .wrap(),
         )

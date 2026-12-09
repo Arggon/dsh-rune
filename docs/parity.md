@@ -76,7 +76,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 54 | Sidebar terminal | Yes | Yes | Yes | W4 |
 | 55 | Multiple terminal tabs | Yes | Yes | Yes | — |
 | 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Yes | — |
-| 57 | Session terminal settings | Yes | Yes | Partial | W4 |
+| 57 | Session terminal settings | Yes | Yes | Yes | W4 |
 | 58 | Right-sidebar docking and resizing | Yes | Yes | Yes | — |
 | 59 | Floating session panel | Yes | Yes | Yes | W5 |
 | 60 | Split and dock layout customization | Yes | Yes | No | W5 |
@@ -178,6 +178,9 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 - Row 10 stays Partial: sharing needs either an SDK remote-connection program
   (a gateway share endpoint plus client flow) or an owner equivalence
   definition for what a Rune share link must do; neither exists yet.
+- Row 40 stays Partial, matching Web and Desktop: Rune now has accent presets
+  and per-role font size and family, but custom palette editing and density
+  settings beyond fonts remain; the row is closed-for-parity at Partial.
 - Row 60 stays No: split and dock layout customization is an open fork between
   porting a dock framework (`dockkit`-style) and keeping the fixed layout with
   more presets; no toggle is faked in the meantime.

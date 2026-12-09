@@ -4,7 +4,7 @@ use rune::{El, col, row, text};
 use rune_kit::Dialog;
 
 use crate::app::Overlay;
-use crate::theme::{FONT_BODY, Theme};
+use crate::theme::Theme;
 
 use super::button;
 
@@ -15,7 +15,7 @@ pub(super) fn plan_preview(t: &Theme, title: &str, markdown: &str, layer: &mut V
         .padding(20.0)
         .gap(8.0)
         .scroll(rune::ScrollSpec::default())
-        .child(text(markdown.to_string()).font(FONT_BODY).color(t.text).wrap());
+        .child(text(markdown.to_string()).font(t.text_font).color(t.text).wrap());
     let footer = row()
         .w_full()
         .padding(12.0)

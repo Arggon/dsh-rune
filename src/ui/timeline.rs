@@ -265,13 +265,13 @@ fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str) -> El {
     let segments = crate::model::references::reference_segments(prompt, &known);
     let bubble = col().max_w(BUBBLE_MAX_W).fill(t.bubble).radius(RADIUS_XL).padding(12.0);
     if segments.len() == 1 {
-        return row().key(format!("user-{id}")).w_full().justify_end().child(bubble.child(text(prompt.to_string()).font(crate::theme::FONT_BUBBLE).color(t.text).wrap()));
+        return row().key(format!("user-{id}")).w_full().justify_end().child(bubble.child(text(prompt.to_string()).font(t.text_font).color(t.text).wrap()));
     }
     let mut body = bubble;
     for segment in &segments {
         match segment {
             crate::model::references::Segment::Text(body_text) => {
-                body = body.child(text(body_text.clone()).font(crate::theme::FONT_BUBBLE).color(t.text).wrap());
+                body = body.child(text(body_text.clone()).font(t.text_font).color(t.text).wrap());
             }
             crate::model::references::Segment::Reference(path) => {
                 let owned = path.clone();
@@ -649,7 +649,7 @@ fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     .radius(RADIUS_XL)
                     .padding(12.0)
                     .opacity(0.6)
-                    .child(text(prompt.to_string()).font(crate::theme::FONT_BUBBLE).color(t.text).wrap()),
+                    .child(text(prompt.to_string()).font(t.text_font).color(t.text).wrap()),
             ),
         )
         .child(footer)

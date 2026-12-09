@@ -6,7 +6,7 @@
 use rune::{El, col, text};
 
 use crate::model::provisional::LiveAttempt;
-use crate::theme::{FONT_BODY, FONT_THOUGHT, Theme};
+use crate::theme::{FONT_THOUGHT, Theme};
 
 /// Render one live attempt inside its running turn, or `None` when it holds
 /// no non-whitespace text or reasoning yet.
@@ -39,7 +39,7 @@ pub fn provisional_row(t: &Theme, live: &LiveAttempt) -> Option<El> {
             col()
                 .w_full()
                 .opacity(0.8)
-                .child(text(prose).font(FONT_BODY).color(t.text).wrap()),
+                .child(text(prose).font(t.text_font).color(t.text).wrap()),
         );
     }
     Some(block)

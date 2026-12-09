@@ -7,6 +7,7 @@ use rune::{TextEdit, Tx, Waker};
 
 use crate::model::{RunStatus, Session};
 use crate::runtime::{Bridge, Options};
+use crate::session_state::FontRole;
 use crate::theme::Theme;
 
 use super::types::*;
@@ -31,7 +32,32 @@ impl App {
                 theme.accent_hover = hover;
             }
         }
+        let state = &self.session_state;
+        theme.text_font = Theme::text_style(
+            state.font_size(FontRole::Text),
+            crate::theme::resolve_family(state.font_family(FontRole::Text), rune::Family::Sans),
+        );
+        theme.code_font = Theme::code_style(
+            state.font_size(FontRole::Code),
+            crate::theme::resolve_family(state.font_family(FontRole::Code), rune::Family::Mono),
+        );
+        theme.terminal_font = Theme::terminal_style(
+            state.font_size(FontRole::Terminal),
+            crate::theme::resolve_family(state.font_family(FontRole::Terminal), rune::Family::Mono),
+        );
         theme
+    }
+
+    /// Step one per-role font size and persist it.
+    pub fn bump_font_size(&mut self, role: FontRole, delta: f32, tx: &mut Tx) {
+        self.session_state.bump_font_size(role, delta);
+        tx.instant();
+    }
+
+    /// Advance one per-role font family choice and persist it.
+    pub fn cycle_font_family(&mut self, role: FontRole, tx: &mut Tx) {
+        self.session_state.cycle_font_family(role);
+        tx.instant();
     }
 
     /// Switch the accent preset and persist it.

@@ -34,6 +34,9 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
         accents = accents.child(accent_button(t, app.session_state.accent, index, color));
     }
     page = page.child(accents);
+    for role in [crate::session_state::FontRole::Text, crate::session_state::FontRole::Code, crate::session_state::FontRole::Terminal] {
+        page = page.child(font_role_row(app, t, role));
+    }
     page = page.child(
         row()
             .w_full()
@@ -283,6 +286,22 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
             ),
     );
     page.child(detail_row(t, "Active profile", "sdk", false))
+}
+
+
+/// One per-role font row: size stepper and family cycle.
+fn font_role_row(app: &App, t: &Theme, role: crate::session_state::FontRole) -> El {
+    let size = app.session_state.font_size(role);
+    let size_label = if size.fract() == 0.0 { format!("{size:.0} px") } else { format!("{size:.1} px") };
+    row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(text(role.label()).font(FONT_UI_MED).color(t.text).grow(1.0))
+        .child(text(size_label).font(FONT_CAPTION).color(t.text_faint))
+        .child(button(t, "-", false, false).on_press(move |app: &mut App, tx: &mut rune::Tx| app.bump_font_size(role, -1.0, tx)))
+        .child(button(t, "+", false, false).on_press(move |app: &mut App, tx: &mut rune::Tx| app.bump_font_size(role, 1.0, tx)))
+        .child(button(t, app.session_state.font_family_label(role), false, false).on_press(move |app: &mut App, tx: &mut rune::Tx| app.cycle_font_family(role, tx)))
 }
 
 fn accent_button(t: &Theme, current: u8, index: u8, color: rune::Color) -> El {
