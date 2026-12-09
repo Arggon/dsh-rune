@@ -89,18 +89,18 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | # | Feature | Web | Desktop | Rune | Wave |
 | --- | --- | --- | --- | --- | --- |
 | 65 | General settings | Yes | Yes | Partial | C1 |
-| 66 | Plugin settings forms | Yes | Yes | Partial | C2 |
+| 66 | Plugin settings forms | Yes | Yes | Yes | — |
 | 67 | Provider and model configuration | Yes | Yes | Partial | C3 |
 | 68 | API keys and credentials | Yes | Yes | Yes | — |
 | 69 | DeepSeek account sign-in and sign-out | Yes | Yes | Yes | — |
 | 70 | Plan, usage, and billing links | Yes | Yes | Yes | — |
 | 71 | Account notifications | Yes | Yes | Partial | C3 |
-| 72 | Permission defaults | Yes | Yes | Partial | C1 |
-| 73 | Agent-loop settings | Yes | Yes | No | C2 |
-| 74 | Shell settings | Yes | Yes | No | C2 |
-| 75 | Subagent settings | Yes | Yes | No | C2 |
-| 76 | Web search and fetch settings | Yes | Yes | No | C2 |
-| 77 | Session-log upload setting | Yes | Yes | No | C2 |
+| 72 | Permission defaults | Yes | Yes | Yes | — |
+| 73 | Agent-loop settings | Yes | Yes | Yes | — |
+| 74 | Shell settings | Yes | Yes | Partial | C2 |
+| 75 | Subagent settings | Yes | Yes | Yes | — |
+| 76 | Web search and fetch settings | Yes | Yes | Yes | — |
+| 77 | Session-log upload setting | Yes | Yes | Yes | — |
 | 78 | Plugin manager: install, retry, compose | Yes | Yes | Partial | P1 |
 | 79 | Plugin versions and update checks | Yes | Yes | Partial | P1 |
 | 80 | Plugin market discovery | Yes | Yes | Partial | P2 |
