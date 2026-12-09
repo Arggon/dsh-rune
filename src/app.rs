@@ -294,6 +294,10 @@ pub enum Overlay {
     AttachImage,
     /// Attach one non-image file to the next prompt.
     AttachFile,
+    /// About DSH Rune and the active runtime.
+    About,
+    /// Confirm quitting while work is active.
+    ConfirmQuit,
     /// Edit one queued prompt.
     EditQueued {
         /// Queued message identity.
@@ -2317,6 +2321,16 @@ impl App {
     pub fn notify(&mut self, message: impl Into<String>, tx: &mut Tx) {
         self.toast = Some((message.into(), self.now + 4.0));
         tx.instant();
+    }
+
+    /// Quit immediately when idle; confirm first while a turn is active.
+    pub fn request_quit(&mut self, tx: &mut Tx) {
+        if matches!(self.session.status, RunStatus::Running) || self.awaiting_turn {
+            self.overlay = Overlay::ConfirmQuit;
+            tx.instant();
+        } else {
+            tx.quit();
+        }
     }
 
     /// Answer the open approval and show the next queued one.

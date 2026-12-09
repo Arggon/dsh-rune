@@ -71,6 +71,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![失败轮次上的 Retry 操作](docs/retry.png) |
 
+| 关于 DSH Rune |
+| --- |
+| ![显示版本与运行时路径的 About 面板](docs/about.png) |
+
 ## 已实现
 
 - **磁盘上的会话。** 在后台线程解码
@@ -120,7 +124,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **设置。** General、Models、Permissions、Plugins、Config、Account、Runtime 与 Profile
   页面覆盖外观、路径、当前路由、来自 `presets/list` 的只读 agent preset 清单、权限状态、
   插件计数、生成的配置表单、账户状态与余额、浏览器登录、本地登出、账户通知，以及启动诊断。
-  审批与轮次失败的桌面通知可以开关；General 可以浏览选择工作区目录，或在桌面文件管理器中打开。
+  审批与轮次失败的桌面通知可以开关；About 显示运行时与构建路径，轮次运行时 Quit 会先确认。
+  General 可以浏览选择工作区目录，或在桌面文件管理器中打开。
 - **技能。** Skills 页面列出 Host 技能注册表，显示名称、路由描述、来源、provider 与
   model/user 调用标记；发现范围跟随当前工作区。
 - **连接器。** 已配置的 MCP client 条目出现在 Plugins 下，显示服务器名、传输方式、命令或
@@ -240,6 +245,7 @@ node --import tsx/esm apps/cli/src/bin.ts --profile sdk \
 | `Ctrl+Shift+T` | Trajectory 标签 |
 | `Ctrl+Shift+K` | 分叉当前会话 |
 | `Ctrl+Shift+L` | 技能清单 |
+| `Ctrl+Q` | 退出；轮次运行时先确认 |
 | `Ctrl+Shift+S` | Statistics 标签 |
 | `Ctrl+Shift+X` | 终端标签 |
 | `Enter` | 发送 |

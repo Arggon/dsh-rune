@@ -138,8 +138,8 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | --- | --- | --- | --- | --- | --- |
 | 103 | Native window and quit lifecycle | n/a | Yes | Partial | D1 |
 | 104 | Close-to-tray and tray menu | n/a | Yes | No | D1 |
-| 105 | Quit interruption confirmation | n/a | Yes | No | D1 |
-| 106 | About panel | n/a | Yes | No | D1 |
+| 105 | Quit interruption confirmation | n/a | Yes | Partial | D1 |
+| 106 | About panel | n/a | Yes | Yes | — |
 | 107 | Auto-update install and restart | n/a | Yes | No | D1 |
 | 108 | CLI command install and repair | n/a | Yes | No | D2 |
 | 109 | Deep links (`dsh://`) | n/a | Yes | No | D2 |

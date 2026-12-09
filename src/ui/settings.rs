@@ -211,6 +211,16 @@ fn settings_general(app: &App, t: &Theme) -> El {
             page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
         }
     }
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(text("About").font(FONT_UI_MED).color(t.text).grow(1.0))
+            .child(
+                button(t, "About DSH Rune", false, false)
+                    .on_press(|app: &mut App| app.overlay = Overlay::About),
+            ),
+    );
     page.child(detail_row(t, "Active profile", "sdk", false))
 }
 

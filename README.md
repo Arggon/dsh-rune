@@ -74,6 +74,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Retry action on a failed turn](docs/retry.png) |
 
+| About DSH Rune |
+| --- |
+| ![About panel with version and runtime paths](docs/about.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -263,6 +267,7 @@ shown in the transcript with actionable copy; the raw provider detail is not hid
 | `Ctrl+Shift+T` | Trajectory tab |
 | `Ctrl+Shift+K` | Fork the current session |
 | `Ctrl+Shift+L` | Skills inventory |
+| `Ctrl+Q` | Quit; confirms while a turn runs |
 | `Ctrl+Shift+S` | Statistics tab |
 | `Ctrl+Shift+X` | Terminal tab |
 | `Enter` | Send |

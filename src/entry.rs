@@ -47,6 +47,9 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         app.new_session();
         tx.instant();
         true
+    } else if event.is_command('q') {
+        app.request_quit(tx);
+        true
     } else if event.is_command('b') {
         app.sidebar_open = !app.sidebar_open;
         true
@@ -355,6 +358,11 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
                     text: "The model request failed: connection reset".into(),
                 });
             }
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("about", |app| {
+            app.session = fixtures::chat();
+            app.overlay = Overlay::About;
             app.phase = RuntimePhase::Idle;
         }),
         ("queued", |app| {
