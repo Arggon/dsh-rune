@@ -58,6 +58,68 @@ pub fn copy_uploads(root: &Path, sources: &[PathBuf]) -> Result<usize, String> {
     Ok(copied)
 }
 
+/// How a document preview can be rendered at full fidelity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RenderKind {
+    /// Open the file itself through a file tab.
+    Direct,
+    /// Convert to PDF first, then open the conversion.
+    Convert,
+}
+
+/// Classify a path by extension for rendered browser preview.
+pub fn render_kind(path: &Path) -> Option<RenderKind> {
+    let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default().to_ascii_lowercase();
+    match extension.as_str() {
+        "pdf" | "html" | "htm" | "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "avif" => Some(RenderKind::Direct),
+        "doc" | "docx" | "odt" | "rtf" | "xls" | "xlsx" | "ods" | "ppt" | "pptx" | "odp" => Some(RenderKind::Convert),
+        _ => None,
+    }
+}
+
+/// Resolve a workspace-relative render source inside `root`.
+pub fn render_source(root: &Path, relative: &str) -> Result<PathBuf, String> {
+    let requested = Path::new(relative);
+    if relative.is_empty() || requested.is_absolute() || requested.components().any(|component| matches!(component, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
+        return Err("path escapes the workspace".to_string());
+    }
+    let canonical_root = root.canonicalize().map_err(|_| "workspace folder is unavailable".to_string())?;
+    let target = canonical_root.join(requested).canonicalize().map_err(|_| "file not found".to_string())?;
+    if target == canonical_root || !target.starts_with(&canonical_root) {
+        return Err("path escapes the workspace".to_string());
+    }
+    if !target.is_file() {
+        return Err("not a file".to_string());
+    }
+    Ok(target)
+}
+
+/// Build a file URL for `path`, percent-encoding unsafe bytes.
+pub fn file_url(path: &Path) -> String {
+    let mut url = String::from("file://");
+    for byte in path.to_string_lossy().bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => url.push(byte as char),
+            _ => url.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    url
+}
+
+/// Convert a document to PDF in a fresh temp directory and return its path.
+///
+/// The caller owns the temp directory and removes it when done with the file.
+pub fn converted_pdf(path: &Path) -> Result<PathBuf, String> {
+    let dir = std::env::temp_dir().join(format!("dsh-rune-render-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|duration| duration.as_nanos()).unwrap_or_default()));
+    fs::create_dir_all(&dir).map_err(|_| "cannot prepare the rendered preview".to_string())?;
+    let output = Command::new("libreoffice").args(["--headless", "--convert-to", "pdf", "--outdir"]).arg(&dir).arg(path).stdin(Stdio::null()).output().map_err(|_| "LibreOffice is not available".to_string())?;
+    if !output.status.success() {
+        let _ = fs::remove_dir_all(&dir);
+        return Err("cannot render this document".to_string());
+    }
+    fs::read_dir(&dir).map_err(|_| "cannot read the rendered preview".to_string())?.filter_map(Result::ok).map(|entry| entry.path()).find(|candidate| candidate.extension().is_some_and(|ext| ext == "pdf")).ok_or_else(|| "LibreOffice produced no PDF".to_string())
+}
+
 /// One flattened tree row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileEntry {
@@ -436,6 +498,24 @@ mod tests {
         let dir = outside.dir("subdir");
         assert!(copy_uploads(root.path(), &[dir]).is_err());
         assert!(copy_uploads(root.path(), &[outside.path().join("missing.txt")]).is_err());
+    }
+
+    #[test]
+    fn render_kind_and_file_url_cover_documents() {
+        assert_eq!(render_kind(Path::new("a.PDF")), Some(RenderKind::Direct));
+        assert_eq!(render_kind(Path::new("a.html")), Some(RenderKind::Direct));
+        assert_eq!(render_kind(Path::new("a.docx")), Some(RenderKind::Convert));
+        assert_eq!(render_kind(Path::new("a.rs")), None);
+        assert_eq!(file_url(Path::new("/work/my docs/a b.pdf")), "file:///work/my%20docs/a%20b.pdf");
+    }
+
+    #[test]
+    fn render_source_stays_inside_the_workspace() {
+        let root = TempDir::new("render-root");
+        root.write("docs/report.pdf", b"%PDF");
+        assert!(render_source(root.path(), "docs/report.pdf").expect("resolve").ends_with("docs/report.pdf"));
+        assert!(render_source(root.path(), "../escape.pdf").is_err());
+        assert!(render_source(root.path(), "docs").is_err());
     }
 
 }

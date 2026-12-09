@@ -500,6 +500,18 @@ impl App {
         self.view = View::Browser;
     }
 
+    /// Open a local file in a fresh browser tab rooted at `roots`.
+    pub fn open_browser_file(&mut self, path: &std::path::Path, roots: Vec<String>) {
+        self.ensure_browser();
+        let Some(host) = self.browser.as_mut() else { return };
+        let url = crate::workspace_files::file_url(path);
+        let tab = host.open_tab_with_roots(&url, roots, false);
+        self.browser_tab = Some(tab);
+        self.browser_url = TextEdit::new(url);
+        self.view = View::Browser;
+        host.set_visible_tabs(&[tab]);
+    }
+
     /// Open a fresh browser tab.
     pub fn new_browser_tab(&mut self, tx: &mut Tx) {
         self.ensure_browser();

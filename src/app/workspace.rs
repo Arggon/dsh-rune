@@ -171,6 +171,49 @@ impl App {
         self.notify("Copied image", tx);
     }
 
+    /// Render the previewed document at full fidelity in the browser.
+    pub fn render_inspector_file(&mut self, relative: &str, tx: &mut Tx) {
+        use crate::workspace_files::RenderKind;
+        let Some(root) = self.inspector_root.clone() else {
+            self.notify("The workspace file tree is not loaded", tx);
+            return;
+        };
+        let Some(kind) = crate::workspace_files::render_kind(std::path::Path::new(relative)) else {
+            self.notify("This file has no rendered preview", tx);
+            return;
+        };
+        let target = match crate::workspace_files::render_source(&root, relative) {
+            Ok(target) => target,
+            Err(error) => {
+                self.notify(error, tx);
+                return;
+            }
+        };
+        match kind {
+            RenderKind::Direct => {
+                self.open_browser_file(&target, vec![root.display().to_string()]);
+            }
+            RenderKind::Convert => {
+                if self.inspector_rx.is_none() {
+                    let (tx_channel, rx) = mpsc::channel();
+                    self.inspector_tx = Some(tx_channel);
+                    self.inspector_rx = Some(rx);
+                }
+                let (Some(convert_tx), Some(wake)) = (self.inspector_tx.clone(), self.wake.clone()) else {
+                    self.notify("Panel channel is not ready", tx);
+                    return;
+                };
+                let _ = std::thread::Builder::new()
+                    .name("dsh-render-preview".into())
+                    .spawn(move || {
+                        let result = crate::workspace_files::converted_pdf(&target);
+                        let _ = convert_tx.send(InspectorEvent::Rendered { result });
+                        wake();
+                    });
+            }
+        }
+    }
+
     /// Open the active workspace in the desktop file manager.
     pub fn open_workspace(&mut self, tx: &mut Tx) {
         let path = self.config.workspace.display().to_string();

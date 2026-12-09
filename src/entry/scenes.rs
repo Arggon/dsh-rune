@@ -49,6 +49,13 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::PlanPreview { title: "Ship the watchdog".into(), markdown: "# Ship the watchdog\n\n1. Add the silence timer.\n2. Reconnect with backoff.\n3. Cover it with a regression test.".into() };
             app.phase = RuntimePhase::Idle;
         }),
+        ("document-preview", |app| {
+            app.session = fixtures::chat();
+            app.inspector_open = true;
+            app.files = fixtures::panel_files();
+            app.file_preview = Some(crate::app::FilePreview { relative: "docs/report.pdf".into(), text: "Quarterly report\nRevenue grew 12 percent.\n".into(), truncated: false });
+            app.phase = RuntimePhase::Idle;
+        }),
         ("references", |app| {
             app.session = fixtures::chat();
             app.files = fixtures::panel_files();

@@ -58,3 +58,13 @@ Counts are unchanged by this phase: 75 Yes / 33 Partial / 12 No.
 | --- | --- | --- |
 | 116 Remote connection and access | Partial | Gateway backend behind the `Backend` seam (`runtime/remote/`): `/connect` exchange storing one whole cookie pair, unary envelopes, mux streams, `$events` answers. Profiles store at `<home>/rune/remote-profiles.json` (0600 file, 0700 dir on save, loose file refused on load, cookie redacted from Debug and diagnostics), env precedence `DSH_RUNE_REMOTE_URL`/`DSH_RUNE_REMOTE_TOKEN` over the stored active profile over local stdio, loopback-only plaintext refusal in `remote_profile::validate_origin`, and Settings > Runtime connection UI (`settings-runtime` scene, `docs/runtime.png`). Live: exchange, Ready, session/list, resume snapshot, and prompt roundtrip passed. Partial because these methods have no gateway remote and answer typed-unsupported: `session/working-directory/set`, `presets/set-default`, `presets/composition`, `connectors/authorize`, `connectors/cancel-authorization`, `connectors/sign-out`, and cwd-form `skills/list`; private-CA hosts are unsupported (webpki roots only) and pairing dies on host restart (manual re-pair). |
 | 119 Session lock and multi-client coordination | Partial | One host owns sessions for many clients: two gateway clients against one host exchanged live fan-out (client B received 17 session events after client A prompted). A second host process on the same home read the held session fine (passive follow) and received `session/writer-held` with `{sessionId}` details when it prompted; Rune maps that onto a held state that disables prompt/retry/rename/queue and labels the sidebar row, while reading continues. First-answer-wins answering is implemented (`$events/result`, `Event::ApprovalCancelled` silent dismissal for the loser) from the gateway stream protocol. Partial because the both-orders contention run and replacement-generation replay were not live-proven: they need a credentialed fixture raising real approval waterfalls. |
+## Phase C appendix (2026-12-09)
+
+Row 47 decision: a rendered preview is full-fidelity rendering in the embedded
+Browser view. Direct files (PDF, HTML, images) open as `file://` tabs rooted
+at the workspace (`render_source` refuses paths outside it); Office documents
+convert to PDF on a worker thread (`converted_pdf`) and open from their temp
+directory root. The inspector keeps its extracted-text preview as the fallback,
+and images also render inline through the image cache. Row 47 therefore closes
+to Yes under that definition; an inline rendered document pane inside the
+inspector remains the named gap if a stricter reading is required later.

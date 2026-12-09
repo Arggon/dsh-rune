@@ -272,6 +272,14 @@ impl App {
                     }
                     Err(error) => self.notify(error, tx),
                 },
+                InspectorEvent::Rendered { result } => match result {
+                    Ok(path) => {
+                        let roots = path.parent().map(|parent| vec![parent.display().to_string()]).unwrap_or_default();
+                        self.open_browser_file(&path, roots);
+                        changed = true;
+                    }
+                    Err(error) => self.notify(format!("Render failed · {error}"), tx),
+                },
                 InspectorEvent::Uploaded { result } => {
                     self.inspector_busy = false;
                     match result {

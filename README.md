@@ -211,8 +211,9 @@ This is a community client, not an official DeepSeek product. See
 - **Inspector.** A right panel opens workspace files (gitignore-aware, with bounded previews,
   Open in the desktop application, and an Edit action that saves UTF-8 text atomically after a
   workspace path check; Save writes a copy through the native save dialog; dragging its edge
-  resizes the dock; PDFs and Office/HTML documents render
-  text previews through pdftotext or LibreOffice and images through Rune's image cache), and an
+  resizes the dock; PDFs and Office/HTML documents show extracted-text previews and
+  render at full fidelity in the browser through Render, and images show through Rune's
+  image cache), and an
   Environment tab with git facts, a Goals section holding the active goal and plugin timeline
   reports, subagents that open their child session in a new window, team tasks, and background
   jobs. The session log lives in Activity (see Session views).
@@ -301,7 +302,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 83 Yes / 27 Partial / 10 No across 120 rows.
+Parity counts: 84 Yes / 26 Partial / 10 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
@@ -518,7 +519,9 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - Provider routes come from the composed profile; edits to `cordis.patch.yml` need a profile
   refresh (the panels' Refresh button), not a client restart.
 - Inspector previews are bounded: text previews cap at 64 KiB, while PDF and Office/HTML
-  documents show extracted text and images show through the image cache. Edit saves UTF-8
+  documents show extracted text in the inspector and render fully in the browser through
+  Render (Office files convert to PDF on a worker first). Images show through the image
+  cache. Edit saves UTF-8
   text atomically after a workspace path check, and Save a copy writes through the native
   save dialog. The tree respects `.gitignore` and skips noise directories.
 - Remote hosts connect through the Host gateway: paste the printed `dsh web` URL in
@@ -558,6 +561,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   into the next prompt and files upload to the Host for a durable file block. The embedded
   browser pane needs its Chromium engine sidecar configured; see
   [browser-engine.md](docs/browser-engine.md). The workspace editor, PTY, and file preview
-  are text-first, and PDFs and Office documents preview as extracted text.
+  are text-first; PDFs and Office documents preview as extracted text in the inspector
+  and render fully in the browser through Render.
 - One runtime serves one window. New windows are separate Rune processes, each with its own
   runtime, so a second client on the same `$DSH_HOME` is subject to the session lock.

@@ -172,6 +172,26 @@ fn preview(app: &App, t: &Theme) -> El {
             })
             .child(text("Open").font(FONT_CAPTION).color(t.text_tertiary)),
     );
+    if crate::workspace_files::render_kind(std::path::Path::new(&preview.relative)).is_some() {
+        let render_relative = preview.relative.clone();
+        header = header.child(
+            row()
+                .key("preview-render")
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .border(1.0, t.hairline_weak)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Render in browser")
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| app.render_inspector_file(&render_relative, tx))
+                .child(text("Render").font(FONT_CAPTION).color(t.text_tertiary)),
+        );
+    }
     let save_relative = preview.relative.clone();
     header = header.child(
         row()

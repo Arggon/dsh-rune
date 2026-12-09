@@ -66,7 +66,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 44 | Workspace default marker | Yes | Yes | Yes | — |
 | 45 | Workspace file tree | Yes | Yes | Yes | — |
 | 46 | File previews | Yes | Yes | Yes | — |
-| 47 | Office, PDF, HTML, and image previews | Yes | Yes | Partial | W2 |
+| 47 | Office, PDF, HTML, and image previews | Yes | Yes | Yes | W2 |
 | 48 | File editing and saving | Yes | Yes | Yes | — |
 | 49 | File upload and download | Yes | Yes | Yes | W2 |
 | 50 | File drag and drop | Yes | Yes | No | W2 |

@@ -243,6 +243,10 @@ pub(super) enum InspectorEvent {
     Uploaded {
         result: Result<usize, String>,
     },
+    /// A document conversion for rendered preview finished.
+    Rendered {
+        result: Result<PathBuf, String>,
+    },
 }
 
 /// The panel reader's loaded inventory, boxed inside [`PanelEvent::Loaded`].
