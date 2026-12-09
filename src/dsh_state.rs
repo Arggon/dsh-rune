@@ -259,6 +259,52 @@ fn write_state_file(path: &Path, value: &Value) -> Result<(), String> {
     fs::rename(&temp, path).map_err(|_| "cannot replace workspace store".to_string())
 }
 
+/// Rename one workspace in the Host store.
+pub fn rename_workspace(home: &Path, id: &str, title: &str) -> Result<(), String> {
+    let file = home.join("storages").join("workspace.json");
+    let mut value = read_state_file(&file).ok_or_else(|| "workspace store is unavailable".to_string())?;
+    if !unit_matches(&value, "workspace", &[2]) {
+        return Err("workspace store has an unsupported format".to_string());
+    }
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("a workspace needs a title".to_string());
+    }
+    let row = value
+        .pointer_mut("/tables/workspaces")
+        .and_then(Value::as_object_mut)
+        .and_then(|rows| rows.get_mut(id))
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| "workspace not found".to_string())?;
+    row.insert("title".to_string(), Value::String(title.to_string()));
+    write_state_file(&file, &value)
+}
+
+/// Remove one workspace from the Host store and its global order.
+pub fn delete_workspace(home: &Path, id: &str) -> Result<(), String> {
+    let file = home.join("storages").join("workspace.json");
+    let mut value = read_state_file(&file).ok_or_else(|| "workspace store is unavailable".to_string())?;
+    if !unit_matches(&value, "workspace", &[2]) {
+        return Err("workspace store has an unsupported format".to_string());
+    }
+    let rows = value
+        .pointer_mut("/tables/workspaces")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| "workspace store has malformed tables".to_string())?;
+    if rows.remove(id).is_none() {
+        return Err("workspace not found".to_string());
+    }
+    if let Some(global) = value.get_mut("global").and_then(Value::as_object_mut) {
+        if let Some(ids) = global.get_mut("workspaceIds").and_then(Value::as_array_mut) {
+            ids.retain(|candidate| candidate.as_str() != Some(id));
+        }
+        if global.get("defaultWorkspaceId").and_then(Value::as_str) == Some(id) {
+            global.insert("defaultWorkspaceId".to_string(), Value::Null);
+        }
+    }
+    write_state_file(&file, &value)
+}
+
 /// Read the Host schedule store from `<home>/storages/schedule.json`.
 ///
 /// Tasks are ordered active first by next occurrence, then paused, then ended;
@@ -985,6 +1031,32 @@ mod tests {
         assert_eq!(workspaces[1].title, "Beta");
         assert!(workspaces[0].is_default);
         assert_eq!(workspaces[0].session_ids, ["s1"]);
+        fs::remove_dir_all(&home).expect("remove temp home");
+    }
+
+    #[test]
+    fn rename_and_delete_workspace_update_order_and_default() {
+        let home = temp_home("workspaces-edit");
+        fs::create_dir_all(home.join("storages")).expect("storages");
+        store(
+            &home,
+            "workspace.json",
+            &json!({
+                "unit": {"name": "workspace", "version": 2},
+                "global": {"workspaceIds": ["first", "second"], "defaultWorkspaceId": "second"},
+                "tables": {"workspaces": {
+                    "first": {"path": "/projects/alpha", "title": "Alpha", "sessionIds": []},
+                    "second": {"path": "/projects/beta", "title": "Beta", "sessionIds": []}
+                }}
+            }),
+        );
+        rename_workspace(&home, "first", "Renamed").expect("rename");
+        assert_eq!(read_workspaces(&home)[0].title, "Renamed");
+        delete_workspace(&home, "second").expect("delete");
+        let workspaces = read_workspaces(&home);
+        assert_eq!(workspaces.len(), 1);
+        assert_eq!(workspaces[0].id, "first");
+        assert!(!workspaces[0].is_default);
         fs::remove_dir_all(&home).expect("remove temp home");
     }
 

@@ -147,8 +147,8 @@ This is a community client, not an official DeepSeek product. See
   composed profile, so every enabled provider appears, with its reasoning efforts.
 - **Workspaces.** The Host's project directories are listed with their session counts and
   default marker. **Add workspace** picks a directory with the native chooser and appends it
-  to the Host store. Starting a session in one sets the session working directory before the
-  first prompt.
+  to the Host store; each row can rename or remove it. Starting a session in one sets the
+  session working directory before the first prompt.
 - **Automation tasks.** The Host schedule store is listed with status, repeat kind, next run,
   and delivery target. Pause/Resume, Run now, and Delete use `schedule/edit` and
   `schedule/run` through the Host scheduler, with conflict codes surfaced. New tasks and

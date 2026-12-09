@@ -46,6 +46,9 @@ pub fn view(app: &App, t: &Theme) -> El {
 }
 
 fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usize) -> El {
+    let rename_id = workspace.id.clone();
+    let rename_title = workspace.title.clone();
+    let delete_id = workspace.id.clone();
     let mut title_row = row().gap(8.0).center_y();
     title_row = title_row
         .child(text(workspace.title.clone()).font(FONT_UI_MED).color(t.text))
@@ -91,6 +94,16 @@ fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usiz
                         ),
                 )
                 .child(text(sessions).font(FONT_SMALL).color(t.text_faint))
+                .child(
+                    panel::action_tx(t, &icons::PENCIL_LINE, "Rename", move |app: &mut App, tx: &mut rune::Tx| {
+                        app.open_workspace_rename(&rename_id, &rename_title, tx);
+                    }),
+                )
+                .child(
+                    panel::action_tx(t, &icons::TRASH, "Remove", move |app: &mut App, tx: &mut rune::Tx| {
+                        app.delete_workspace(&delete_id, tx);
+                    }),
+                )
                 .child(
                     row()
                         .h(26.0)

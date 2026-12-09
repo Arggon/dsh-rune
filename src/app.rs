@@ -297,6 +297,11 @@ pub enum Overlay {
         /// Session identity.
         id: String,
     },
+    /// Rename one workspace.
+    RenameWorkspace {
+        /// Workspace identity.
+        id: String,
+    },
     /// Confirm DeepSeek account sign-out.
     SignOutAccount,
     /// Optional details for one message rating.
@@ -666,6 +671,9 @@ pub struct App {
     pub file_editor_error: Option<String>,
     /// Rename dialog draft.
     pub rename_field: TextEdit,
+    /// Workspace rename input.
+    pub workspace_rename_field: TextEdit,
+    workspace_rename_target: Option<String>,
     /// Feedback note draft.
     pub feedback_note: TextEdit,
     /// Selected feedback category.
@@ -934,6 +942,8 @@ impl Default for App {
             file_editor_root: None,
             file_editor_error: None,
             rename_field: TextEdit::new(""),
+            workspace_rename_field: TextEdit::new(""),
+            workspace_rename_target: None,
             feedback_note: TextEdit::new(""),
             feedback_category: None,
             attachment: None,
@@ -2706,6 +2716,49 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         match std::process::Command::new("xdg-open").arg(&path).spawn() {
             Ok(_) => self.notify("Opened the workspace", tx),
             Err(error) => self.notify(format!("Could not open the workspace · {error}"), tx),
+        }
+    }
+
+
+    /// Open the rename dialog for one workspace.
+    pub fn open_workspace_rename(&mut self, id: &str, title: &str, tx: &mut Tx) {
+        self.workspace_rename_field = TextEdit::new(title);
+        self.workspace_rename_target = Some(id.to_string());
+        self.overlay = Overlay::RenameWorkspace { id: id.to_string() };
+        tx.focus("rename-workspace", true);
+    }
+
+    /// Submit the workspace rename dialog.
+    pub fn save_workspace_rename(&mut self, tx: &mut Tx) {
+        let Some(id) = self.workspace_rename_target.clone() else {
+            return;
+        };
+        let Some(home) = crate::history::home() else {
+            self.notify("The Harness home is unavailable", tx);
+            return;
+        };
+        match crate::dsh_state::rename_workspace(&home, &id, &self.workspace_rename_field.text) {
+            Ok(()) => {
+                self.workspaces = crate::dsh_state::read_workspaces(&home);
+                self.overlay = Overlay::None;
+                self.notify("Workspace renamed", tx);
+            }
+            Err(error) => self.notify(format!("Workspace · {error}"), tx),
+        }
+    }
+
+    /// Remove one workspace from the Host store.
+    pub fn delete_workspace(&mut self, id: &str, tx: &mut Tx) {
+        let Some(home) = crate::history::home() else {
+            self.notify("The Harness home is unavailable", tx);
+            return;
+        };
+        match crate::dsh_state::delete_workspace(&home, id) {
+            Ok(()) => {
+                self.workspaces = crate::dsh_state::read_workspaces(&home);
+                self.notify("Workspace removed", tx);
+            }
+            Err(error) => self.notify(format!("Workspace · {error}"), tx),
         }
     }
 

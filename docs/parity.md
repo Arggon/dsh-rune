@@ -61,7 +61,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | # | Feature | Web | Desktop | Rune | Wave |
 | --- | --- | --- | --- | --- | --- |
 | 42 | Workspace picker and counts | Yes | Yes | Yes | — |
-| 43 | Add, rename, and remove workspaces | Yes | Yes | No | W1 |
+| 43 | Add, rename, and remove workspaces | Yes | Yes | Yes | W1 |
 | 44 | Workspace default marker | Yes | Yes | Yes | — |
 | 45 | Workspace file tree | Yes | Yes | Yes | — |
 | 46 | File previews | Yes | Yes | Yes | — |

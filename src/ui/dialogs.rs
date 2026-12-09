@@ -32,6 +32,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::FileEditor => file_editor(app, t, layer),
         Overlay::SessionMenu { id, title } => session_menu(app, t, id, title, layer),
         Overlay::RenameSession { id } => rename_session(app, t, id, layer),
+        Overlay::RenameWorkspace { id } => rename_workspace(app, t, id, layer),
         Overlay::SignOutAccount => sign_out_account(t, layer),
         Overlay::Feedback { rating } => feedback_dialog(app, t, rating, layer),
         Overlay::AttachImage => attach_image(app, t, layer),
@@ -881,6 +882,52 @@ fn sign_out_account(t: &Theme, layer: &mut Vec<El>) {
         .open(true)
         .modal(true)
         .width(440.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+
+fn rename_workspace(app: &App, t: &Theme, _id: &str, layer: &mut Vec<El>) {
+    let field = rune::text_input(&app.workspace_rename_field, FONT_UI)
+        .key("rename-workspace")
+        .label("Workspace title")
+        .placeholder("Workspace title", t.text_faint)
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(8.0)
+        .w_full()
+        .on_edit(|app: &mut App| &mut app.workspace_rename_field);
+    let body = col().w_full().padding(20.0).gap(8.0).child(
+        row()
+            .w_full()
+            .padding(8.0)
+            .radius(RADIUS_MD)
+            .fill(t.code_bg)
+            .border(1.0, t.hairline_weak)
+            .child(field),
+    );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, "Rename", true, false).on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                app.save_workspace_rename(tx);
+            }),
+        );
+    Dialog::new("rename-workspace-dialog", "Rename workspace")
+        .open(true)
+        .modal(true)
+        .width(460.0)
         .fit()
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
