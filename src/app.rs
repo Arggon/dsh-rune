@@ -480,6 +480,8 @@ pub struct App {
     /// Active transcript.
     pub session: Session,
     action_card_request: Option<(u64, String, String)>,
+    /// Width of the inspector dock in points.
+    pub inspector_width: f32,
     /// Selected review surface.
     pub review_tab: ReviewTab,
     /// Pull requests loaded from `gh`.
@@ -813,8 +815,11 @@ impl Default for App {
         let config = RuntimeConfig::default();
         let mut session = Session::default();
         session.workspace = config.workspace.display().to_string();
+        let session_state = crate::session_state::SessionState::load();
+        let inspector_width = session_state.inspector_width;
         Self {
             session,
+            inspector_width,
             action_card_request: None,
             review_tab: ReviewTab::Changes,
             pull_requests: None,
@@ -949,7 +954,7 @@ impl Default for App {
             sdk_presets: None,
             settings_namespaces: None,
             session_query: TextEdit::new(""),
-            session_state: crate::session_state::SessionState::load(),
+            session_state,
             terminal_shell_draft: TextEdit::new(""),
             terminal_scrollback_draft: TextEdit::new(""),
             settings_selected: 0,

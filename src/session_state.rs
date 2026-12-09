@@ -32,6 +32,9 @@ pub struct SessionState {
     /// Whether the first-run onboarding card was dismissed.
     #[serde(default)]
     pub onboarding_done: bool,
+    /// Inspector dock width in points.
+    #[serde(default = "default_inspector_width")]
+    pub inspector_width: f32,
 }
 
 fn enabled() -> bool {
@@ -41,6 +44,11 @@ fn enabled() -> bool {
 /// Default retained terminal scrollback.
 fn default_scrollback() -> usize {
     5_000
+}
+
+/// Default inspector dock width.
+fn default_inspector_width() -> f32 {
+    348.0
 }
 
 impl Default for SessionState {
@@ -54,6 +62,7 @@ impl Default for SessionState {
             terminal_shell: String::new(),
             terminal_scrollback: default_scrollback(),
             onboarding_done: false,
+            inspector_width: default_inspector_width(),
         }
     }
 }

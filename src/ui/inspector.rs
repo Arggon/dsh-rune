@@ -7,7 +7,6 @@ use crate::app::{App, InspectorTab};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};
 
 /// Fixed inspector width.
-const WIDTH: f32 = 348.0;
 
 /// The inspector column inside the session card.
 pub fn view(app: &App, t: &Theme) -> El {
@@ -54,7 +53,7 @@ pub fn view(app: &App, t: &Theme) -> El {
     };
     col()
         .key("inspector")
-        .w(WIDTH)
+        .w(app.inspector_width)
         .h_full()
         .min_h(0.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak)

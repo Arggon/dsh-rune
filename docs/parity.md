@@ -76,7 +76,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 55 | Multiple terminal tabs | Yes | Yes | Yes | — |
 | 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Yes | — |
 | 57 | Session terminal settings | Yes | Yes | Partial | W4 |
-| 58 | Right-sidebar docking and resizing | Yes | Yes | Partial | W5 |
+| 58 | Right-sidebar docking and resizing | Yes | Yes | Yes | — |
 | 59 | Floating session panel | Yes | Yes | No | W5 |
 | 60 | Split and dock layout customization | Yes | Yes | No | W5 |
 | 61 | Embedded document preview sidebar | Yes | Yes | No | W2 |

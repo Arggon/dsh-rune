@@ -1,6 +1,6 @@
 //! Page frame: sidebar on the page, one inset content card, and the modal layer.
 
-use rune::{El, col, el, row, text};
+use rune::{Cursor, El, Phase, col, el, row, text};
 
 use crate::app::{App, SessionTab, View};
 use crate::theme::{PAGE_GUTTER, RADIUS_XL, Theme};
@@ -90,6 +90,27 @@ fn session_card(
             .h_full()
             .min_h(0.0)
             .child(main)
+            .child(
+                el()
+                    .w(5.0)
+                    .h_full()
+                    .fill(t.hairline_weak)
+                    .cursor(Cursor::ResizeEw)
+                    .on_drag(|app: &mut App, drag: &mut rune::Drag, tx: &mut rune::Tx| {
+                        match drag.phase {
+                            Phase::Down => drag.data = app.inspector_width,
+                            Phase::Move => {
+                                app.inspector_width =
+                                    (drag.data - drag.dx).clamp(280.0, 560.0);
+                                tx.instant();
+                            }
+                            Phase::Up => {
+                                app.session_state.inspector_width = app.inspector_width;
+                                app.session_state.save();
+                            }
+                        }
+                    }),
+            )
             .child(inspector::view(app, t))
     } else {
         main
