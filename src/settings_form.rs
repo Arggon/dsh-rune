@@ -11,6 +11,10 @@ pub struct SettingsNamespace {
     pub revision: u64,
     /// Redacted resolved value.
     pub value: Value,
+    /// Redacted composition base layer with defaults resolved.
+    pub base: Value,
+    /// Redacted raw user section; a field present here is user-overridden.
+    pub user: Option<Value>,
     /// Schema-declared secret slots.
     pub secrets: Vec<SecretSlot>,
     /// Serialized schemastery envelope.
@@ -62,6 +66,10 @@ pub struct SettingsField {
     pub secret_set: bool,
     /// Whether the schema requires the field.
     pub required: bool,
+    /// Whether the raw user layer carries this field (presence, not value inequality).
+    pub overridden: bool,
+    /// Composition base value a staged reset reverts the draft to.
+    pub base_value: Value,
 }
 
 /// Parse a `settings/describe` result.
@@ -104,6 +112,8 @@ pub fn parse_describe(value: &Value) -> Result<Vec<SettingsNamespace>, String> {
             ns: ns.to_string(),
             revision,
             value: row.get("value").cloned().unwrap_or(Value::Null),
+            base: row.get("base").cloned().unwrap_or(Value::Null),
+            user: row.get("user").cloned(),
             secrets,
             schema: row.get("schema").cloned().unwrap_or(Value::Null),
         });
@@ -172,6 +182,10 @@ fn walk_object(
             .find(|secret| secret.path == field_path)
             .map(|secret| secret.set);
         let secret = secret_set.is_some();
+        let base_value = lookup(&namespace.base, &field_path)
+            .cloned()
+            .unwrap_or_else(|| child_value.clone());
+        let field_overridden = !secret && overridden(namespace, &field_path);
         out.push(SettingsField {
             key: format!("{}:{}", namespace.ns, field_path.join(".")),
             path: field_path,
@@ -190,6 +204,8 @@ fn walk_object(
                 .and_then(|meta| meta.get("required"))
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            overridden: field_overridden,
+            base_value,
         });
     }
 }
@@ -278,6 +294,84 @@ pub fn set_op(field: &SettingsField, text: &str) -> Result<Option<Value>, String
     Ok(Some(Value::Object(op)))
 }
 
+/// Whether the raw user layer carries `path`.
+///
+/// Presence is the test, mirroring the Web form model: an override whose
+/// value equals the composition base is still overridden. Objects descend
+/// by key and arrays by numeric segment; a present `null` counts.
+pub fn overridden(namespace: &SettingsNamespace, path: &[String]) -> bool {
+    let Some(mut current) = namespace.user.as_ref() else {
+        return false;
+    };
+    for key in path {
+        let next = match current {
+            Value::Object(map) => map.get(key),
+            Value::Array(items) => key
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| items.get(index)),
+            _ => None,
+        };
+        match next {
+            Some(value) => current = value,
+            None => return false,
+        }
+    }
+    true
+}
+
+/// Build an unset operation removing one field from the user layer.
+///
+/// Secret fields are never unset and return `None`; callers must not stage
+/// a reset for them.
+pub fn unset_op(field: &SettingsField) -> Option<Value> {
+    if field.secret {
+        return None;
+    }
+    let mut op = Map::new();
+    op.insert("op".into(), Value::String("unset".into()));
+    op.insert(
+        "path".into(),
+        Value::Array(field.path.iter().cloned().map(Value::String).collect()),
+    );
+    Some(Value::Object(op))
+}
+
+/// Build the ordered save operations for one namespace.
+///
+/// Staged resets emit one `unset` each, before every `set`, and a reset
+/// field never also emits a `set` (reset wins while staged; editing a
+/// field unstages its reset before this runs). Secret fields never emit
+/// `unset`. Unchanged non-secret drafts emit nothing.
+pub fn save_ops(
+    namespace: &SettingsNamespace,
+    drafts: &std::collections::BTreeMap<String, String>,
+    resets: &std::collections::BTreeSet<String>,
+) -> Result<Vec<Value>, String> {
+    let fields = fields(namespace);
+    let mut ops = Vec::new();
+    for field in &fields {
+        if resets.contains(&field.key)
+            && let Some(op) = unset_op(field) {
+                ops.push(op);
+            }
+    }
+    for field in &fields {
+        if resets.contains(&field.key) && !field.secret {
+            continue;
+        }
+        let Some(draft) = drafts.get(&field.key) else {
+            continue;
+        };
+        if !field.secret && *draft == edit_text(&field.value) {
+            continue;
+        }
+        if let Some(op) = set_op(field, draft)? {
+            ops.push(op);
+        }
+    }
+    Ok(ops)
+}
 
 /// Collect credential references declared by the settings schemas.
 ///
@@ -428,6 +522,8 @@ mod tests {
             ns: "demo".into(),
             revision: 3,
             value: json!({"mode": "one", "limit": 4, "enabled": true, "nested": {"name": "x"}}),
+            base: json!({"mode": "two", "limit": 4, "enabled": false, "nested": {"name": "base"}}),
+            user: Some(json!({"mode": "one", "nested": {"name": "x"}})),
             secrets: vec![],
             schema: envelope(),
         }
@@ -484,6 +580,8 @@ mod tests {
             ns: "demo".into(),
             revision: 0,
             value: json!({"enabled": true}),
+            base: json!({"enabled": false}),
+            user: None,
             secrets: vec![],
             schema: json!({
                 "uid": 2,
@@ -512,6 +610,8 @@ mod tests {
                 ],
                 "defaultModel": {"provider": "deepseek-official", "model": "deepseek-v4-pro"}
             }),
+            base: json!({}),
+            user: None,
             secrets: vec![],
             schema: json!({}),
         };
@@ -536,8 +636,70 @@ mod tests {
     }
 
     #[test]
-    fn subagent_validate_and_ops_mirror_the_host_setting() {
-        let route = ModelRoute { provider: "p".into(), model: "m".into() };
+    fn overridden_is_user_presence_even_when_value_equals_base() {
+        let namespace = namespace();
+        assert!(overridden(&namespace, &["mode".into()]));
+        assert!(overridden(&namespace, &["nested".into(), "name".into()]));
+        assert!(!overridden(&namespace, &["limit".into()]));
+        assert!(!overridden(&namespace, &["nested".into(), "missing".into()]));
+        let fields = fields(&namespace);
+        let mode = fields.iter().find(|field| field.path == ["mode"]).unwrap();
+        assert!(mode.overridden);
+        assert_eq!(mode.base_value, json!("two"));
+        let limit = fields.iter().find(|field| field.path == ["limit"]).unwrap();
+        assert!(!limit.overridden);
+        let mut array_ns = namespace.clone();
+        array_ns.user = Some(json!({"items": [10, 20]}));
+        assert!(overridden(&array_ns, &["items".into(), "1".into()]));
+        assert!(!overridden(&array_ns, &["items".into(), "2".into()]));
+    }
+
+    #[test]
+    fn parse_describe_carries_base_and_user_layers() {
+        let rows = parse_describe(&json!({"namespaces": [{
+            "ns": "demo", "revision": 1, "value": {"mode": "one"},
+            "base": {"mode": "two"}, "user": {"mode": "one"},
+            "schema": envelope()
+        }]})).unwrap();
+        assert_eq!(rows[0].base, json!({"mode": "two"}));
+        assert_eq!(rows[0].user, Some(json!({"mode": "one"})));
+    }
+
+    #[test]
+    fn staged_reset_emits_exactly_one_unset_before_sets() {
+        let namespace = namespace();
+        let fields = fields(&namespace);
+        let mode = fields.iter().find(|field| field.path == ["mode"]).unwrap();
+        assert_eq!(unset_op(mode), Some(json!({"op": "unset", "path": ["mode"]})));
+        let mut drafts = std::collections::BTreeMap::new();
+        drafts.insert(mode.key.clone(), "two".to_string());
+        drafts.insert("demo:limit".to_string(), "9".to_string());
+        let resets = std::collections::BTreeSet::from([mode.key.clone()]);
+        let ops = save_ops(&namespace, &drafts, &resets).unwrap();
+        assert_eq!(ops.len(), 2);
+        assert_eq!(ops[0], json!({"op": "unset", "path": ["mode"]}));
+        assert_eq!(ops[1]["op"], json!("set"));
+        assert_eq!(ops[1]["path"], json!(["limit"]));
+    }
+
+    #[test]
+    fn secret_fields_are_never_unset() {
+        let mut namespace = namespace();
+        namespace.secrets = vec![SecretSlot { path: vec!["mode".into()], set: true }];
+        namespace.user = Some(json!({"mode": "one"}));
+        let fields = fields(&namespace);
+        let mode = fields.iter().find(|field| field.path == ["mode"]).unwrap();
+        assert!(mode.secret);
+        assert!(!mode.overridden);
+        assert_eq!(unset_op(mode), None);
+        let resets = std::collections::BTreeSet::from([mode.key.clone()]);
+        let drafts = std::collections::BTreeMap::from([(mode.key.clone(), "two".to_string())]);
+        let ops = save_ops(&namespace, &drafts, &resets).unwrap();
+        assert!(ops.iter().all(|op| op["op"] != json!("unset")));
+    }
+
+    #[test]
+    fn subagent_validate_and_ops_mirror_the_host_setting() {        let route = ModelRoute { provider: "p".into(), model: "m".into() };
         assert!(subagent_validate(true, &[]).is_err());
         assert!(subagent_validate(false, &[]).is_ok());
         assert!(subagent_validate(true, std::slice::from_ref(&route)).is_ok());

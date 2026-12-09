@@ -249,6 +249,8 @@ mod tests {
             ns: ns.to_string(),
             revision: 1,
             value: serde_json::json!({}),
+            base: serde_json::json!({}),
+            user: None,
             secrets: Vec::new(),
             schema: serde_json::json!({}),
         };
@@ -258,6 +260,21 @@ mod tests {
         assert!(matches!(app.overlay, Overlay::Settings));
         assert_eq!(app.settings_selected, 1);
         assert_eq!(app.settings_pending_ns.as_deref(), Some("office-kit"));
+    }
+
+    #[test]
+    fn settings_reset_then_edit_unstages_and_secret_never_resets() {
+        let mut app = App::default();
+        app.settings_namespaces = Some(crate::model::fixtures::settings_namespaces());
+        app.select_settings(0);
+        app.toggle_settings_reset("ui-settings:mode");
+        assert!(app.settings_resets.contains("ui-settings:mode"));
+        assert_eq!(app.settings_edits["ui-settings:mode"].text, "two");
+        app.edit_settings_field("ui-settings:mode", "one");
+        assert!(app.settings_resets.is_empty());
+        assert_eq!(app.settings_edits["ui-settings:mode"].text, "one");
+        app.toggle_settings_reset("ui-settings:apiKey");
+        assert!(app.settings_resets.is_empty(), "secret fields never stage a reset");
     }
 
     #[test]

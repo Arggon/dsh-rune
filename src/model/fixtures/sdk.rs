@@ -130,6 +130,8 @@ pub fn subagent_namespace() -> crate::settings_form::SettingsNamespace {
             "allowedModels": [{"provider": "deepseek-official", "model": "deepseek-v4-pro"}],
             "defaultModel": {"provider": "deepseek-official", "model": "deepseek-v4-pro"}
         }),
+        base: json!({"enabled": true, "allowedModels": [{"provider": "deepseek-official", "model": "deepseek-v4-pro"}], "defaultModel": {"provider": "deepseek-official", "model": "deepseek-v4-pro"}}),
+        user: None,
         secrets: vec![],
         schema: json!({}),
     }
@@ -178,6 +180,8 @@ pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
             ns: "ui-settings".into(),
             revision: 4,
             value: json!({"mode": "one", "showLineNumbers": true}),
+            base: json!({"mode": "two", "showLineNumbers": false}),
+            user: Some(json!({"mode": "one", "showLineNumbers": true})),
             secrets: vec![crate::settings_form::SecretSlot {
                 path: vec!["apiKey".into()],
                 set: true,
@@ -217,6 +221,8 @@ pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
             ns: "shell".into(),
             revision: 1,
             value: json!({"timeoutMs": 120000}),
+            base: json!({"timeoutMs": 60000}),
+            user: Some(json!({"timeoutMs": 120000})),
             secrets: vec![],
             schema: json!({
                 "uid": 2,

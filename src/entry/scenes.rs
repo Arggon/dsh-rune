@@ -207,6 +207,7 @@ pub fn scenes() -> &'static [Scene] {
             app.settings_namespaces = Some(fixtures::settings_namespaces());
             app.settings_tab = crate::app::SettingsTab::Config;
             app.select_settings(0);
+            app.toggle_settings_reset("ui-settings:mode");
             app.credential_info = Some(std::collections::BTreeMap::from([(
                 "DEEPSEEK_API_KEY".into(),
                 crate::host_state::CredentialStatus {

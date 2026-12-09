@@ -294,7 +294,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | 附加选项与斜杠命令 | 通过加号或 `Ctrl+K` 附加图片、文件或工作区引用；模型与权限胶囊；通过斜杠菜单使用 `/goal`、`/plan`、`/compact` 与 `/permission` | 快捷键自定义 |
 | 终端 | 检查器内的交互式 PTY，支持复制、粘贴与滚动历史 | 逐格颜色 |
 | 连接器与 MCP | 已配置清单、添加表单、profile patch 安装、Host 连接器 API 与 OAuth 授权 | 连接器目录与官方连接器 |
-| 插件配置 | 基于 `settings/describe` 与 `settings/mutate` 生成表单（Installed 行的 Configure），并在 Extensions Profile 中保留原始 patch 编辑 | 结构化数组/字典编辑器与字段重置 |
+| 插件配置 | 基于 `settings/describe` 与 `settings/mutate` 生成表单（Installed 行的 Configure），并在 Extensions Profile 中保留原始 patch 编辑 | 结构化数组/字典编辑器 |
 | GitHub 代码审查 | 本地 hunks 与审查面板 | 通过 forge 提供方读取变更请求 |
 | 设置 | General、Models、Permissions、Config、Account、Runtime（Profile 编辑位于 Extensions Profile） | 远程连接 |
 

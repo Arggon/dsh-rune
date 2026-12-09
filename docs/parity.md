@@ -161,6 +161,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 119 | Session lock and multi-client coordination | Yes | Yes | Partial | X2 |
 ## Row notes
 
+- Row 66 is Yes: plugin forms carry the composition base and raw user layer from settings/describe; a field is Overridden when the user layer carries its path (presence, not value inequality), and Reset stages an unset that reverts the draft to the base value. Structured array/dict values still edit as JSON text.
 - Row 8 stays Partial: manual unread, the session-menu item, and the unified
   sidebar dot (failed > running > unread) are client-local in `SessionState`;
   the remainder is Host-shared read records visible to every client.

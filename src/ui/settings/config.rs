@@ -3,7 +3,7 @@
 use crate::app::{App};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};
 use crate::ui::dialogs::button;
-use rune::{El, ScrollSpec, TextEdit, col, el, row, text};
+use rune::{El, ScrollSpec, col, el, row, text};
 
 pub(super) fn settings_config(app: &App, t: &Theme) -> El {
     let mut page = col().w_full().gap(10.0);
@@ -184,6 +184,7 @@ fn settings_field_row(
         return el();
     };
     let draft = edit.text.clone();
+    let staged_reset = app.settings_resets.contains(&key);
     let mut body = col().w_full().gap(4.0);
     let mut heading = row().w_full().gap(6.0).center_y().child(
         text(field.label.clone())
@@ -193,6 +194,25 @@ fn settings_field_row(
     );
     if field.required {
         heading = heading.child(text("Required").font(FONT_CAPTION).color(t.warning));
+    }
+    if field.overridden {
+        heading = heading.child(
+            text("Overridden")
+                .font(FONT_CAPTION)
+                .color(t.warning),
+        );
+        let reset_key = key.clone();
+        heading = heading.child(
+            button(
+                t,
+                if staged_reset { "Undo reset" } else { "Reset" },
+                false,
+                false,
+            )
+            .on_press(move |app: &mut App| {
+                app.toggle_settings_reset(&reset_key);
+            }),
+        );
     }
     if field.secret {
         heading = heading.child(
@@ -215,13 +235,14 @@ fn settings_field_row(
             let on = draft == "true";
             let toggle_key = key.clone();
             row().w_full().child(
-                button(t, if on { "On" } else { "Off" }, on, false).on_press(
-                    move |app: &mut App| {
-                        if let Some(edit) = app.settings_edits.get_mut(&toggle_key) {
-                            *edit = TextEdit::new(if on { "false" } else { "true" });
-                        }
-                    },
-                ),
+                button(t, if on { "On" } else { "Off" }, on, staged_reset)
+                    .disabled(staged_reset)
+                    .on_press(move |app: &mut App| {
+                        app.edit_settings_field(
+                            &toggle_key,
+                            if on { "false" } else { "true" },
+                        );
+                    }),
             )
         }
         crate::settings_form::FieldKind::Enum(options) => {
@@ -231,11 +252,11 @@ fn settings_field_row(
                 let option_key = key.clone();
                 let value = option.clone();
                 choices = choices.child(
-                    button(t, option, selected, false).on_press(move |app: &mut App| {
-                        if let Some(edit) = app.settings_edits.get_mut(&option_key) {
-                            *edit = TextEdit::new(&value);
-                        }
-                    }),
+                    button(t, option, selected, staged_reset)
+                        .disabled(staged_reset)
+                        .on_press(move |app: &mut App| {
+                            app.edit_settings_field(&option_key, &value);
+                        }),
                 );
             }
             choices
@@ -254,6 +275,7 @@ fn settings_field_row(
                 ""
             };
             rune::text_input(edit, FONT_UI)
+                .disabled(staged_reset)
                 .key(format!("settings-field-{key}"))
                 .label(field.label.clone())
                 .placeholder(placeholder, t.text_faint)

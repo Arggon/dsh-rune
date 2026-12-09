@@ -145,3 +145,9 @@ Verification measured at this dispatch's end: `cargo test` 304 passed /
 `check_parity.py` passes, README image references resolve (0 missing),
 headless renders committed for every new or changed scene, `git diff
 --check` clean, worktree clean.
+
+## Phase D PART 1 evidence: slice D1 (2026-12-09)
+
+| Slice | Verdict | Evidence |
+| --- | --- | --- |
+| D1 #66 settings reset | Yes (honestly, was marked Yes while Partial) | settings_form.rs SettingsNamespace gains base/user parsed from the wire (the SDK type already carries both layers); overridden() is raw user-layer presence descending objects/arrays, mirroring the Web form model, so a user value equal to base is still Overridden. save_ops() emits staged unset ops before set ops and secret fields never unset (unset_op returns None for secrets). App state settings_resets sits beside settings_edits; toggle_settings_reset shows the base value and disables the input; editing unstages. Tests overridden_is_user_presence_even_when_value_equals_base, parse_describe_carries_base_and_user_layers, staged_reset_emits_exactly_one_unset_before_sets, secret_fields_are_never_unset, settings_reset_then_edit_unstages_and_secret_never_resets. Fixture settings_namespaces() now carries base/user layers (mode user one over base two); scene settings-config re-rendered (docs/settings-config.png): mode shows Overridden + Undo reset with base two selected, showLineNumbers shows Overridden + Reset. |

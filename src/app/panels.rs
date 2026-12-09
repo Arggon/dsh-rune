@@ -549,6 +549,7 @@ impl App {
 
     pub(super) fn seed_settings_edits(&mut self) {
         self.settings_edits.clear();
+        self.settings_resets.clear();
         let Some(namespace) = self
             .settings_namespaces
             .as_ref()
@@ -568,6 +569,48 @@ impl App {
         self.settings_edits.extend(drafts);
     }
 
+    /// Stage or unstage a field reset against the user layer.
+    ///
+    /// Staging shows the composition base value in the draft; unstaging
+    /// restores the effective value. Secret and non-overridden fields
+    /// cannot be reset.
+    pub fn toggle_settings_reset(&mut self, key: &str) {
+        if self.settings_resets.remove(key) {
+            if let Some(field) = self.current_settings_field(key) {
+                self.settings_edits
+                    .insert(key.to_string(), TextEdit::new(crate::settings_form::edit_text(&field.value)));
+            }
+            return;
+        }
+        let Some(field) = self.current_settings_field(key) else {
+            return;
+        };
+        if field.secret || !field.overridden {
+            return;
+        }
+        self.settings_resets.insert(key.to_string());
+        self.settings_edits
+            .insert(key.to_string(), TextEdit::new(crate::settings_form::edit_text(&field.base_value)));
+    }
+
+    /// Edit one settings draft, unstaging any reset staged for that field.
+    pub fn edit_settings_field(&mut self, key: &str, text: &str) {
+        self.settings_resets.remove(key);
+        if let Some(edit) = self.settings_edits.get_mut(key) {
+            *edit = TextEdit::new(text);
+        }
+    }
+
+    fn current_settings_field(&self, key: &str) -> Option<crate::settings_form::SettingsField> {
+        let namespace = self
+            .settings_namespaces
+            .as_ref()
+            .and_then(|rows| rows.get(self.settings_selected))?;
+        crate::settings_form::fields(namespace)
+            .into_iter()
+            .find(|field| field.key == key)
+    }
+
     /// Apply the changed field drafts to the selected namespace.
     pub fn save_settings(&mut self, tx: &mut Tx) {
         let Some(namespace) = self
@@ -577,27 +620,18 @@ impl App {
         else {
             return;
         };
-        let mut ops = Vec::new();
-        for field in crate::settings_form::fields(namespace) {
-            let Some(draft) = self
-                .settings_edits
-                .get(&field.key)
-                .map(|edit| edit.text.clone())
-            else {
-                continue;
-            };
-            if !field.secret && draft == crate::settings_form::edit_text(&field.value) {
-                continue;
+        let drafts: std::collections::BTreeMap<String, String> = self
+            .settings_edits
+            .iter()
+            .map(|(key, edit)| (key.clone(), edit.text.clone()))
+            .collect();
+        let ops = match crate::settings_form::save_ops(namespace, &drafts, &self.settings_resets) {
+            Ok(ops) => ops,
+            Err(error) => {
+                self.settings_error = Some(error);
+                return;
             }
-            match crate::settings_form::set_op(&field, &draft) {
-                Ok(Some(op)) => ops.push(op),
-                Ok(None) => {}
-                Err(error) => {
-                    self.settings_error = Some(error);
-                    return;
-                }
-            }
-        }
+        };
         if ops.is_empty() {
             self.notify("No settings changes to save", tx);
             return;

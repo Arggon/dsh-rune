@@ -333,7 +333,7 @@ Parity counts: 93 Yes / 19 Partial / 8 No across 120 rows.
 | Attach options and slash commands | Attach image, file, or workspace reference from the plus button or `Ctrl+K`; model and permission chips; `/goal`, `/plan`, `/compact`, and `/permission` through the slash menu | Keyboard shortcut customization |
 | Terminal | Interactive PTY in the inspector with copy, paste, and scrollback | Per-cell colors |
 | Connectors and MCP | Configured inventory, add form, profile patch install, Host connector API, and OAuth authorization | Connector catalog and official connectors |
-| Plugin configuration | Generated forms over `settings/describe` and `settings/mutate` (Configure on Installed rows), plus raw patch editing in Extensions Profile | Structured array/dict editors and field reset |
+| Plugin configuration | Generated forms over `settings/describe` and `settings/mutate` (Configure on Installed rows), plus raw patch editing in Extensions Profile | Structured array/dict editors |
 | GitHub code review | Local hunks and review pane | Change requests through a forge provider |
 | Settings | General, Models, Permissions, Config, Account, Runtime (profile editing under Extensions Profile) | Remote connection |
 

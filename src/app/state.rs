@@ -316,6 +316,8 @@ pub struct App {
     pub settings_selected: usize,
     /// Field drafts keyed by namespace and path.
     pub settings_edits: BTreeMap<String, TextEdit>,
+    /// Field keys with a staged reset to the composition base.
+    pub settings_resets: BTreeSet<String>,
     /// Settings load or save error.
     pub settings_error: Option<String>,
     /// Whether a settings write is in flight.
@@ -592,6 +594,7 @@ impl Default for App {
             terminal_scrollback_draft: TextEdit::new(""),
             settings_selected: 0,
             settings_edits: BTreeMap::new(),
+            settings_resets: BTreeSet::new(),
             settings_error: None,
             settings_busy: false,
             schedule_error: None,
