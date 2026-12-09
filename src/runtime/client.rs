@@ -408,6 +408,28 @@ impl Bridge {
         id
     }
 
+    /// Start browser sign-in for the DeepSeek account.
+    pub fn account_sign_in(&self, locale: &str, offset: i64) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "account/sign-in",
+            json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
+        );
+        id
+    }
+
+    /// Cancel one pending account sign-in attempt.
+    pub fn account_cancel_sign_in(&self, attempt: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "account/cancel-sign-in",
+            json!({ "attemptId": attempt }),
+        );
+        id
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {

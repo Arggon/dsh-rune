@@ -567,6 +567,8 @@ pub struct App {
     account_profile_request: Option<u64>,
     account_balance_request: Option<u64>,
     account_signout_request: Option<u64>,
+    account_signin_request: Option<u64>,
+    account_cancel_request: Option<u64>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.
@@ -697,6 +699,8 @@ impl Default for App {
             account_profile_request: None,
             account_balance_request: None,
             account_signout_request: None,
+            account_signin_request: None,
+            account_cancel_request: None,
             connector_auth: None,
             profile_draft: TextEdit::new(""),
             profile_error: None,
@@ -896,6 +900,31 @@ impl App {
     pub fn sign_out_account(&mut self) {
         if let Some(bridge) = &self.bridge {
             self.account_signout_request = Some(bridge.account_sign_out("en", 0));
+            self.account_busy = true;
+        }
+    }
+
+    /// Start browser sign-in for the DeepSeek account.
+    pub fn sign_in_account(&mut self) {
+        if let Some(bridge) = &self.bridge {
+            self.account_signin_request = Some(bridge.account_sign_in("en", 0));
+            self.account_busy = true;
+            self.account_error = None;
+        }
+    }
+
+    /// Cancel the pending sign-in attempt.
+    pub fn cancel_account_signin(&mut self) {
+        let Some(attempt) = self
+            .account_state
+            .as_ref()
+            .and_then(|state| state.attempt_id.as_deref())
+        else {
+            return;
+        };
+        let attempt = attempt.to_string();
+        if let Some(bridge) = &self.bridge {
+            self.account_cancel_request = Some(bridge.account_cancel_sign_in(&attempt));
             self.account_busy = true;
         }
     }
@@ -2411,6 +2440,41 @@ impl App {
                         }
                         Err(error) => {
                             self.account_error = Some(format!("Sign out · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.account_signin_request {
+                    self.account_signin_request = None;
+                    self.account_busy = false;
+                    match result {
+                        Ok(value) => {
+                            self.account_state = crate::host_state::parse_account_state(&value);
+                            self.account_error = None;
+                            if self
+                                .account_state
+                                .as_ref()
+                                .and_then(|state| state.attempt_url.as_deref())
+                                .is_some()
+                            {
+                                self.notify("Complete sign-in in the browser", tx);
+                            }
+                        }
+                        Err(error) => {
+                            self.account_error = Some(format!("Sign in · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.account_cancel_request {
+                    self.account_cancel_request = None;
+                    self.account_busy = false;
+                    match result {
+                        Ok(value) => {
+                            self.account_state = crate::host_state::parse_account_state(&value);
+                        }
+                        Err(error) => {
+                            self.account_error = Some(format!("Cancel sign-in · {error}"));
                         }
                     }
                     return true;

@@ -268,6 +268,8 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
                 usage_url: "https://platform.deepseek.com/usage".into(),
                 top_up_url: "https://platform.deepseek.com/top_up".into(),
                 attempt: None,
+                attempt_id: None,
+                attempt_url: None,
             });
             app.account_profile = Some(crate::host_state::AccountProfile {
                 name: Some("Gonzalo Arganaraz".into()),
@@ -277,6 +279,20 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.account_balance = Some(crate::host_state::AccountBalance {
                 wallets: vec!["USD 12.40".into()],
                 bonus: vec!["USD 2.00".into()],
+            });
+            app.settings_tab = crate::app::SettingsTab::Account;
+            app.overlay = Overlay::Settings;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("settings-account-signin", |app| {
+            app.session = fixtures::chat();
+            app.account_state = Some(crate::host_state::AccountState {
+                status: "signed-out".into(),
+                usage_url: "https://platform.deepseek.com/usage".into(),
+                top_up_url: "https://platform.deepseek.com/top_up".into(),
+                attempt: Some("waiting-browser".into()),
+                attempt_id: Some("attempt-1".into()),
+                attempt_url: Some("https://platform.deepseek.com/sign_in?demo".into()),
             });
             app.settings_tab = crate::app::SettingsTab::Account;
             app.overlay = Overlay::Settings;

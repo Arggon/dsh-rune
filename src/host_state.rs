@@ -102,6 +102,10 @@ pub struct AccountState {
     pub top_up_url: String,
     /// Latest sign-in attempt phase, when one exists.
     pub attempt: Option<String>,
+    /// Attempt identity for cancellation.
+    pub attempt_id: Option<String>,
+    /// Browser authorization page.
+    pub attempt_url: Option<String>,
 }
 
 /// Account profile fields returned by `account/profile`.
@@ -331,6 +335,16 @@ pub fn parse_account_state(value: &Value) -> Option<AccountState> {
         attempt: value
             .get("attempt")
             .and_then(|attempt| attempt.get("phase"))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        attempt_id: value
+            .get("attempt")
+            .and_then(|attempt| attempt.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        attempt_url: value
+            .get("attempt")
+            .and_then(|attempt| attempt.get("authorizeUrl"))
             .and_then(Value::as_str)
             .map(str::to_string),
     })

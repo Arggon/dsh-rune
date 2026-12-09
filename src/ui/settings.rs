@@ -616,7 +616,7 @@ fn settings_account(app: &App, t: &Theme) -> El {
     }
     page = page.child(
         text(format!(
-            "Account state is shared with DSH Web/Desktop. Sign-in itself stays in those clients for now."
+            "Account state is shared with DSH Web/Desktop. Sign-in opens the DeepSeek browser flow through the loopback callback."
         ))
         .font(FONT_CAPTION)
         .color(t.text_faint)
@@ -624,13 +624,33 @@ fn settings_account(app: &App, t: &Theme) -> El {
     );
     let usage = state.usage_url.clone();
     let top_up = state.top_up_url.clone();
-    page = page.child(
-        row()
-            .w_full()
-            .gap(8.0)
-            .child(button(t, "Refresh", false, app.account_busy).on_press(|app: &mut App| {
-                app.request_account();
-            }))
+    let mut actions = row()
+        .w_full()
+        .gap(8.0)
+        .child(button(t, "Refresh", false, app.account_busy).on_press(|app: &mut App| {
+            app.request_account();
+        }));
+    if let Some(url) = &state.attempt_url {
+        let url = url.clone();
+        actions = actions
+            .child(button(t, "Open sign-in page", true, false).on_press_tx(
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    app.open_url(&url, tx);
+                },
+            ))
+            .child(
+                button(t, "Cancel sign-in", false, false)
+                    .on_press(|app: &mut App| app.cancel_account_signin()),
+            );
+    } else if state.status != "credential-stored" {
+        actions = actions.child(
+            button(t, "Sign in", true, app.account_busy)
+                .disabled(app.account_busy)
+                .on_press(|app: &mut App| app.sign_in_account()),
+        );
+    }
+    if state.status == "credential-stored" {
+        actions = actions
             .child(
                 button(t, "Usage", false, false)
                     .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
@@ -643,13 +663,12 @@ fn settings_account(app: &App, t: &Theme) -> El {
                         app.open_url(&top_up, tx);
                     }),
             )
-            .child(if state.status == "credential-stored" {
+            .child(
                 button(t, "Sign out", false, false)
-                    .on_press(|app: &mut App| app.overlay = Overlay::SignOutAccount)
-            } else {
-                el()
-            }),
-    );
+                    .on_press(|app: &mut App| app.overlay = Overlay::SignOutAccount),
+            );
+    }
+    page = page.child(actions);
     page = page.child(
         row()
             .w_full()

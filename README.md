@@ -108,7 +108,7 @@ This is a community client, not an official DeepSeek product. See
 - **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile
   pages cover appearance, paths, active route, the read-only agent preset roster from
   `presets/list`, policy state, plugin counts, generated configuration forms, account status
-  and balances, and launch diagnostics.
+  and balances, browser sign-in and local sign-out, and launch diagnostics.
 - **Connectors.** Configured MCP client entries appear under Plugins with server name,
   transport, command or URL, and enabled state, read from the composed profile. A runtime that
   mounts the MCP manager adds the live connection state and a Restart action through
@@ -350,6 +350,8 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - OAuth authorization needs a browser and the credentials service, and Sign out deletes only
   the local grant; it does not revoke tokens at the provider. The callback server binds an
   ephemeral loopback port and exists only while the Rune-owned runtime runs.
+- DeepSeek account sign-in opens the Platform browser flow and returns through the same
+  loopback server; account sign-out removes only the local grant and keeps API keys.
 - The preset roster is informational: the runtime enables the preset registry for inventory,
   but the SDK server still composes each session from its configured route rather than a
   selected preset. The shipped standard, PTC, minimal, and Cordis declarations ride as extra
