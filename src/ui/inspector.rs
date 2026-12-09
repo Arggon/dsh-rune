@@ -368,8 +368,20 @@ fn log(app: &App, t: &Theme) -> El {
     if app.session.log.is_empty() {
         return scroll_body(t, col().w_full().padding(16.0).child(empty_hint(t, "No events yet")));
     }
+    let query = app.log_filter.text.trim().to_lowercase();
+    let matching = app
+        .session
+        .log
+        .iter()
+        .rev()
+        .filter(|entry| {
+            query.is_empty()
+                || entry.kind.to_lowercase().contains(&query)
+                || entry.summary.to_lowercase().contains(&query)
+        })
+        .take(300);
     let mut body = col().w_full().gap(1.0).padding(6.0);
-    for (index, entry) in app.session.log.iter().rev().take(300).enumerate() {
+    for (index, entry) in matching.enumerate() {
         body = body.child(
             row()
                 .key(format!("log-{index}"))
@@ -399,7 +411,23 @@ fn log(app: &App, t: &Theme) -> El {
                 ),
         );
     }
-    scroll_body(t, body)
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(
+            row().w_full().padding(8.0).child(
+                rune::text_input(&app.log_filter, FONT_CAPTION)
+                    .key("log-filter")
+                    .w_full()
+                    .h(26.0)
+                    .radius(5.0)
+                    .fill(t.raised)
+                    .border(1.0, t.hairline_weak)
+                    .on_edit(|app: &mut App| &mut app.log_filter),
+            ),
+        )
+        .child(scroll_body(t, body))
 }
 
 fn environment(app: &App, t: &Theme) -> El {

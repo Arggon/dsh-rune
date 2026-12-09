@@ -650,6 +650,8 @@ pub struct App {
     pub environment: crate::workspace_files::Environment,
     /// Loaded preview, when a file is selected.
     pub file_preview: Option<FilePreview>,
+    /// Filter text for the inspector event log.
+    pub log_filter: TextEdit,
     /// Decoded bytes of the selected image preview.
     pub file_image: Option<std::sync::Arc<[u8]>>,
     /// Image decoder backed by the window waker.
@@ -924,6 +926,7 @@ impl Default for App {
             files: Vec::new(),
             environment: crate::workspace_files::Environment::default(),
             file_preview: None,
+            log_filter: TextEdit::new(""),
             file_image: None,
             image_cache: None,
             file_editor: TextEdit::new(""),
