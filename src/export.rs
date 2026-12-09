@@ -82,6 +82,23 @@ pub fn write(session: &Session) -> Result<PathBuf, String> {
     write_in(&home.join("rune").join("exports"), session)
 }
 
+/// Copy one persisted session log into the export directory.
+pub fn archive(session_id: &str) -> Result<PathBuf, String> {
+    let home = crate::history::home().ok_or("DSH_HOME is not configured")?;
+    let summary = crate::history::scan(&home)
+        .into_iter()
+        .find(|summary| summary.id == session_id)
+        .ok_or("This session has not been persisted yet")?;
+    copy_archive(&summary.path, &home.join("rune").join("exports"), session_id)
+}
+
+fn copy_archive(source: &Path, directory: &Path, session_id: &str) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let path = directory.join(format!("{session_id}.jsonl.zstd"));
+    std::fs::copy(source, &path).map_err(|error| error.to_string())?;
+    Ok(path)
+}
+
 fn write_in(directory: &Path, session: &Session) -> Result<PathBuf, String> {
     std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
     let name = if session.id.is_empty() {
@@ -152,6 +169,19 @@ mod tests {
         let path = write_in(&dir, &session).unwrap();
         assert_eq!(path.file_name().unwrap(), "abc.md");
         assert!(std::fs::read_to_string(&path).unwrap().contains("Session: `abc`"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copies_the_persisted_archive() {
+        let dir = std::env::temp_dir().join(format!("dsh-rune-archive-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("session.v4.jsonl.zstd");
+        std::fs::write(&source, b"frames").unwrap();
+        let copy = copy_archive(&source, &dir.join("exports"), "abc").unwrap();
+        assert_eq!(copy.file_name().unwrap(), "abc.jsonl.zstd");
+        assert_eq!(std::fs::read(&copy).unwrap(), b"frames");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -71,8 +71,8 @@ This is a community client, not an official DeepSeek product. See
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
   decoded on a worker thread (multi-frame zstd included) and replayed through the same event
   reducer the live runtime uses. Opening a persisted session and sending resumes it first.
-  The rail supports search, pinning, local archive, unread marks, renaming, Markdown export,
-  and a right-click menu.
+  The rail supports search, pinning, local archive, unread marks, renaming, Markdown and
+  persisted-archive export, and a right-click menu.
 - **Live turns.** Prompt, queued input, step activity, tool calls and results, reasoning,
   token usage, retries, compactions, commands, subagent notices, and turn-end failures.
   Completed replies expose Copy and Helpful / Not helpful actions; ratings are stored in the

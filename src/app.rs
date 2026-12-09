@@ -924,6 +924,18 @@ impl App {
         }
     }
 
+    /// Copy the persisted session log into the export directory.
+    pub fn export_session_archive(&mut self, tx: &mut Tx) {
+        if self.session.id.is_empty() {
+            self.notify("There is no session to export yet", tx);
+            return;
+        }
+        match crate::export::archive(&self.session.id) {
+            Ok(path) => self.notify(format!("Archive exported to {}", path.display()), tx),
+            Err(error) => self.notify(format!("Archive export · {error}"), tx),
+        }
+    }
+
     /// Open the rename dialog for one session.
     pub fn open_rename_session(&mut self, id: &str, title: &str, tx: &mut Tx) {
         self.rename_field = TextEdit::new(title);

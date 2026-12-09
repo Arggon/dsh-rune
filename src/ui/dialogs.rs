@@ -70,6 +70,14 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
                 },
             ),
         );
+        body = body.child(
+            button(t, "Export archive", false, false).on_press_tx(
+                |app: &mut App, tx: &mut rune::Tx| {
+                    app.export_session_archive(tx);
+                    app.overlay = Overlay::None;
+                },
+            ),
+        );
     }
     body = body.child(
         button(t, if pinned { "Unpin session" } else { "Pin session" }, false, false)

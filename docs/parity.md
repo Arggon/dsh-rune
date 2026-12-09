@@ -21,7 +21,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 6 | Session archive | Yes | Yes | Partial | S1 |
 | 7 | Session pinning and grouping | Yes | Yes | Partial | S1 |
 | 8 | Unread and activity state dots | Yes | Yes | Partial | S1 |
-| 9 | Session export or archive download | Yes | Yes | Partial | S1 |
+| 9 | Session export or archive download | Yes | Yes | Yes | — |
 | 10 | Share or public deployment link | Yes | Yes | No | S9 |
 | 11 | Live prompt streaming | Yes | Yes | Partial | S2 |
 | 12 | Markdown, tables, and syntax highlighting | Yes | Yes | Partial | S2 |
