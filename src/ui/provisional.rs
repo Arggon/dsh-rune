@@ -6,7 +6,7 @@
 //! (unclosed fences or tables) flickers before settlement replaces it. The
 //! durable settlement re-renders through markdown.
 
-use rune::{El, col, el, text};
+use rune::{El, col, text};
 
 use crate::model::provisional::LiveAttempt;
 use crate::theme::{FONT_BODY, FONT_THOUGHT, Theme};
@@ -40,7 +40,8 @@ pub fn provisional_row(t: &Theme, live: &LiveAttempt) -> Option<El> {
     let prose = live.text();
     if !prose.trim().is_empty() {
         block = block.child(
-            el().w_full()
+            col()
+                .w_full()
                 .opacity(0.8)
                 .child(text(prose).font(FONT_BODY).color(t.text).wrap()),
         );

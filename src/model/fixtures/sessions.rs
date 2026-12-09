@@ -213,7 +213,7 @@ pub fn streaming() -> Session {
         },
         AssistantChunk::ReasoningDelta {
             block_index: 0,
-            text: "Profile first, then stream the reply so progress shows before the step settles."
+            text: "Profile first, then stream the reply so progress shows before the step settles. The layout pass dominates the frame, so the timeline rebuild is the first thing to trim before touching anything else."
                 .into(),
         },
         AssistantChunk::BlockStart {
@@ -227,7 +227,7 @@ pub fn streaming() -> Session {
         },
         AssistantChunk::TextDelta {
             block_index: 1,
-            text: "and rows below the fold never paint."
+            text: "and rows below the fold never paint, so the next pass trims the timeline rebuild and keeps the transcript scroll stable while the reply streams in."
                 .into(),
         },
     ];
