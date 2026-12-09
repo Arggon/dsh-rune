@@ -543,6 +543,32 @@ fn terminal_tabs(app: &App, t: &Theme) -> El {
     bar
 }
 
+fn terminal_scroll_button(t: &Theme, label: &'static str, delta: i32) -> El {
+    rune::el()
+        .h(18.0)
+        .px(5.0)
+        .center()
+        .radius(3.0)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label)
+        .on_press(move |app: &mut App| {
+            if let Some(terminal) = app.active_terminal() {
+                let screen = terminal.screen();
+                let next = if delta == 0 {
+                    0
+                } else {
+                    (screen.scrollback as i32 - delta)
+                        .max(0)
+                        .min(screen.scrollback_len as i32) as usize
+                };
+                terminal.set_scrollback(next);
+            }
+        })
+        .child(text(label).font(FONT_CAPTION).color(t.text_faint))
+}
+
 fn terminal(app: &App, t: &Theme) -> El {
     if let Some(error) = &app.terminal_error {
         return scroll_body(
@@ -673,6 +699,9 @@ fn terminal(app: &App, t: &Theme) -> El {
                         })
                         .child(text("Paste").font(FONT_CAPTION).color(t.text_faint)),
                 )
+                .child(terminal_scroll_button(t, "Older", -10))
+                .child(terminal_scroll_button(t, "Newer", 10))
+                .child(terminal_scroll_button(t, "Live", 0))
                 .child(
                     text("PTY 48×28")
                         .font(FONT_CAPTION)
@@ -695,6 +724,7 @@ fn terminal(app: &App, t: &Theme) -> El {
                         }
                         if let Some(bytes) = terminal_bytes(input) {
                             if let Some(terminal) = app.active_terminal() {
+                                terminal.set_scrollback(0);
                                 let _ = terminal.write(&bytes);
                             }
                             true
@@ -705,19 +735,6 @@ fn terminal(app: &App, t: &Theme) -> El {
                 )
                 .scroll(ScrollSpec::default())
                 .child(grid),
-        )
-        .child(
-            row()
-                .w_full()
-                .h(24.0)
-                .px(8.0)
-                .center_y()
-                .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak)
-                .child(
-                    text("Click the screen to focus · keys go to the shell")
-                        .font(FONT_CAPTION)
-                        .color(t.text_faint),
-                ),
         )
 }
 

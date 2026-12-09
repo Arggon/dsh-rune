@@ -553,6 +553,8 @@ pub fn panel_terminal() -> crate::terminal::Screen {
         lines,
         cursor: Some((cursor_row, cursor_col.saturating_sub(1))),
         title: "zsh".into(),
+        scrollback: 0,
+        scrollback_len: 0,
     }
 }
 

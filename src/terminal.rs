@@ -45,6 +45,10 @@ pub struct Screen {
     pub cursor: Option<(u16, u16)>,
     /// Window title the shell last requested, or empty when it set none.
     pub title: String,
+    /// Rows scrolled above the live screen.
+    pub scrollback: usize,
+    /// Retained scrollback rows.
+    pub scrollback_len: usize,
 }
 
 /// A live shell attached to the native PTY, with a parsed screen snapshot.
@@ -216,6 +220,11 @@ impl TerminalSession {
         snapshot(&lock(&self.parser))
     }
 
+    /// Scroll one terminal view to a retained older row count.
+    pub fn set_scrollback(&self, rows: usize) {
+        lock(&self.parser).screen_mut().set_scrollback(rows);
+    }
+
     /// Whether output arrived since the last call.
     ///
     /// Drains the flag, so a second call without new output returns `false`.
@@ -280,9 +289,9 @@ fn read_loop(
     wake();
 }
 
-/// Build a parser with no scrollback; only the visible screen is kept.
+/// Build a parser retaining the last few thousand lines for scrolling.
 fn new_parser(rows: u16, cols: u16) -> TerminalParser {
-    Parser::new_with_callbacks(nonzero(rows), nonzero(cols), 0, TerminalCallbacks::default())
+    Parser::new_with_callbacks(nonzero(rows), nonzero(cols), 5_000, TerminalCallbacks::default())
 }
 
 /// Render the visible parser screen into an owned snapshot.
@@ -297,7 +306,9 @@ fn snapshot(parser: &TerminalParser) -> Screen {
     lines.truncate(row_count);
     lines.resize(row_count, String::new());
     let (cursor_row, cursor_col) = vt.cursor_position();
-    let cursor = if vt.hide_cursor() || usize::from(cursor_row) >= row_count {
+    let scrollback = vt.scrollback();
+    let scrollback_len = vt.scrollback_len();
+    let cursor = if vt.hide_cursor() || scrollback > 0 || usize::from(cursor_row) >= row_count {
         None
     } else {
         Some((cursor_row, cursor_col))
@@ -306,6 +317,8 @@ fn snapshot(parser: &TerminalParser) -> Screen {
         lines,
         cursor,
         title: parser.callbacks().title.clone(),
+        scrollback,
+        scrollback_len,
     }
 }
 

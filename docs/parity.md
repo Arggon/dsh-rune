@@ -74,7 +74,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 53 | Open file or directory in app | Yes | Yes | Partial | W3 |
 | 54 | Sidebar terminal | Yes | Yes | Partial | W4 |
 | 55 | Multiple terminal tabs | Yes | Yes | Yes | — |
-| 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Partial | W4 |
+| 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Yes | — |
 | 57 | Session terminal settings | Yes | Yes | No | W4 |
 | 58 | Right-sidebar docking and resizing | Yes | Yes | Partial | W5 |
 | 59 | Floating session panel | Yes | Yes | No | W5 |
