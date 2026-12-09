@@ -23,6 +23,8 @@ use super::Options;
 pub const CLI_ENTRY: &str = "apps/cli/src/bin.ts";
 /// Patch that disables build-generated modules a clean source checkout lacks.
 pub const SOURCE_PATCH: &str = "apps/cli/src/sdk-source.cordis.patch.yml";
+/// Rune's additional overlay: a loopback HTTP server for MCP OAuth callbacks.
+pub const RUNE_PATCH: &str = "apps/rune/sdk-rune.cordis.patch.yml";
 /// TypeScript project the `tsx` loader compiles the entry against.
 pub const TSCONFIG: &str = "apps/cli/tsconfig.json";
 
@@ -140,6 +142,8 @@ pub fn runtime_args() -> Vec<String> {
         "sdk".to_owned(),
         "--patch".to_owned(),
         SOURCE_PATCH.to_owned(),
+        "--patch".to_owned(),
+        RUNE_PATCH.to_owned(),
     ]
 }
 
@@ -311,8 +315,9 @@ mod tests {
                 std::process::id()
             ));
             std::fs::create_dir_all(root.join("apps/cli/src")).expect("create fixture");
+            std::fs::create_dir_all(root.join("apps/rune")).expect("create fixture");
             std::fs::create_dir_all(root.join("node_modules")).expect("create fixture");
-            for relative in ["package.json", CLI_ENTRY, TSCONFIG, SOURCE_PATCH] {
+            for relative in ["package.json", CLI_ENTRY, TSCONFIG, SOURCE_PATCH, RUNE_PATCH] {
                 std::fs::write(root.join(relative), "{}\n").expect("write fixture");
             }
             Checkout { root }
@@ -376,6 +381,8 @@ mod tests {
                 "sdk",
                 "--patch",
                 "apps/cli/src/sdk-source.cordis.patch.yml",
+                "--patch",
+                "apps/rune/sdk-rune.cordis.patch.yml",
             ]
         );
     }

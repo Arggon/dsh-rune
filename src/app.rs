@@ -249,6 +249,22 @@ pub enum Overlay {
     ProfileEditor,
     /// Add an MCP connector to the profile patch.
     AddConnector,
+    /// Browser authorization progress for one MCP connector.
+    ConnectorAuth,
+}
+
+/// Live OAuth attempt shown by the connector authorization dialog.
+pub struct ConnectorAuth {
+    /// Connector server key.
+    pub server: String,
+    /// Attempt identity used for cancellation, empty before the runtime answers.
+    pub attempt: String,
+    /// Current attempt phase.
+    pub phase: String,
+    /// Authorization page, present while waiting for the browser.
+    pub url: Option<String>,
+    /// Redacted failure, present when the attempt failed.
+    pub error: Option<String>,
 }
 
 /// One approval request from the runtime.
@@ -460,6 +476,11 @@ pub struct App {
     plugin_install_request: Option<u64>,
     plugin_remove_request: Option<u64>,
     connector_restart_request: Option<u64>,
+    connector_auth_request: Option<u64>,
+    connector_auth_cancel_request: Option<u64>,
+    connector_signout_request: Option<u64>,
+    /// Authorization dialog state.
+    pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.
     pub profile_draft: TextEdit,
     /// Profile patch error, retained while the editor is open.
@@ -554,6 +575,10 @@ impl Default for App {
             plugin_install_request: None,
             plugin_remove_request: None,
             connector_restart_request: None,
+            connector_auth_request: None,
+            connector_auth_cancel_request: None,
+            connector_signout_request: None,
+            connector_auth: None,
             profile_draft: TextEdit::new(""),
             profile_error: None,
             profile_busy: false,
@@ -771,6 +796,63 @@ impl App {
     pub fn restart_connector(&mut self, name: &str) {
         if let Some(bridge) = &self.bridge {
             self.connector_restart_request = Some(bridge.restart_connector(name));
+        }
+    }
+
+    /// Start or join OAuth authorization for one connector.
+    pub fn authorize_connector(&mut self, name: &str) {
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        self.connector_auth_request = Some(bridge.authorize_connector(name));
+        self.connector_auth = Some(ConnectorAuth {
+            server: name.to_string(),
+            attempt: String::new(),
+            phase: "starting".into(),
+            url: None,
+            error: None,
+        });
+        self.overlay = Overlay::ConnectorAuth;
+    }
+
+    /// Cancel the attempt shown by the authorization dialog.
+    pub fn cancel_connector_auth(&mut self) {
+        let Some(auth) = &self.connector_auth else {
+            return;
+        };
+        if auth.attempt.is_empty() {
+            return;
+        }
+        let (name, attempt) = (auth.server.clone(), auth.attempt.clone());
+        if let Some(bridge) = &self.bridge {
+            self.connector_auth_cancel_request =
+                Some(bridge.cancel_connector_authorization(&name, &attempt));
+        }
+    }
+
+    /// Delete the connector's local grant.
+    pub fn sign_out_connector(&mut self) {
+        let Some(auth) = &self.connector_auth else {
+            return;
+        };
+        let name = auth.server.clone();
+        if let Some(bridge) = &self.bridge {
+            self.connector_signout_request = Some(bridge.sign_out_connector(&name));
+        }
+    }
+
+    /// Open the authorization page in the desktop browser.
+    pub fn open_connector_auth_url(&mut self, tx: &mut Tx) {
+        let Some(url) = self
+            .connector_auth
+            .as_ref()
+            .and_then(|auth| auth.url.as_deref())
+        else {
+            return;
+        };
+        match std::process::Command::new("xdg-open").arg(url).spawn() {
+            Ok(_) => self.notify("Opened the authorization page", tx),
+            Err(error) => self.notify(format!("Could not open the browser · {error}"), tx),
         }
     }
 
@@ -1656,6 +1738,64 @@ impl App {
                             self.request_host_state();
                         }
                         Err(error) => self.notify(format!("Connector restart · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.connector_auth_request {
+                    self.connector_auth_request = None;
+                    match result {
+                        Ok(value) => {
+                            if let Some(auth) = &mut self.connector_auth {
+                                if let Some(attempt) = value.get("id").and_then(Value::as_str) {
+                                    auth.attempt = attempt.to_string();
+                                }
+                                if let Some(phase) = value.get("phase").and_then(Value::as_str) {
+                                    auth.phase = phase.to_string();
+                                }
+                                auth.url = value
+                                    .get("url")
+                                    .and_then(Value::as_str)
+                                    .map(str::to_string);
+                                auth.error = value
+                                    .get("error")
+                                    .and_then(Value::as_str)
+                                    .map(str::to_string);
+                            }
+                            self.request_host_state();
+                        }
+                        Err(error) => {
+                            if let Some(auth) = &mut self.connector_auth {
+                                auth.phase = "failed".into();
+                                auth.error = Some(error.to_string());
+                            }
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.connector_auth_cancel_request {
+                    self.connector_auth_cancel_request = None;
+                    match result {
+                        Ok(_) => {
+                            self.connector_auth = None;
+                            self.overlay = Overlay::None;
+                            self.notify("Authorization cancelled", tx);
+                            self.request_host_state();
+                        }
+                        Err(error) => self.notify(format!("Cancel authorization · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.connector_signout_request {
+                    self.connector_signout_request = None;
+                    match result {
+                        Ok(_) => {
+                            self.connector_auth = None;
+                            self.overlay = Overlay::None;
+                            self.notify("Connector signed out", tx);
+                            self.request_host_state();
+                            self.refresh_panels();
+                        }
+                        Err(error) => self.notify(format!("Connector sign-out · {error}"), tx),
                     }
                     return true;
                 }

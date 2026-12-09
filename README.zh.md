@@ -39,9 +39,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- | --- | --- |
 | ![工作区注册表](docs/workspaces.png) | ![自动化任务](docs/automation.png) | ![已组合的插件](docs/plugins.png) |
 
-| 审查变更 | 供应商路由 |
-| --- | --- |
-| ![带行级差异的审查面板](docs/changes.png) | ![供应商与模型选择器](docs/providers.png) |
+| 审查变更 | 供应商路由 | 连接器授权 |
+| --- | --- | --- |
+| ![带行级差异的审查面板](docs/changes.png) | ![供应商与模型选择器](docs/providers.png) | ![连接器授权对话框](docs/connector-auth.png) |
 
 | 轨迹 | 统计 |
 | --- | --- |
@@ -97,7 +97,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   路由、权限状态、插件计数与启动诊断。
 - **连接器。** 已配置的 MCP client 条目出现在 Plugins 下，显示服务器名、传输方式、命令或
   URL，以及启用状态；数据来自已组合的 profile。挂载 MCP manager 的运行时通过
-  `connectors/list` 与 `connectors/restart` 补充实时连接状态和重启操作。
+  `connectors/list` 与 `connectors/restart` 补充实时连接状态和重启操作。等待 OAuth 的
+  连接器提供 Authorize，通过 `connectors/authorize` 启动并显示浏览器 URL；运行时挂载
+  回环 host web server 接收回调。Cancel attempt 与本地 Sign out 使用对应的 SDK 方法。
 - **Profile 配置。** Settings → Profile 打开原始 `cordis.patch.yml` 编辑器、添加 MCP 连接器，
   并通过 id 覆盖启用/禁用插件。保存会保留 `.bak`、运行
   `dsh --profile sdk --dump-config`，只有校验通过才重启运行时。
@@ -246,6 +248,7 @@ cargo run -- --scene working --tree tree.json
 | `src/terminal.rs` | PTY 会话、屏幕快照与输入 |
 | `src/connectors.rs` | MCP 连接器清单与 profile 路径 |
 | `src/host_state.rs` | SDK `plugins/*` 与 `connectors/*` 投影 |
+| `sdk-rune.cordis.patch.yml` | SDK 运行时的回环 OAuth 回调服务器 |
 | `src/profile_config.rs` | 带校验的 profile patch 读写、备份与条目构建 |
 | `src/model/` | 会话、轮次、条目模型；事件归约器；夹具 |
 | `src/theme.rs` | 设计 token、字号、尺寸、弹簧 |
@@ -305,5 +308,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   以明文写入 YAML。启用 Conditional 条目只在 loader 接受该 id 时才会覆盖其条件。
 - 实时阶段与 SDK 启停要求运行时实现 host-management 方法。旧 SDK 运行时仍会列出已组合
   profile 并使用 profile patch 回退；连接器只显示配置条目。
+- OAuth 授权需要浏览器与 credentials 服务；Sign out 只删除本地授权，不会在 provider
+  侧撤销 token。回调服务器只绑定临时回环端口，并随 Rune 启动的运行时退出。
 - 本版本不包含附件、浏览器面板或多窗口命令面板。
 - 一个运行时服务一个窗口。同一 `$DSH_HOME` 上的第二个客户端会受会话锁约束。

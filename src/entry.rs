@@ -186,6 +186,21 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.view = View::Plugins;
             app.phase = RuntimePhase::Idle;
         }),
+        ("connector-auth", |app| {
+            app.profile = Some(fixtures::panel_profile());
+            app.connectors = fixtures::panel_connectors();
+            app.sdk_connectors = Some(fixtures::sdk_connectors());
+            app.connector_auth = Some(crate::app::ConnectorAuth {
+                server: "linear".into(),
+                attempt: "attempt-1".into(),
+                phase: "waiting-browser".into(),
+                url: Some("https://mcp.linear.app/authorize?state=demo".into()),
+                error: None,
+            });
+            app.overlay = Overlay::ConnectorAuth;
+            app.view = View::Plugins;
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-models", |app| {
             app.session = fixtures::chat();
             app.profile = Some(fixtures::panel_profile());

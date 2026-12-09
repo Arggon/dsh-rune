@@ -1,0 +1,8 @@
+# Rune hosts the MCP OAuth callback locally. The web server binds an ephemeral
+# loopback port; the MCP client answers its callback before route selection.
+- insert:
+    - id: rune-webserver
+      name: '@deepseek-ai/dsh-host-webserver'
+      config:
+        host: 127.0.0.1
+        port: 0

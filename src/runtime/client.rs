@@ -270,6 +270,31 @@ impl Bridge {
         id
     }
 
+    /// Start or join explicit OAuth authorization for one connector.
+    pub fn authorize_connector(&self, name: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "connectors/authorize", json!({ "name": name }));
+        id
+    }
+
+    /// Cancel one pending connector authorization attempt.
+    pub fn cancel_connector_authorization(&self, name: &str, attempt: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "connectors/cancel-authorization",
+            json!({ "name": name, "id": attempt }),
+        );
+        id
+    }
+
+    /// Delete one connector's local OAuth grant.
+    pub fn sign_out_connector(&self, name: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "connectors/sign-out", json!({ "name": name }));
+        id
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {

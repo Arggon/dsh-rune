@@ -125,6 +125,14 @@ fn connector_row(
 ) -> El {
     let color = if connector.enabled { t.success } else { t.text_faint };
     let server = connector.server.clone();
+    let auth_server = connector.server.clone();
+    let needs_auth = live.is_some_and(|row| {
+        row.state == "waiting-authorization"
+            || matches!(
+                row.authorization.as_deref(),
+                Some("waiting-browser" | "starting" | "exchanging" | "failed")
+            )
+    });
     row()
         .key(format!("connector-{}", connector.id))
         .w_full()
@@ -170,6 +178,29 @@ fn connector_row(
                 .font(FONT_CAPTION)
                 .color(color),
         )
+        .child(if needs_auth {
+            rune::el()
+                .key(format!("connector-auth-{}", connector.id))
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .border(1.0, t.hairline_weak)
+                .hover(t.hover)
+                .cursor(rune::Cursor::Pointer)
+                .role("button")
+                .label("Authorize connector")
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App| app.authorize_connector(&auth_server))
+                .child(
+                    text("Authorize")
+                        .font(FONT_CAPTION)
+                        .color(t.accent),
+                )
+        } else {
+            el()
+        })
         .child(
             rune::el()
                 .key(format!("connector-restart-{}", connector.id))

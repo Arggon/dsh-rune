@@ -23,7 +23,70 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::InstallPlugin { action } => install_plugin(app, t, *action, layer),
         Overlay::ProfileEditor => crate::ui::profile::editor(app, t, layer),
         Overlay::AddConnector => crate::ui::profile::connector(app, t, layer),
+        Overlay::ConnectorAuth => connector_auth(app, t, layer),
     }
+}
+
+fn connector_auth(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let Some(auth) = &app.connector_auth else {
+        return;
+    };
+    let mut body = col().w_full().padding(20.0).gap(10.0);
+    body = body.child(
+        text(format!("{} · {}", auth.server, auth.phase))
+            .font(FONT_SMALL)
+            .color(t.text_tertiary),
+    );
+    if let Some(url) = &auth.url {
+        body = body.child(
+            text(url.clone())
+                .font(FONT_SMALL)
+                .color(t.text)
+                .wrap(),
+        );
+    }
+    if let Some(error) = &auth.error {
+        body = body.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
+    }
+    body = body.child(
+        text("Authorize in the browser, then close this dialog and refresh the connector list.")
+            .font(FONT_SMALL)
+            .color(t.text_faint)
+            .wrap(),
+    );
+    let can_cancel = !auth.attempt.is_empty();
+    let mut footer = row().w_full().padding(12.0).justify_end().gap(8.0);
+    footer = footer.child(
+        button(t, "Close", false, false)
+            .on_press(|app: &mut App| app.overlay = Overlay::None),
+    );
+    footer = footer.child(
+        button(t, "Sign out", false, false)
+            .on_press(|app: &mut App| app.sign_out_connector()),
+    );
+    footer = footer.child(
+        button(t, "Cancel attempt", false, !can_cancel)
+            .disabled(!can_cancel)
+            .on_press(|app: &mut App| app.cancel_connector_auth()),
+    );
+    if auth.url.is_some() {
+        footer = footer.child(
+            button(t, "Open browser", true, false)
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                    app.open_connector_auth_url(tx);
+                }),
+        );
+    }
+    Dialog::new("connector-auth-dialog", "Authorize connector")
+        .open(true)
+        .modal(true)
+        .width(520.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
 }
 
 fn approval(

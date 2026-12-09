@@ -42,9 +42,9 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Workspace registry](docs/workspaces.png) | ![Automation tasks](docs/automation.png) | ![Composed plugins](docs/plugins.png) |
 
-| Review changes | Provider routes |
-| --- | --- |
-| ![Review pane with a line diff](docs/changes.png) | ![Provider and model picker](docs/providers.png) |
+| Review changes | Provider routes | Connector authorization |
+| --- | --- | --- |
+| ![Review pane with a line diff](docs/changes.png) | ![Provider and model picker](docs/providers.png) | ![Connector authorization dialog](docs/connector-auth.png) |
 
 | Trajectory | Statistics |
 | --- | --- |
@@ -106,7 +106,10 @@ This is a community client, not an official DeepSeek product. See
 - **Connectors.** Configured MCP client entries appear under Plugins with server name,
   transport, command or URL, and enabled state, read from the composed profile. A runtime that
   mounts the MCP manager adds the live connection state and a Restart action through
-  `connectors/list` and `connectors/restart`.
+  `connectors/list` and `connectors/restart`. A connector waiting for OAuth offers
+  Authorize, which starts `connectors/authorize` and shows the browser URL; the runtime mounts
+  a loopback host web server for the callback. Cancel attempt and local Sign out use the
+  matching SDK methods.
 - **Profile configuration.** Settings → Profile opens the raw `cordis.patch.yml` editor, adds
   MCP connectors, and toggles plugins with id-targeted overrides. Saves keep a `.bak`, run
   `dsh --profile sdk --dump-config`, and restart the runtime only when validation passes.
@@ -262,6 +265,7 @@ inspect the element tree with `--tree` where the renderer can fall back.
 | `src/terminal.rs` | PTY session, screen snapshots, and input |
 | `src/connectors.rs` | MCP connector inventory and profile paths |
 | `src/host_state.rs` | SDK `plugins/*` and `connectors/*` projection |
+| `sdk-rune.cordis.patch.yml` | Loopback OAuth callback server for the SDK runtime |
 | `src/profile_config.rs` | Validated profile patch read, write, backup, and entry builders |
 | `src/model/` | Session, turn, and item model; event reducer; fixtures |
 | `src/theme.rs` | Design tokens, type scale, metrics, springs |
@@ -334,6 +338,9 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - The live phase and SDK-backed toggle require a runtime that implements the host-management
   methods. Older SDK runtimes still list the composed profile and use the profile patch
   fallback; connector state then shows only the configured entry.
+- OAuth authorization needs a browser and the credentials service, and Sign out deletes only
+  the local grant; it does not revoke tokens at the provider. The callback server binds an
+  ephemeral loopback port and exists only while the Rune-owned runtime runs.
 - Attachments, the browser pane, and a multi-window command palette are not part of this
   version.
 - One runtime serves one window. A second client on the same `$DSH_HOME` is subject to the
