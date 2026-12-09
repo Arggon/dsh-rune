@@ -83,6 +83,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Retry action on a failed turn](docs/retry.png) |
 
+| Sidebar unread |
+| --- |
+| ![Session marked unread in the sidebar](docs/sidebar-unread.png) |
+
 | Plan and todos |
 | --- |
 | ![Todo progress above the composer](docs/todos.png) |

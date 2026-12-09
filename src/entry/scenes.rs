@@ -241,6 +241,19 @@ pub fn scenes() -> &'static [Scene] {
             };
             app.phase = RuntimePhase::Idle;
         }),
+        ("sidebar-unread", |app| {
+            app.session = fixtures::chat();
+            let mut other = fixtures::chat();
+            other.id = "session-unread".into();
+            other.title = "Changes to the watchdog timer".into();
+            other.status = RunStatus::Idle;
+            app.session_state.manual_unread.insert(other.id.clone());
+            let current_id = app.session.id.clone();
+            let current_at = app.session.updated_at;
+            app.session_state.read_at.insert(current_id, current_at);
+            app.saved = vec![other];
+            app.phase = RuntimePhase::Idle;
+        }),
         ("rename-session", |app| {
             app.session = fixtures::chat();
             app.rename_field = rune::TextEdit::new("Reconnect stream handling");

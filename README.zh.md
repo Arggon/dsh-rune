@@ -79,6 +79,10 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | --- |
 | ![失败轮次上的 Retry 操作](docs/retry.png) |
 
+| Sidebar 未读 |
+| --- |
+| ![侧边栏中标记为未读的会话](docs/sidebar-unread.png) |
+
 | Plan 与 todos |
 | --- |
 | ![输入区上方的 todo 进度](docs/todos.png) |
