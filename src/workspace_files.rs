@@ -207,6 +207,13 @@ pub fn read_preview(root: &Path, relative: &str, max_bytes: usize) -> Result<Pre
     if !metadata.is_file() {
         return Err("not a file".to_string());
     }
+    if canonical_target
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
+    {
+        return pdf_preview(&canonical_target, metadata.len(), max_bytes);
+    }
     let read_limit = max_bytes.saturating_add(1).max(BINARY_SNIFF_BYTES) as u64;
     let file = File::open(&canonical_target).map_err(|_| "cannot read this file".to_string())?;
     let mut bytes = Vec::new();
@@ -225,6 +232,29 @@ pub fn read_preview(root: &Path, relative: &str, max_bytes: usize) -> Result<Pre
     Ok(Preview {
         text,
         bytes: metadata.len(),
+        truncated,
+    })
+}
+
+
+/// Extract a bounded text preview from a PDF with `pdftotext`.
+fn pdf_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<Preview, String> {
+    let output = Command::new("pdftotext")
+        .args(["-layout", "-l", "10"])
+        .arg(path)
+        .arg("-")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| "pdftotext is not available".to_string())?;
+    if !output.status.success() {
+        return Err("cannot read this PDF".to_string());
+    }
+    let truncated = output.stdout.len() > max_bytes;
+    let slice = &output.stdout[..output.stdout.len().min(max_bytes)];
+    let text = String::from_utf8_lossy(slice).into_owned();
+    Ok(Preview {
+        text,
+        bytes,
         truncated,
     })
 }

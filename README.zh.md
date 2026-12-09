@@ -163,7 +163,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   事件流推导轮次、步骤、工具调用、耗时与 token 用量；统计聚合总时长、工具耗时、缓存读取
   与输出速度。
 - **检查器。** 右侧面板可打开工作区文件（遵循 gitignore，并带有有界预览、在桌面应用中
-  打开、在路径检查后原子保存 UTF-8 文本的 Edit 操作，以及可拖动调整宽度的边缘）、时间线报告与
+  打开、在路径检查后原子保存 UTF-8 文本的 Edit 操作、可拖动调整宽度的边缘，以及通过
+  pdftotext 生成的 PDF 文本预览）、时间线报告与
   目标、会话事件日志，以及包含 Git 信息、子代理、团队任务和后台作业的环境卡片。
 - **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
   Compact、Permission、Attach image、Attach file 与 Settings。Goal 与 Permission 会预填

@@ -181,7 +181,8 @@ This is a community client, not an official DeepSeek product. See
   event stream; statistics aggregate wall time, tool time, cache reads, and output speed.
 - **Inspector.** A right panel opens workspace files (gitignore-aware, with bounded previews,
   Open in the desktop application, and an Edit action that saves UTF-8 text atomically after a
-  workspace path check; dragging its edge resizes the dock),
+  workspace path check; dragging its edge resizes the dock; PDFs render a text preview through
+  pdftotext),
   timeline reports and goals, the session event log, and an environment card with git facts,
   subagents, team tasks, and background jobs.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,
