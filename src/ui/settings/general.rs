@@ -110,12 +110,6 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                         .grow(1.0),
                 )
                 .child(
-                    button(t, "Browse…", false, false)
-                        .on_press(|app: &mut App, tx: &mut rune::Tx| {
-                            app.browse_workspace(tx);
-                        }),
-                )
-                .child(
                     button(t, "Open", false, false)
                         .on_press(|app: &mut App, tx: &mut rune::Tx| {
                             app.open_workspace(tx);
@@ -142,17 +136,6 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                 .unwrap_or_else(|| "unavailable".into()),
             true,
         ));
-    if let Some(files) = &app.profile_files {
-        page = page.child(detail_row(
-            t,
-            "Profile",
-            &files.dir.display().to_string(),
-            true,
-        ));
-        if let Some(patch) = &files.patch {
-            page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
-        }
-    }
     page = page.child(
         row()
             .w_full()

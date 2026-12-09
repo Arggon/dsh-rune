@@ -320,13 +320,22 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
 
 fn footer_row(t: &Theme, icon: &'static rune::Icon, label: &str) -> El {
     row()
+        .key("sidebar-workspace")
         .w_full()
         .h(28.0)
         .px(8.0)
         .center_y()
         .gap(8.0)
+        .radius(RADIUS_MD)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(format!("Workspaces · {label}"))
+        .focusable(true)
+        .press_on_return()
+        .on_press(|app: &mut App| app.view = View::Workspaces)
         .child(rune::icon(icon, 14.0).color(t.text_faint))
-        .child(rune::text(label).font(FONT_SMALL).color(t.text_faint).single_line().truncate())
+        .child(rune::text(label).font(FONT_SMALL).color(t.text_faint).single_line().truncate().grow(1.0))
 }
 
 fn section_label(t: &Theme, label: &str) -> El {

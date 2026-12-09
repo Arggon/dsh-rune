@@ -69,28 +69,6 @@ impl App {
         }
     }
 
-    /// Pick a workspace directory with the desktop file chooser.
-    pub fn browse_workspace(&mut self, tx: &mut Tx) {
-        let output = std::process::Command::new("zenity")
-            .args([
-                "--file-selection",
-                "--directory",
-                "--title=Choose workspace",
-            ])
-            .output();
-        match output {
-            Ok(output) if output.status.success() => {
-                let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                if !path.is_empty() {
-                    self.start_in_directory(PathBuf::from(path));
-                    self.notify("Workspace changed", tx);
-                }
-            }
-            Ok(_) => {}
-            Err(error) => self.notify(format!("Could not open the file chooser · {error}"), tx),
-        }
-    }
-
     /// Open the previewed workspace file in the desktop's default application.
     pub fn open_inspector_file(&mut self, relative: &str, tx: &mut Tx) {
         let Some(root) = &self.inspector_root else {

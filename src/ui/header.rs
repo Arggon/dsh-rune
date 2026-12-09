@@ -3,7 +3,7 @@
 use rune::{Cursor, El, el, row};
 use rune_theme_opencode::icons;
 
-use crate::app::{App, SettingsTab, runtime_presentation};
+use crate::app::{App, SettingsTab, View, runtime_presentation};
 use crate::theme::{FONT_SMALL, FONT_UI_MED, HEADER_H, Theme};
 
 /// Header band: title, workspace, route, and status.
@@ -19,6 +19,7 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
     } else {
         app.session.title.clone()
     };
+    let workspace_label = app.session.workspace_label();
     left = left
         .child(
             rune::text(title)
@@ -30,12 +31,27 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
         )
         .child(rune::text("/").font(FONT_SMALL).color(t.text_faint).max_w(10.0))
         .child(
-            rune::text(app.session.workspace_label())
-                .font(FONT_SMALL)
-                .color(t.text_faint)
-                .single_line()
-                .truncate()
-                .max_w(if narrow { 88.0 } else { 240.0 }),
+            row()
+                .key("header-workspace")
+                .h(24.0)
+                .px(6.0)
+                .center_y()
+                .radius(6.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(format!("Workspaces · {workspace_label}"))
+                .focusable(true)
+                .press_on_return()
+                .on_press(|app: &mut App| app.view = View::Workspaces)
+                .child(
+                    rune::text(workspace_label)
+                        .font(FONT_SMALL)
+                        .color(t.text_faint)
+                        .single_line()
+                        .truncate()
+                        .max_w(if narrow { 88.0 } else { 240.0 }),
+                ),
         )
         .child(el().grow(1.0));
 
