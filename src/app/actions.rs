@@ -160,6 +160,36 @@ impl App {
         }
     }
 
+    /// Stage a pasted clipboard image by its PNG bytes.
+    pub fn attach_pasted_image(&mut self, bytes: &[u8], tx: &mut Tx) {
+        match stage_image_bytes(std::path::Path::new("pasted.png"), bytes) {
+            Ok(image) => {
+                self.attachments.push(StagedAttachment::Image(image));
+                self.attachment_error = None;
+                self.notify("Image attached", tx);
+                tx.focus("composer", true);
+            }
+            Err(error) => self.attachment_error = Some(error),
+        }
+    }
+
+    /// Take a clipboard paste with an image or files; decline plain text.
+    ///
+    /// Returns whether the paste was consumed, so the composer can let
+    /// ordinary text pastes fall through to the default insertion.
+    pub fn accept_pasted_content(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
+        if let Some(image) = content.image() {
+            self.attach_pasted_image(image.png(), tx);
+            return true;
+        }
+        if !content.files().is_empty() {
+            let files = content.files().to_vec();
+            self.accept_dropped_paths(&files, tx);
+            return true;
+        }
+        false
+    }
+
     /// Drop one staged attachment by position.
     pub fn remove_attachment(&mut self, index: usize, tx: &mut Tx) {
         if index < self.attachments.len() {
@@ -669,6 +699,26 @@ mod tests {
         assert!(!png.data.is_empty());
         assert!(stage_image_bytes(std::path::Path::new("notes.txt"), &[1]).is_err());
         assert!(stage_image_bytes(std::path::Path::new("big.jpg"), &vec![0u8; 10 * 1024 * 1024 + 1]).is_err());
+    }
+
+    #[test]
+    fn pasted_clipboard_image_stages_and_text_paste_declines() {
+        let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13];
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&[0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+        let image = rune::ClipboardImage::from_png(png).expect("png clipboard image");
+        let content = rune::ClipboardContent::default().with_image(image);
+        let mut app = App::default();
+        let mut tx = rune::Tx::default();
+        assert!(app.accept_pasted_content(&content, &mut tx));
+        assert_eq!(app.attachments.len(), 1);
+        match &app.attachments[0] {
+            StagedAttachment::Image(staged) => assert_eq!(staged.name, "pasted.png"),
+            StagedAttachment::File(_) => panic!("pasted image must stage inline"),
+        }
+        let text = rune::ClipboardContent::new("plain text");
+        assert!(!app.accept_pasted_content(&text, &mut tx));
+        assert_eq!(app.attachments.len(), 1);
     }
 
     #[test]

@@ -30,6 +30,9 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .w_full()
         .on_edit(|app: &mut App| &mut app.draft)
         .on_input_change(|app: &mut App, _tx: &mut Tx| app.on_composer_changed())
+        .on_input_paste(|app: &mut App, content: &rune::ClipboardContent, tx: &mut Tx| {
+            app.accept_pasted_content(content, tx)
+        })
         .on_submit(|app: &mut App, tx: &mut Tx| app.send(tx));
     let field = rune::auto_grow(editor, 1, 7).max_h(COMPOSER_MAX_H - 48.0);
     let bar = row()
