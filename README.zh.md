@@ -164,7 +164,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
   键盘输入转发给子进程。可以打开、切换和关闭多个独立的 shell 标签。
   Copy 会把当前屏幕写入剪贴板，Paste 会把剪贴板文本送入当前 shell。
-  Older/Newer/Live 可在保留的 5,000 行回滚缓冲中移动。
+  Older/Newer/Live 可在保留的回滚缓冲中移动。General 可为新标签设置 shell 路径与保留行数。
 - **设置。** General、Models、Permissions、Plugins、Config、Account、Runtime 与 Profile
   页面覆盖外观、路径、当前路由、来自 `presets/list` 的只读 agent preset 清单、权限状态、
   插件计数、生成的配置表单、账户状态与余额、浏览器登录、本地登出、账户通知、带掩码状态的

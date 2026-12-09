@@ -23,10 +23,21 @@ pub struct SessionState {
     /// Whether attention sounds play with notifications.
     #[serde(default = "enabled")]
     pub sounds: bool,
+    /// Shell path for new terminals; empty uses the platform default.
+    #[serde(default)]
+    pub terminal_shell: String,
+    /// Retained scrollback lines for new terminals.
+    #[serde(default = "default_scrollback")]
+    pub terminal_scrollback: usize,
 }
 
 fn enabled() -> bool {
     true
+}
+
+/// Default retained terminal scrollback.
+fn default_scrollback() -> usize {
+    5_000
 }
 
 impl Default for SessionState {
@@ -37,6 +48,8 @@ impl Default for SessionState {
             read_at: BTreeMap::new(),
             notifications: true,
             sounds: true,
+            terminal_shell: String::new(),
+            terminal_scrollback: default_scrollback(),
         }
     }
 }

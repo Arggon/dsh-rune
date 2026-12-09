@@ -184,7 +184,8 @@ This is a community client, not an official DeepSeek product. See
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
   Multiple shell tabs can be opened, switched, and closed independently. Copy writes the
   visible screen to the clipboard and Paste forwards clipboard text into the active shell.
-  Older/Newer/Live move through the retained 5,000-line scrollback.
+  Older/Newer/Live move through the retained scrollback. General sets the shell path and
+  retained line count for new tabs.
 - **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile
   pages cover appearance, paths, active route, the read-only agent preset roster from
   `presets/list`, policy state, plugin counts, generated configuration forms, account status

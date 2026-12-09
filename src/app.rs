@@ -710,6 +710,10 @@ pub struct App {
     pub session_query: TextEdit,
     /// Pins, archive marks, and read positions.
     pub session_state: crate::session_state::SessionState,
+    /// Terminal shell draft.
+    pub terminal_shell_draft: TextEdit,
+    /// Terminal scrollback draft.
+    pub terminal_scrollback_draft: TextEdit,
     /// Selected namespace index.
     pub settings_selected: usize,
     /// Field drafts keyed by namespace and path.
@@ -933,6 +937,8 @@ impl Default for App {
             settings_namespaces: None,
             session_query: TextEdit::new(""),
             session_state: crate::session_state::SessionState::load(),
+            terminal_shell_draft: TextEdit::new(""),
+            terminal_scrollback_draft: TextEdit::new(""),
             settings_selected: 0,
             settings_edits: BTreeMap::new(),
             settings_error: None,
@@ -1209,6 +1215,22 @@ impl App {
     pub fn toggle_sounds(&mut self) {
         self.session_state.sounds = !self.session_state.sounds;
         self.session_state.save();
+    }
+
+    /// Persist terminal shell and scrollback settings for new tabs.
+    pub fn save_terminal_settings(&mut self, tx: &mut Tx) {
+        let shell = self.terminal_shell_draft.text.trim().to_string();
+        let scrollback = self
+            .terminal_scrollback_draft
+            .text
+            .trim()
+            .parse::<usize>()
+            .unwrap_or(self.session_state.terminal_scrollback)
+            .clamp(500, 50_000);
+        self.session_state.terminal_shell = shell;
+        self.session_state.terminal_scrollback = scrollback;
+        self.session_state.save();
+        self.notify("Terminal settings saved for new tabs", tx);
     }
 
     fn desktop_notification(&self, summary: &str, body: &str) {
@@ -2564,7 +2586,15 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             return;
         };
         let wake_fn: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::new(move || wake());
-        match crate::terminal::TerminalSession::spawn(&cwd, None, 48, 28, wake_fn) {
+        let shell = self.session_state.terminal_shell.trim().to_string();
+        match crate::terminal::TerminalSession::spawn_configured(
+            &cwd,
+            (!shell.is_empty()).then_some(shell.as_str()),
+            48,
+            28,
+            self.session_state.terminal_scrollback,
+            wake_fn,
+        ) {
             Ok(terminal) => {
                 terminal.resize(48, 28);
                 self.terminals.push(terminal);

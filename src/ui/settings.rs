@@ -231,6 +231,57 @@ fn settings_general(app: &App, t: &Theme) -> El {
             page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
         }
     }
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                col()
+                    .gap(1.0)
+                    .grow(1.0)
+                    .child(text("Terminal").font(FONT_UI_MED).color(t.text))
+                    .child(
+                        text(format!(
+                            "Shell: {} · scrollback: {} lines",
+                            if app.session_state.terminal_shell.is_empty() {
+                                "$SHELL"
+                            } else {
+                                &app.session_state.terminal_shell
+                            },
+                            app.session_state.terminal_scrollback
+                        ))
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                    ),
+            ),
+    );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                rune::text_input(&app.terminal_shell_draft, FONT_CODE)
+                    .key("terminal-shell")
+                    .grow(1.0)
+                    .h(30.0)
+                    .placeholder("Shell path (empty = $SHELL)", t.text_faint),
+            )
+            .child(
+                rune::text_input(&app.terminal_scrollback_draft, FONT_CODE)
+                    .key("terminal-scrollback")
+                    .w(100.0)
+                    .h(30.0)
+                    .placeholder("Lines", t.text_faint),
+            )
+            .child(
+                button(t, "Save", false, false)
+                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                        app.save_terminal_settings(tx);
+                    }),
+            ),
+    );
     let cli_path = std::env::var_os("HOME")
         .map(std::path::PathBuf::from)
         .map(|home| home.join(".local/bin/dsh"))

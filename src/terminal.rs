@@ -100,6 +100,22 @@ impl TerminalSession {
         rows: u16,
         wake: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<Self, String> {
+        Self::spawn_configured(cwd, shell, cols, rows, 5_000, wake)
+    }
+
+    /// Spawn a shell retaining `scrollback` lines.
+    ///
+    /// # Errors
+    ///
+    /// Same failures as [`TerminalSession::spawn`].
+    pub fn spawn_configured(
+        cwd: &Path,
+        shell: Option<&str>,
+        cols: u16,
+        rows: u16,
+        scrollback: usize,
+        wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<Self, String> {
         if !cwd.is_dir() {
             return Err(format!(
                 "terminal working directory is not available: {}",
@@ -141,7 +157,7 @@ impl TerminalSession {
                 return Err(format!("failed to write to pty: {error}"));
             }
         };
-        let parser = Arc::new(Mutex::new(new_parser(rows, cols)));
+        let parser = Arc::new(Mutex::new(new_parser(rows, cols, scrollback)));
         let dirty = Arc::new(AtomicBool::new(false));
         let closed = Arc::new(AtomicBool::new(false));
         let thread_parser = Arc::clone(&parser);
@@ -290,8 +306,13 @@ fn read_loop(
 }
 
 /// Build a parser retaining the last few thousand lines for scrolling.
-fn new_parser(rows: u16, cols: u16) -> TerminalParser {
-    Parser::new_with_callbacks(nonzero(rows), nonzero(cols), 5_000, TerminalCallbacks::default())
+fn new_parser(rows: u16, cols: u16, scrollback: usize) -> TerminalParser {
+    Parser::new_with_callbacks(
+        nonzero(rows),
+        nonzero(cols),
+        scrollback.min(50_000),
+        TerminalCallbacks::default(),
+    )
 }
 
 /// Render the visible parser screen into an owned snapshot.
@@ -374,7 +395,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn screen_from_bytes(cols: u16, rows: u16, bytes: &[u8]) -> Screen {
-        let mut parser = new_parser(rows, cols);
+        let mut parser = new_parser(rows, cols, 5_000);
         parser.process(bytes);
         snapshot(&parser)
     }
