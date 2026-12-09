@@ -96,3 +96,18 @@ impl SessionState {
 fn state_path() -> Option<PathBuf> {
     crate::history::home().map(|home| home.join("rune").join("session-state.json"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unread_compares_log_time_with_the_last_read_mark() {
+        let mut state = SessionState::default();
+        assert!(state.is_unread("session-a", 10));
+        state.read_at.insert("session-a".into(), 10);
+        assert!(!state.is_unread("session-a", 10));
+        assert!(!state.is_unread("session-a", 9));
+        assert!(state.is_unread("session-a", 11));
+    }
+}

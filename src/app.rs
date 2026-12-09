@@ -272,6 +272,11 @@ pub enum Overlay {
         /// Display title.
         title: String,
     },
+    /// Rename one session.
+    RenameSession {
+        /// Session identity.
+        id: String,
+    },
 }
 
 /// Live OAuth attempt shown by the connector authorization dialog.
@@ -479,6 +484,10 @@ pub struct App {
     pub file_editor_root: Option<PathBuf>,
     /// Save failure shown in the editor.
     pub file_editor_error: Option<String>,
+    /// Rename dialog draft.
+    pub rename_field: TextEdit,
+    rename_target: Option<String>,
+    rename_request: Option<u64>,
     /// Selected workspace-relative file path.
     pub selected_file: Option<String>,
     /// Root the current inspector data belongs to.
@@ -619,6 +628,9 @@ impl Default for App {
             file_editor_path: None,
             file_editor_root: None,
             file_editor_error: None,
+            rename_field: TextEdit::new(""),
+            rename_target: None,
+            rename_request: None,
             selected_file: None,
             inspector_root: None,
             inspector_busy: false,
@@ -803,6 +815,29 @@ impl App {
             return;
         }
         self.session_state.toggle_archive(id);
+    }
+
+    /// Open the rename dialog for one session.
+    pub fn open_rename_session(&mut self, id: &str, title: &str, tx: &mut Tx) {
+        self.rename_field = TextEdit::new(title);
+        self.rename_target = Some(id.to_string());
+        self.overlay = Overlay::RenameSession { id: id.to_string() };
+        tx.focus("rename-session", true);
+    }
+
+    /// Submit the rename dialog.
+    pub fn save_rename_session(&mut self, tx: &mut Tx) {
+        let Some(id) = self.rename_target.clone() else {
+            return;
+        };
+        let title = self.rename_field.text.trim().to_string();
+        if title.is_empty() {
+            self.notify("A session title is required", tx);
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.rename_request = Some(bridge.rename_session(&id, &title));
+        }
     }
 
     /// Refresh workspaces, automation tasks, and the profile inventory on a worker thread.
@@ -2217,6 +2252,28 @@ impl App {
                             self.refresh_panels();
                         }
                         Err(error) => self.schedule_error = Some(format!("Schedule action · {error}")),
+                    }
+                    return true;
+                }
+                if Some(id) == self.rename_request {
+                    self.rename_request = None;
+                    match result {
+                        Ok(value) => {
+                            let title = value
+                                .get("title")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string();
+                            if let Some(target) = self.rename_target.take() {
+                                if target == self.session.id {
+                                    self.session.title = title.clone();
+                                }
+                            }
+                            self.overlay = Overlay::None;
+                            self.start_history();
+                            self.notify(format!("Renamed session to {title}"), tx);
+                        }
+                        Err(error) => self.notify(format!("Rename session · {error}"), tx),
                     }
                     return true;
                 }

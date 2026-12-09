@@ -248,6 +248,14 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             };
             app.phase = RuntimePhase::Idle;
         }),
+        ("rename-session", |app| {
+            app.session = fixtures::chat();
+            app.rename_field = rune::TextEdit::new("Reconnect stream handling");
+            app.overlay = Overlay::RenameSession {
+                id: app.session.id.clone(),
+            };
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-models", |app| {
             app.session = fixtures::chat();
             app.profile = Some(fixtures::panel_profile());

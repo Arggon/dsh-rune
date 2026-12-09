@@ -357,6 +357,17 @@ impl Bridge {
         id
     }
 
+    /// Rename one persisted or live session.
+    pub fn rename_session(&self, session_id: &str, title: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "session/rename",
+            json!({ "sessionId": session_id, "title": title }),
+        );
+        id
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {

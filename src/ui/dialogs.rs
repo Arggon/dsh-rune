@@ -31,6 +31,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         } => delete_schedule(t, id, title, updated_at.as_deref(), layer),
         Overlay::FileEditor => file_editor(app, t, layer),
         Overlay::SessionMenu { id, title } => session_menu(app, t, id, title, layer),
+        Overlay::RenameSession { id } => rename_session(app, t, id, layer),
     }
 }
 
@@ -38,7 +39,8 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
     let pinned = app.session_state.pinned.contains(id);
     let archived = app.session_state.archived.contains(id);
     let active = id == app.session.id;
-    let menu_id = id.to_string();
+    let rename_id = id.to_string();
+    let rename_title = title.to_string();
     let pin_id = id.to_string();
     let archive_id = id.to_string();
     let mut body = col().w_full().padding(16.0).gap(8.0);
@@ -48,6 +50,13 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
             .color(t.text)
             .single_line()
             .truncate(),
+    );
+    body = body.child(
+        button(t, "Rename session", false, false).on_press_tx(
+            move |app: &mut App, tx: &mut rune::Tx| {
+                app.open_rename_session(&rename_id, &rename_title, tx);
+            },
+        ),
     );
     body = body.child(
         button(t, if pinned { "Unpin session" } else { "Pin session" }, false, false)
@@ -81,15 +90,69 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
         .padding(12.0)
         .justify_end()
         .child(
-            button(t, "Close", true, false).on_press(move |app: &mut App| {
-                let _ = &menu_id;
-                app.overlay = Overlay::None;
-            }),
+            button(t, "Close", true, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
     Dialog::new("session-menu-dialog", "Session")
         .open(true)
         .modal(true)
         .width(360.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+fn rename_session(app: &App, t: &Theme, _id: &str, layer: &mut Vec<El>) {
+    let field = rune::text_input(&app.rename_field, FONT_UI)
+        .key("rename-session")
+        .label("Session title")
+        .placeholder("Session title", t.text_faint)
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(8.0)
+        .w_full()
+        .on_edit(|app: &mut App| &mut app.rename_field);
+    let body = col()
+        .w_full()
+        .padding(20.0)
+        .gap(8.0)
+        .child(
+            row()
+                .w_full()
+                .padding(8.0)
+                .radius(RADIUS_MD)
+                .fill(t.code_bg)
+                .border(1.0, t.hairline_weak)
+                .child(field),
+        )
+        .child(
+            text("Renaming resumes a persisted session and appends a title event.")
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .wrap(),
+        );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, "Rename", true, false)
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                    app.save_rename_session(tx);
+                }),
+        );
+    Dialog::new("rename-session-dialog", "Rename session")
+        .open(true)
+        .modal(true)
+        .width(460.0)
         .fit()
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
