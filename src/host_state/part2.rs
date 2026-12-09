@@ -89,6 +89,40 @@ pub fn parse_recommendation_details(value: &Value) -> Result<RecommendationDetai
     }
 }
 
+/// One official connector entry from §connectors/catalog§.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfficialConnector {
+    /// Exact npm package name accepted by plugins/install.
+    pub package_name: String,
+    /// Localized catalog title projected to display text.
+    pub title: String,
+    /// Localized catalog description projected to display text.
+    pub description: String,
+    /// Self-contained SVG icon data URI.
+    pub icon: String,
+}
+
+/// Parse the §connectors/catalog§ result.
+pub fn parse_official_catalog(value: &Value) -> Result<Vec<OfficialConnector>, String> {
+    let rows = value
+        .get("connectors")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "connectors/catalog returned no connectors array".to_string())?;
+    let mut connectors = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Some(package_name) = row.get("packageName").and_then(Value::as_str) else {
+            continue;
+        };
+        connectors.push(OfficialConnector {
+            package_name: package_name.to_string(),
+            title: localized_text(row.get("title")),
+            description: localized_text(row.get("description")),
+            icon: row.get("icon").and_then(Value::as_str).unwrap_or_default().to_string(),
+        });
+    }
+    Ok(connectors)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,5 +157,19 @@ mod tests {
             RecommendationDetails::Refused { reason: "unavailable".into() }
         );
         assert!(parse_recommendation_details(&json!({"status": "weird"})).is_err());
+    }
+
+    #[test]
+    fn parses_official_catalog_rows() {
+        let value = json!({"connectors": [
+            {"packageName": "@deepseek-ai/dsh-feishu", "title": {"en": "Feishu", "zh": "X"}, "description": "Docs", "icon": "data:image/svg+xml;base64,AA=="},
+            {"packageName": "@deepseek-ai/dsh-linear", "title": "Linear", "description": "Issues"}
+        ]});
+        let rows = parse_official_catalog(&value).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].title, "Feishu");
+        assert!(rows[0].icon.starts_with("data:image/svg+xml"));
+        assert_eq!(rows[1].icon, "");
+        assert!(parse_official_catalog(&json!({})).is_err());
     }
 }

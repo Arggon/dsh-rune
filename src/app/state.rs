@@ -373,6 +373,8 @@ pub struct App {
     pub commands: Vec<crate::host_state::CommandInfo>,
     /// Message feedback for the current session.
     pub feedback: BTreeMap<String, crate::host_state::FeedbackItem>,
+    /// Official connector catalog entries, once loaded.
+    pub official_connectors: Option<Vec<crate::host_state::OfficialConnector>>,
     /// Catalog details cached per plugin-recommendation card id.
     pub card_details: std::collections::BTreeMap<String, crate::host_state::RecommendationDetails>,
     /// Slot chosen on a personalized-page card, keyed by card id.
@@ -385,6 +387,7 @@ pub struct App {
     pub skill_query: TextEdit,
     pub(super) plugins_request: Option<u64>,
     pub(super) connectors_request: Option<u64>,
+    pub(super) official_catalog_request: Option<u64>,
     pub(super) bundles_request: Option<u64>,
     pub(super) presets_request: Option<u64>,
     pub(super) preset_select_request: Option<u64>,
@@ -667,6 +670,7 @@ impl Default for App {
             account_notifications: Vec::new(),
             commands: Vec::new(),
             feedback: BTreeMap::new(),
+            official_connectors: None,
             card_details: std::collections::BTreeMap::new(),
             page_card_slots: std::collections::BTreeMap::new(),
             page_custom_location: TextEdit::new(""),
@@ -674,6 +678,7 @@ impl Default for App {
             skill_query: TextEdit::new(""),
             plugins_request: None,
             connectors_request: None,
+            official_catalog_request: None,
             bundles_request: None,
             presets_request: None,
             preset_select_request: None,

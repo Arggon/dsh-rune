@@ -26,6 +26,17 @@ impl App {
             }
             return Ok(true);
         }
+        if Some(id) == self.official_catalog_request {
+            self.official_catalog_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_official_catalog(&value) {
+                    Ok(rows) => self.official_connectors = Some(rows),
+                    Err(error) => self.notify(error, tx),
+                },
+                Err(error) => self.notify(format!("Official connectors · {error}"), tx),
+            }
+            return Ok(true);
+        }
         if Some(id) == self.connectors_request {
             self.connectors_request = None;
             match result {

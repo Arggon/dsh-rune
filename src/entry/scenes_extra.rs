@@ -96,4 +96,27 @@ pub static EXTRA_SCENES: &[Scene] = &[
             });
             app.phase = RuntimePhase::Idle;
         }),
+        ("extensions-connectors-official", |app| {
+            app.session = fixtures::chat();
+            app.connectors = fixtures::panel_connectors();
+            app.sdk_connectors = Some(fixtures::sdk_connectors());
+            app.sdk_bundles = Some(vec![crate::host_state::SdkBundle {
+                name: "@deepseek-ai/dsh-linear".into(), enabled: true, installed: true,
+                version: Some("0.2.3".into()), description: None, removable: true, optional: false,
+            }]);
+            app.official_connectors = Some(vec![
+                crate::host_state::OfficialConnector {
+                    package_name: "@deepseek-ai/dsh-feishu".into(), title: "Feishu".into(),
+                    description: "Use Feishu documents, messages, and other authorized features in conversations.".into(),
+                    icon: "data:image/svg+xml;base64,AA==".into(),
+                },
+                crate::host_state::OfficialConnector {
+                    package_name: "@deepseek-ai/dsh-linear".into(), title: "Linear".into(),
+                    description: "Issues, projects, and comments from Linear in conversations.".into(),
+                    icon: "data:image/svg+xml;base64,BB==".into(),
+                },
+            ]);
+            app.open_extensions(crate::app::ExtensionsTab::Connectors);
+            app.phase = RuntimePhase::Idle;
+        }),
 ];

@@ -97,6 +97,13 @@ impl Bridge {
         id
     }
 
+    /// List the official connector catalog embedded in the runtime.
+    pub fn connectors_catalog(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "connectors/catalog", json!({}));
+        id
+    }
+
     /// Request the Host schedule catalog.
     pub fn schedule_catalog(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

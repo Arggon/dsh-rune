@@ -44,11 +44,21 @@ impl App {
         self.extensions_tab = tab;
         match tab {
             ExtensionsTab::Skills => self.request_skills(),
+            ExtensionsTab::Connectors => self.request_official_connectors(),
             ExtensionsTab::Discover => self.request_market_indexes(),
             _ => {}
         }
     }
 
+    /// Load the official connector catalog once when the tab opens.
+    pub fn request_official_connectors(&mut self) {
+        if self.official_connectors.is_some() || self.official_catalog_request.is_some() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.official_catalog_request = Some(bridge.connectors_catalog());
+        }
+    }
     /// Open a current or legacy view name.
     ///
     /// Legacy `plugin`, `plugins`, `discover`, `market`, `skill`, `skills`,

@@ -4,7 +4,7 @@ use rune::{El, col, el, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
-use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, Theme};
+use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::panel;
 
 pub(super) fn subtitle(app: &App) -> String {
@@ -43,7 +43,58 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
         }
         body = body.child(rows);
     }
+    if let Some(catalog) = &app.official_connectors
+        && !catalog.is_empty()
+    {
+        body = body.child(official_section(app, t, catalog));
+    }
     body
+}
+
+fn official_section(app: &App, t: &Theme, catalog: &[crate::host_state::OfficialConnector]) -> El {
+    let mut section = col().w_full().gap(6.0).pt(10.0);
+    section = section.child(text("Official connectors").font(FONT_UI_MED).color(t.text));
+    let mut rows = col().w_full().gap(4.0);
+    for entry in catalog {
+        rows = rows.child(official_row(app, t, entry));
+    }
+    section.child(rows)
+}
+
+fn official_row(app: &App, t: &Theme, entry: &crate::host_state::OfficialConnector) -> El {
+    let installed = app.sdk_bundles.as_ref().is_some_and(|bundles| {
+        bundles.iter().any(|bundle| bundle.name == entry.package_name && bundle.installed)
+    });
+    let package = entry.package_name.clone();
+    row()
+        .key(format!("official-{}", entry.package_name))
+        .w_full()
+        .padding(10.0)
+        .gap(10.0)
+        .center_y()
+        .radius(RADIUS_MD)
+        .fill(t.raised)
+        .border(1.0, t.hairline_weak)
+        .child(
+            col().w_full().min_w(0.0).gap(1.0).grow(1.0)
+                .child(row().gap(6.0).center_y()
+                    .child(text(entry.title.clone()).font(FONT_UI_MED).color(t.text))
+                    .child(text(entry.package_name.clone()).font(FONT_CAPTION).color(t.text_faint).single_line()))
+                .child(text(entry.description.clone()).font(FONT_SMALL).color(t.text_tertiary).max_lines(2).wrap()),
+        )
+        .child(if installed {
+            text("Installed").font(FONT_CAPTION).color(t.success)
+        } else {
+            rune::el()
+                .key(format!("official-install-{}", entry.package_name))
+                .h(22.0).px(7.0).center().radius(4.0)
+                .border(1.0, t.hairline_weak).hover(t.hover)
+                .cursor(rune::Cursor::Pointer).role("button")
+                .label("Install connector")
+                .focusable(true).press_on_return()
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| app.install_market_entry(&package, tx))
+                .child(text("Install").font(FONT_CAPTION).color(t.accent))
+        })
 }
 
 fn connector_row(
