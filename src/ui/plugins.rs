@@ -71,7 +71,7 @@ pub fn view(app: &App, t: &Theme) -> El {
                     let live = app.sdk_plugins.as_ref().and_then(|plugins| {
                         plugins.iter().find(|row| row.module == plugin.package)
                     });
-                    rows = rows.child(plugin_row(t, plugin, live));
+                    rows = rows.child(plugin_row(t, plugin, live, app.plugin_versions.get(&plugin.package).map(String::as_str)));
                 }
                 body = body.child(rows);
             }
@@ -325,6 +325,7 @@ fn plugin_row(
     t: &Theme,
     plugin: &crate::dsh_state::PluginRow,
     live: Option<&crate::host_state::SdkPlugin>,
+    version: Option<&str>,
 ) -> El {
     let (label, color) = match plugin.state {
         PluginState::Enabled => ("Enabled", t.success),
@@ -338,6 +339,7 @@ fn plugin_row(
     let id = plugin.id.clone();
     let package = plugin.package.clone();
     let core = package.contains("dsh-sdk-jsonrpc-server") || package.contains("dsh-sdk-app");
+    let badge = version;
     row()
         .key(format!("plugin-{}", plugin.id))
         .w_full()
@@ -369,6 +371,11 @@ fn plugin_row(
                         .truncate(),
                 ),
         )
+        .child(if let Some(version) = badge {
+            panel::badge(t, version, t.info)
+        } else {
+            el()
+        })
         .child(el().size(6.0, 6.0).radius(3.0).fill(color))
         .child(text(label).font(FONT_CAPTION).color(color))
         .child(if phase.is_empty() {

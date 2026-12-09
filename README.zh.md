@@ -97,7 +97,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **自动化任务。** Host 的定时任务存储会按时显示状态、重复类型、下次运行时间和投递目标。
   Pause/Resume、Run now 与 Delete 通过 `schedule/edit` 和 `schedule/run` 调用 Host
   scheduler，并显示冲突码。新建任务与推荐模板会打开一个已预填 schedule 工具指令的会话。
-- **插件。** 已组合 `sdk` profile 的每个条目按 bundle 分组并显示生效状态。运行时挂载
+- **插件。** 已组合 `sdk` profile 的每个条目按 bundle 分组并显示生效状态与已安装版本。运行时挂载
   plugin manager 时，安装与移除使用 `plugins/install` / `plugins/remove`，Enable/Disable
   使用 `plugins/set-enabled`，`plugins/list` 补充实时 fiber 阶段与只读标记。没有该
   manager 时，安装器回退到后台线程中的官方 `dsh plugin --profile sdk` 命令。

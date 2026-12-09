@@ -170,6 +170,7 @@ enum PanelEvent {
         workspaces: Vec<crate::dsh_state::Workspace>,
         automation: Vec<crate::dsh_state::AutomationTask>,
         profile: Option<crate::dsh_state::ProfileInventory>,
+        plugin_versions: BTreeMap<String, String>,
         connectors: Vec<crate::connectors::Connector>,
         profile_files: Option<crate::connectors::ProfileFiles>,
     },
@@ -496,6 +497,8 @@ pub struct App {
     pub automation: Vec<crate::dsh_state::AutomationTask>,
     /// Composed profile inventory, when the runtime checkout could be read.
     pub profile: Option<crate::dsh_state::ProfileInventory>,
+    /// Installed package versions by package name.
+    pub plugin_versions: BTreeMap<String, String>,
     /// Human-readable panel read failure.
     pub panel_error: Option<String>,
     /// Whether a panel refresh or plugin command is in flight.
@@ -719,6 +722,7 @@ impl Default for App {
             workspaces: Vec::new(),
             automation: Vec::new(),
             profile: None,
+            plugin_versions: BTreeMap::new(),
             panel_error: None,
             panel_busy: false,
             review_file: 0,
@@ -1324,6 +1328,10 @@ impl App {
                     Ok(profile) => (Some(profile), None),
                     Err(error) => (None, Some(error)),
                 };
+                let plugin_versions = profile
+                    .as_ref()
+                    .map(|profile| crate::dsh_state::read_plugin_versions(&repo_root, profile))
+                    .unwrap_or_default();
                 let connectors =
                     crate::connectors::read_connectors(&repo_root, "sdk").unwrap_or_default();
                 let profile_files = crate::history::home()
@@ -1332,6 +1340,7 @@ impl App {
                     workspaces,
                     automation,
                     profile,
+                    plugin_versions,
                     connectors,
                     profile_files,
                 });
@@ -2489,12 +2498,14 @@ impl App {
                     workspaces,
                     automation,
                     profile,
+                    plugin_versions,
                     connectors,
                     profile_files,
                 } => {
                     self.workspaces = workspaces;
                     self.automation = automation;
                     self.profile = profile;
+                    self.plugin_versions = plugin_versions;
                     self.connectors = connectors;
                     self.profile_files = profile_files;
                     self.panel_busy = false;

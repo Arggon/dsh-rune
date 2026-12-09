@@ -221,6 +221,37 @@ pub fn read_automation(home: &Path) -> Vec<AutomationTask> {
 /// Runs `node --import tsx/esm apps/cli/src/bin.ts --profile <profile>
 /// --dump-config` with `repo_root` as the working directory and parses stdout.
 /// The CLI's stderr, or the exit code when it printed nothing, becomes the error.
+
+/// Read installed package versions for one composed profile's plugin entries.
+///
+/// Resolves each package below `node_modules` and reads its manifest. Missing or
+/// malformed manifests are skipped; version display must not fail the panel.
+pub fn read_plugin_versions(
+    repo_root: &Path,
+    profile: &ProfileInventory,
+) -> std::collections::BTreeMap<String, String> {
+    let mut versions = std::collections::BTreeMap::new();
+    for plugin in &profile.plugins {
+        if versions.contains_key(&plugin.package) {
+            continue;
+        }
+        let manifest = repo_root
+            .join("node_modules")
+            .join(&plugin.package)
+            .join("package.json");
+        let Some(value) = std::fs::read_to_string(manifest)
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        else {
+            continue;
+        };
+        if let Some(version) = value.get("version").and_then(serde_json::Value::as_str) {
+            versions.insert(plugin.package.clone(), version.to_string());
+        }
+    }
+    versions
+}
+
 pub fn read_profile(repo_root: &Path, profile: &str) -> Result<ProfileInventory, String> {
     let output = Command::new("node")
         .args([
