@@ -306,3 +306,46 @@ Multiple simultaneously answering owner clients need a live two-client test befo
 Remote terminal, workspace-file, and attachment behavior over the gateway exists for Web, but Rune's terminal is a local PTY today, so remote scope for those panels is a product decision, not a transport detail.
 Finally, the throwaway WebSocket proof in this job demonstrates only framing.
 It must not be cited as evidence that option (a) could ship, because it never exercised multi-client server state, authentication, or session ownership.
+
+## Phase B addendum: gateway backend shipped, rows 116 and 119 stay Partial
+
+This addendum records what Phase B actually landed and measured, in slice order.
+Option (b) above is the shipped design: stdio stays the local transport behind the `Backend` seam (`runtime/backend.rs`), and `runtime/remote/` adds the gateway backend (`connect`, `rpc`, `mux`, `events`, `mapping`, `follow`, `backend`, plus the ignored live-fixture suite in `fixture_tests`).
+Rows 116 and 119 remain Partial for the precise remainders named at the end of this addendum; neither row claims Yes.
+
+### Crate rationale (measured)
+
+`ureq = "3.6"` (3.6.0, rustls default) carries the `/connect` exchange and unary `/api` calls; its `cookies` and `json` features stay off, because Rune stores one whole Set-Cookie pair manually and parses envelopes with its existing serde_json.
+A direct `rustls` dependency with the `ring` feature is also pinned, and the measurement behind it is recorded: ureq 3.6 switched its rustls provider from ring to aws-lc-rs, and the vendored browser-pane `net-trust` crate references `rustls::crypto::ring::default_provider` (it compiled against ureq 3.5's ring unification), so the build fails with E0433 until the ring feature is re-enabled directly.
+`tungstenite = "0.30"` with `rustls-tls-webpki-roots` carries the sync mux socket.
+Webpki roots are the only trust store in Phase B, so hosts behind a private CA need a public-CA endpoint or a trusted proxy; that limitation is deliberate and documented here rather than silently failing.
+`uuid` with the `v4` feature mints RPC ids, mux stream ids, follow stream ids, and prompt request ids.
+
+### Fixture deviation (measured)
+
+The ignored live tests ran against real `dsh web` hosts started from the main checkout's built tree, because this worktree has no built client bundles: launching `pnpm dsh web` here fails in client-module reconciliation with ENOENT on `packages/client/ui-trajectory/lib/client.js`.
+The gateway protocol is unchanged between those revisions for the exercised surface (exchange, `session/list`, `session/follow`, `session/prompt`, `$events` ready, writer-held), and the same tests should be rerun from this worktree after `pnpm run build:artifacts`.
+Measured live results: backend roundtrip (exchange, Ready, session/list items, resume snapshot, prompt response, 27 events), two-client fan-out (client B received 17 session events after client A prompted), and second-host writer-held (below) all passed.
+GUI app instances were never launched for this work; servers were local fixture processes started for the ignored tests and killed afterwards.
+
+### Semantics corrections from live runs
+
+Writer-held does not surface on follow: a second host on the same home completed a passive `session/follow` snapshot for a session the first host held, and the `session/writer-held` failure arrived only when the second host prompted, with details `{sessionId}`.
+The held state therefore guards writes: prompt, retry, rename, and queue edit/remove/steer refuse locally (with the sidebar row labeled held), while follow/read continues to work.
+Answering semantics are implemented from the gateway code, not yet live-proven: every answering client receives the waterfall, the first `result` or `rejected` outcome settles it, and the host sends a `cancel` frame to the others, which Rune surfaces as silent dismissal (`Event::ApprovalCancelled` for approvals, the existing `UserQuestionCancelled` for questions) so no second answer is posted.
+Replacement-generation replay is likewise unverified: a mux close clears pending waterfalls and disconnects, a fresh `initialize` opens a new `$events` generation, and whether the host replays unsettled waterfalls into it was not exercised.
+
+### Coverage and degraded methods
+
+Session core is mapped: prompt (with image `mimeType` reshaped to `mediaType`, file receipts, preset pre-select), native slash lines to `commands/execute` (the gateway `session/prompt` does not route slash commands; the Web client calls `commands/execute` directly, and so does the mapper), resume via `session/follow` with `activate:true`, rename, fork, retry as an empty prompt, queue edit/remove/steer via `session/updateQueue`, and `files/upload` via `fileUploads/upload` with the session as `agentId`.
+Admin surface is mapped with result reshaping: plugins list/set-enabled/install/remove/bundle toggle, bundles, market indexes/search/detail, settings describe/mutate, credentials describe/set/unset, schedule catalog/edit/run, account state/profile/balance/sign-in/sign-out/cancel/notifications, feedback list/put/delete, commands list (`agentId` is the session id), action cards (`agentId`), connector restart, and connector list from the first `mcpManager/watch` item reshaped to the connector row shape.
+Every method without a gateway equivalent answers a typed `remoteUnsupported` Response error (data `{"remoteUnsupported": method}`) and never falls back to a local runtime silently.
+The degraded list is exactly: `session/working-directory/set` (no remote), `presets/set-default` and `presets/composition` (registry service methods with no `@Remote`), `connectors/authorize`, `connectors/cancel-authorization`, and `connectors/sign-out` (no `@Remote` on the mcpManager auth methods; restart is remoted), and the cwd form of `skills/list` (the gateway `skills/list` is session-scoped `{request:{sessionId}}`, while Rune's caller passes a cwd).
+Local-machine surfaces stay local in remote mode: the PTY terminal, workspace file tree/preview/edit, and archive copying from the local home; session listing and opening come from the gateway instead of the local scan, and exporting the in-memory transcript still works.
+Presets roster rows pass through without a gateway-computed `isDefault`, and command completion relies on session events rather than a mapped `session.query.completed` emit.
+
+### What remains for Yes
+
+Row 116 needs host remotes (or an explicit local-only product decision) for the degraded list above, private-CA TLS support, and a durable per-device credential so pairing survives host restarts (today re-pairing is a manual paste of a fresh printed URL).
+Row 119 needs the live two-client contention run in both answer orders against a credentialed fixture that raises real approval waterfalls, plus the replacement-generation replay check, before first-answer-wins can be claimed as measured rather than implemented-from-code.
+Until those land, both rows stay Partial with the remainders named here and in `parity-audit-w0.md`.

@@ -467,6 +467,10 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - 检查器预览有界：文本预览上限 64 KiB，PDF 与 Office/HTML 文档显示提取文本，图片通过图片
   缓存显示。Edit 在工作区路径检查后原子保存 UTF-8 文本，Save a copy 通过原生保存对话框
   写入；文件树遵循 `.gitignore` 并跳过噪声目录。
+- 远程主机通过 Host 网关连接：在设置 > 运行时粘贴打印出的 `dsh web` URL 配对一次（或设置
+  `DSH_RUNE_REMOTE_URL` 与 `DSH_RUNE_REMOTE_TOKEN`），会话、提示、审批与多数管理面板均经网关运行。
+  预设默认值与组合、连接器 OAuth 授权、按 cwd 的技能列表以及更改会话工作目录在远程模式下
+  会回答为不可用，终端与工作区面板仍留在本机。配对在主机重启后失效；粘贴新的 URL 并选择重新配对。
 - 远程环境、GitHub 之外的 forge 变更请求以及完整 Web 设置后端尚未原生实现；参见对齐表。
 - 终端以单一颜色渲染 VT 解析后的纯文本（光标单元格除外），没有逐格颜色。复制、粘贴与
   Older/Newer/Live 滚动历史可用；连接器可从 profile patch 添加，OAuth 授权通过 SDK 运行时

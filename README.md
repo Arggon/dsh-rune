@@ -521,6 +521,13 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   documents show extracted text and images show through the image cache. Edit saves UTF-8
   text atomically after a workspace path check, and Save a copy writes through the native
   save dialog. The tree respects `.gitignore` and skips noise directories.
+- Remote hosts connect through the Host gateway: paste the printed `dsh web` URL in
+  Settings > Runtime to pair once (or set `DSH_RUNE_REMOTE_URL` and
+  `DSH_RUNE_REMOTE_TOKEN`), and sessions, prompts, approvals, and most admin panels run
+  over the gateway. Preset defaults and composition, connector OAuth authorization,
+  cwd-scoped skills, and changing a session's working directory answer as unavailable in
+  remote mode, and the terminal and workspace panels stay on the local machine. Pairing
+  does not survive a host restart; paste a fresh URL and choose Re-pair.
 - Remote environments, forge change requests beyond GitHub through `gh`, and the full Web
   settings backend are not native yet; see the parity table.
 - The terminal renders plain text from the VT parser in a single color (the cursor cell
