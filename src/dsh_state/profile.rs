@@ -1,0 +1,489 @@
+use super::*;
+
+/// Read installed package versions for one composed profile's plugin entries.
+///
+/// Resolves each package below `node_modules` and reads its manifest. Missing or
+/// malformed manifests are skipped; version display must not fail the panel.
+pub fn read_plugin_versions(
+    repo_root: &Path,
+    profile: &ProfileInventory,
+) -> std::collections::BTreeMap<String, String> {
+    let mut versions = std::collections::BTreeMap::new();
+    for plugin in &profile.plugins {
+        if versions.contains_key(&plugin.package) {
+            continue;
+        }
+        let manifest = repo_root
+            .join("node_modules")
+            .join(&plugin.package)
+            .join("package.json");
+        let Some(value) = std::fs::read_to_string(manifest)
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        else {
+            continue;
+        };
+        if let Some(version) = value.get("version").and_then(serde_json::Value::as_str) {
+            versions.insert(plugin.package.clone(), version.to_string());
+        }
+    }
+    versions
+}
+
+pub fn read_profile(repo_root: &Path, profile: &str) -> Result<ProfileInventory, String> {
+    let output = Command::new("node")
+        .args([
+            "--import",
+            "tsx/esm",
+            "apps/cli/src/bin.ts",
+            "--profile",
+            profile,
+            "--dump-config",
+        ])
+        .current_dir(repo_root)
+        .env("TSX_TSCONFIG_PATH", "apps/cli/tsconfig.json")
+        .output()
+        .map_err(|error| format!("cannot run node: {error}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = if stderr.trim().is_empty() {
+            stdout.trim()
+        } else {
+            stderr.trim()
+        };
+        return Err(failure_detail(
+            detail,
+            output.status.code(),
+            "config dump failed",
+        ));
+    }
+    if stdout.len() > MAX_DUMP_BYTES {
+        return Err(format!("config dump is too large: {} bytes", stdout.len()));
+    }
+    parse_profile_dump(&stdout)
+}
+
+/// Parse a composed profile dump into its plugin and provider inventory.
+///
+/// The parser reads the line-oriented YAML the DSH CLI prints: `# == <bundle>`
+/// comments start sections, column-zero `- id:` lines start entries, and the
+/// following `name:` and `disabled:` values belong to that entry. Nested lists,
+/// block strings, and multi-line `!!js` values therefore never start an entry.
+///
+/// # Errors
+///
+/// Returns an error when the dump is empty, contains no plugin entries, or
+/// contains entries but none names a package.
+pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
+    if dump.trim().is_empty() {
+        return Err("config dump is empty".to_owned());
+    }
+    let mut sections: Vec<String> = Vec::new();
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut section = String::new();
+    let mut pending: Option<Entry> = None;
+    for line in dump.lines().take(MAX_DUMP_LINES) {
+        if let Some(rest) = line.strip_prefix("# == ") {
+            if let Some(entry) = pending.take() {
+                entries.push(entry);
+            }
+            let token = rest.split(',').next().unwrap_or_default().trim();
+            let display = section_display(token);
+            if !display.is_empty() {
+                if sections.len() < MAX_SECTIONS && !sections.contains(&display) {
+                    sections.push(display.clone());
+                }
+                section = display;
+            }
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("- id:") {
+            if let Some(entry) = pending.take() {
+                entries.push(entry);
+            }
+            if entries.len() >= MAX_ENTRIES {
+                break;
+            }
+            pending = Some(Entry {
+                id: scalar(rest),
+                package: String::new(),
+                state: PluginState::Enabled,
+                section: section.clone(),
+                body: Vec::new(),
+            });
+            continue;
+        }
+        let Some(entry) = pending.as_mut() else {
+            continue;
+        };
+        entry.body.push(line.to_owned());
+        if entry.package.is_empty() {
+            if let Some(rest) = line.strip_prefix("  name:") {
+                entry.package = scalar(rest);
+                continue;
+            }
+        }
+        if let Some(rest) = line.strip_prefix("  disabled:") {
+            entry.state = disabled_state(rest);
+        }
+    }
+    if let Some(entry) = pending.take() {
+        entries.push(entry);
+    }
+    if entries.is_empty() {
+        return Err("config dump contains no plugin entries".to_owned());
+    }
+    let plugins: Vec<PluginRow> = entries
+        .iter()
+        .filter(|entry| !entry.package.is_empty())
+        .map(|entry| PluginRow {
+            section: entry.section.clone(),
+            id: entry.id.clone(),
+            package: entry.package.clone(),
+            state: entry.state,
+        })
+        .collect();
+    if plugins.is_empty() {
+        return Err("config dump contains no named plugin entries".to_owned());
+    }
+    let routes = provider_routes(&entries);
+    let default_entry = entries
+        .iter()
+        .find(|entry| entry.id == "agent-default-model");
+    let default_provider = default_entry.and_then(|entry| config_scalar(entry, "provider"));
+    let default_model = default_entry.and_then(|entry| config_scalar(entry, "model"));
+    let efforts = if routes
+        .iter()
+        .any(|route| route.provider.starts_with("deepseek-"))
+    {
+        ["off", "low", "high", "max"]
+            .iter()
+            .map(|effort| (*effort).to_owned())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(ProfileInventory {
+        sections,
+        plugins,
+        routes,
+        default_provider,
+        default_model,
+        efforts,
+    })
+}
+
+/// Validate `package` and change one profile plugin dependency through the DSH CLI.
+///
+/// Runs `node --import tsx/esm apps/cli/src/bin.ts plugin --profile <profile>
+/// add|remove <package>` with `repo_root` as the working directory. This starts
+/// a package manager subprocess and can take a while, so callers run it on a
+/// worker thread.
+///
+/// # Errors
+///
+/// Returns an error for a package that is not a plain npm specifier, when node
+/// cannot be started, or when the command exits unsuccessfully. Failure details
+/// combine the command's stderr (else stdout) with its exit code.
+pub fn change_plugin(
+    repo_root: &Path,
+    profile: &str,
+    action: PluginAction,
+    package: &str,
+) -> Result<String, String> {
+    if !valid_package(package) {
+        return Err(format!("invalid plugin package: {package}"));
+    }
+    let verb = match action {
+        PluginAction::Add => "add",
+        PluginAction::Remove => "remove",
+    };
+    let output = Command::new("node")
+        .args([
+            "--import",
+            "tsx/esm",
+            "apps/cli/src/bin.ts",
+            "plugin",
+            "--profile",
+            profile,
+            verb,
+            package,
+        ])
+        .current_dir(repo_root)
+        .env("TSX_TSCONFIG_PATH", "apps/cli/tsconfig.json")
+        .output()
+        .map_err(|error| format!("cannot run node: {error}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if output.status.success() {
+        return Ok(stdout.trim().to_owned());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let detail = if stderr.trim().is_empty() {
+        stdout.trim()
+    } else {
+        stderr.trim()
+    };
+    Err(failure_detail(
+        detail,
+        output.status.code(),
+        &format!("plugin {verb} failed"),
+    ))
+}
+
+/// One parsed profile entry and the raw lines that follow its `- id:` line.
+
+/// One parsed profile entry and the raw lines that follow its `- id:` line.
+pub(super) struct Entry {
+    id: String,
+    package: String,
+    state: PluginState,
+    section: String,
+    body: Vec<String>,
+}
+
+/// Read and parse one JSON state file, refusing files beyond the size bound.
+
+/// Provider routes contributed by enabled adapters, deduplicated by provider.
+pub(super) fn provider_routes(entries: &[Entry]) -> Vec<ProviderRoute> {
+    const DEEPSEEK_MODELS: [&str; 2] = ["deepseek-flash", "deepseek-v4-pro"];
+    let mut routes = Vec::new();
+    for entry in entries {
+        if entry.state != PluginState::Enabled {
+            continue;
+        }
+        let route = match entry.package.as_str() {
+            "@deepseek-ai/dsh-llm-deepseek-api-key" => Some((
+                "deepseek-official",
+                "DeepSeek API",
+                DEEPSEEK_MODELS
+                    .iter()
+                    .map(|model| (*model).to_owned())
+                    .collect(),
+            )),
+            "@deepseek-ai/dsh-llm-deepseek-account" => Some((
+                "deepseek-account",
+                "DeepSeek account",
+                DEEPSEEK_MODELS
+                    .iter()
+                    .map(|model| (*model).to_owned())
+                    .collect(),
+            )),
+            "@deepseek-ai/dsh-llm-pi-ai" => Some(("pi-ai", "Pi AI", pi_ai_models(entry))),
+            _ => None,
+        };
+        let Some((provider, label, models)) = route else {
+            continue;
+        };
+        if routes.len() >= MAX_ROUTES
+            || routes
+                .iter()
+                .any(|route: &ProviderRoute| route.provider == provider)
+        {
+            continue;
+        }
+        routes.push(ProviderRoute {
+            provider: provider.to_owned(),
+            label: label.to_owned(),
+            models,
+        });
+    }
+    routes
+}
+
+/// Model ids listed by an `llm-pi-ai` config, across all provider rows.
+pub(super) fn pi_ai_models(entry: &Entry) -> Vec<String> {
+    let mut models = Vec::new();
+    let mut index = 0;
+    while index < entry.body.len() {
+        let line = &entry.body[index];
+        index += 1;
+        let Some(rest) = line.trim().strip_prefix("models:") else {
+            continue;
+        };
+        if indent_of(line) < 4 {
+            continue;
+        }
+        let inline = rest.trim();
+        if !inline.is_empty() {
+            if let Some(items) = inline.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
+                for item in items.split(',') {
+                    push_model(&mut models, scalar(item));
+                }
+            }
+            continue;
+        }
+        let models_indent = indent_of(line);
+        let start = index;
+        let mut end = index;
+        while end < entry.body.len() {
+            let block_line = &entry.body[end];
+            if !block_line.trim().is_empty() && indent_of(block_line) <= models_indent {
+                break;
+            }
+            end += 1;
+        }
+        collect_model_items(&entry.body[start..end], &mut models);
+        index = end;
+    }
+    models
+}
+
+/// Collect model ids from a `models:` list block.
+pub(super) fn collect_model_items(block: &[String], models: &mut Vec<String>) {
+    let Some(list_indent) = block
+        .iter()
+        .filter(|line| line.trim_start().starts_with("- "))
+        .map(|line| indent_of(line))
+        .min()
+    else {
+        return;
+    };
+    let mut item: Option<(bool, String)> = None;
+    for line in block {
+        let indent = indent_of(line);
+        let trimmed = line.trim_start();
+        if indent == list_indent && trimmed.starts_with("- ") {
+            if let Some((found, value)) = item.take() {
+                if found {
+                    push_model(models, value);
+                }
+            }
+            let rest = trimmed[2..].trim();
+            item = Some(if let Some(value) = rest.strip_prefix("id:") {
+                (true, scalar(value))
+            } else if rest.contains(':') {
+                (false, String::new())
+            } else {
+                (true, scalar(rest))
+            });
+            continue;
+        }
+        if indent == list_indent + 2 {
+            if let Some((found, value)) = item.as_mut() {
+                if !*found {
+                    if let Some(raw) = trimmed.strip_prefix("id:") {
+                        *found = true;
+                        *value = scalar(raw);
+                    }
+                }
+            }
+        }
+    }
+    if let Some((found, value)) = item {
+        if found {
+            push_model(models, value);
+        }
+    }
+}
+
+/// Append one deduplicated model id, within the route bound.
+pub(super) fn push_model(models: &mut Vec<String>, value: String) {
+    if value.is_empty() || models.len() >= MAX_MODELS || models.iter().any(|model| *model == value) {
+        return;
+    }
+    models.push(value);
+}
+
+/// Read a scalar `key:` value from an entry's top-level `config:` block.
+pub(super) fn config_scalar(entry: &Entry, key: &str) -> Option<String> {
+    let mut in_config = false;
+    for line in &entry.body {
+        if line == "  config:" {
+            in_config = true;
+            continue;
+        }
+        if !in_config {
+            continue;
+        }
+        let indent = indent_of(line);
+        if indent < 4 {
+            in_config = false;
+            continue;
+        }
+        if indent != 4 {
+            continue;
+        }
+        let Some(rest) = line
+            .trim_start()
+            .strip_prefix(key)
+            .and_then(|rest| rest.strip_prefix(':'))
+        else {
+            continue;
+        };
+        let value = rest.trim();
+        if value.is_empty() || value.starts_with("!!js") || value.starts_with("!js") {
+            return None;
+        }
+        return Some(scalar(value));
+    }
+    None
+}
+
+/// Display name for one dump source bundle.
+pub(super) fn section_display(token: &str) -> String {
+    let token = token.trim();
+    if token.is_empty() {
+        return String::new();
+    }
+    token
+        .strip_prefix("@deepseek-ai/dsh-")
+        .map_or_else(|| token.rsplit('/').next().unwrap_or(token).to_owned(), str::to_owned)
+}
+
+/// Interpret an entry's `disabled:` value.
+pub(super) fn disabled_state(raw: &str) -> PluginState {
+    match raw.trim() {
+        "true" => PluginState::Disabled,
+        "false" => PluginState::Enabled,
+        _ => PluginState::Conditional,
+    }
+}
+
+/// Strip surrounding YAML quotes from one scalar value.
+pub(super) fn scalar(raw: &str) -> String {
+    let value = raw.trim();
+    for quote in ['\'', '"'] {
+        if let Some(inner) = value
+            .strip_prefix(quote)
+            .and_then(|inner| inner.strip_suffix(quote))
+        {
+            return inner.to_owned();
+        }
+    }
+    value.to_owned()
+}
+
+/// Leading spaces of one already-unwrapped line.
+pub(super) fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start_matches(' ').len()
+}
+
+/// Package specifiers accepted by the plugin commands.
+pub(super) fn valid_package(package: &str) -> bool {
+    let mut chars = package.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_alphanumeric() || first == '@') {
+        return false;
+    }
+    let allowed = |character: char| {
+        character.is_ascii_alphanumeric() || matches!(character, '@' | '.' | '_' | '/' | '-')
+    };
+    if !chars.all(allowed) {
+        return false;
+    }
+    !package.contains("..") && !package.contains("//")
+}
+
+/// Format a failed subprocess result with bounded diagnostics and its exit code.
+pub(super) fn failure_detail(detail: &str, code: Option<i32>, fallback: &str) -> String {
+    let detail: String = detail.chars().take(MAX_DIAGNOSTIC_CHARS).collect();
+    let code = code.map_or_else(|| "signal".to_owned(), |code| code.to_string());
+    if detail.trim().is_empty() {
+        format!("{fallback} (exit code {code})")
+    } else {
+        format!("{} (exit code {code})", detail.trim())
+    }
+}
