@@ -297,6 +297,74 @@ mod tests {
     }
 
     #[test]
+    fn locked_shortcut_map_is_unchanged() {
+        // Every catalog default must round-trip through an event, so the
+        // enumeration below covers the whole customizable map by construction.
+        for spec in crate::keymap::COMMANDS {
+            let event = rune::KeyEvent {
+                key: rune::Key::Command(spec.default.key),
+                mods: rune::Mods { cmd: true, shift: spec.default.shift, ..Default::default() },
+            };
+            assert_eq!(crate::keymap::Binding::from_event(&event), Some(spec.default), "{}", spec.id);
+        }
+        let mut app = App::default();
+        // Ctrl+N new session clears the draft and returns to the chat tab.
+        app.draft = rune::TextEdit::new("draft");
+        app.session_tab = crate::app::SessionTab::Activity;
+        assert!(press(&mut app, rune::Key::Command('n'), false));
+        assert_eq!(app.draft.text, "");
+        assert_eq!(app.session_tab, crate::app::SessionTab::Chat);
+        // Ctrl+B toggles the sidebar.
+        assert!(press(&mut app, rune::Key::Command('b'), false));
+        assert!(!app.sidebar_open);
+        // Ctrl+, opens Settings on the General tab.
+        assert!(press(&mut app, rune::Key::Command(','), false));
+        assert!(matches!(app.overlay, Overlay::Settings));
+        assert_eq!(app.settings_tab, crate::app::SettingsTab::General);
+        app.overlay = Overlay::None;
+        // Ctrl+I and Ctrl+Shift+I both toggle the inspector.
+        app.inspector_open = true;
+        assert!(press(&mut app, rune::Key::Command('i'), false));
+        assert!(!app.inspector_open);
+        app.inspector_open = true;
+        assert!(press(&mut app, rune::Key::Command('i'), true));
+        assert!(!app.inspector_open);
+        // Ctrl+F focuses session search (claimed, no view change).
+        assert!(press(&mut app, rune::Key::Command('f'), false));
+        // Ctrl+Shift+C returns to the chat tab.
+        app.session_tab = crate::app::SessionTab::Activity;
+        assert!(press(&mut app, rune::Key::Command('c'), true));
+        assert_eq!(app.session_tab, crate::app::SessionTab::Chat);
+        // Ctrl+Shift+F and Ctrl+Shift+A open Settings pages.
+        assert!(press(&mut app, rune::Key::Command('f'), true));
+        assert!(matches!(app.overlay, Overlay::Settings));
+        assert_eq!(app.settings_tab, crate::app::SettingsTab::Config);
+        assert!(press(&mut app, rune::Key::Command('a'), true));
+        assert_eq!(app.settings_tab, crate::app::SettingsTab::Account);
+        app.overlay = Overlay::None;
+        // Ctrl+Shift+K forks; without a session it only reports that. A
+        // shifted K arrives as text, as in the activity-alt test above.
+        assert!(press(&mut app, rune::Key::Text("K".to_string()), true));
+        assert!(app.toast.is_some());
+        // Ctrl+Shift+L and Ctrl+Shift+U open Extensions tabs.
+        assert!(press(&mut app, rune::Key::Command('l'), true));
+        assert_eq!(app.view, View::Extensions);
+        assert_eq!(app.extensions_tab, crate::app::ExtensionsTab::Skills);
+        assert!(press(&mut app, rune::Key::Command('u'), true));
+        assert_eq!(app.extensions_tab, crate::app::ExtensionsTab::Installed);
+        // Ctrl+Shift+X opens the inspector on the terminal tab.
+        assert!(press(&mut app, rune::Key::Command('x'), true));
+        assert!(app.inspector_open);
+        assert_eq!(app.inspector_tab, crate::app::InspectorTab::Terminal);
+        app.inspector_open = false;
+        // Ctrl+S saves only inside the file editor.
+        assert!(!press(&mut app, rune::Key::Command('s'), false));
+        app.overlay = Overlay::FileEditor;
+        assert!(press(&mut app, rune::Key::Command('s'), false));
+        assert!(matches!(app.overlay, Overlay::FileEditor));
+    }
+
+    #[test]
     fn recording_assigns_rejects_conflicts_and_esc_cancels() {
         let mut app = App::default();
         let mut tx = rune::Tx::default();

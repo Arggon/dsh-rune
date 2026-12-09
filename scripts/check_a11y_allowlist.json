@@ -1,0 +1,125 @@
+{
+  "max_exceptions": 20,
+  "exceptions": [
+    {
+      "file": "src/ui/automation.rs",
+      "rule": "a",
+      "snippet": "action_button(t, if pause_active { \"Resume\" } else { \"Pause\" }).on_press(",
+      "reason": "action_button helper provides role, label, focusable, and press_on_return; call sites only add on_press."
+    },
+    {
+      "file": "src/ui/automation.rs",
+      "rule": "a",
+      "snippet": "action_button(t, \"Run now\")",
+      "reason": "action_button helper provides role, label, focusable, and press_on_return; call sites only add on_press."
+    },
+    {
+      "file": "src/ui/automation.rs",
+      "rule": "a",
+      "snippet": "action_button(t, \"Delete\").on_press(move |app: &mut App| {",
+      "reason": "action_button helper provides role, label, focusable, and press_on_return; call sites only add on_press."
+    },
+    {
+      "file": "src/ui/composer.rs",
+      "rule": "a",
+      "snippet": "chip(t)",
+      "reason": "chip helper provides focusable and press_on_return; each call site adds its label and on_press."
+    },
+    {
+      "file": "src/ui/composer.rs",
+      "rule": "a",
+      "snippet": "chip(t)",
+      "reason": "chip helper provides focusable and press_on_return; each call site adds its label and on_press."
+    },
+    {
+      "file": "src/ui/composer.rs",
+      "rule": "a",
+      "snippet": "chip(t)",
+      "reason": "chip helper provides focusable and press_on_return; each call site adds its label and on_press."
+    },
+    {
+      "file": "src/ui/composer.rs",
+      "rule": "a",
+      "snippet": "chip(t)",
+      "reason": "chip helper provides focusable and press_on_return; each call site adds its label and on_press."
+    },
+    {
+      "file": "src/ui/composer.rs",
+      "rule": "a",
+      "snippet": "chip(t)",
+      "reason": "chip helper provides focusable and press_on_return; each call site adds its label and on_press."
+    },
+    {
+      "file": "src/ui/composer.rs",
+      "rule": "b",
+      "snippet": "row()",
+      "reason": "chip helper root is focusable without a label; every call site supplies the label. Label-in-helper fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/extensions/discover.rs",
+      "rule": "a",
+      "snippet": "let mut row_el = row()",
+      "reason": "Market index row is pressable without focusable; per-surface fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/inspector/terminal.rs",
+      "rule": "a",
+      "snippet": "rune::el()",
+      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/inspector/terminal.rs",
+      "rule": "a",
+      "snippet": "rune::el()",
+      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/inspector/terminal.rs",
+      "rule": "a",
+      "snippet": "rune::el()",
+      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/inspector/terminal.rs",
+      "rule": "a",
+      "snippet": "rune::el()",
+      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/inspector/terminal.rs",
+      "rule": "a",
+      "snippet": "rune::el()",
+      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/inspector/terminal.rs",
+      "rule": "a",
+      "snippet": "rune::el()",
+      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/inspector/terminal.rs",
+      "rule": "b",
+      "snippet": "col()",
+      "reason": "PTY screen is focusable for physical input without a label; label fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/session_tabs.rs",
+      "rule": "a",
+      "snippet": "rune::el()",
+      "reason": "Session-tab close control is pressable without focusable; per-surface fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/shell.rs",
+      "rule": "a",
+      "snippet": "el()",
+      "reason": "Scrim close control is pressable without focusable; per-surface fix deferred to Part 2."
+    },
+    {
+      "file": "src/ui/shell.rs",
+      "rule": "a",
+      "snippet": "el()",
+      "reason": "Scrim close control is pressable without focusable; per-surface fix deferred to Part 2."
+    }
+  ]
+}
