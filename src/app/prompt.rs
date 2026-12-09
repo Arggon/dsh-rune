@@ -129,8 +129,68 @@ impl App {
         self.connector_url = TextEdit::new("");
         self.connector_env = TextEdit::new("");
         self.connector_transport = ConnectorTransport::Stdio;
+        self.connector_edit_id = None;
+        self.connector_confirm_remove = None;
         self.profile_error = None;
         self.overlay = Overlay::AddConnector;
+    }
+
+    /// Open the connector form seeded from the patch block for `id`.
+    ///
+    /// The block is parsed on a worker thread from `cordis.patch.yml`
+    /// directly (never the truncated dump inventory); the form opens when
+    /// the parsed spec lands.
+    pub fn open_connector_edit(&mut self, id: &str) {
+        if self.profile_rx.is_none() {
+            let (tx, rx) = mpsc::channel();
+            self.profile_tx = Some(tx);
+            self.profile_rx = Some(rx);
+        }
+        let (Some(tx), Some(wake)) = (self.profile_tx.clone(), self.wake.clone()) else {
+            self.profile_error = Some("Profile channel is not ready".into());
+            return;
+        };
+        let Some(home) = crate::history::home() else {
+            self.profile_error = Some("DSH home is unavailable".into());
+            return;
+        };
+        let entry_id = id.to_string();
+        self.profile_busy = true;
+        self.profile_error = None;
+        let _ = std::thread::Builder::new()
+            .name("dsh-connector-read".into())
+            .spawn(move || {
+                let server = entry_id
+                    .strip_prefix("mcp-")
+                    .unwrap_or(&entry_id)
+                    .to_string();
+                let result = crate::profile_config::read_patch(&home, "sdk")
+                    .and_then(|patch| {
+                        crate::profile_config::parse_connector_block(&patch.text, &server)
+                    })
+                    .map(|(spec, _enabled)| EditableConnector {
+                        id: entry_id.clone(),
+                        spec,
+                    });
+                let _ = tx.send(ProfileEvent::ConnectorLoaded(result));
+                wake();
+            });
+    }
+
+    /// Remove one inserted connector block through the profile apply path.
+    pub fn remove_connector(&mut self, server: &str) {
+        self.connector_confirm_remove = None;
+        self.spawn_profile_job(ProfileJob::ConnectorRemove {
+            server: server.to_string(),
+        });
+    }
+
+    /// Enable or disable one inserted connector block in the patch.
+    pub fn set_connector_enabled(&mut self, server: &str, enabled: bool) {
+        self.spawn_profile_job(ProfileJob::ConnectorEnabled {
+            server: server.to_string(),
+            enabled,
+        });
     }
 
     /// Append the connector described by the form and validate the profile.
@@ -160,7 +220,19 @@ impl App {
             url: Some(self.connector_url.text.trim().to_string()).filter(|url| !url.is_empty()),
             env,
         };
-        self.spawn_profile_job(ProfileJob::Connector(spec));
+        match self.connector_edit_id.clone() {
+            Some(edit_id) => {
+                let original_server = edit_id
+                    .strip_prefix("mcp-")
+                    .unwrap_or(&edit_id)
+                    .to_string();
+                self.spawn_profile_job(ProfileJob::ConnectorEdit {
+                    original_server,
+                    spec,
+                });
+            }
+            None => self.spawn_profile_job(ProfileJob::Connector(spec)),
+        }
     }
 
     pub(super) fn spawn_profile_job(&mut self, job: ProfileJob) {
@@ -199,6 +271,24 @@ impl App {
                         )?,
                         ProfileJob::Connector(spec) => {
                             crate::profile_config::append_connector(&patch.text, &spec)?
+                        }
+                        ProfileJob::ConnectorEdit {
+                            original_server,
+                            spec,
+                        } => crate::profile_config::replace_connector(
+                            &patch.text,
+                            &original_server,
+                            &spec,
+                        )?,
+                        ProfileJob::ConnectorRemove { server } => {
+                            crate::profile_config::remove_connector(&patch.text, &server)?
+                        }
+                        ProfileJob::ConnectorEnabled { server, enabled } => {
+                            crate::profile_config::set_connector_enabled(
+                                &patch.text,
+                                &server,
+                                enabled,
+                            )?
                         }
                         ProfileJob::Preset { id, plugins } => {
                             crate::profile_config::preset_override(&patch.text, &id, &plugins)?

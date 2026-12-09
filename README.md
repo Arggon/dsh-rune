@@ -139,6 +139,10 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- |
 | ![Configured MCP connectors in Extensions](docs/extensions-connectors.png) | ![Host skill inventory in Extensions](docs/extensions-skills.png) |
 
+| Edit connector |
+| --- |
+| ![Editing a connector](docs/connector-form-edit.png) |
+
 | Extensions: Installed (light) | Activity (light) | Activity drill-down (light) | Attach options (light) |
 | --- | --- | --- | --- |
 | ![Installed plugins in the Extensions view in light mode](docs/extensions-installed-light.png) | ![Turns, steps, and per-turn statistics in light mode](docs/activity-light.png) | ![One step and its session-log events in light mode](docs/activity-drilldown-light.png) | ![Attach options in light mode](docs/attach-chooser-light.png) |
@@ -325,7 +329,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 93 Yes / 19 Partial / 8 No across 120 rows.
+Parity counts: 94 Yes / 18 Partial / 8 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
@@ -558,7 +562,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   settings backend are not native yet; see the parity table.
 - The terminal renders per-cell foreground and background colors from the VT parser
   (`Screen::runs` in `src/terminal.rs`), with bold, dim, and italic attributes. Copy, Paste, and Older/Newer/Live scrollback are
-  available; connectors can be added through the profile patch, and OAuth authorization runs
+  available; connectors can be added, edited, removed, and enabled or disabled in the profile patch (each row also keeps Restart and Authorize), and OAuth authorization runs
   through the SDK runtime loopback server.
 - Permission defaults list the presets served in the describe value (the shipped read-only, workspace-write, and danger-full-access when no table is served, plus the current default when a deployment names its own). A deployment-specific preset catalog beyond the served table is not separately listed; danger-full-access always needs a second confirmation click.
 - Profile editing is raw YAML with composition validation only: it does not type-check every

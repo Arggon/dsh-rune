@@ -364,9 +364,129 @@ mod tests {
         assert!(error.contains("mcp-github"));
     }
 
+    fn stdio_github() -> ConnectorSpec {
+        ConnectorSpec {
+            server: "github".to_owned(),
+            transport: "stdio".to_owned(),
+            command: Some("npx".to_owned()),
+            args: vec!["-y".to_owned(), "@modelcontextprotocol/server-github".to_owned()],
+            url: None,
+            env: vec![("GITHUB_TOKEN".to_owned(), "ghp_example".to_owned())],
+        }
+    }
+
     #[test]
-    fn has_entry_matches_only_exact_line_scalars() {
-        assert!(has_entry("- id: other\n", "other"));
+    fn connector_replace_stdio_preserves_neighbours() {
+        let before = "# header\n- id: llm-pi-ai\n  config:\n    providers: {}\n";
+        let after = "- id: tail\n  name: '@x/tail'\n";
+        let appended = append_connector(before, &stdio_github()).expect("append connector");
+        let middle = format!("{appended}{after}");
+        let mut edited = stdio_github();
+        edited.command = Some("uvx".to_owned());
+        edited.args = vec!["mcp-server-github".to_owned()];
+        let out = replace_connector(&middle, "github", &edited).expect("replace connector");
+        assert!(out.starts_with(before), "leading neighbour preserved:\n{out}");
+        assert!(out.ends_with(after), "trailing neighbour preserved:\n{out}");
+        assert!(out.contains("        command: \"uvx\"\n"));
+        assert!(out.contains("        args: [\"mcp-server-github\"]\n"));
+        assert!(out.contains("          GITHUB_TOKEN: \"ghp_example\"\n"));
+        assert_eq!(out.matches("mcp-github").count(), 1);
+    }
+
+    #[test]
+    fn connector_remove_http_preserves_neighbours() {
+        let spec = ConnectorSpec {
+            server: "remote".to_owned(),
+            transport: "streamable-http".to_owned(),
+            url: Some("https://example.test/mcp".to_owned()),
+            ..ConnectorSpec::default()
+        };
+        let before = "- id: first\n  name: '@x/first'\n";
+        let after = "- id: last\n  name: '@x/last'\n";
+        let appended = append_connector(before, &spec).expect("append connector");
+        let with_tail = format!("{appended}{after}");
+        let out = remove_connector(&with_tail, "remote").expect("remove connector");
+        assert_eq!(out, format!("{before}{after}"));
+        assert!(remove_connector(&out, "remote").is_err());
+    }
+
+    #[test]
+    fn connector_enable_toggle_emits_disabled() {
+        let text = append_connector("[]\n", &stdio_github()).expect("append connector");
+        let disabled = set_connector_enabled(&text, "github", false).expect("disable");
+        assert!(disabled.contains("      disabled: true\n"));
+        let enabled = set_connector_enabled(&disabled, "github", true).expect("enable");
+        assert_eq!(enabled, text);
+        let again = set_connector_enabled(&disabled, "github", false).expect("disable again");
+        assert_eq!(again, disabled);
+        assert!(set_connector_enabled(&text, "missing", false).is_err());
+    }
+
+    #[test]
+    fn connector_replace_refuses_duplicate_and_invalid() {
+        let existing = ConnectorSpec {
+            server: "other".to_owned(),
+            transport: "streamable-http".to_owned(),
+            url: Some("https://example.test/mcp".to_owned()),
+            ..ConnectorSpec::default()
+        };
+        let text = append_connector("[]\n", &existing).expect("append other");
+        let text = append_connector(&text, &stdio_github()).expect("append github");
+        let mut collide = stdio_github();
+        collide.server = "other".to_owned();
+        let error = replace_connector(&text, "github", &collide).expect_err("duplicate rename");
+        assert!(error.contains("mcp-other"));
+        let mut invalid = stdio_github();
+        invalid.command = None;
+        assert!(replace_connector(&text, "github", &invalid).is_err());
+        assert!(replace_connector(&text, "missing", &stdio_github()).is_err());
+    }
+
+    #[test]
+    fn connector_parse_block_round_trips_append() {
+        let spec = stdio_github();
+        let text = append_connector("# header\n[]\n", &spec).expect("append connector");
+        let (parsed, enabled) = parse_connector_block(&text, "github").expect("parse block");
+        assert!(enabled);
+        assert_eq!(parsed, spec);
+        let http = ConnectorSpec {
+            server: "remote".to_owned(),
+            transport: "streamable-http".to_owned(),
+            url: Some("https://example.test/mcp".to_owned()),
+            ..ConnectorSpec::default()
+        };
+        let text = append_connector("[]\n", &http).expect("append http");
+        let (parsed, enabled) = parse_connector_block(&text, "remote").expect("parse http");
+        assert!(enabled);
+        assert_eq!(parsed, http);
+        assert!(parse_connector_block(&text, "github").is_err());
+    }
+
+    #[test]
+    fn connector_round_trip_append_edit_remove_restores_original() {
+        let original = "# header\n- id: llm-pi-ai\n  config:\n    providers: {}\n";
+        let appended = append_connector(original, &stdio_github()).expect("append connector");
+        let mut edited = stdio_github();
+        edited.args = vec!["-y".to_owned(), "other-pkg".to_owned()];
+        let edited_text = replace_connector(&appended, "github", &edited).expect("edit connector");
+        assert!(edited_text.contains("other-pkg"));
+        let restored = remove_connector(&edited_text, "github").expect("remove connector");
+        assert_eq!(restored, original);
+    }
+
+    #[test]
+    fn connector_replace_preserves_disabled_state() {
+        let text = append_connector("[]\n", &stdio_github()).expect("append connector");
+        let disabled = set_connector_enabled(&text, "github", false).expect("disable");
+        let mut edited = stdio_github();
+        edited.command = Some("uvx".to_owned());
+        let out = replace_connector(&disabled, "github", &edited).expect("replace disabled");
+        assert!(out.contains("      disabled: true\n"));
+        assert!(out.contains("        command: \"uvx\"\n"));
+    }
+
+    #[test]
+    fn has_entry_matches_only_exact_line_scalars() {        assert!(has_entry("- id: other\n", "other"));
         assert!(has_entry("  - id: other\n", "other"));
         assert!(has_entry("- id: \"quoted\"\n", "quoted"));
         assert!(has_entry("- id: 'single'\n", "single"));

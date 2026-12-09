@@ -314,11 +314,47 @@ impl App {
                     }
                     changed = true;
                 }
-                ProfileEvent::Applied(result) => {
+                ProfileEvent::ConnectorLoaded(result) => {
+                    self.profile_busy = false;
+                    match result {
+                        Ok(editable) => {
+                            let spec = &editable.spec;
+                            self.connector_edit_id = Some(editable.id);
+                            self.connector_confirm_remove = None;
+                            self.connector_server = TextEdit::new(spec.server.clone());
+                            self.connector_transport = match spec.transport.as_str() {
+                                "streamable-http" => ConnectorTransport::Http,
+                                _ => ConnectorTransport::Stdio,
+                            };
+                            self.connector_command =
+                                TextEdit::new(spec.command.clone().unwrap_or_default());
+                            self.connector_args =
+                                TextEdit::new(spec.args.join(" "));
+                            self.connector_url =
+                                TextEdit::new(spec.url.clone().unwrap_or_default());
+                            self.connector_env = TextEdit::new(
+                                spec.env
+                                    .iter()
+                                    .map(|(key, value)| format!("{key}={value}"))
+                                    .collect::<Vec<_>>()
+                                    .join(", "),
+                            );
+                            self.profile_error = None;
+                            self.overlay = Overlay::AddConnector;
+                        }
+                        Err(error) => {
+                            self.profile_error = Some(error.clone());
+                            self.notify(format!("Connector edit · {error}"), tx);
+                        }
+                    }
+                    changed = true;
+                }                ProfileEvent::Applied(result) => {
                     self.profile_busy = false;
                     match result {
                         Ok(_) => {
                             self.profile_error = None;
+                            self.connector_edit_id = None;
+                            self.connector_confirm_remove = None;
                             self.overlay = Overlay::None;
                             self.notify("Profile updated · restarting the runtime", tx);
                             self.refresh_panels();

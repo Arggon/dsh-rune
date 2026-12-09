@@ -39,7 +39,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
             let live = app.sdk_connectors.as_ref().and_then(|connectors| {
                 connectors.iter().find(|row| row.name == connector.server)
             });
-            rows = rows.child(connector_row(t, connector, live));
+            rows = rows.child(connector_row(app, t, connector, live));
         }
         body = body.child(rows);
     }
@@ -47,6 +47,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
 }
 
 fn connector_row(
+    app: &App,
     t: &Theme,
     connector: &crate::connectors::Connector,
     live: Option<&crate::host_state::SdkConnector>,
@@ -54,6 +55,12 @@ fn connector_row(
     let color = if connector.enabled { t.success } else { t.text_faint };
     let server = connector.server.clone();
     let auth_server = connector.server.clone();
+    let edit_id = connector.id.clone();
+    let toggle_server = connector.server.clone();
+    let remove_server = connector.server.clone();
+    let connector_enabled = connector.enabled;
+    let confirming_remove =
+        app.connector_confirm_remove.as_deref() == Some(connector.server.as_str());
     let needs_auth = live.is_some_and(|row| {
         row.state == "waiting-authorization"
             || matches!(
@@ -129,6 +136,37 @@ fn connector_row(
         } else {
             el()
         })
+        .child(small_action(
+            t,
+            &format!("connector-edit-{}", connector.id),
+            "Edit",
+            move |app: &mut App, _tx: &mut rune::Tx| app.open_connector_edit(&edit_id),
+        ))
+        .child(small_action(
+            t,
+            &format!("connector-toggle-{}", connector.id),
+            if connector_enabled { "Disable" } else { "Enable" },
+            move |app: &mut App, _tx: &mut rune::Tx| {
+                app.set_connector_enabled(&toggle_server, !connector_enabled)
+            },
+        ))
+        .child(if confirming_remove {
+            small_action(
+                t,
+                &format!("connector-remove-{}", connector.id),
+                "Confirm remove",
+                move |app: &mut App, _tx: &mut rune::Tx| app.remove_connector(&remove_server),
+            )
+        } else {
+            small_action(
+                t,
+                &format!("connector-remove-{}", connector.id),
+                "Remove",
+                move |app: &mut App, _tx: &mut rune::Tx| {
+                    app.connector_confirm_remove = Some(remove_server.clone());
+                },
+            )
+        })
         .child(
             rune::el()
                 .key(format!("connector-restart-{}", connector.id))
@@ -158,4 +196,28 @@ fn connector_row(
                     .color(t.text_tertiary),
                 ),
         )
+}
+
+
+fn small_action(
+    t: &Theme,
+    key: &str,
+    label: &str,
+    on_press: impl Fn(&mut App, &mut rune::Tx) + 'static,
+) -> El {
+    rune::el()
+        .key(key.to_string())
+        .h(22.0)
+        .px(7.0)
+        .center()
+        .radius(4.0)
+        .border(1.0, t.hairline_weak)
+        .hover(t.hover)
+        .cursor(rune::Cursor::Pointer)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .press_on_return()
+        .on_press(on_press)
+        .child(text(label.to_string()).font(FONT_CAPTION).color(t.text_tertiary))
 }

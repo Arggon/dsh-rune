@@ -784,5 +784,16 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::AddConnector;
             app.phase = RuntimePhase::Idle;
         }),
+        ("connector-form-edit", |app| {
+            app.session = fixtures::chat();
+            app.profile_files = Some(fixtures::panel_profile_files());
+            app.connector_edit_id = Some("mcp-github".into());
+            app.connector_server = rune::TextEdit::new("github");
+            app.connector_command = rune::TextEdit::new("npx");
+            app.connector_args = rune::TextEdit::new("-y @modelcontextprotocol/server-github");
+            app.connector_env = rune::TextEdit::new("GITHUB_TOKEN=ghp_example");
+            app.overlay = Overlay::AddConnector;
+            app.phase = RuntimePhase::Idle;
+        }),
     ]
 }

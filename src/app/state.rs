@@ -412,6 +412,10 @@ pub struct App {
     pub connector_env: TextEdit,
     /// Selected connector transport.
     pub connector_transport: ConnectorTransport,
+    /// Entry id of the connector being edited in the form, when editing.
+    pub connector_edit_id: Option<String>,
+    /// Server whose removal is awaiting confirmation, when armed.
+    pub connector_confirm_remove: Option<String>,
     pub(super) profile_tx: Option<mpsc::Sender<ProfileEvent>>,
     pub(super) profile_rx: Option<mpsc::Receiver<ProfileEvent>>,
     pub(super) inspector_tx: Option<mpsc::Sender<InspectorEvent>>,
@@ -661,6 +665,8 @@ impl Default for App {
             connector_url: TextEdit::new(""),
             connector_env: TextEdit::new(""),
             connector_transport: ConnectorTransport::Stdio,
+            connector_edit_id: None,
+            connector_confirm_remove: None,
             profile_tx: None,
             profile_rx: None,
             inspector_tx: None,

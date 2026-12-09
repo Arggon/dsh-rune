@@ -165,7 +165,7 @@ pub struct ConnectorSpec {
     pub env: Vec<(String, String)>,
 }
 
-/// Append a `@deepseek-ai/dsh-mcp-client` entry for the connector.
+/// Build the `- insert:` patch entry text for one connector.
 ///
 /// The entry is inserted through a `- insert:` row (a bare entry naming an id
 /// no layer mounted is skipped by the loader). The loader id is
@@ -173,25 +173,19 @@ pub struct ConnectorSpec {
 /// `env`, while streamable-http servers require `url`. Scalars are emitted as
 /// JSON-quoted YAML strings and the argument list as a JSON-style YAML flow
 /// sequence, so spaces, quotes, and other YAML-special characters round-trip.
-/// Leading header comments are handled the same way as
-/// [`append_plugin_override`].
 ///
 /// # Errors
 ///
 /// Returns an error for an invalid server name or transport, a missing
 /// command or URL, control characters in the command, URL, or environment
-/// values, an invalid environment variable name, a NUL byte in an argument, or
-/// a patch that already inserts this connector id.
-pub fn append_connector(text: &str, spec: &ConnectorSpec) -> Result<String, String> {
+/// values, an invalid environment variable name, or a NUL byte in an argument.
+pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
     if !valid_server(&spec.server) {
         return Err(
             "the server name must be 1-32 characters of A-Z, a-z, 0-9, '_' or '-'".to_owned(),
         );
     }
     let id = format!("mcp-{}", spec.server);
-    if contains_entry(text, &id) {
-        return Err(duplicate_message(&id));
-    }
     let mut config = format!(
         "        serverName: {}\n        transport: {}",
         json_string(&spec.server),
@@ -243,14 +237,341 @@ pub fn append_connector(text: &str, spec: &ConnectorSpec) -> Result<String, Stri
             ));
         }
     }
-    let entry = format!(
+    Ok(format!(
         "- insert:\n    - id: {}\n      name: {}\n      config:\n{config}",
         yaml_scalar(&id),
         yaml_scalar(MCP_CLIENT_PACKAGE)
-    );
+    ))
+}
+
+/// Append a `@deepseek-ai/dsh-mcp-client` entry for the connector; see
+/// [`connector_entry`] for the emitted shape and validation.
+pub fn append_connector(text: &str, spec: &ConnectorSpec) -> Result<String, String> {
+    let id = format!("mcp-{}", spec.server);
+    if contains_entry(text, &id) {
+        return Err(duplicate_message(&id));
+    }
+    let entry = connector_entry(spec)?;
     Ok(append_entry(text, &entry))
 }
 
+/// Locate the line range of the connector block inserted for `id`.
+///
+/// The block starts at the `- insert:` line directly above the `- id:`
+/// line (or at the id line itself) and ends before the next top-level
+/// entry, comment, or blank line.
+///
+/// Returns `None` when no entry-like line names `id`.
+fn connector_block_range(lines: &[&str], id: &str) -> Option<(usize, usize)> {
+    let id_line = lines.iter().position(|line| {
+        let trimmed = line.trim_start_matches(' ');
+        if line.len() - trimmed.len() > 6 {
+            return false;
+        }
+        trimmed
+            .strip_prefix("- id:")
+            .and_then(|rest| rest.strip_prefix(' '))
+            .and_then(scalar_value)
+            .is_some_and(|value| value == id)
+    })?;
+    let start = if id_line > 0 && lines[id_line - 1].trim() == "- insert:" {
+        id_line - 1
+    } else {
+        id_line
+    };
+    let mut end = id_line + 1;
+    while end < lines.len() {
+        let line = lines[end];
+        if line.starts_with("- ") || line.starts_with('#') || line.trim().is_empty() {
+            break;
+        }
+        end += 1;
+    }
+    Some((start, end))
+}
+
+/// Replace the lines in `range` with `replacement`, preserving every line
+/// outside the range byte-for-byte (each kept line ends with one newline).
+fn splice_block(text: &str, range: (usize, usize), replacement: &[&str]) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::new();
+    for line in &lines[..range.0] {
+        out.push_str(line);
+        out.push('\n');
+    }
+    for line in replacement {
+        out.push_str(line);
+        out.push('\n');
+    }
+    for line in &lines[range.1..] {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// Insert `disabled: true` after the entry `name:` line when `disabled`.
+fn with_disabled(entry: &str, disabled: bool) -> String {
+    if !disabled {
+        return entry.to_string();
+    }
+    let mut lines: Vec<String> = entry.lines().map(str::to_string).collect();
+    if let Some(at) = lines
+        .iter()
+        .position(|line| line.trim_start().starts_with("name:"))
+    {
+        lines.insert(at + 1, "      disabled: true".to_string());
+    }
+    lines.join("\n")
+}
+
+/// Replace the inserted connector block for `original_server` with `spec`.
+/// The block [`append_connector`] emitted is located by entry id and
+/// replaced whole; surrounding patch text is preserved byte-for-byte. A
+/// disabled original stays disabled. Renaming onto an id the patch
+/// already contains is refused.
+///
+/// # Errors
+///
+/// Returns an error when the original block is absent, the new spec is
+/// invalid (see [`connector_entry`]), or the new id collides.
+pub fn replace_connector(
+    text: &str,
+    original_server: &str,
+    spec: &ConnectorSpec,
+) -> Result<String, String> {
+    if !valid_server(original_server) {
+        return Err("the original server name is invalid".to_string());
+    }
+    let original_id = format!("mcp-{original_server}");
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(range) = connector_block_range(&lines, &original_id) else {
+        return Err(format!("the patch has no connector entry {original_id:?} to edit"));
+    };
+    let (_, was_enabled) = parse_block_lines(&lines[range.0..range.1], original_server)?;
+    let new_id = format!("mcp-{}", spec.server);
+    if new_id != original_id && contains_entry(text, &new_id) {
+        return Err(duplicate_message(&new_id));
+    }
+    let entry = with_disabled(&connector_entry(spec)?, !was_enabled);
+    let replacement: Vec<&str> = entry.lines().collect();
+    Ok(splice_block(text, range, &replacement))
+}
+
+/// Remove the inserted connector block for `server`, preserving all
+/// surrounding patch text byte-for-byte.
+///
+/// # Errors
+///
+/// Returns an error when the patch has no such connector entry.
+pub fn remove_connector(text: &str, server: &str) -> Result<String, String> {
+    if !valid_server(server) {
+        return Err("the server name is invalid".to_string());
+    }
+    let id = format!("mcp-{server}");
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(range) = connector_block_range(&lines, &id) else {
+        return Err(format!("the patch has no connector entry {id:?} to remove"));
+    };
+    Ok(splice_block(text, range, &[]))
+}
+
+/// Enable or disable the inserted connector block for `server` by editing
+/// its entry-level `disabled:` line in place; surrounding text is kept.
+///
+/// # Errors
+///
+/// Returns an error when the patch has no such connector entry.
+pub fn set_connector_enabled(text: &str, server: &str, enabled: bool) -> Result<String, String> {
+    if !valid_server(server) {
+        return Err("the server name is invalid".to_string());
+    }
+    let id = format!("mcp-{server}");
+    let lines: Vec<&str> = text.lines().collect();
+    let Some((start, end)) = connector_block_range(&lines, &id) else {
+        return Err(format!("the patch has no connector entry {id:?} to update"));
+    };
+    let mut block: Vec<String> = lines[start..end].iter().map(|line| line.to_string()).collect();
+    let disabled_at = block
+        .iter()
+        .position(|line| line.trim_start().starts_with("disabled:"));
+    if enabled {
+        if let Some(at) = disabled_at {
+            block.remove(at);
+        }
+    } else {
+        match disabled_at {
+            Some(at) => block[at] = "      disabled: true".to_string(),
+            None => {
+                let at = block
+                    .iter()
+                    .position(|line| line.trim_start().starts_with("name:"))
+                    .map_or(block.len(), |index| index + 1);
+                block.insert(at, "      disabled: true".to_string());
+            }
+        }
+    }
+    let replacement: Vec<&str> = block.iter().map(String::as_str).collect();
+    Ok(splice_block(text, (start, end), &replacement))
+}
+
+/// Parse the inserted connector block for `server` directly from patch
+/// text, returning its spec and whether the entry is enabled.
+///
+/// Unlike the composed-dump inventory, this never truncates: the edit
+/// form is seeded from the exact patch block.
+///
+/// # Errors
+///
+/// Returns an error when the block is absent or lacks fields the form
+/// needs (server name matching `server`, a known transport, and a
+/// command for stdio or a URL for streamable-http).
+pub fn parse_connector_block(text: &str, server: &str) -> Result<(ConnectorSpec, bool), String> {
+    if !valid_server(server) {
+        return Err("the server name is invalid".to_string());
+    }
+    let id = format!("mcp-{server}");
+    let lines: Vec<&str> = text.lines().collect();
+    let Some((start, end)) = connector_block_range(&lines, &id) else {
+        return Err(format!("the patch has no connector entry {id:?} to edit"));
+    };
+    parse_block_lines(&lines[start..end], server)
+}
+
+/// Parse one connector block's lines into a spec plus its enabled flag.
+fn parse_block_lines(lines: &[&str], server: &str) -> Result<(ConnectorSpec, bool), String> {
+    let field = |key: &str| -> Option<String> {
+        lines.iter().find_map(|line| {
+            let trimmed = line.trim_start();
+            trimmed
+                .strip_prefix(key)
+                .and_then(|rest| rest.strip_prefix(':'))
+                .and_then(scalar_value)
+        })
+    };
+    let enabled = !lines.iter().any(|line| {
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        indent <= 6
+            && line
+                .trim_start()
+                .strip_prefix("disabled:")
+                .is_some_and(|rest| rest.trim() == "true")
+    });
+    let server_name = field("serverName")
+        .ok_or_else(|| format!("connector {server:?} has no serverName in the patch"))?;
+    if server_name != server {
+        return Err(format!(
+            "connector block serverName {server_name:?} does not match {server:?}"
+        ));
+    }
+    let transport = field("transport")
+        .ok_or_else(|| format!("connector {server:?} has no transport in the patch"))?;
+    let mut spec = ConnectorSpec {
+        server: server.to_string(),
+        transport: transport.clone(),
+        ..ConnectorSpec::default()
+    };
+    match transport.as_str() {
+        "stdio" => {
+            spec.command = field("command").filter(|command| !command.is_empty());
+            if spec.command.is_none() {
+                return Err(format!("connector {server:?} has no command in the patch"));
+            }
+            spec.args = parse_args(lines);
+            spec.env = parse_env(lines);
+        }
+        "streamable-http" => {
+            spec.url = field("url").filter(|url| !url.is_empty());
+            if spec.url.is_none() {
+                return Err(format!("connector {server:?} has no url in the patch"));
+            }
+        }
+        other => {
+            return Err(format!(
+                "connector {server:?} transport {other:?} cannot be edited; use stdio or streamable-http"
+            ));
+        }
+    }
+    Ok((spec, enabled))
+}
+
+/// Parse `args:` in flow (`["-y", ...]`) or block (`- item`) form.
+fn parse_args(lines: &[&str]) -> Vec<String> {
+    let Some(at) = lines
+        .iter()
+        .position(|line| line.trim_start().starts_with("args:"))
+    else {
+        return Vec::new();
+    };
+    let rest = lines[at].trim_start().strip_prefix("args:").unwrap_or("").trim();
+    if let Some(flow) = rest.strip_prefix('[') {
+        return flow_args(flow);
+    }
+    let mut args = Vec::new();
+    for line in &lines[at + 1..] {
+        let trimmed = line.trim_start();
+        if let Some(item) = trimmed.strip_prefix("- ") {
+            if let Some(value) = scalar_value(item) {
+                args.push(value);
+            }
+        } else if !trimmed.is_empty() && !trimmed.starts_with('#') {
+            break;
+        }
+    }
+    args
+}
+
+/// Parse a YAML flow sequence body of double-quoted JSON strings.
+fn flow_args(body: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut rest = body.trim_start();
+    while let Some(quoted) = rest.strip_prefix('"') {
+        let Some(value) = double_quoted(quoted) else {
+            break;
+        };
+        args.push(value);
+        let mut chars = quoted.char_indices();
+        let mut end = quoted.len();
+        while let Some((index, ch)) = chars.next() {
+            if ch == '\\' {
+                chars.next();
+            } else if ch == '"' {
+                end = index;
+                break;
+            }
+        }
+        rest = quoted[end + 1..].trim_start().trim_start_matches(',');
+        rest = rest.trim_start();
+        if rest.starts_with(']') {
+            break;
+        }
+    }
+    args
+}
+
+/// Parse the `env:` mapping entries nested under the config block.
+fn parse_env(lines: &[&str]) -> Vec<(String, String)> {
+    let Some(at) = lines.iter().position(|line| line.trim() == "env:") else {
+        return Vec::new();
+    };
+    let env_indent = lines[at].len() - lines[at].trim_start_matches(' ').len();
+    let mut env = Vec::new();
+    for line in &lines[at + 1..] {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        if indent <= env_indent {
+            break;
+        }
+        let trimmed = line.trim_start();
+        if let Some((key, value)) = trimmed.split_once(':') {
+            let value = scalar_value(value.trim()).unwrap_or_default();
+            env.push((key.trim().to_string(), value));
+        }
+    }
+    env
+}
 /// The id on one candidate `- id:` line, provided the line has at most two
 /// leading spaces.
 pub(super) fn entry_scalar(line: &str) -> Option<String> {

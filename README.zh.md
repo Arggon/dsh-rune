@@ -135,6 +135,10 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | --- | --- |
 | ![Extensions 中已配置的 MCP 连接器](docs/extensions-connectors.png) | ![Extensions 中的 Host 技能清单](docs/extensions-skills.png) |
 
+| 编辑连接器 |
+| --- |
+| ![编辑连接器](docs/connector-form-edit.png) |
+
 | Extensions: Installed（浅色） | Activity（浅色） | Activity 钻取（浅色） | 附加选项（浅色） |
 | --- | --- | --- | --- |
 | ![浅色模式下 Extensions 视图中已安装的插件](docs/extensions-installed-light.png) | ![浅色模式下的按轮次统计](docs/activity-light.png) | ![浅色模式下的一步及其会话日志事件](docs/activity-drilldown-light.png) | ![浅色模式下的附加选项](docs/attach-chooser-light.png) |
@@ -286,7 +290,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
 部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 
-对齐计数：93 Yes / 19 Partial / 8 No，共 120 行。
+对齐计数：94 Yes / 18 Partial / 8 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |
@@ -495,7 +499,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   会回答为不可用，终端与工作区面板仍留在本机。配对在主机重启后失效；粘贴新的 URL 并选择重新配对。
 - 远程环境、GitHub 之外的 forge 变更请求以及完整 Web 设置后端尚未原生实现；参见对齐表。
 - 终端以单一颜色渲染 VT 解析后的纯文本（光标单元格除外），没有逐格颜色。复制、粘贴与
-  Older/Newer/Live 滚动历史可用；连接器可从 profile patch 添加，OAuth 授权通过 SDK 运行时
+  Older/Newer/Live 滚动历史可用；连接器可在 profile patch 中添加、编辑、删除与启用/停用（每行同时保留 Restart 与 Authorize），OAuth 授权通过 SDK 运行时
   回环服务器进行。
 - 权限默认值列出 describe 值中提供的预设（未提供表格时为 shipped 的 read-only、workspace-write 与 danger-full-access，并始终包含当前默认值）。超出所提供表格的部署专用预设目录未单独列出；danger-full-access 始终需要第二次确认点击。
 - Profile 编辑是原始 YAML，只做组合校验：不会逐插件类型检查配置，连接器表单中的环境密钥

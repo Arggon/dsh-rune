@@ -91,6 +91,9 @@ pub fn editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
 
 /// Add an MCP connector to the profile patch.
 pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let editing = app.connector_edit_id.is_some();
+    let confirm_remove = editing && app.connector_confirm_remove.is_some();
+    let edit_server = app.connector_server.text.trim().to_string();
     let mut body = col().w_full().padding(20.0).gap(10.0);
     body = body.child(
         row()
@@ -176,7 +179,7 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
         }
     }
     body = body.child(
-        text("The entry is appended to cordis.patch.yml and validated with dsh --dump-config before the runtime restarts. Secrets entered here are written to the profile in plain YAML.")
+        text("The entry is written to cordis.patch.yml and validated with dsh --dump-config before the runtime restarts. Secrets entered here are written to the profile in plain YAML.")
             .font(FONT_SMALL)
             .color(t.text_faint)
             .wrap(),
@@ -190,7 +193,7 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .wrap(),
         );
     }
-    let footer = row()
+    let mut footer = row()
         .w_full()
         .padding(12.0)
         .justify_end()
@@ -198,13 +201,46 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .child(
             button(t, "Cancel", false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
-        )
-        .child(
-            button(t, "Add connector", true, app.profile_busy)
-                .disabled(app.profile_busy)
-                .on_press(|app: &mut App| app.add_connector()),
         );
-    Dialog::new("connector-dialog", "Add MCP connector")
+    if editing && confirm_remove {
+        let server = edit_server.clone();
+        footer = footer
+            .child(
+                button(t, "Keep connector", false, false)
+                    .on_press(|app: &mut App| app.connector_confirm_remove = None),
+            )
+            .child(
+                button(t, "Confirm remove", false, app.profile_busy)
+                    .disabled(app.profile_busy)
+                    .on_press(move |app: &mut App| app.remove_connector(&server)),
+            );
+    } else if editing {
+        let server = edit_server.clone();
+        footer = footer.child(
+            button(t, "Remove", false, false)
+                .on_press(move |app: &mut App| {
+                    app.connector_confirm_remove = Some(server.clone());
+                }),
+        );
+    }
+    let footer = footer.child(
+        button(
+            t,
+            if editing { "Save connector" } else { "Add connector" },
+            true,
+            app.profile_busy,
+        )
+        .disabled(app.profile_busy)
+        .on_press(|app: &mut App| app.add_connector()),
+    );
+    Dialog::new(
+        "connector-dialog",
+        if editing {
+            "Edit MCP connector"
+        } else {
+            "Add MCP connector"
+        },
+    )
         .open(true)
         .modal(true)
         .width(560.0)

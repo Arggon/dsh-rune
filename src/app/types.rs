@@ -278,6 +278,16 @@ pub(super) enum PanelEvent {
 pub(super) enum ProfileEvent {
     Loaded(Result<crate::profile_config::Patch, String>),
     Applied(Result<Option<PathBuf>, String>),
+    /// Load one connector block for editing.
+    ConnectorLoaded(Result<EditableConnector, String>),
+}
+
+/// One connector block parsed from the patch for the edit form.
+pub(super) struct EditableConnector {
+    /// Loader entry id (`mcp-<server>`).
+    pub id: String,
+    /// Parsed connector spec.
+    pub spec: crate::profile_config::ConnectorSpec,
 }
 
 /// One profile patch operation executed on a worker thread.
@@ -289,6 +299,25 @@ pub(super) enum ProfileJob {
         enabled: bool,
     },
     Connector(crate::profile_config::ConnectorSpec),
+    /// Replace one inserted connector block in place.
+    ConnectorEdit {
+        /// Server name the block was inserted under.
+        original_server: String,
+        /// Replacement spec from the form.
+        spec: crate::profile_config::ConnectorSpec,
+    },
+    /// Remove one inserted connector block.
+    ConnectorRemove {
+        /// Server name of the block to remove.
+        server: String,
+    },
+    /// Enable or disable one inserted connector block.
+    ConnectorEnabled {
+        /// Server name of the block to update.
+        server: String,
+        /// Requested enablement.
+        enabled: bool,
+    },
     /// Replace one preset declaration's plugins list in the profile patch.
     Preset {
         /// Preset identity the override row targets (`preset-<id>`).

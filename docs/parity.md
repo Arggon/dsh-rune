@@ -108,7 +108,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 81 | Plugin recommendations | Yes | Yes | Partial | P2 |
 | 82 | Plugin-built pages and custom UI | Yes | Yes | Partial | P3 |
 | 83 | Connector catalog and official connectors | Yes | Yes | No | P4 |
-| 84 | Custom connector add/edit/remove | Yes | Yes | Partial | P4 |
+| 84 | Custom connector add/edit/remove | Yes | Yes | Yes | P4 |
 | 85 | Connector accounts | Yes | Yes | Yes | — |
 | 86 | Skill inventory and management | Yes | Yes | Partial | P5 |
 | 87 | Onboarding and welcome notices | Yes | Yes | Yes | — |
@@ -161,6 +161,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 119 | Session lock and multi-client coordination | Yes | Yes | Partial | X2 |
 ## Row notes
 
+- Row 84 is Yes: connector rows offer Edit, Remove (two-step), and Enable/Disable beside Restart/Authorize. Edit parses the exact inserted patch block (parse_connector_block, never the truncated dump detail) into the form; replace/remove/enable are profile_config builders that splice only the inserted block and preserve surrounding patch text byte-for-byte, then run the existing validated apply path (backup, dump-config validation, rollback). Connectors composed from lower layers rather than inserted in the patch still need the raw editor.
 - Row 72 is Yes: Settings > Permissions shows the current session state and a durable default for new sessions written through settings/mutate on the permission namespace (defaultPreset, revision-fenced). Options derive from the presets table in the describe value, else the shipped read-only/workspace-write/danger-full-access, always including the current default; a user-overridden default resets to base via unset, and danger-full-access requires a two-step confirmation. When the runtime does not serve the permission namespace the selector hides (the Web whileServed pattern); a custom-preset catalog beyond the served table is the named follow-up in README Limits.
 - Row 66 is Yes: plugin forms carry the composition base and raw user layer from settings/describe; a field is Overridden when the user layer carries its path (presence, not value inequality), and Reset stages an unset that reverts the draft to the base value. Structured array/dict values still edit as JSON text.
 - Row 8 stays Partial: manual unread, the session-menu item, and the unified
