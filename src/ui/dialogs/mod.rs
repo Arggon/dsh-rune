@@ -1,0 +1,94 @@
+//! Modal surfaces: approvals, structured questions, model choice, and settings.
+
+pub mod account;
+pub mod files;
+pub mod general;
+pub mod model_actions;
+pub mod prompt;
+pub mod review;
+pub mod session;
+
+use rune::{Cursor, El, el, text};
+use crate::app::{App, Overlay};
+use crate::theme::{FONT_UI_MED, Theme};
+use crate::ui::settings;
+
+use self::account::{credential, feedback_dialog, sign_out_account};
+use self::files::{attach_file, attach_image, file_editor};
+use self::general::{about, confirm_quit, delete_schedule};
+use self::model_actions::{actions, install_plugin, model};
+use self::prompt::{approval, connector_auth, edit_prompt, question};
+use self::review::{market_detail, pr_inline, pr_review, pull_diff};
+use self::session::{edit_queued, rename_session, rename_workspace, session_menu};
+
+/// Mount the open overlay, if any, into the root layer.
+pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    match &app.overlay {
+        Overlay::None => {}
+        Overlay::Approval(request) => approval(app, t, request, layer),
+        Overlay::Question(request) => question(t, request, layer),
+        Overlay::Model => model(app, t, layer),
+        Overlay::Actions => actions(app, t, layer),
+        Overlay::Settings => settings::dialog(app, t, layer),
+        Overlay::InstallPlugin { action } => install_plugin(app, t, *action, layer),
+        Overlay::ProfileEditor => crate::ui::profile::editor(app, t, layer),
+        Overlay::AddConnector => crate::ui::profile::connector(app, t, layer),
+        Overlay::ConnectorAuth => connector_auth(app, t, layer),
+        Overlay::DeleteSchedule {
+            id,
+            title,
+            updated_at,
+        } => delete_schedule(t, id, title, updated_at.as_deref(), layer),
+        Overlay::FileEditor => file_editor(app, t, layer),
+        Overlay::SessionMenu { id, title } => session_menu(app, t, id, title, layer),
+        Overlay::RenameSession { id } => rename_session(app, t, id, layer),
+        Overlay::RenameWorkspace { id } => rename_workspace(app, t, id, layer),
+        Overlay::SignOutAccount => sign_out_account(t, layer),
+        Overlay::Feedback { rating } => feedback_dialog(app, t, rating, layer),
+        Overlay::AttachImage => attach_image(app, t, layer),
+        Overlay::AttachFile => attach_file(app, t, layer),
+        Overlay::About => about(app, t, layer),
+        Overlay::ConfirmQuit => confirm_quit(t, layer),
+        Overlay::Credential { reference } => credential(app, t, layer, reference),
+        Overlay::EditPrompt => edit_prompt(app, t, layer),
+        Overlay::MarketDetail => market_detail(app, t, layer),
+        Overlay::PullDiff => pull_diff(app, t, layer),
+        Overlay::PrReview { number, approve } => pr_review(app, t, layer, *number, *approve),
+        Overlay::PrInline { number } => pr_inline(app, t, layer, *number),
+        Overlay::EditQueued { item } => edit_queued(app, t, item, layer),
+    }
+}
+
+pub(crate) fn button(t: &Theme, label: &str, primary: bool, disabled: bool) -> El {
+    let fill = if primary {
+        if disabled { t.selected } else { t.accent }
+    } else if disabled {
+        t.raised
+    } else {
+        t.raised
+    };
+    let ink = if primary {
+        if disabled { t.text_faint } else { t.on_accent }
+    } else if disabled {
+        t.text_faint
+    } else {
+        t.text_secondary
+    };
+    el()
+        .h(28.0)
+        .px(12.0)
+        .center()
+        .radius(6.0)
+        .fill(fill)
+        .border(if primary { 0.0 } else { 1.0 }, t.hairline_weak)
+        .hover(if primary {
+            if disabled { fill } else { t.accent_hover }
+        } else {
+            t.hover
+        })
+        .cursor(if disabled { Cursor::Default } else { Cursor::Pointer })
+        .role("button")
+        .label(label.to_string())
+        .focusable(!disabled).press_on_return()
+        .child(text(label.to_string()).font(FONT_UI_MED).color(ink))
+}

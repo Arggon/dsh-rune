@@ -1,0 +1,114 @@
+//! Right inspector: workspace files, timeline, session log, and environment.
+
+pub mod environment;
+pub mod files;
+pub mod shared;
+pub mod terminal;
+pub mod timeline;
+
+use rune::{Cursor, El, col, el, row, text};
+use rune_theme_opencode::icons;
+use crate::app::{App, InspectorTab};
+use crate::theme::{FONT_CAPTION, FONT_UI, FONT_UI_MED, Theme};
+
+use self::environment::environment;
+use self::files::files;
+use self::terminal::terminal;
+use self::timeline::{log, timeline};
+
+/// Fixed inspector width.
+
+/// The inspector column inside the session card.
+pub fn view(app: &App, t: &Theme) -> El {
+    let mut header = row()
+        .w_full()
+        .h(44.0)
+        .px(12.0)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
+        .child(
+            text("Inspector")
+                .font(FONT_UI_MED)
+                .color(t.text)
+                .grow(1.0),
+        );
+    if app.inspector_busy {
+        header = header.child(
+            text("reading…")
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
+    header = header.child(
+        rune::el()
+            .key("inspector-close")
+            .size(24.0, 24.0)
+            .center()
+            .radius(5.0)
+            .hover(t.hover)
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label("Close inspector")
+            .focusable(true)
+            .press_on_return()
+            .on_press(|app: &mut App| app.inspector_open = false)
+            .child(rune::icon(&icons::CLOSE, 13.0).color(t.text_faint)),
+    );
+    let body = match app.inspector_tab {
+        InspectorTab::Files => files(app, t),
+        InspectorTab::Timeline => timeline(app, t),
+        InspectorTab::Log => log(app, t),
+        InspectorTab::Environment => environment(app, t),
+        InspectorTab::Terminal => terminal(app, t),
+    };
+    col()
+        .key("inspector")
+        .w(app.inspector_width)
+        .h_full()
+        .min_h(0.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak)
+        .child(header)
+        .child(tabs(app, t))
+        .child(body)
+}
+
+fn tabs(app: &App, t: &Theme) -> El {
+    let mut bar = row()
+        .w_full()
+        .h(32.0)
+        .px(6.0)
+        .gap(2.0)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
+    for tab in [
+        InspectorTab::Files,
+        InspectorTab::Timeline,
+        InspectorTab::Log,
+        InspectorTab::Environment,
+        InspectorTab::Terminal,
+    ] {
+        let selected = app.inspector_tab == tab;
+        bar = bar.child(
+            el()
+                .key(format!("inspector-tab-{}", tab.label()))
+                .h(24.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .fill(if selected { t.selected } else { rune::Color::TRANSPARENT })
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("tab")
+                .label(tab.label())
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App| app.set_inspector_tab(tab))
+                .child(
+                    text(tab.label())
+                        .font(if selected { FONT_UI_MED } else { FONT_UI })
+                        .color(if selected { t.text } else { t.text_tertiary }),
+                ),
+        );
+    }
+    bar
+}

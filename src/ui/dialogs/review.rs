@@ -1,0 +1,256 @@
+//! Pull request, diff, and market detail dialogs.
+
+use rune::{Cursor, El, ScrollSpec, col, row, text};
+use rune_kit::Dialog;
+use crate::app::{App, Overlay};
+use crate::theme::{FONT_CODE, FONT_SMALL, FONT_UI, Theme};
+
+use super::button;
+
+pub(super) fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) {
+    let body = col()
+        .w_full()
+        .padding(20.0)
+        .gap(8.0)
+        .child(
+            text(format!("Line comment for #{number}"))
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(
+                    rune::text_input(&app.pr_inline_path, FONT_CODE)
+                        .key("pr-inline-path")
+                        .grow(1.0)
+                        .h(32.0)
+                        .placeholder("src/stream.ts", t.text_faint),
+                )
+                .child(
+                    rune::text_input(&app.pr_inline_line, FONT_CODE)
+                        .key("pr-inline-line")
+                        .w(80.0)
+                        .h(32.0)
+                        .placeholder("Line", t.text_faint),
+                ),
+        )
+        .child(
+            rune::text_input(&app.pr_inline_body, FONT_UI)
+                .key("pr-inline-body")
+                .w_full()
+                .min_h(100.0)
+                .wrap()
+                .placeholder("Review comment", t.text_faint),
+        );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, "Comment", true, false).on_press(
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    app.submit_pr_inline(number, tx);
+                },
+            ),
+        );
+    Dialog::new("pr-inline-dialog", "Line-level review comment")
+        .open(true)
+        .modal(true)
+        .width(660.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+pub(super) fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, approve: bool) {
+    let body = if approve {
+        col().w_full().padding(20.0).child(
+            text(format!("Approve pull request #{number}?"))
+                .font(FONT_SMALL)
+                .color(t.text)
+                .wrap(),
+        )
+    } else {
+        col()
+            .w_full()
+            .padding(20.0)
+            .gap(8.0)
+            .child(
+                text(format!("Review comment for #{number}"))
+                    .font(FONT_SMALL)
+                    .color(t.text_faint),
+            )
+            .child(
+                rune::text_input(&app.pr_review_body, FONT_UI)
+                    .key("pr-review-body")
+                    .w_full()
+                    .min_h(120.0)
+                    .wrap()
+                    .placeholder("Leave a review comment", t.text_faint),
+            )
+    };
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, if approve { "Approve" } else { "Comment" }, true, false)
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.submit_pr_review(number, approve, tx);
+                }),
+        );
+    Dialog::new(
+        "pr-review-dialog",
+        if approve {
+            "Approve pull request"
+        } else {
+            "Comment on pull request"
+        },
+    )
+    .open(true)
+    .modal(true)
+    .width(560.0)
+    .fit()
+    .close_button(false)
+    .on_close(|app: &mut App| app.overlay = Overlay::None)
+    .child(body)
+    .footer(footer)
+    .build(t.kit(), layer);
+}
+
+pub(super) fn pull_diff(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let number = app.pr_diff_number.unwrap_or_default();
+    let content = if let Some(error) = &app.pr_diff_error {
+        text(error.clone()).font(FONT_SMALL).color(t.danger).wrap()
+    } else if let Some(diff) = &app.pr_diff {
+        let mut lines = col().w_full().gap(0.0);
+        for line in crate::review::pull_diff_lines(diff) {
+            let color = match line.kind {
+                crate::review::PullLineKind::Added => t.success,
+                crate::review::PullLineKind::Removed => t.danger,
+                crate::review::PullLineKind::Header => t.text_faint,
+                crate::review::PullLineKind::Context => t.text_secondary,
+            };
+            let mut row_el = row()
+                .w_full()
+                .gap(8.0)
+                .px(4.0)
+                .child(
+                    text(
+                        line.line
+                            .map(|number| number.to_string())
+                            .unwrap_or_default(),
+                    )
+                    .font(FONT_CODE)
+                    .color(t.text_faint)
+                    .w(32.0),
+                )
+                .child(
+                    text(line.text.clone())
+                        .font(FONT_CODE)
+                        .color(color)
+                        .wrap_anywhere(),
+                );
+            if line.kind == crate::review::PullLineKind::Added
+                && let (Some(path), Some(line_number)) = (line.path.clone(), line.line)
+            {
+                row_el = row_el
+                    .hover(t.hover)
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label("Comment on this line")
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                        app.open_pr_inline_at(number, &path, line_number, tx);
+                    });
+            }
+            lines = lines.child(row_el);
+        }
+        lines
+    } else {
+        text("Loading the diff…").font(FONT_SMALL).color(t.text_faint)
+    };
+    let body = col()
+        .w_full()
+        .padding(16.0)
+        .max_h(560.0)
+        .scroll(ScrollSpec::default())
+        .child(content);
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .child(
+            button(t, "Close", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        );
+    Dialog::new("pull-diff-dialog", &format!("Pull request #{number} diff"))
+        .open(true)
+        .modal(true)
+        .width(900.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+pub(super) fn market_detail(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let (title, body) = match &app.market_detail {
+        Some(detail) => (
+            format!("{} · {}", detail.name, detail.origin),
+            col()
+                .w_full()
+                .padding(20.0)
+                .gap(8.0)
+                .max_h(520.0)
+                .scroll(ScrollSpec::default())
+                .child(
+                    rune_kit::Markdown::new(detail.markdown.clone())
+                        .selectable(true)
+                        .wrap_anywhere(true)
+                        .build(t.kit()),
+                ),
+        ),
+        None => (
+            "Market detail".to_string(),
+            col()
+                .w_full()
+                .padding(24.0)
+                .child(text("Reading the long description…").font(FONT_SMALL).color(t.text_faint)),
+        ),
+    };
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .child(
+            button(t, "Close", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        );
+    Dialog::new("market-detail-dialog", &title)
+        .open(true)
+        .modal(true)
+        .width(760.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}

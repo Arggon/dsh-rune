@@ -1,0 +1,341 @@
+//! General settings.
+
+use crate::app::{App, Overlay};
+use crate::model::{ColorScheme};
+use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_UI, FONT_UI_MED, Theme};
+use crate::ui::dialogs::button;
+use rune::{Cursor, El, col, el, row, text};
+
+use super::shared::detail_row;
+
+pub(super) fn settings_general(app: &App, t: &Theme) -> El {
+    let mut page = col().w_full().gap(10.0);
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(text("Appearance").font(FONT_UI_MED).color(t.text).grow(1.0))
+            .child(scheme_button(t, app.scheme, ColorScheme::Auto))
+            .child(scheme_button(t, app.scheme, ColorScheme::Light))
+            .child(scheme_button(t, app.scheme, ColorScheme::Dark)),
+    );
+    let mut accents = row().w_full().gap(8.0).center_y().child(
+        text("Accent")
+            .font(FONT_UI_MED)
+            .color(t.text)
+            .grow(1.0),
+    );
+    for (index, color) in [
+        (0, t.accent),
+        (1, rune::color::hex("#8b5cf6").unwrap_or(t.accent)),
+        (2, rune::color::hex("#10b981").unwrap_or(t.accent)),
+        (3, rune::color::hex("#f59e0b").unwrap_or(t.accent)),
+    ] {
+        accents = accents.child(accent_button(t, app.session_state.accent, index, color));
+    }
+    page = page.child(accents);
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("Session rail")
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                button(
+                    t,
+                    if app.sidebar_open { "Hide" } else { "Show" },
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App| app.sidebar_open = !app.sidebar_open),
+            ),
+    );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("Desktop notifications")
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                button(
+                    t,
+                    if app.session_state.notifications {
+                        "On"
+                    } else {
+                        "Off"
+                    },
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App| app.toggle_notifications()),
+            ),
+    );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("Notification sounds")
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                button(
+                    t,
+                    if app.session_state.sounds { "On" } else { "Off" },
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App| app.toggle_sounds()),
+            ),
+    );
+    page = page
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(
+                    text("Workspace")
+                        .font(FONT_UI_MED)
+                        .color(t.text)
+                        .grow(1.0),
+                )
+                .child(
+                    button(t, "Browse…", false, false)
+                        .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                            app.browse_workspace(tx);
+                        }),
+                )
+                .child(
+                    button(t, "Open", false, false)
+                        .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                            app.open_workspace(tx);
+                        }),
+                ),
+        )
+        .child(detail_row(
+            t,
+            "Workspace path",
+            &app.config.workspace.display().to_string(),
+            true,
+        ))
+        .child(detail_row(
+            t,
+            "Repository",
+            &app.config.repo_root.display().to_string(),
+            true,
+        ))
+        .child(detail_row(
+            t,
+            "Harness home",
+            &crate::history::home()
+                .map(|home| home.display().to_string())
+                .unwrap_or_else(|| "unavailable".into()),
+            true,
+        ));
+    if let Some(files) = &app.profile_files {
+        page = page.child(detail_row(
+            t,
+            "Profile",
+            &files.dir.display().to_string(),
+            true,
+        ));
+        if let Some(patch) = &files.patch {
+            page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
+        }
+    }
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                col()
+                    .gap(1.0)
+                    .grow(1.0)
+                    .child(text("Terminal").font(FONT_UI_MED).color(t.text))
+                    .child(
+                        text(format!(
+                            "Shell: {} · scrollback: {} lines",
+                            if app.session_state.terminal_shell.is_empty() {
+                                "$SHELL"
+                            } else {
+                                &app.session_state.terminal_shell
+                            },
+                            app.session_state.terminal_scrollback
+                        ))
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                    ),
+            ),
+    );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                rune::text_input(&app.terminal_shell_draft, FONT_CODE)
+                    .key("terminal-shell")
+                    .grow(1.0)
+                    .h(30.0)
+                    .placeholder("Shell path (empty = $SHELL)", t.text_faint),
+            )
+            .child(
+                rune::text_input(&app.terminal_scrollback_draft, FONT_CODE)
+                    .key("terminal-scrollback")
+                    .w(100.0)
+                    .h(30.0)
+                    .placeholder("Lines", t.text_faint),
+            )
+            .child(
+                button(t, "Save", false, false)
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                        app.save_terminal_settings(tx);
+                    }),
+            ),
+    );
+    let cli_path = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .map(|home| home.join(".local/bin/dsh"))
+        .unwrap_or_default();
+    let cli_installed = std::fs::read_to_string(&cli_path)
+        .map(|text| text.contains("apps/cli/src/bin.ts"))
+        .unwrap_or(false);
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                col()
+                    .gap(1.0)
+                    .grow(1.0)
+                    .child(text("CLI command").font(FONT_UI_MED).color(t.text))
+                    .child(
+                        text(cli_path.display().to_string())
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint)
+                            .single_line()
+                            .truncate(),
+                    ),
+            )
+            .child(
+                button(
+                    t,
+                    if cli_installed { "Repair" } else { "Install" },
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.install_cli_command(tx)),
+            ),
+    );
+    let handler_path = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .map(|home| home.join(".local/share/applications/dsh-rune.desktop"))
+        .unwrap_or_default();
+    let handler_installed = handler_path.exists();
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                col()
+                    .gap(1.0)
+                    .grow(1.0)
+                    .child(text("dsh:// links").font(FONT_UI_MED).color(t.text))
+                    .child(
+                        text(if handler_installed {
+                            "Registered desktop handler".to_string()
+                        } else {
+                            "No desktop handler registered".to_string()
+                        })
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                    ),
+            )
+            .child(
+                button(
+                    t,
+                    if handler_installed { "Repair" } else { "Register" },
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.register_deep_links(tx)),
+            ),
+    );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(text("About").font(FONT_UI_MED).color(t.text).grow(1.0))
+            .child(
+                button(t, "About DSH Rune", false, false)
+                    .on_press(|app: &mut App| app.overlay = Overlay::About),
+            ),
+    );
+    page.child(detail_row(t, "Active profile", "sdk", false))
+}
+
+fn accent_button(t: &Theme, current: u8, index: u8, color: rune::Color) -> El {
+    let selected = current == index;
+    rune::el()
+        .size(22.0, 22.0)
+        .center()
+        .radius(11.0)
+        .fill(color)
+        .border(selected as u8 as f32 * 2.0 + 1.0, if selected { t.text } else { t.hairline_weak })
+        .hover(t.hover)
+        .cursor(rune::Cursor::Pointer)
+        .role("button")
+        .label(format!("Accent {index}"))
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App, tx: &mut rune::Tx| app.set_accent(index, tx))
+}
+
+fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
+    let active = current == scheme;
+    el().h(24.0)
+        .px(8.0)
+        .center()
+        .radius(6.0)
+        .fill(if active { t.selected } else { t.raised })
+        .border(
+            1.0,
+            if active {
+                t.hairline_strong
+            } else {
+                t.hairline_weak
+            },
+        )
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(scheme.label())
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+            app.scheme = scheme;
+            tx.set_color_scheme(match scheme {
+                ColorScheme::Auto => rune::ColorScheme::System,
+                ColorScheme::Light => rune::ColorScheme::Light,
+                ColorScheme::Dark => rune::ColorScheme::Dark,
+            });
+        })
+        .child(text(scheme.label()).font(FONT_UI).color(if active {
+            t.text
+        } else {
+            t.text_tertiary
+        }))
+}
