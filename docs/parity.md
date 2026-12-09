@@ -94,7 +94,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 68 | API keys and credentials | Yes | Yes | Yes | — |
 | 69 | DeepSeek account sign-in and sign-out | Yes | Yes | Yes | — |
 | 70 | Plan, usage, and billing links | Yes | Yes | Yes | — |
-| 71 | Account notifications | Yes | Yes | Partial | C3 |
+| 71 | Account notifications | Yes | Yes | Yes | C3 |
 | 72 | Permission defaults | Yes | Yes | Yes | — |
 | 73 | Agent-loop settings | Yes | Yes | Yes | — |
 | 74 | Shell settings | Yes | Yes | Partial | C2 |
@@ -111,7 +111,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 85 | Connector accounts | Yes | Yes | Yes | — |
 | 86 | Skill inventory and management | Yes | Yes | Partial | P5 |
 | 87 | Onboarding and welcome notices | Yes | Yes | Yes | — |
-| 88 | In-product update check | No | Yes | Partial | D1 |
+| 88 | In-product update check | No | Yes | Yes | D1 |
 | 89 | Product telemetry preference | No | Yes | No | C1 |
 
 ## Agents, automation, and review

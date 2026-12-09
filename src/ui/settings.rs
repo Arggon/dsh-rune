@@ -958,8 +958,8 @@ fn settings_account(app: &App, t: &Theme) -> El {
                 let primary = action.target != "dismiss";
                 row_actions = row_actions.child(
                     button(t, &action.label, primary, false)
-                        .on_press(move |app: &mut App| {
-                            app.act_account_notification(&id, &target);
+                        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                            app.act_account_notification(&id, &target, tx);
                         }),
                 );
             }

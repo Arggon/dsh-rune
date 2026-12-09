@@ -1526,7 +1526,7 @@ impl App {
     }
 
     /// Report one notification action and consume it locally.
-    pub fn act_account_notification(&mut self, id: &str, target: &str) {
+    pub fn act_account_notification(&mut self, id: &str, target: &str, tx: &mut Tx) {
         if let Some(bridge) = &self.bridge {
             let event = if target == "dismiss" {
                 "dismissed"
@@ -1536,6 +1536,11 @@ impl App {
             let _ = bridge.account_notification_event(id, event, "en", 0);
         }
         self.account_notifications.retain(|notification| notification.id != id);
+        if target == "account" {
+            self.settings_tab = SettingsTab::Account;
+            self.overlay = Overlay::Settings;
+            self.notify("Opened account settings", tx);
+        }
     }
 
     /// Open an external URL in the desktop browser.

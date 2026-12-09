@@ -208,7 +208,8 @@ This is a community client, not an official DeepSeek product. See
 - **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile
   pages cover appearance, paths, active route, the read-only agent preset roster from
   `presets/list`, policy state, plugin counts, generated configuration forms, account status
-  and balances, browser sign-in, local sign-out, account notifications, declared API-key
+  and balances, browser sign-in, local sign-out, account notifications with actions and dismiss,
+  declared API-key
   credentials with masked presence, and launch diagnostics. Desktop notifications for approvals and failed turns can be toggled, and
   General can browse for a workspace directory, open it in the desktop file manager, and
   install or repair a `dsh` launcher in `~/.local/bin` that runs the checkout's CLI through
