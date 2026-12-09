@@ -120,6 +120,21 @@ pub fn sdk_presets() -> Vec<crate::host_state::SdkPreset> {
     ]
 }
 
+/// Sample subagent model selection namespace for the Models settings scene.
+pub fn subagent_namespace() -> crate::settings_form::SettingsNamespace {
+    crate::settings_form::SettingsNamespace {
+        ns: crate::settings_form::SUBAGENT_MODEL_SELECTION_NS.into(),
+        revision: 3,
+        value: json!({
+            "enabled": true,
+            "allowedModels": [{"provider": "deepseek-official", "model": "deepseek-v4-pro"}],
+            "defaultModel": {"provider": "deepseek-official", "model": "deepseek-v4-pro"}
+        }),
+        secrets: vec![],
+        schema: json!({}),
+    }
+}
+
 /// Sample settings namespaces for the configuration scene.
 pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
     vec![

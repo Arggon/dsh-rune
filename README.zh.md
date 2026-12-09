@@ -60,6 +60,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | 终端 | 设置 | 插件配置 | 账户 |
 | --- | --- | --- | --- |
 | ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) | ![生成的插件配置表单](docs/settings-config.png) | ![DeepSeek 账户设置](docs/settings-account.png) |
+| ![包含 agent preset 与 subagent 路由的 Models 设置](docs/settings-models.png) | | | |
 
 | Extensions: Profile | 添加连接器 | 文件编辑器 |
 | --- | --- | --- |
@@ -217,7 +218,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
   Older/Newer/Live 可在保留的回滚缓冲中移动。General 可为新标签设置 shell 路径与保留行数。
 - **设置。** General、Models、Permissions、Config、Account 与 Runtime 页面覆盖外观
   （配色方案与四种强调色）、路径、当前路由、Config 中可实时切换的 product-analytics
-  `enabled` 偏好、来自 `presets/list` 的 agent preset 清单（含设为默认操作）、权限状态、生成的配置表单、
+  `enabled` 偏好、来自 `presets/list` 的 agent preset 清单（含设为默认操作）与 subagent 模型路由选择器、权限状态、生成的配置表单、
   账户状态与余额、浏览器登录、本地登出、可操作与忽略的账户通知、带掩码状态的已声明
   API Key 凭据，以及启动诊断。没有独立的 Plugins 或 Profile 设置页：插件管理与 Profile
   编辑位于 Extensions。
@@ -262,7 +263,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
 部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 
-对齐计数：73 Yes / 33 Partial / 14 No，共 120 行。
+对齐计数：74 Yes / 33 Partial / 13 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |

@@ -64,6 +64,7 @@ This is a community client, not an official DeepSeek product. See
 | Terminal | Settings | Plugin configuration | Account |
 | --- | --- | --- | --- |
 | ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Generated plugin settings form](docs/settings-config.png) | ![DeepSeek account settings](docs/settings-account.png) |
+| ![Models settings with agent presets and subagent routes](docs/settings-models.png) | | | |
 
 | Extensions: Profile | Add connector | File editor |
 | --- | --- | --- |
@@ -243,7 +244,8 @@ This is a community client, not an official DeepSeek product. See
   Older/Newer/Live move through the retained scrollback. General sets the shell path and
   retained line count for new tabs.
 - **Settings.** General, Models, Permissions, Config, Account, and Runtime pages cover
-  appearance, paths, the active route, the agent preset roster from `presets/list` with a Make default action,
+  appearance, paths, the active route, the agent preset roster from `presets/list` with a Make default action and the subagent
+  model route picker,
   policy state, generated configuration forms, account status and balances, browser sign-in,
   local sign-out, account notifications with actions and dismiss, declared API-key credentials
   with masked presence, and launch diagnostics. There are no separate Plugins or Profile
@@ -298,7 +300,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 73 Yes / 33 Partial / 14 No across 120 rows.
+Parity counts: 74 Yes / 33 Partial / 13 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |

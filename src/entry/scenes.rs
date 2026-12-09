@@ -447,6 +447,7 @@ pub fn scenes() -> &'static [Scene] {
             app.profile = Some(fixtures::panel_profile());
             app.connectors = fixtures::panel_connectors();
             app.sdk_presets = Some(fixtures::sdk_presets());
+            app.settings_namespaces = Some(vec![fixtures::subagent_namespace()]);
             app.settings_tab = crate::app::SettingsTab::Models;
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;
