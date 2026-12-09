@@ -73,6 +73,15 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
             ),
         );
     }
+    let unread_id = id.to_string();
+    let manually_unread = app.session_state.manual_unread.contains(id);
+    body = body.child(
+        button(t, if manually_unread { "Mark as read" } else { "Mark as unread" }, false, false)
+            .on_press(move |app: &mut App| {
+                app.session_state.toggle_manual_unread(&unread_id);
+                app.overlay = Overlay::None;
+            }),
+    );
     body = body.child(
         button(t, if pinned { "Unpin session" } else { "Pin session" }, false, false)
             .on_press(move |app: &mut App| {

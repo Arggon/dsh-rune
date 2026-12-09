@@ -17,6 +17,9 @@ pub struct SessionState {
     /// Last read log modification time in Unix epoch milliseconds.
     #[serde(default)]
     pub read_at: BTreeMap<String, u64>,
+    /// Sessions the user manually marked unread, overriding the read time.
+    #[serde(default)]
+    pub manual_unread: BTreeSet<String>,
     /// Whether desktop notifications are enabled.
     #[serde(default = "enabled")]
     pub notifications: bool,
@@ -63,6 +66,7 @@ impl Default for SessionState {
             pinned: BTreeSet::new(),
             archived: BTreeSet::new(),
             read_at: BTreeMap::new(),
+            manual_unread: BTreeSet::new(),
             notifications: true,
             sounds: true,
             terminal_shell: String::new(),
@@ -109,7 +113,9 @@ impl SessionState {
 
     /// Mark one session read at its current modification time.
     pub fn mark_read(&mut self, id: &str, modified_at: u64) {
+        self.manual_unread.remove(id);
         if modified_at == 0 {
+            self.save();
             return;
         }
         let previous = self.read_at.get(id).copied().unwrap_or(0);
@@ -119,9 +125,22 @@ impl SessionState {
         }
     }
 
-    /// Whether a session changed since it was last read.
+    /// Whether a session changed since it was last read, or was manually marked.
     pub fn is_unread(&self, id: &str, modified_at: u64) -> bool {
-        modified_at > 0 && modified_at > self.read_at.get(id).copied().unwrap_or(0)
+        self.manual_unread.contains(id)
+            || (modified_at > 0 && modified_at > self.read_at.get(id).copied().unwrap_or(0))
+    }
+
+    /// Toggle the manual unread mark; returns the new marked state.
+    pub fn toggle_manual_unread(&mut self, id: &str) -> bool {
+        let marked = if self.manual_unread.remove(id) {
+            false
+        } else {
+            self.manual_unread.insert(id.to_string());
+            true
+        };
+        self.save();
+        marked
     }
 
     /// Toggle a pin and persist.
@@ -153,6 +172,29 @@ fn state_path() -> Option<PathBuf> {
     crate::history::home().map(|home| home.join("rune").join("session-state.json"))
 }
 
+/// Sidebar row dot kinds in priority order: failed, then running, then unread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowDot {
+    /// The session runtime failed.
+    Failed,
+    /// The session is working or starting.
+    Running,
+    /// The session has unread activity and no higher-priority state.
+    Unread,
+    /// No dot.
+    None,
+}
+
+/// Pick the one sidebar dot for a session row by priority.
+pub fn row_dot(status: crate::model::RunStatus, unread: bool) -> RowDot {
+    use crate::model::RunStatus;
+    match status {
+        RunStatus::Failed => RowDot::Failed,
+        RunStatus::Running | RunStatus::Starting => RowDot::Running,
+        RunStatus::Idle => if unread { RowDot::Unread } else { RowDot::None },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,5 +207,35 @@ mod tests {
         assert!(!state.is_unread("session-a", 10));
         assert!(!state.is_unread("session-a", 9));
         assert!(state.is_unread("session-a", 11));
+    }
+
+    #[test]
+    fn manual_unread_overrides_the_read_mark_until_read_again() {
+        let mut state = SessionState::default();
+        state.read_at.insert("session-a".into(), 10);
+        assert!(state.toggle_manual_unread("session-a"));
+        assert!(state.is_unread("session-a", 10));
+        assert!(state.is_unread("session-a", 0));
+        state.mark_read("session-a", 10);
+        assert!(!state.is_unread("session-a", 10));
+        state.toggle_manual_unread("session-a");
+        assert_eq!(state.manual_unread.len(), 1);
+    }
+
+    #[test]
+    fn row_dot_prefers_failed_then_running_then_unread() {
+        use crate::model::RunStatus;
+        assert_eq!(row_dot(RunStatus::Failed, true), RowDot::Failed);
+        assert_eq!(row_dot(RunStatus::Running, true), RowDot::Running);
+        assert_eq!(row_dot(RunStatus::Starting, true), RowDot::Running);
+        assert_eq!(row_dot(RunStatus::Idle, true), RowDot::Unread);
+        assert_eq!(row_dot(RunStatus::Idle, false), RowDot::None);
+    }
+
+    #[test]
+    fn state_without_manual_unread_field_still_loads() {
+        let state: SessionState = serde_json::from_str("{\"pinned\":[\"s\"]}").expect("legacy state");
+        assert!(state.manual_unread.is_empty());
+        assert!(state.pinned.contains("s"));
     }
 }

@@ -310,9 +310,19 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
                 .single_line()
                 .truncate(),
         );
-    let presentation = runtime_presentation(None, status, t);
+    let (session_id, updated_at) = match index {
+        Some(index) => app.saved.get(index).map(|session| (session.id.clone(), session.updated_at)).unwrap_or_default(),
+        None => (app.session.id.clone(), app.session.updated_at),
+    };
+    let unread = app.session_state.is_unread(&session_id, updated_at);
+    let dot_color = match crate::session_state::row_dot(status, unread) {
+        crate::session_state::RowDot::Failed => Some(t.danger),
+        crate::session_state::RowDot::Running => Some(runtime_presentation(None, status, t).dot.unwrap_or(t.accent)),
+        crate::session_state::RowDot::Unread => Some(t.accent),
+        crate::session_state::RowDot::None => None,
+    };
     let mut el = row_el.child(text_col);
-    if let Some(color) = presentation.dot {
+    if let Some(color) = dot_color {
         el = el.child(rune::el().size(6.0, 6.0).radius(3.0).fill(color));
     }
     el
