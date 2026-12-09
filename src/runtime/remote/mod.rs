@@ -7,8 +7,11 @@
 //! streams). Pure envelope and cookie helpers live beside the network calls
 //! that use them so they stay unit-testable without a host.
 
+pub(super) mod backend;
 pub(super) mod connect;
 pub(super) mod events;
+pub(super) mod follow;
+pub(super) mod mapping;
 pub(super) mod mux;
 pub(super) mod rpc;
 

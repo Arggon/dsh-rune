@@ -1,5 +1,14 @@
 use super::*;
 
+/// Resolve a possibly-relative session cwd against the process directory.
+fn absolute_cwd(path: &std::path::Path) -> std::path::PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().map(|current| current.join(path)).unwrap_or_else(|_| path.to_path_buf())
+    }
+}
+
 impl Bridge {
     /// Spawn the runtime subprocess and start its reader, writer, stderr, timer,
     /// and reaper threads.
@@ -39,13 +48,7 @@ impl Bridge {
             .ok_or(StartError::MissingPipe("stderr"))?;
 
         let wake: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::from(wake);
-        let cwd = if options.cwd.is_absolute() {
-            options.cwd.clone()
-        } else {
-            std::env::current_dir()
-                .map(|current| current.join(&options.cwd))
-                .unwrap_or_else(|_| options.cwd.clone())
-        };
+        let cwd = absolute_cwd(&options.cwd);
         let route = super::super::backend::Route {
             cwd,
             provider: options.provider,
@@ -57,6 +60,39 @@ impl Bridge {
                 program: "runtime worker threads".into(),
                 source,
             })?;
+        Ok(Bridge::from_backend(Box::new(backend), events))
+    }
+
+    /// Attach to a remote host through the gateway backend (no local child).
+    ///
+    /// `origin` is the validated host origin and `cookie_pair` the whole
+    /// Cookie header value from the /connect exchange. Connecting is
+    /// deferred to [`Bridge::initialize`], which synthesizes the handshake
+    /// from the $events ready frame.
+    ///
+    /// # Errors
+    /// Never fails today: every failure surfaces asynchronously as
+    /// [`Event::StartFailed`] or [`Event::Disconnected`]. The Result keeps
+    /// the spawn call sites symmetric with [`Bridge::spawn`].
+    pub fn spawn_remote(
+        origin: &str,
+        cookie_pair: &str,
+        options: Options,
+        wake: Box<dyn Fn() + Send + Sync>,
+    ) -> Result<Bridge, StartError> {
+        let route = super::super::backend::Route {
+            cwd: absolute_cwd(&options.cwd),
+            provider: options.provider,
+            model: options.model,
+            effort: options.reasoning_effort,
+        };
+        let wake: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::from(wake);
+        let (backend, events) = super::super::remote::backend::RemoteBackend::start(
+            origin.to_owned(),
+            cookie_pair.to_owned(),
+            route,
+            wake,
+        );
         Ok(Bridge::from_backend(Box::new(backend), events))
     }
 
@@ -162,6 +198,16 @@ impl Bridge {
     pub fn resume(&self, session_id: &str) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         self.send(id, "session/resume", json!({ "sessionId": session_id }));
+        id
+    }
+
+    /// List sessions on the attached runtime (`session/list`).
+    ///
+    /// Local mode scans the session log from disk instead and never calls
+    /// this; a remote backend answers it from the host's session list.
+    pub fn session_list(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session/list", json!({}));
         id
     }
 
