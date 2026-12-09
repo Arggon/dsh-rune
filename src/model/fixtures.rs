@@ -874,3 +874,27 @@ pub fn market_detail() -> crate::market::MarketDetail {
         origin: "readme".into(),
     }
 }
+
+/// Sample pull requests for the review scene.
+pub fn pull_requests() -> Vec<crate::review::PullRequest> {
+    vec![
+        crate::review::PullRequest {
+            number: 412,
+            title: "Fix reconnect backoff on half-open streams".into(),
+            author: "arggondev".into(),
+            head_ref: "fix/reconnect-backoff".into(),
+            draft: false,
+            review: Some("APPROVED".into()),
+            url: "https://github.com/example/repo/pull/412".into(),
+        },
+        crate::review::PullRequest {
+            number: 409,
+            title: "Add attachment uploads".into(),
+            author: "arggondev".into(),
+            head_ref: "feat/attachments".into(),
+            draft: true,
+            review: None,
+            url: "https://github.com/example/repo/pull/409".into(),
+        },
+    ]
+}

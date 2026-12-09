@@ -90,6 +90,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Market entry long description](docs/market-detail.png) |
 
+| Pull requests |
+| --- |
+| ![GitHub pull requests in the Review page](docs/pull-requests.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -134,7 +138,9 @@ This is a community client, not an official DeepSeek product. See
   `market/read-detail` and renders its Markdown. Results show title, package, default version, installation status,
   and description; Install passes the entry's default spec to `plugins/install`.
 - **Review.** Write, edit, and apply-patch results carry their applied hunks; the review pane
-  collects them per file and renders added, removed, and context lines.
+  collects them per file and renders added, removed, and context lines. The Pull requests tab
+  runs `gh pr list` in the repository, shows draft/review state, opens a PR in the browser, or
+  starts a session asking the agent to review it.
 - **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The
   trajectory derives turns, steps, tool calls, durations, and token usage from the persisted
   event stream; statistics aggregate wall time, tool time, cache reads, and output speed.

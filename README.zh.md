@@ -87,6 +87,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![插件条目长描述](docs/market-detail.png) |
 
+| Pull Requests |
+| --- |
+| ![Review 页中的 GitHub pull requests](docs/pull-requests.png) |
+
 ## 已实现
 
 - **磁盘上的会话。** 在后台线程解码
@@ -121,7 +125,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **Bundles。** manager 报告 bundle 时，Plugins 会在 Bundles 分组下列出版本、描述与选择状态，
   并通过 `plugins/set-bundle-enabled` 执行 Select/Deselect。核心 base 与 sdk-app bundle 受保护。
 - **审查。** write、edit 与 apply-patch 结果携带实际应用的 hunks；审查面板按文件收集，并
-  渲染新增、删除与上下文行。
+  渲染新增、删除与上下文行。Pull requests 标签在仓库中运行 `gh pr list`，显示 draft 与
+  review 状态，可打开浏览器，或在新会话中请 agent 审查该 PR。
 - **会话视图。** Chat、Trajectory 与 Statistics 是同一会话上的三个标签页。轨迹从持久化
   事件流推导轮次、步骤、工具调用、耗时与 token 用量；统计聚合总时长、工具耗时、缓存读取
   与输出速度。

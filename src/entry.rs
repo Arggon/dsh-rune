@@ -380,6 +380,13 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.overlay = Overlay::MarketDetail;
             app.phase = RuntimePhase::Idle;
         }),
+        ("review-prs", |app| {
+            app.session = fixtures::chat();
+            app.view = View::Review;
+            app.review_tab = crate::app::ReviewTab::PullRequests;
+            app.pull_requests = Some(fixtures::pull_requests());
+            app.phase = RuntimePhase::Idle;
+        }),
         ("failed-turn", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.first_mut() {

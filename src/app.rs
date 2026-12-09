@@ -11,6 +11,16 @@ use crate::model::{ColorScheme, Item, RunStatus, Session};
 use crate::runtime::{Bridge, Event, Options, RpcId};
 use crate::theme::Theme;
 
+/// Review page surfaces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReviewTab {
+    /// Local session changes.
+    #[default]
+    Changes,
+    /// GitHub pull requests from the workspace repository.
+    PullRequests,
+}
+
 /// The main surface shown inside the content card.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {
@@ -455,6 +465,15 @@ impl Default for RuntimeConfig {
 pub struct App {
     /// Active transcript.
     pub session: Session,
+    /// Selected review surface.
+    pub review_tab: ReviewTab,
+    /// Pull requests loaded from `gh`.
+    pub pull_requests: Option<Vec<crate::review::PullRequest>>,
+    /// Whether pull requests are loading.
+    pub prs_busy: bool,
+    /// Pull-request load failure.
+    pub prs_error: Option<String>,
+    prs_rx: Option<mpsc::Receiver<Result<Vec<crate::review::PullRequest>, String>>>,
     /// Sessions opened earlier in this process.
     pub saved: Vec<Session>,
     /// Composer buffer.
@@ -745,6 +764,11 @@ impl Default for App {
         session.workspace = config.workspace.display().to_string();
         Self {
             session,
+            review_tab: ReviewTab::Changes,
+            pull_requests: None,
+            prs_busy: false,
+            prs_error: None,
+            prs_rx: None,
             saved: Vec::new(),
             draft: TextEdit::new(""),
             scheme: ColorScheme::Auto,
@@ -1685,6 +1709,67 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             }
         }
         self.notify("The runtime is not ready yet", tx);
+    }
+
+
+    /// Load open GitHub pull requests for the repository on a worker thread.
+    pub fn load_pull_requests(&mut self) {
+        if self.prs_busy {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.prs_rx = Some(rx);
+        self.prs_busy = true;
+        self.prs_error = None;
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        let repo = self.config.repo_root.clone();
+        let _ = std::thread::Builder::new()
+            .name("dsh-pull-requests".into())
+            .spawn(move || {
+                let output = std::process::Command::new("gh")
+                    .args([
+                        "pr",
+                        "list",
+                        "--json",
+                        "number,title,author,headRefName,isDraft,reviewDecision,url",
+                        "--limit",
+                        "30",
+                    ])
+                    .current_dir(&repo)
+                    .output();
+                let result = match output {
+                    Ok(output) if output.status.success() => {
+                        serde_json::from_slice::<serde_json::Value>(&output.stdout)
+                            .map(|value| crate::review::parse_pull_requests(&value))
+                            .map_err(|error| format!("cannot parse gh output: {error}"))
+                    }
+                    Ok(output) => {
+                        let stderr = String::from_utf8_lossy(&output.stderr);
+                        Err(stderr.trim().to_string())
+                    }
+                    Err(error) => Err(format!("cannot run gh: {error}")),
+                };
+                let _ = tx.send(result);
+                wake();
+            });
+    }
+
+    /// Open a pull request in the desktop browser.
+    pub fn open_pull_request(&self, url: &str) {
+        if !url.is_empty() {
+            let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+        }
+    }
+
+    /// Start a session asking the agent to review one pull request.
+    pub fn review_pull_request(&mut self, number: u64, title: &str) {
+        self.new_session();
+        self.draft = TextEdit::new(format!(
+            "Review GitHub pull request #{number} ({title}). Check the diff for correctness, edge cases, and tests. List findings by file with severity."
+        ));
+        self.view = View::Session;
     }
 
     /// Refresh workspaces, automation tasks, and the profile inventory on a worker thread.
@@ -2984,6 +3069,17 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                     self.panel_busy = false;
                     changed = true;
                 }
+            }
+        }
+        if let Some(rx) = &self.prs_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.prs_busy = false;
+                self.prs_rx = None;
+                match result {
+                    Ok(prs) => self.pull_requests = Some(prs),
+                    Err(error) => self.prs_error = Some(error),
+                }
+                changed = true;
             }
         }
         if let Some(rx) = &self.updates_rx {

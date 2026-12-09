@@ -129,7 +129,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 98 | Reminders and notifications | Yes | Yes | No | A3 |
 | 99 | Local change review | Yes | Yes | Yes | — |
 | 100 | Hunk apply and revert | Yes | Yes | Partial | R1 |
-| 101 | GitHub pull-request review | Yes | Yes | No | R2 |
+| 101 | GitHub pull-request review | Yes | Yes | Partial | R2 |
 | 102 | Forge authentication and connections | Yes | Yes | No | R2 |
 
 ## Desktop shell and platform

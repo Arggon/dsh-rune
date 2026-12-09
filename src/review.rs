@@ -384,3 +384,67 @@ mod tests {
         assert_eq!(review.hunk_count(), 0);
     }
 }
+
+/// One GitHub pull request from `gh pr list`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequest {
+    /// Repository-local number.
+    pub number: u64,
+    /// Title.
+    pub title: String,
+    /// Author login.
+    pub author: String,
+    /// Source branch.
+    pub head_ref: String,
+    /// Whether the PR is a draft.
+    pub draft: bool,
+    /// Review decision, when one is set.
+    pub review: Option<String>,
+    /// Browser URL.
+    pub url: String,
+}
+
+/// Parse `gh pr list --json` output.
+pub fn parse_pull_requests(value: &Value) -> Vec<PullRequest> {
+    value
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    Some(PullRequest {
+                        number: row.get("number").and_then(Value::as_u64)?,
+                        title: row
+                            .get("title")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        author: row
+                            .get("author")
+                            .and_then(|author| author.get("login"))
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        head_ref: row
+                            .get("headRefName")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        draft: row
+                            .get("isDraft")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                        review: row
+                            .get("reviewDecision")
+                            .and_then(Value::as_str)
+                            .map(str::to_string),
+                        url: row
+                            .get("url")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
