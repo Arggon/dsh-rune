@@ -83,6 +83,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![插件市场索引与搜索结果](docs/discover.png) |
 
+| 市场详情 |
+| --- |
+| ![插件条目长描述](docs/market-detail.png) |
+
 ## 已实现
 
 - **磁盘上的会话。** 在后台线程解码

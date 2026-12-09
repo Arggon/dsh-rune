@@ -426,6 +426,22 @@ impl Bridge {
         id
     }
 
+    /// Read one market entry's long description.
+    pub fn market_detail(&self, url: &str, name: &str, version: &str, language: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "market/read-detail",
+            json!({
+                "url": url,
+                "name": name,
+                "version": version,
+                "language": language,
+            }),
+        );
+        id
+    }
+
     /// Request the Host schedule catalog.
     pub fn schedule_catalog(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

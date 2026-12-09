@@ -120,6 +120,38 @@ fn localized(value: Option<&Value>) -> Option<String> {
     }
 }
 
+
+/// Long description for one market entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MarketDetail {
+    /// Entry name the detail was read for.
+    pub name: String,
+    /// Markdown document.
+    pub markdown: String,
+    /// Source of the document.
+    pub origin: String,
+}
+
+/// Parse a `market/read-detail` result into markdown, when present.
+pub fn parse_detail(value: &Value, name: &str) -> Option<MarketDetail> {
+    if value.get("status").and_then(Value::as_str) != Some("found") {
+        return None;
+    }
+    Some(MarketDetail {
+        name: name.to_string(),
+        markdown: value
+            .get("markdown")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        origin: value
+            .get("origin")
+            .and_then(Value::as_str)
+            .unwrap_or("readme")
+            .to_string(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

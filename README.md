@@ -86,6 +86,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Plugin market indexes and search results](docs/discover.png) |
 
+| Market detail |
+| --- |
+| ![Market entry long description](docs/market-detail.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -126,7 +130,8 @@ This is a community client, not an official DeepSeek product. See
   `plugins/set-bundle-enabled`. Core base and SDK-app bundles are protected.
 - **Discover.** The plugin market lists configured JSON or Git index sources through
   `market/list-indexes`, adds or removes sources with `market/set-indexes`, and searches the selected index
-  through `market/search`. Results show title, package, default version, installation status,
+  through `market/search`; Details reads the entry's long description through
+  `market/read-detail` and renders its Markdown. Results show title, package, default version, installation status,
   and description; Install passes the entry's default spec to `plugins/install`.
 - **Review.** Write, edit, and apply-patch results carry their applied hunks; the review pane
   collects them per file and renders added, removed, and context lines.

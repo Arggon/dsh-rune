@@ -179,6 +179,14 @@ fn entry_row(t: &Theme, entry: &crate::market::MarketEntry) -> El {
     );
     if let Some(version) = &entry.version {
         header = header.child(panel::badge(t, version, t.info));
+        let detail_name = entry.name.clone();
+        let detail_version = version.clone();
+        header = header.child(
+            button(t, "Details", false, false)
+                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.open_market_detail(&detail_name, &detail_version, tx);
+                }),
+        );
     }
     header = header.child(panel::badge(t, &entry.status, t.text_faint));
     if let Some(spec) = &entry.install_spec {

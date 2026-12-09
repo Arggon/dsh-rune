@@ -309,6 +309,8 @@ pub enum Overlay {
     },
     /// Edit the latest prompt and replay it on a fork of the prior prefix.
     EditPrompt,
+    /// Market entry long description.
+    MarketDetail,
     /// Edit one queued prompt.
     EditQueued {
         /// Queued message identity.
@@ -527,11 +529,15 @@ pub struct App {
     pub market_index_draft: TextEdit,
     /// Market failure message.
     pub market_error: Option<String>,
+    /// Open market detail document.
+    pub market_detail: Option<crate::market::MarketDetail>,
     /// Whether a market request is in flight.
     pub market_busy: bool,
     market_indexes_request: Option<u64>,
     market_search_request: Option<u64>,
     market_set_request: Option<u64>,
+    market_detail_request: Option<u64>,
+    market_detail_name: Option<String>,
     /// Credential statuses by reference.
     pub credential_info: Option<BTreeMap<String, crate::host_state::CredentialStatus>>,
     /// Credential value draft.
@@ -777,10 +783,13 @@ impl Default for App {
             market_query: TextEdit::new(""),
             market_index_draft: TextEdit::new(""),
             market_error: None,
+            market_detail: None,
             market_busy: false,
             market_indexes_request: None,
             market_search_request: None,
             market_set_request: None,
+            market_detail_request: None,
+            market_detail_name: None,
             credential_info: None,
             credential_value: TextEdit::new(""),
             prompt_edit: TextEdit::new(""),
@@ -1588,6 +1597,21 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     pub fn select_market_index(&mut self, url: &str) {
         self.market_selected = Some(url.to_string());
         self.request_market_search();
+    }
+
+    /// Open one market entry's long description.
+    pub fn open_market_detail(&mut self, name: &str, version: &str, tx: &mut Tx) {
+        let Some(url) = self.market_selected.clone() else {
+            return;
+        };
+        if let Some(bridge) = &self.bridge {
+            self.market_detail = None;
+            self.market_detail_name = Some(name.to_string());
+            self.market_detail_request =
+                Some(bridge.market_detail(&url, name, version, "en"));
+            self.overlay = Overlay::MarketDetail;
+            self.notify(format!("Reading {name}…"), tx);
+        }
     }
 
     /// Add the drafted index URL to the configured sources.
@@ -3390,6 +3414,25 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                         }
                         Err(error) => {
                             self.market_error = Some(format!("Market indexes · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.market_detail_request {
+                    self.market_detail_request = None;
+                    let name = self.market_detail_name.take().unwrap_or_default();
+                    match result {
+                        Ok(value) => {
+                            if let Some(detail) = crate::market::parse_detail(&value, &name) {
+                                self.market_detail = Some(detail);
+                            } else {
+                                self.overlay = Overlay::None;
+                                self.notify("No long description is available", tx);
+                            }
+                        }
+                        Err(error) => {
+                            self.overlay = Overlay::None;
+                            self.notify(format!("Market detail · {error}"), tx);
                         }
                     }
                     return true;

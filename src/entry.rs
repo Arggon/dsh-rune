@@ -371,6 +371,15 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.market_selected = Some("https://example.com/index.json".into());
             app.phase = RuntimePhase::Idle;
         }),
+        ("discover-detail", |app| {
+            app.session = fixtures::chat();
+            app.view = View::Discover;
+            app.market_indexes = Some(fixtures::market_indexes());
+            app.market_page = Some(fixtures::market_page());
+            app.market_detail = Some(fixtures::market_detail());
+            app.overlay = Overlay::MarketDetail;
+            app.phase = RuntimePhase::Idle;
+        }),
         ("failed-turn", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.first_mut() {

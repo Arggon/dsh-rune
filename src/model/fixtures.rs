@@ -865,3 +865,12 @@ pub fn market_page() -> crate::market::MarketPage {
         ],
     }
 }
+
+/// Sample market detail document for the Discover scene.
+pub fn market_detail() -> crate::market::MarketDetail {
+    crate::market::MarketDetail {
+        name: "@acme/dsh-notion".into(),
+        markdown: "# Notion tools\n\nRead and update Notion pages from a session.\n\n## Tools\n\n- `notion_search` — find pages by title.\n- `notion_update` — append blocks to a page.\n\nInstall with `dsh plugin add @acme/dsh-notion`.\n".into(),
+        origin: "readme".into(),
+    }
+}

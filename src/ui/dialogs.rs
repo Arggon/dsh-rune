@@ -1,6 +1,6 @@
 //! Modal surfaces: approvals, structured questions, model choice, and settings.
 
-use rune::{Cursor, El, col, el, row, text};
+use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 use rune_kit::Dialog;
 use rune_theme_opencode::icons;
 
@@ -40,6 +40,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::ConfirmQuit => confirm_quit(t, layer),
         Overlay::Credential { reference } => credential(app, t, layer, reference),
         Overlay::EditPrompt => edit_prompt(app, t, layer),
+        Overlay::MarketDetail => market_detail(app, t, layer),
         Overlay::EditQueued { item } => edit_queued(app, t, item, layer),
     }
 }
@@ -294,6 +295,52 @@ fn confirm_quit(t: &Theme, layer: &mut Vec<El>) {
 }
 
 
+
+
+fn market_detail(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let (title, body) = match &app.market_detail {
+        Some(detail) => (
+            format!("{} · {}", detail.name, detail.origin),
+            col()
+                .w_full()
+                .padding(20.0)
+                .gap(8.0)
+                .max_h(520.0)
+                .scroll(ScrollSpec::default())
+                .child(
+                    rune_kit::Markdown::new(detail.markdown.clone())
+                        .selectable(true)
+                        .wrap_anywhere(true)
+                        .build(t.kit()),
+                ),
+        ),
+        None => (
+            "Market detail".to_string(),
+            col()
+                .w_full()
+                .padding(24.0)
+                .child(text("Reading the long description…").font(FONT_SMALL).color(t.text_faint)),
+        ),
+    };
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .child(
+            button(t, "Close", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        );
+    Dialog::new("market-detail-dialog", &title)
+        .open(true)
+        .modal(true)
+        .width(760.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
 
 fn edit_prompt(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let body = col().w_full().padding(20.0).gap(8.0).child(
