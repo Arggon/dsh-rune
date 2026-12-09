@@ -40,6 +40,37 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             }
             false
         }
+        "todo/write" => {
+            let todos = data
+                .get("todos")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(|row| {
+                            let content = row.get("content").and_then(Value::as_str)?;
+                            let status = match row
+                                .get("status")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                            {
+                                "completed" => super::session::TodoStatus::Completed,
+                                "in_progress" => super::session::TodoStatus::InProgress,
+                                _ => super::session::TodoStatus::Pending,
+                            };
+                            Some(super::session::TodoItem {
+                                content: content.to_string(),
+                                status,
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if session.todos == todos {
+                return false;
+            }
+            session.todos = todos;
+            true
+        }
         "workspace-root/change" | "working-directory/change" => {
             let cwd = data
                 .get("cwd")
@@ -617,5 +648,28 @@ mod tests {
         );
         assert!(session.turns[0].items.is_empty());
         assert!(session.title.is_empty());
+    }
+
+    #[test]
+    fn todo_writes_replace_the_whole_list() {
+        let mut session = Session::new("s", "/work");
+        assert!(apply_event(
+            &mut session,
+            &event(
+                "todo/write",
+                json!({"todos": [
+                    {"content": "Read the code", "status": "completed"},
+                    {"content": "Fix the stream", "status": "in_progress"},
+                    {"content": "Run tests", "status": "pending"}
+                ]})
+            )
+        ));
+        assert_eq!(session.todos.len(), 3);
+        assert_eq!(session.todos[1].status, super::super::session::TodoStatus::InProgress);
+        assert!(apply_event(
+            &mut session,
+            &event("todo/write", json!({"todos": []}))
+        ));
+        assert!(session.todos.is_empty());
     }
 }

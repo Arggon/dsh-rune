@@ -5,5 +5,6 @@ pub mod fixtures;
 pub mod session;
 
 pub use session::{
-    ColorScheme, Item, NoticeLevel, RunStatus, Session, ToolStatus, Turn, TurnStatus,
+    ColorScheme, Item, NoticeLevel, RunStatus, Session, TodoStatus, ToolStatus, Turn,
+    TurnStatus,
 };

@@ -286,10 +286,33 @@ pub struct Session {
     pub updated_at: u64,
     /// File changes announced by write/edit tool results, for the Review panel.
     pub review: crate::review::Review,
+    /// Latest whole-list todo snapshot.
+    pub todos: Vec<TodoItem>,
     /// Turns, steps, tools, and host records derived from the same events.
     pub trajectory: crate::trajectory::Trajectory,
     /// Bounded event log for the inspector.
     pub log: Vec<LogEntry>,
+}
+
+/// Lifecycle state of one todo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TodoStatus {
+    /// Not started.
+    #[default]
+    Pending,
+    /// Being worked on now.
+    InProgress,
+    /// Finished.
+    Completed,
+}
+
+/// One item of the agent's todo list.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TodoItem {
+    /// Short imperative description.
+    pub content: String,
+    /// Lifecycle state.
+    pub status: TodoStatus,
 }
 
 impl Session {

@@ -33,7 +33,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 17 | Structured user questions | Yes | Yes | Yes | — |
 | 18 | Plan mode cards and approval | Yes | Yes | Partial | S3 |
 | 19 | Goal bar and goal controls | Yes | Yes | Partial | S3 |
-| 20 | Todo list and progress | Yes | Yes | No | S3 |
+| 20 | Todo list and progress | Yes | Yes | Yes | — |
 | 21 | Background jobs panel | Yes | Yes | Partial | S3 |
 | 22 | Subagent catalog and continuation | Yes | Yes | Partial | S3 |
 | 23 | Agent-team task board | Yes | Yes | Partial | S3 |

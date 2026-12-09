@@ -74,6 +74,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Retry action on a failed turn](docs/retry.png) |
 
+| Plan and todos |
+| --- |
+| ![Todo progress above the composer](docs/todos.png) |
+
 | About DSH Rune |
 | --- |
 | ![About panel with version and runtime paths](docs/about.png) |
@@ -123,7 +127,8 @@ This is a community client, not an official DeepSeek product. See
   shared session log through the message-feedback service, with a category and optional note
   in the feedback dialog. Queued prompts can be edited, removed, or steered into the
   running turn.
-  A failed turn exposes Retry, which submits the Host's empty continuation prompt. Every
+  The `todo/write` projection renders as a Plan strip above the composer with done count and
+  per-item state. A failed turn exposes Retry, which submits the Host's empty continuation prompt. Every
   completed turn exposes Edit prompt and Regenerate: both fork at the prior turn's closing seq
   and replay the edited or original prompt in the child session.
 - **Approvals and questions.** `approval/request` renders one-operation Allow/Reject; the

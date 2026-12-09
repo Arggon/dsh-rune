@@ -437,6 +437,15 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.overlay = Overlay::PrInline { number: 412 };
             app.phase = RuntimePhase::Idle;
         }),
+        ("todos", |app| {
+            app.session = fixtures::chat();
+            app.session.todos = vec![
+                crate::model::session::TodoItem { content: "Trace the reconnect path".into(), status: crate::model::TodoStatus::Completed },
+                crate::model::session::TodoItem { content: "Add the half-open regression test".into(), status: crate::model::TodoStatus::InProgress },
+                crate::model::session::TodoItem { content: "Run the event-stream suite".into(), status: crate::model::TodoStatus::Pending },
+            ];
+            app.phase = RuntimePhase::Idle;
+        }),
         ("failed-turn", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.first_mut() {

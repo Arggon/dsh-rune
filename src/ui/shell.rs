@@ -1,6 +1,6 @@
 //! Page frame: sidebar on the page, one inset content card, and the modal layer.
 
-use rune::{El, col, el, row};
+use rune::{El, col, el, row, text};
 
 use crate::app::{App, SessionTab, View};
 use crate::theme::{PAGE_GUTTER, RADIUS_XL, Theme};
@@ -81,6 +81,7 @@ fn session_card(
         ))
         .child(session_tabs::view(app, t))
         .child(body.key("session-body"))
+        .child(todo_bar(app, t))
         .child(composer::view(app, t, compact))
         .child(status_bar(app, t));
     if app.inspector_open && !compact && inspector_fits {
@@ -93,6 +94,61 @@ fn session_card(
     } else {
         main
     }
+}
+
+
+fn todo_bar(app: &App, t: &Theme) -> El {
+    if app.session.todos.is_empty() {
+        return el();
+    }
+    let total = app.session.todos.len();
+    let done = app
+        .session
+        .todos
+        .iter()
+        .filter(|todo| todo.status == crate::model::TodoStatus::Completed)
+        .count();
+    let mut rows = col().w_full().gap(2.0);
+    for todo in app.session.todos.iter().take(6) {
+        let (marker, color) = match todo.status {
+            crate::model::TodoStatus::Completed => ("✓", t.text_faint),
+            crate::model::TodoStatus::InProgress => ("●", t.accent),
+            crate::model::TodoStatus::Pending => ("○", t.text_secondary),
+        };
+        rows = rows.child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(text(marker).font(crate::theme::FONT_CAPTION).color(color).w(14.0))
+                .child(
+                    text(todo.content.clone())
+                        .font(crate::theme::FONT_CAPTION)
+                        .color(color)
+                        .single_line()
+                        .truncate()
+                        .grow(1.0),
+                ),
+        );
+    }
+    if total > 6 {
+        rows = rows.child(
+            text(format!("and {} more", total - 6))
+                .font(crate::theme::FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
+    col()
+        .w_full()
+        .px(18.0)
+        .py(6.0)
+        .gap(3.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak)
+        .child(
+            text(format!("Plan · {done}/{total} done"))
+                .font(crate::theme::FONT_CAPTION)
+                .color(t.text_faint),
+        )
+        .child(rows)
 }
 
 fn status_bar(app: &App, t: &Theme) -> El {
