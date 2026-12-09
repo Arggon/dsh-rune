@@ -61,6 +61,10 @@ fn detail_string(card: &ActionCard, key: &str) -> Option<String> {
 
 /// Render one action card under its assistant message.
 pub(crate) fn render(app: &App, t: &Theme, card: &ActionCard, card_id: &str, decision: Option<&CardDecision>) -> El {
+    if !app.action_cards_enabled() {
+        // Host still projects a written card block, but offers no actions.
+        return shell(t, &card.title, &card.brief);
+    }
     match card.action.as_str() {
         "create_personalized_page" => page_card(app, t, card, card_id, decision),
         _ => plugin_card(app, t, card, card_id, decision),

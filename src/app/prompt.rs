@@ -445,6 +445,9 @@ impl App {
         self.dispatch_prompt(text.clone(), attachments, tx);
         if busy {
             self.session.queued = Some(text);
+            if self.busy_enter_steers() {
+                self.busy_enter_steer_pending = true;
+            }
         }
         self.draft.clear();
         tx.focus("composer", true);

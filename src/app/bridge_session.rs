@@ -425,6 +425,14 @@ impl App {
                 Ok(value) => {
                     if let Some(message_id) = value.get("messageId").and_then(Value::as_str) {
                         self.queued_id = Some(message_id.to_string());
+                        if self.busy_enter_steer_pending {
+                            self.busy_enter_steer_pending = false;
+                            if let Some(bridge) = &self.bridge {
+                                self.queued_request = Some(
+                                    bridge.queued_steer(&self.session.id, message_id),
+                                );
+                            }
+                        }
                     }
                 }
                 Err(error) => {

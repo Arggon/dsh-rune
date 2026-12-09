@@ -82,6 +82,9 @@ fn tabs(app: &App, t: &Theme) -> El {
         InspectorTab::Environment,
         InspectorTab::Terminal,
     ] {
+        if tab == InspectorTab::Environment && !app.developer_tools_enabled() {
+            continue;
+        }
         let selected = app.inspector_tab == tab;
         bar = bar.child(
             el()

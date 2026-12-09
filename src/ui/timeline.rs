@@ -312,8 +312,9 @@ fn assistant_block(
 ) -> El {
     let (display_prose, cards) = crate::action_card::split_cards(prose);
     let mut block = col().w_full().gap(10.0);
-    if let Some(reasoning) = reasoning {
-        let open = app.expanded.contains(&format!("{key}-thought"));
+    let transcript_view = app.transcript_view();
+    if let Some(reasoning) = reasoning.filter(|_| transcript_view != "compact") {
+        let open = transcript_view == "verbose" || app.expanded.contains(&format!("{key}-thought"));
         block = block.child(thought_row(t, key, turn, open));
         if open {
             block = block.child(
@@ -386,6 +387,7 @@ fn code_copy_frames(prose: String, t: &Theme) -> El {
     Markdown::new(prose)
         .selectable(true)
         .wrap_anywhere(true)
+        .on_link_tx(|app: &mut App, url: &str, tx: &mut rune::Tx| app.open_chat_link(url, tx))
         .code_frame(move |card, frame| {
             let source = frame.source.to_string();
             col()

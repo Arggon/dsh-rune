@@ -117,6 +117,13 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
             ),
     );
     page = page
+        .child(general_toggle_row(app, t, "Developer tools", crate::settings_form::DEVELOPER_TOOLS_NS, app.developer_tools_enabled()))
+        .child(general_toggle_row(app, t, "Action cards", crate::settings_form::ACTION_CARDS_NS, app.action_cards_enabled()))
+        .child(general_cycle_row(app, t, "Transcript view", crate::settings_form::CHAT_NS, "transcriptView", &app.transcript_view(), &crate::settings_form::TRANSCRIPT_VIEWS))
+        .child(general_cycle_row(app, t, "Performance & usage", crate::settings_form::CHAT_NS, "performanceUsage", &app.performance_usage(), &crate::settings_form::PERFORMANCE_USAGES))
+        .child(general_cycle_row(app, t, "Link opening", crate::settings_form::CHAT_NS, "linkOpening", &app.link_opening(), &crate::settings_form::LINK_OPENINGS))
+        .child(general_cycle_row(app, t, "Enter while busy", crate::settings_form::CONVERSATION_NS, "busyEnter", &app.busy_enter(), &crate::settings_form::BUSY_ENTERS));
+    page = page
         .child(
             row()
                 .w_full()
@@ -288,6 +295,42 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
     page.child(detail_row(t, "Active profile", "sdk", false))
 }
 
+
+fn general_toggle_row(app: &App, t: &Theme, label: &str, ns: &'static str, enabled: bool) -> El {
+    let served = app.settings_namespaces.as_deref().is_some_and(|rows| crate::settings_form::general_namespace(rows, ns).is_some());
+    let row_el = row()
+        .w_full()
+        .gap(8.0)
+        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text).grow(1.0));
+    if !served {
+        return row_el.child(text("Not served").font(FONT_CAPTION).color(t.text_faint));
+    }
+    row_el.child(
+        button(t, if enabled { "On" } else { "Off" }, false, false)
+            .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                app.set_general_pref(ns, "enabled", serde_json::json!(!enabled), tx);
+            }),
+    )
+}
+
+fn general_cycle_row(app: &App, t: &Theme, label: &str, ns: &'static str, field: &'static str, current: &str, choices: &'static [&'static str]) -> El {
+    let served = app.settings_namespaces.as_deref().is_some_and(|rows| crate::settings_form::general_namespace(rows, ns).is_some());
+    let row_el = row()
+        .w_full()
+        .gap(8.0)
+        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text).grow(1.0));
+    if !served {
+        return row_el.child(text("Not served").font(FONT_CAPTION).color(t.text_faint));
+    }
+    let next = crate::settings_form::next_choice(current, choices);
+    let shown = current.to_string();
+    row_el.child(
+        button(t, &shown, false, false)
+            .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                app.set_general_pref(ns, field, serde_json::json!(next), tx);
+            }),
+    )
+}
 
 /// One per-role font row: size stepper and family cycle.
 fn font_role_row(app: &App, t: &Theme, role: crate::session_state::FontRole) -> El {

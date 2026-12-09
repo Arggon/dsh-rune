@@ -33,7 +33,8 @@ impl App {
                 if self.preset_editor_id.is_some() {
                     self.refresh_preset_editor();
                 }
-                if self.settings_tab == SettingsTab::Config
+                if self.settings_tab == SettingsTab::General
+                    || self.settings_tab == SettingsTab::Config
                     || self.settings_tab == SettingsTab::Permissions
                 {
                     self.request_settings();

@@ -427,6 +427,8 @@ pub struct App {
     pub(super) schedule_catalog_request: Option<u64>,
     /// A schedule change landed while a catalog request was in flight; refetch when it lands.
     pub(super) schedule_refresh_pending: bool,
+    /// A busy-Enter steer is armed for the prompt now being dispatched.
+    pub(super) busy_enter_steer_pending: bool,
     pub(super) schedule_action_request: Option<u64>,
     pub(crate) schedule_create_request: Option<u64>,
     pub(super) account_state_request: Option<u64>,
@@ -718,6 +720,7 @@ impl Default for App {
             settings_save_request: None,
             schedule_catalog_request: None,
             schedule_refresh_pending: false,
+            busy_enter_steer_pending: false,
             schedule_action_request: None,
             schedule_create_request: None,
             account_state_request: None,

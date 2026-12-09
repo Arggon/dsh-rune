@@ -100,7 +100,8 @@ fn settings_tab_button(
         .press_on_return()
         .on_press(move |app: &mut App| {
             app.settings_tab = tab;
-            if tab == crate::app::SettingsTab::Config
+            if tab == crate::app::SettingsTab::General
+                || tab == crate::app::SettingsTab::Config
                 || tab == crate::app::SettingsTab::Permissions
             {
                 app.request_settings();

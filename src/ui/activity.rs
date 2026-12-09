@@ -164,7 +164,7 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
                         )
                         .child(status_badge(t, step.status)),
                 )
-                .child(step_meta(t, step))
+                .child(step_meta(t, step, app.performance_usage() != "compact"))
                 .child(section_label(t, "Tool calls"));
             if step.tools.is_empty() {
                 body = body.child(
@@ -191,18 +191,23 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
         .child(body)
 }
 
-fn step_meta(t: &Theme, step: &StepRecord) -> El {
+fn step_meta(t: &Theme, step: &StepRecord, detailed: bool) -> El {
     let duration = step
         .finished_ms
         .map(|end| ms_label(end.saturating_sub(step.started_ms)))
         .unwrap_or_else(|| "running".to_string());
-    text(format!(
-        "{} · {} in · {} out · {} cache read",
-        duration,
-        compact(step.usage.input),
-        compact(step.usage.output),
-        compact(step.usage.cache_read)
-    ))
+    let label = if detailed {
+        format!(
+            "{} · {} in · {} out · {} cache read",
+            duration,
+            compact(step.usage.input),
+            compact(step.usage.output),
+            compact(step.usage.cache_read)
+        )
+    } else {
+        format!("{} · {} in · {} out", duration, compact(step.usage.input), compact(step.usage.output))
+    };
+    text(label)
     .font(FONT_CAPTION)
     .color(t.text_faint)
 }

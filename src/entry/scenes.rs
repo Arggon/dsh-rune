@@ -145,6 +145,7 @@ pub fn scenes() -> &'static [Scene] {
         }),
         ("settings", |app| {
             app.session = fixtures::chat();
+            app.settings_namespaces = Some(fixtures::general_namespaces());
             app.phase = RuntimePhase::Idle;
             app.settings_tab = crate::app::SettingsTab::General;
             app.overlay = Overlay::Settings;

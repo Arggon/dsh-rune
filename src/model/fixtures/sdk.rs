@@ -190,6 +190,32 @@ pub fn preset_composition() -> Vec<crate::host_state::SdkPresetComposition> {
         ],
     }]
 }
+fn general_row(ns: &str, value: serde_json::Value, user: serde_json::Value) -> crate::settings_form::SettingsNamespace {
+    crate::settings_form::SettingsNamespace {
+        ns: ns.into(),
+        revision: 7,
+        base: value.clone(),
+        value,
+        user: Some(user),
+        secrets: vec![],
+        schema: json!({}),
+    }
+}
+
+/// Sample General-preference namespaces for the settings scene.
+pub fn general_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
+    vec![
+        general_row("ui-settings", json!({"enabled": true}), json!({"enabled": true})),
+        general_row("action-cards", json!({"enabled": true}), json!({"enabled": true})),
+        general_row(
+            "ui-chat",
+            json!({"transcriptView": "detailed", "collapseTiming": "completion", "foldedReplies": "all", "performanceUsage": "compact", "linkOpening": "new-tab"}),
+            json!({"performanceUsage": "compact", "linkOpening": "new-tab"}),
+        ),
+        general_row("ui-conversation", json!({"busyEnter": "queue"}), json!({"busyEnter": "steer"})),
+    ]
+}
+
 /// Sample settings namespaces for the configuration scene.
 pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
     vec![

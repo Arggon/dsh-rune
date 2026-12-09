@@ -8,6 +8,7 @@ mod helpers;
 mod hunk;
 mod lifecycle;
 mod panels;
+mod prefs;
 mod poll;
 mod remote;
 mod prompt;
