@@ -93,7 +93,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   目标、会话事件日志，以及包含 Git 信息、子代理、团队任务和后台作业的环境卡片。
 - **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
   Compact、Permission 与 Settings。Goal 与 Permission 会预填输入区；Plan 与 Compact 走
-  原生命令路径。
+  原生命令路径。输入 `/` 会通过 `commands/list` 列出当前会话的实时命令，并补全选中的名称。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
   键盘输入转发给子进程。
 - **设置。** General、Models、Permissions、Plugins、Config、Account、Runtime 与 Profile

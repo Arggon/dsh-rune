@@ -457,6 +457,13 @@ impl Bridge {
         request
     }
 
+    /// List slash commands available in one session.
+    pub fn commands_list(&self, session_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "commands/list", json!({ "sessionId": session_id }));
+        id
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {

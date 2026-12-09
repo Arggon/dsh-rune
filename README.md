@@ -102,7 +102,8 @@ This is a community client, not an official DeepSeek product. See
   subagents, team tasks, and background jobs.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,
   Goal, Plan, Compact, Permission, and Settings. Goal and permission prefill the composer;
-  Plan and Compact run through the native command path.
+  Plan and Compact run through the native command path. Typing `/` lists the session's live
+  commands from `commands/list` and completes the selected name.
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
 - **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile

@@ -261,6 +261,23 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             };
             app.phase = RuntimePhase::Idle;
         }),
+        ("commands", |app| {
+            app.session = fixtures::chat();
+            app.draft = rune::TextEdit::new("/co");
+            app.commands = vec![
+                crate::host_state::CommandInfo {
+                    name: "compact".into(),
+                    description: "Compact context".into(),
+                    hint: Some("[instructions]".into()),
+                },
+                crate::host_state::CommandInfo {
+                    name: "goal".into(),
+                    description: "Set a goal".into(),
+                    hint: Some("[objective]".into()),
+                },
+            ];
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-account", |app| {
             app.session = fixtures::chat();
             app.account_state = Some(crate::host_state::AccountState {

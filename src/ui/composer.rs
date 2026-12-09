@@ -29,6 +29,7 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .autofocus()
         .w_full()
         .on_edit(|app: &mut App| &mut app.draft)
+        .on_input_change(|app: &mut App, _tx: &mut Tx| app.on_composer_changed())
         .on_submit(|app: &mut App, tx: &mut Tx| app.send(tx));
     let field = rune::auto_grow(editor, 1, 7).max_h(COMPOSER_MAX_H - 48.0);
     let bar = row()
@@ -41,8 +42,8 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .child(if compact { el() } else { spacer_hint(t) })
         .child(el().grow(1.0))
         .child(send_or_stop(app, t));
-    dock.child(
-        col()
+    let commands = command_menu(app, t);
+    let mut card = col()
             .w_full()
             .max_w(DOCK_W)
             .padding(12.0)
@@ -50,9 +51,65 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
             .gap(6.0)
             .fill(t.raised)
             .radius(RADIUS_XL)
+            .border(1.0, t.hairline_weak);
+    if let Some(menu) = commands {
+        card = card.child(menu);
+    }
+    dock.child(card.child(el().w_full().child(field)).child(bar))
+}
+
+fn command_menu(app: &App, t: &Theme) -> Option<El> {
+    let matches = app.matching_commands();
+    if matches.is_empty() {
+        return None;
+    }
+    let mut menu = col().w_full().gap(1.0);
+    for command in matches {
+        let name = command.name.clone();
+        let hint = command
+            .hint
+            .clone()
+            .map(|hint| format!(" {hint}"))
+            .unwrap_or_default();
+        menu = menu.child(
+            row()
+                .key(format!("command-{}", command.name))
+                .w_full()
+                .min_h(30.0)
+                .px(8.0)
+                .gap(8.0)
+                .radius(5.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("option")
+                .label(format!("/{}{}", command.name, hint))
+                .focusable(true)
+                .press_on_return()
+                .on_press_tx(move |app: &mut App, tx: &mut Tx| {
+                    app.complete_command(&name, tx);
+                })
+                .child(
+                    text(format!("/{}", command.name))
+                        .font(FONT_UI_MED)
+                        .color(t.text),
+                )
+                .child(
+                    text(hint)
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .single_line()
+                        .truncate(),
+                ),
+        );
+    }
+    Some(
+        col()
+            .w_full()
+            .padding(4.0)
+            .radius(RADIUS_MD)
+            .fill(t.code_bg)
             .border(1.0, t.hairline_weak)
-            .child(el().w_full().child(field))
-            .child(bar),
+            .child(menu),
     )
 }
 

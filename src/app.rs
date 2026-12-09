@@ -549,6 +549,8 @@ pub struct App {
     pub account_busy: bool,
     /// Unconsumed account notifications.
     pub account_notifications: Vec<crate::host_state::AccountNotification>,
+    /// Slash commands for the current session.
+    pub commands: Vec<crate::host_state::CommandInfo>,
     plugins_request: Option<u64>,
     connectors_request: Option<u64>,
     bundles_request: Option<u64>,
@@ -572,6 +574,8 @@ pub struct App {
     account_signin_request: Option<u64>,
     account_cancel_request: Option<u64>,
     account_notifications_request: Option<u64>,
+    commands_request: Option<u64>,
+    commands_session: Option<String>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.
@@ -683,6 +687,7 @@ impl Default for App {
             account_error: None,
             account_busy: false,
             account_notifications: Vec::new(),
+            commands: Vec::new(),
             plugins_request: None,
             connectors_request: None,
             bundles_request: None,
@@ -706,6 +711,8 @@ impl Default for App {
             account_signin_request: None,
             account_cancel_request: None,
             account_notifications_request: None,
+            commands_request: None,
+            commands_session: None,
             connector_auth: None,
             profile_draft: TextEdit::new(""),
             profile_error: None,
@@ -1434,6 +1441,43 @@ impl App {
         self.draft = TextEdit::new(command);
         self.overlay = Overlay::None;
         tx.focus("composer", true);
+    }
+
+    /// Request the command inventory when the composer enters slash-command mode.
+    pub fn on_composer_changed(&mut self) {
+        let text = self.draft.text.trim_start();
+        if !text.starts_with('/') || text.contains(char::is_whitespace) {
+            return;
+        }
+        if self.commands_request.is_some() || self.commands_session.as_deref() == Some(&self.session.id) {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.commands_request = Some(bridge.commands_list(&self.session.id));
+        }
+    }
+
+    /// Complete a slash command from the popup.
+    pub fn complete_command(&mut self, name: &str, tx: &mut Tx) {
+        self.draft = TextEdit::new(format!("/{name} "));
+        self.commands = Vec::new();
+        tx.focus("composer", true);
+    }
+
+    /// Commands matching the current slash prefix.
+    pub fn matching_commands(&self) -> Vec<&crate::host_state::CommandInfo> {
+        let text = self.draft.text.trim_start();
+        let Some(prefix) = text.strip_prefix('/') else {
+            return Vec::new();
+        };
+        if prefix.contains(char::is_whitespace) {
+            return Vec::new();
+        }
+        self.commands
+            .iter()
+            .filter(|command| command.name.starts_with(prefix))
+            .take(6)
+            .collect()
     }
 
     /// Apply a provider route and restart the runtime so new sessions use it.
@@ -2520,6 +2564,19 @@ impl App {
                         }
                         Err(error) => {
                             self.account_error = Some(format!("Cancel sign-in · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.commands_request {
+                    self.commands_request = None;
+                    match result {
+                        Ok(value) => {
+                            self.commands = crate::host_state::parse_commands(&value);
+                            self.commands_session = Some(self.session.id.clone());
+                        }
+                        Err(error) => {
+                            self.notify(format!("Commands · {error}"), tx);
                         }
                     }
                     return true;

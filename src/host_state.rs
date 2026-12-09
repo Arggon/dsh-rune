@@ -150,6 +150,17 @@ pub struct AccountNotification {
     pub actions: Vec<AccountNotificationAction>,
 }
 
+/// One slash command returned by `commands/list`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandInfo {
+    /// Command name without the slash.
+    pub name: String,
+    /// Human-readable summary.
+    pub description: String,
+    /// Input hint, when the command takes free-form input.
+    pub hint: Option<String>,
+}
+
 /// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     let rows = value
@@ -463,6 +474,33 @@ pub fn parse_account_notifications(value: &Value) -> Vec<AccountNotification> {
         .unwrap_or_default()
 }
 
+/// Parse the `commands/list` result.
+pub fn parse_commands(value: &Value) -> Vec<CommandInfo> {
+    value
+        .get("commands")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    Some(CommandInfo {
+                        name: row.get("name")?.as_str()?.to_string(),
+                        description: row
+                            .get("description")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        hint: row
+                            .get("input")
+                            .and_then(|input| input.get("hint"))
+                            .and_then(Value::as_str)
+                            .map(str::to_string),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -571,5 +609,17 @@ mod tests {
         let balance = parse_account_balance(&balance).unwrap();
         assert_eq!(balance.wallets, ["USD 1.20"]);
         assert_eq!(balance.bonus, ["USD 0.30"]);
+    }
+
+    #[test]
+    fn parses_command_inventory() {
+        let value = json!({"commands": [
+            {"name": "compact", "description": "Compact context", "input": {"hint": "[instructions]"}},
+            {"name": "goal", "description": "Set a goal"}
+        ]});
+        let commands = parse_commands(&value);
+        assert_eq!(commands.len(), 2);
+        assert_eq!(commands[0].hint.as_deref(), Some("[instructions]"));
+        assert!(commands[1].hint.is_none());
     }
 }
