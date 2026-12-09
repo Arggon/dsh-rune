@@ -132,6 +132,30 @@ fn settings_general(app: &App, t: &Theme) -> El {
                 .on_press(|app: &mut App| app.sidebar_open = !app.sidebar_open),
             ),
     );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("Desktop notifications")
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                button(
+                    t,
+                    if app.session_state.notifications {
+                        "On"
+                    } else {
+                        "Off"
+                    },
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App| app.toggle_notifications()),
+            ),
+    );
     page = page
         .child(detail_row(
             t,

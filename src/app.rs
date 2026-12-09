@@ -936,6 +936,21 @@ impl App {
         }
     }
 
+    /// Toggle desktop notifications and persist the choice.
+    pub fn toggle_notifications(&mut self) {
+        self.session_state.notifications = !self.session_state.notifications;
+        self.session_state.save();
+    }
+
+    fn desktop_notification(&self, summary: &str, body: &str) {
+        if !self.session_state.notifications {
+            return;
+        }
+        let _ = std::process::Command::new("notify-send")
+            .args([summary, body])
+            .spawn();
+    }
+
     /// Open the rename dialog for one session.
     pub fn open_rename_session(&mut self, id: &str, title: &str, tx: &mut Tx) {
         self.rename_field = TextEdit::new(title);
@@ -2331,6 +2346,16 @@ impl App {
                 if event.get("type").and_then(Value::as_str) == Some("assistant/message") {
                     self.request_feedback();
                 }
+                if event.get("type").and_then(Value::as_str) == Some("turn/end")
+                    && event
+                        .get("data")
+                        .and_then(|data| data.get("reason"))
+                        .and_then(|reason| reason.get("kind"))
+                        .and_then(Value::as_str)
+                        == Some("error")
+                {
+                    self.desktop_notification("Turn failed", &self.session.title);
+                }
                 changed
             }
             Event::SessionStatus { session_id, status } => {
@@ -2353,6 +2378,14 @@ impl App {
                     call_id,
                     reason,
                 };
+                self.desktop_notification(
+                    "Approval needed",
+                    &format!(
+                        "{} · {}",
+                        request.tool_name,
+                        request.reason.as_deref().unwrap_or("")
+                    ),
+                );
                 if matches!(self.overlay, Overlay::None) {
                     self.overlay = Overlay::Approval(request);
                 } else {

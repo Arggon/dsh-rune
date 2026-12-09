@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 /// Persisted session preferences kept outside the Host stores.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SessionState {
     /// Pinned session ids.
     #[serde(default)]
@@ -17,6 +17,24 @@ pub struct SessionState {
     /// Last read log modification time in Unix epoch milliseconds.
     #[serde(default)]
     pub read_at: BTreeMap<String, u64>,
+    /// Whether desktop notifications are enabled.
+    #[serde(default = "enabled")]
+    pub notifications: bool,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+impl Default for SessionState {
+    fn default() -> Self {
+        Self {
+            pinned: BTreeSet::new(),
+            archived: BTreeSet::new(),
+            read_at: BTreeMap::new(),
+            notifications: true,
+        }
+    }
 }
 
 impl SessionState {
