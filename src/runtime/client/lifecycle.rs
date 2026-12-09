@@ -38,15 +38,7 @@ impl Bridge {
             .take()
             .ok_or(StartError::MissingPipe("stderr"))?;
 
-        let ignored_ids = Arc::new(Mutex::new(HashSet::new()));
-        let wake: Arc<dyn Fn() + Send + Sync> = Arc::from(wake);
-        let transport =
-            transport::start(child, stdin, stdout, stderr, wake, Arc::clone(&ignored_ids))
-                .map_err(|source| StartError::Spawn {
-                    program: "runtime worker threads".into(),
-                    source,
-                })?;
-
+        let wake: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::from(wake);
         let cwd = if options.cwd.is_absolute() {
             options.cwd.clone()
         } else {
@@ -54,22 +46,18 @@ impl Bridge {
                 .map(|current| current.join(&options.cwd))
                 .unwrap_or_else(|_| options.cwd.clone())
         };
-        Ok(Bridge {
-            writer: transport.writer,
-            events: transport.events,
-            stderr: Arc::clone(&transport.shared.stderr),
-            next_id: AtomicU64::new(1),
-            initialize_id: Arc::clone(&transport.shared.initialize_id),
-            ignored_ids,
-            timers: transport.timers,
-            shutdown: transport.shutdown,
-            dead: Arc::clone(&transport.shared.dead),
-            shutting_down: AtomicBool::new(false),
+        let route = super::super::backend::Route {
             cwd,
             provider: options.provider,
             model: options.model,
-            reasoning_effort: options.reasoning_effort,
-        })
+            effort: options.reasoning_effort,
+        };
+        let (backend, events) = transport::StdioBackend::start(child, stdin, stdout, stderr, wake, route)
+            .map_err(|source| StartError::Spawn {
+                program: "runtime worker threads".into(),
+                source,
+            })?;
+        Ok(Bridge::from_backend(Box::new(backend), events))
     }
 
     /// Send the process-wide handshake and return its request id.
@@ -80,28 +68,7 @@ impl Bridge {
     /// different route; only transport death produces [`Event::Disconnected`].
     pub fn initialize(&self, approval_requests: bool, user_questions: bool) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let mut params = json!({
-            "cwd": self.cwd.to_string_lossy(),
-            "provider": self.provider,
-            "model": self.model,
-            "approvalRequests": approval_requests,
-            "capabilities": { "userQuestions": user_questions, "assistantStream": true },
-        });
-        if let Some(effort) = &self.reasoning_effort {
-            params["reasoningEffort"] = json!(effort);
-        }
-        self.initialize_id.store(id, Ordering::SeqCst);
-        if self.dead.load(Ordering::SeqCst) {
-            // The transport already reported its disconnect; do not arm a timer
-            // that would report a second, misleading failure ten seconds later.
-            self.initialize_id.store(0, Ordering::SeqCst);
-            return id;
-        }
-        let _ = self.timers.send(TimerMsg::Arm {
-            id,
-            after: INITIALIZE_TIMEOUT,
-        });
-        self.send(id, "initialize", params);
+        self.backend.initialize(id, approval_requests, user_questions);
         id
     }
 

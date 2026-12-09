@@ -10,23 +10,20 @@
 //! questions) are sent later with [`Bridge::respond`], so the reader never waits
 //! on the UI.
 
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::backend::Backend;
 use super::launch::{self, LaunchError, ProcessEnvironment};
 use super::protocol::RpcId;
-use super::transport::{self, TimerMsg, WriteJob};
+use super::transport;
 use super::{Event, Options};
 
 /// Bound on the `initialize` handshake; a silent runtime fails the handshake.
-pub const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(10);
+pub use super::backend::INITIALIZE_TIMEOUT;
 /// Number of stderr lines retained for diagnostics.
 pub use super::transport::STDERR_RING_LINES;
 
@@ -56,20 +53,25 @@ pub enum StartError {
 /// is [`Send`] but not [`Sync`]. Keep it on the UI thread and call
 /// [`Bridge::try_recv`] when [`Bridge::spawn`]'s wake callback fires.
 pub struct Bridge {
-    writer: Sender<WriteJob>,
+    backend: Box<dyn Backend>,
     events: std::sync::mpsc::Receiver<Event>,
-    stderr: Arc<Mutex<std::collections::VecDeque<String>>>,
     next_id: AtomicU64,
-    initialize_id: Arc<AtomicU64>,
-    ignored_ids: Arc<Mutex<HashSet<u64>>>,
-    timers: Sender<TimerMsg>,
-    shutdown: Sender<()>,
-    dead: Arc<AtomicBool>,
     shutting_down: AtomicBool,
-    cwd: PathBuf,
-    provider: String,
-    model: String,
-    reasoning_effort: Option<String>,
+}
+
+impl Bridge {
+    /// Assemble a bridge over an already-started backend and its event receiver.
+    pub(super) fn from_backend(
+        backend: Box<dyn Backend>,
+        events: std::sync::mpsc::Receiver<Event>,
+    ) -> Self {
+        Self {
+            backend,
+            events,
+            next_id: AtomicU64::new(1),
+            shutting_down: AtomicBool::new(false),
+        }
+    }
 }
 
 

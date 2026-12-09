@@ -6,7 +6,7 @@
 //! file stays small.
 
 use std::collections::{HashSet, VecDeque};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -14,9 +14,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::protocol::{self, Frame, LineRead, RpcId, MAX_FRAME_BYTES};
+use super::backend::{Backend, INITIALIZE_TIMEOUT, Route};
+use super::protocol::{
+    self, Frame, LineRead, MAX_FRAME_BYTES, RpcId, request_frame, response_frame,
+};
 use super::Event;
 
 /// Number of stderr lines retained for diagnostics.
@@ -96,28 +99,39 @@ impl Shared {
     }
 }
 
-/// Handles to the started worker threads.
-pub(super) struct Transport {
-    pub(super) writer: Sender<WriteJob>,
-    pub(super) timers: Sender<TimerMsg>,
-    pub(super) shutdown: Sender<()>,
-    pub(super) events: Receiver<Event>,
-    pub(super) shared: Arc<Shared>,
+/// The stdio backend: five worker threads around one spawned child.
+///
+/// The reader and writer loops are generic over their byte streams. The
+/// child owner and stderr loops stay concrete here because only a local
+/// child process has a pid to reap and a stderr pipe to drain.
+pub(super) struct StdioBackend {
+    writer: Sender<WriteJob>,
+    timers: Sender<TimerMsg>,
+    owner: Sender<()>,
+    stderr: Arc<Mutex<VecDeque<String>>>,
+    initialize_id: Arc<AtomicU64>,
+    dead: Arc<AtomicBool>,
+    ignored_ids: Arc<Mutex<HashSet<u64>>>,
+    route: Route,
 }
 
-/// Start every worker thread around an already-spawned child.
-///
-/// # Errors
-/// Returns the first thread-spawn failure; a child that was already spawned is
-/// left for the caller's error path.
-pub(super) fn start(
-    child: Child,
-    stdin: ChildStdin,
-    stdout: ChildStdout,
-    stderr: ChildStderr,
-    wake: Arc<dyn Fn() + Send + Sync>,
-    ignored_ids: Arc<Mutex<HashSet<u64>>>,
-) -> std::io::Result<Transport> {
+impl StdioBackend {
+    /// Start every worker thread around an already-spawned child.
+    ///
+    /// Returns the backend plus the event receiver Bridge owns.
+    ///
+    /// # Errors
+    /// Returns the first thread-spawn failure; a child that was already spawned is
+    /// left for the caller's error path.
+    pub(super) fn start(
+        child: Child,
+        stdin: ChildStdin,
+        stdout: ChildStdout,
+        stderr: ChildStderr,
+        wake: Arc<dyn Fn() + Send + Sync>,
+        route: Route,
+    ) -> std::io::Result<(Self, Receiver<Event>)> {
+        let ignored_ids = Arc::new(Mutex::new(HashSet::new()));
     let (writer_tx, writer_rx) = mpsc::channel::<WriteJob>();
     let (event_tx, event_rx) = mpsc::channel::<Event>();
     let (timer_tx, timer_rx) = mpsc::channel::<TimerMsg>();
@@ -134,9 +148,10 @@ pub(super) fn start(
 
     let reader_shared = Arc::clone(&shared);
     let reader_writer = writer_tx.clone();
+    let reader_ignored = Arc::clone(&ignored_ids);
     thread::Builder::new()
         .name("dsh-runtime-reader".to_owned())
-        .spawn(move || reader_loop(stdout, reader_shared, reader_writer, ignored_ids))?;
+        .spawn(move || reader_loop(stdout, reader_shared, reader_writer, reader_ignored))?;
 
     thread::Builder::new()
         .name("dsh-runtime-writer".to_owned())
@@ -157,18 +172,78 @@ pub(super) fn start(
         .name("dsh-runtime-owner".to_owned())
         .spawn(move || owner_loop(child, shutdown_rx, owner_shared))?;
 
-    Ok(Transport {
-        writer: writer_tx,
-        timers: timer_tx,
-        shutdown: shutdown_tx,
-        events: event_rx,
-        shared,
-    })
+        let backend = Self {
+            writer: writer_tx,
+            timers: timer_tx,
+            owner: shutdown_tx,
+            stderr: Arc::clone(&shared.stderr),
+            initialize_id: Arc::clone(&shared.initialize_id),
+            dead: Arc::clone(&shared.dead),
+            ignored_ids,
+            route,
+        };
+        Ok((backend, event_rx))
+    }
+
+    fn send_frame(&self, frame: Value) {
+        let _ = self.writer.send(WriteJob::Frame(frame));
+    }
+}
+
+impl Backend for StdioBackend {
+    fn dispatch(&self, id: u64, method: &str, params: Value) {
+        self.send_frame(request_frame(id, method, Some(params)));
+    }
+
+    fn respond(&self, id: RpcId, result: Value) {
+        self.send_frame(response_frame(&id, result));
+    }
+
+    fn initialize(&self, id: u64, approval_requests: bool, user_questions: bool) {
+        let mut params = json!({
+            "cwd": self.route.cwd.to_string_lossy(),
+            "provider": self.route.provider,
+            "model": self.route.model,
+            "approvalRequests": approval_requests,
+            "capabilities": { "userQuestions": user_questions, "assistantStream": true },
+        });
+        if let Some(effort) = &self.route.effort {
+            params["reasoningEffort"] = json!(effort);
+        }
+        self.initialize_id.store(id, Ordering::SeqCst);
+        if self.dead.load(Ordering::SeqCst) {
+            // The transport already reported its disconnect; do not arm a timer
+            // that would report a second, misleading failure ten seconds later.
+            self.initialize_id.store(0, Ordering::SeqCst);
+            return;
+        }
+        let _ = self.timers.send(TimerMsg::Arm {
+            id,
+            after: INITIALIZE_TIMEOUT,
+        });
+        self.dispatch(id, "initialize", params);
+    }
+
+    fn shutdown(&self, id: u64) {
+        if let Ok(mut ignored) = self.ignored_ids.lock() {
+            ignored.insert(id);
+        }
+        self.send_frame(request_frame(id, "shutdown", None));
+        let _ = self.writer.send(WriteJob::Close);
+        let _ = self.owner.send(());
+    }
+
+    fn stderr_tail(&self) -> String {
+        self.stderr
+            .lock()
+            .map(|ring| ring.iter().cloned().collect::<Vec<_>>().join("\n"))
+            .unwrap_or_default()
+    }
 }
 
 /// Read loop: classify frames, emit events, fail closed on violations.
-fn reader_loop(
-    stdout: ChildStdout,
+fn reader_loop<R: Read + Send + 'static>(
+    stdout: R,
     shared: Arc<Shared>,
     writer: Sender<WriteJob>,
     ignored_ids: Arc<Mutex<HashSet<u64>>>,
@@ -282,7 +357,7 @@ fn handle_frame(
 }
 
 /// Writer loop: serialize frames, drop stdin on close so the runtime sees EOF.
-fn writer_loop(mut stdin: ChildStdin, jobs: Receiver<WriteJob>) {
+fn writer_loop<W: Write + Send + 'static>(mut stdin: W, jobs: Receiver<WriteJob>) {
     while let Ok(job) = jobs.recv() {
         match job {
             WriteJob::Frame(frame) => {

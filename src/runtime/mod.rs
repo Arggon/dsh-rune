@@ -34,6 +34,8 @@
 #[allow(dead_code)]
 mod assistant_stream;
 #[allow(dead_code)]
+mod backend;
+#[allow(dead_code)]
 mod client;
 #[allow(dead_code)]
 mod launch;

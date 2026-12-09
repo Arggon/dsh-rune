@@ -349,11 +349,7 @@ impl Bridge {
     /// or `{"cancelled":true}`. Answering never blocks the reader; the runtime
     /// waits for this call.
     pub fn respond(&self, id: RpcId, result: Value) {
-        let _ = self
-            .writer
-            .send(WriteJob::Frame(super::super::protocol::response_frame(
-                &id, result,
-            )));
+        self.backend.respond(id, result);
     }
 
     /// Drain one queued event without blocking.
@@ -363,10 +359,7 @@ impl Bridge {
 
     /// Last [`STDERR_RING_LINES`] stderr lines, oldest first.
     pub fn stderr_tail(&self) -> String {
-        self.stderr
-            .lock()
-            .map(|ring| ring.iter().cloned().collect::<Vec<_>>().join("\n"))
-            .unwrap_or_default()
+        self.backend.stderr_tail()
     }
 
     /// Ask the runtime to shut down and reap it in the background.
@@ -379,25 +372,10 @@ impl Bridge {
             return;
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        if let Ok(mut ignored) = self.ignored_ids.lock() {
-            ignored.insert(id);
-        }
-        let _ = self
-            .writer
-            .send(WriteJob::Frame(super::super::protocol::request_frame(
-                id, "shutdown", None,
-            )));
-        let _ = self.writer.send(WriteJob::Close);
-        let _ = self.shutdown.send(());
+        self.backend.shutdown(id);
     }
 
     pub(super) fn send(&self, id: u64, method: &str, params: Value) {
-        let _ = self
-            .writer
-            .send(WriteJob::Frame(super::super::protocol::request_frame(
-                id,
-                method,
-                Some(params),
-            )));
+        self.backend.dispatch(id, method, params);
     }
 }
