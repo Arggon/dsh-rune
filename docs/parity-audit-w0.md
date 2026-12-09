@@ -96,3 +96,52 @@ Verification measured at this dispatch's end: `cargo test` 280 passed /
 `check_parity.py` passes, `git diff --check` clean, and the
 `workflow-run` and `deliverables` scenes re-rendered headlessly
 (`--scene ... --snap ... --size 1280x820 --scale 2 --theme dark --settle`).
+
+## Phase C PART 2 evidence: slices C7-C18 (2026-12-09)
+
+Step 0 of this dispatch found a clean tree at `a1db7a5787` (86 Yes / 25
+Partial / 9 No, cargo test 280 passed / 6 ignored). Every post-`932ee17db1`
+commit mapped to one slice: `2911697985` C1, `eed4f10e00` C2, `5421def265`
+C3, `d0e0288f9a` C4, `55f78240bf` C5, `e5d81a874d` C6, `213b526c23` C7,
+`f483bba771` C8, `47e11da1f0` C9, `1588d6fdfc`+`6dea91fc96` C10, `3fafc42312`
+C11, `e77e40397d` C12, `b29c8e7ce6` C13, `5c84d63901` C2/C6 gap fixes,
+`a1db7a5787` Part 1 audit. C7-C13 were verified against the spec; gaps were
+fixed in follow-up commits without rewriting history.
+
+| Slice | Verdict | Evidence |
+| --- | --- | --- |
+| C7 #32 compaction | Verified as landed; stays Partial | `model/compaction.rs` folds start/summary/end with summary text, `shadowedSeqs` count, and `shadowedTokenCount`; failed end marks the card; Compact chip dispatches `/compact`; tests cover both paths; scene `compaction`. Remainder named in parity row notes: context occupancy meter needs a Host projection. |
+| C8 #26 @references | Gap fixed in `bf714a9fc0`; now Yes | Bare-@ recent-first list, preview secondary action, and user-bubble reference buttons verified. The framework `TextEdit` pill marks exist (`insert_pill`/`replace_with_pill`), so completion now inserts a pill chip instead of plain text (unit test on `pills()`); duplicate `references` scene renamed to `reference-completion`. Headless scene drafts are cleared by the first poll's per-session draft restore, so the pill is unit-verified rather than visible in the PNG; the bubble buttons are visible. |
+| C9 #8 unread | Gap fixed in `ee9cee9e35`; stays Partial | `manual_unread` (serde-additive), session-menu item, and `row_dot` priority failed > running > unread verified; the required `sidebar-unread` scene was missing and is now added with its PNG. Remainder: Host-shared read records. |
+| C10 #51/#49 | Gaps fixed in `52b46ec0db`; Yes | The `1588d6fdfc` reclassify preceded closure. Upload overwrote silently: `workspace_files::confirm_overwrite` (zenity question, `upload_conflicts` pure list plus tests) now gates `start_workspace_upload`. Tree row gained Copy image for image files (framework clipboard image API verified) alongside Open, Save original (native save dialog, `fs::copy` of original bytes), and Copy path through the validated `join_inside` helper (escape tests added). |
+| C11 #47 documents | Verified; Yes under the recorded definition | Direct PDF/HTML/image files open as `file://` Browser tabs rooted at the workspace (`render_source` refuses escapes, tested); Office converts to PDF on a worker (`converted_pdf`) and opens from its temp root via `BrowserHost::open_tab_with_roots`; extracted text stays as fallback. The equivalence definition is recorded in parity.md row notes. |
+| C12 #27 attachments | Gap fixed in `258c8353f7`; Yes | `Vec<StagedAttachment>` multi-attach, zenity picker, and per-file 10 MiB plus image-type validation with inline errors verified. Binary paste was missing although the framework clipboard image API exists (`ClipboardContent::image`, `El::on_input_paste`): the composer now stages pasted images and files and declines plain text (both paths unit-tested). |
+| C13 #50 file drops | Verified as landed; Yes | `El::on_drop_files` on the composer feeds the C12 staging pipeline and on the inspector tree copies into the workspace root; the pure drop classification (`classify_dropped_paths`) and staging tests cover images, files, and folders. |
+| C14 #36/#37 notifications and sounds | Done in `bdd7e5dd26`; Yes | Pure `notify::notification_for(event, focus)` decides turn complete/error, approval, user question, plan review, and job settled (action-required events notify at any focus; informational ones only while unfocused), with unit tests per class. Sound is decoupled from the notifications toggle and plays through the canberra -> paplay -> none chain (`sound_plan` tested); General gained a Play test sound button. Transport uses the framework `rune-notify` crate at the pinned rev (registered identity, `notify-send` fallback when no server accepts); window focus comes from the root `on_window_focus` handler. All three rows wired in the bridge (turn end, approval, question, `exit_plan_mode` call, `job/settled`). |
+| C15 #40/#57 fonts | Done in `020978ec0a` (+`1b36afb70a` test hygiene); #57 Yes, #40 stays Partial | Additive per-role size and family fields in `SessionState` clamp to the Web ui-theme ranges (text 10-22, code 10-16, terminal 10-20; tested). Styles thread through `Theme` from `App::theme()` and reach provisional text, plan preview, user bubbles, tool cards, and `terminal_line` (hardcoded 10.5 removed). Defaults keep the Rune baselines for code (13) and terminal (10.5); family application is best-effort because framework `Family::Named` holds a static name, so only catalog choices resolve by name and anything else falls back to the role default. Row 40 stays Partial as recorded in parity row notes (Web/Desktop are Partial too; custom palette and density beyond fonts remain). |
+| C16 #59/#41 inspector presentation | Done in `b8adeba39b`; Yes | Pure `inspector_presentation(width, open)` (dock at >=1100px when open, overlay below, hidden when closed; table-tested) drives the shell: docked with resize handle, or a pinned scrim overlay in the root layer with outside-click close, Esc close, and focus return to the inspector toggle. The narrow header gained an inspector toggle (the tab-bar toggle also remains at every width). Below 940px the sidebar now renders as a scrim drawer instead of a dead toggle. Scenes `inspector-overlay` (1000px), `narrow-inspector` (700px), and `narrow` re-rendered at 480x800 (from the `chat` scene; no narrow scene exists). Deviation: Esc closes the inspector at any width because the key handler has no window width; the overlay-only reading is otherwise preserved. |
+| C17 #3 session tabs | Done in `1f5034d916`; Yes | `ui/session_tabs.rs` renders an open-session tab for the current session plus each non-archived saved session (title, activity dot); clicking a saved tab calls `open_saved` under the existing swap invariants, and its x control parks it back to history via `close_session_tab` (the current tab has no close control). Locked Ctrl+1..6 view keys are untouched. Open/close/swap are unit-tested; scene `session-tabs`. |
+| C18 #64 shortcut customization | Done in `3ff5a4a54b`; Yes | `SessionState.keymap` (serde-additive) stores serialized `(cmd, shift, key)` bindings; `entry::on_key` dispatches table-driven over the static `COMMANDS` catalog (alternate bindings for inspector and activity included), with Ctrl+K attach and Ctrl+Q quit plus Ctrl+1..6 views fixed outside the catalog. Settings > Shortcuts records the next chord, rejects conflicts against catalog bindings and fixed keys with an inline error, and offers Reset/Clear per command. Parse/format/conflict/defaults tests plus exhaustive regression tests cover Ctrl+1..6, Ctrl+Shift+T/S, Ctrl+K, Ctrl+Q, recording, rejection, and Esc cancel. Scene `settings-shortcuts`. |
+
+Forks recorded, not faked: row 10 stays Partial (remainder: an SDK
+remote-connection program for share links, or an owner equivalence
+definition of what a Rune share must do) and row 60 stays No (fork:
+porting a dock framework versus keeping the fixed layout with more
+presets). Both are named in parity.md row notes.
+
+Final counts: 93 Yes / 19 Partial / 8 No across 120 rows. Rows still
+Partial with exact remainders: 8 (Host-shared read records), 10 (above),
+15 (PTC nested tree from `tool/ptc-dispatch` events; tool duration has no
+timestamps on `Item::Tool`), 21 (job kill and live output need SDK `jobs/*`
+methods), 32 (context occupancy meter needs a Host projection), 40 (custom
+palette and density beyond fonts; closed-for-parity at Partial), and the
+rows Phase C did not touch (65, 78, 81, 82, 84, 86, 96, 102, 112, 116, 117,
+118, 119), whose W0/Phase B audit remainders stand. Rows still No: 38, 60
+(above), 83, 98, 100 (no hunk apply/revert controls), 107, 111, 115.
+
+Verification measured at this dispatch's end: `cargo test` 304 passed /
+6 ignored, `cargo clippy --all-targets -- -D warnings` clean,
+`check_line_cap.py` passes (max `host_state.rs` 796/800, 132 files),
+`check_parity.py` passes, README image references resolve (0 missing),
+headless renders committed for every new or changed scene, `git diff
+--check` clean, worktree clean.
