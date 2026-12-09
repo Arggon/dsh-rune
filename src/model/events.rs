@@ -144,6 +144,9 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 session.queued = None;
             }
             session.provisional.settle_turn(turn);
+            if matches!(status, TurnStatus::Interrupted) {
+                super::workflow::mark_workflows_interrupted(session, turn);
+            }
             true
         }
         "step/start" => {
@@ -362,6 +365,9 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 .items
                 .push(notice(NoticeLevel::Info, clip(text.trim(), 400)));
             true
+        }
+        "tool-workflow/run-start" | "tool-workflow/agent-start" | "tool-workflow/agent-end" | "tool-workflow/run-end" => {
+            super::workflow::apply_workflow(session, kind, data, current_turn(session, at), at)
         }
         "approval/policy" => false,
         _ => {
@@ -607,6 +613,38 @@ mod tests {
             &event("agent-preset/selected", json!({"agentPreset": "standard"}))
         ));
         assert_eq!(session.preset.as_deref(), Some("standard"));
+    }
+
+    #[test]
+    fn workflow_events_fold_into_one_run_card() {
+        let mut session = Session::new("s", "/work");
+        assert!(apply_event(&mut session, &event("turn/start", json!({"turn": 1}))));
+        assert!(apply_event(&mut session, &event("tool-workflow/run-start", json!({"runId": "run-1", "name": "audit"}))));
+        assert!(apply_event(&mut session, &event("tool-workflow/agent-start", json!({"runId": "run-1", "seq": 1, "label": "worker", "phase": "build", "childId": "child-1"}))));
+        assert!(apply_event(&mut session, &event("tool-workflow/agent-start", json!({"runId": "run-1", "seq": 2, "label": "reviewer", "childId": "child-2"}))));
+        assert!(!apply_event(&mut session, &event("tool-workflow/agent-start", json!({"runId": "run-1", "seq": 1, "label": "worker", "childId": "child-1"}))));
+        assert!(apply_event(&mut session, &event("tool-workflow/agent-end", json!({"runId": "run-1", "seq": 1, "outcome": "completed"}))));
+        assert!(apply_event(&mut session, &event("tool-workflow/agent-end", json!({"runId": "run-1", "seq": 2, "outcome": "failed"}))));
+        assert!(apply_event(&mut session, &event("tool-workflow/run-end", json!({"runId": "run-1", "stopReason": "error"}))));
+        let runs: Vec<_> = session.turns.iter().flat_map(|turn| &turn.items).filter_map(|item| match item { Item::WorkflowRun { run } => Some(run), _ => None }).collect();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].name, "audit");
+        assert_eq!(runs[0].status, super::super::session::WorkflowRunStatus::Failed);
+        assert_eq!(runs[0].members.len(), 2);
+        assert_eq!(runs[0].members[0].phase.as_deref(), Some("build"));
+        assert_eq!(runs[0].members[1].phase, None);
+    }
+
+    #[test]
+    fn interrupted_turn_marks_open_workflow_interrupted() {
+        let mut session = Session::new("s", "/work");
+        apply_event(&mut session, &event("turn/start", json!({"turn": 1})));
+        apply_event(&mut session, &event("tool-workflow/run-start", json!({"runId": "run-9", "name": "audit"})));
+        apply_event(&mut session, &event("tool-workflow/agent-start", json!({"runId": "run-9", "seq": 1, "label": "worker", "childId": "child-1"})));
+        apply_event(&mut session, &event("turn/end", json!({"turn": 1, "reason": {"kind": "interrupted"}})));
+        let run = session.turns[0].items.iter().find_map(|item| match item { Item::WorkflowRun { run } => Some(run), _ => None }).expect("workflow run");
+        assert_eq!(run.status.label(), "interrupted");
+        assert_eq!(run.members[0].status.label(), "interrupted");
     }
 
     #[test]

@@ -18,4 +18,5 @@ pub mod settings;
 pub mod shell;
 pub mod sidebar;
 pub mod timeline;
+pub mod workflow_card;
 pub mod workspaces;

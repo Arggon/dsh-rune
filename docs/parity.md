@@ -38,7 +38,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 21 | Background jobs panel | Yes | Yes | Partial | S3 |
 | 22 | Subagent catalog and continuation | Yes | Yes | Yes | — |
 | 23 | Agent-team task board | Yes | Yes | Partial | S3 |
-| 24 | Workflow-run transcript nodes | Yes | Yes | No | S3 |
+| 24 | Workflow-run transcript nodes | Yes | Yes | Yes | S3 |
 | 25 | Deliverables and changed-file cards | Yes | Yes | Partial | S4 |
 | 26 | File references and `@` mentions | Yes | Yes | Partial | S4 |
 | 27 | Attachments, images, and file upload | Yes | Yes | Partial | S4 |

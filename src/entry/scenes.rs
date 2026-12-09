@@ -18,6 +18,10 @@ pub fn scenes() -> &'static [Scene] {
             app.session = fixtures::chat();
             app.phase = RuntimePhase::Idle;
         }),
+        ("workflow-run", |app| {
+            app.session = fixtures::workflow_run();
+            app.phase = RuntimePhase::Idle;
+        }),
         ("working", |app| {
             app.session = fixtures::working();
             app.phase = RuntimePhase::Idle;

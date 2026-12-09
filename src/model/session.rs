@@ -101,6 +101,63 @@ pub enum NoticeLevel {
     Error,
 }
 
+/// Settlement status of a workflow run or one of its members.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WorkflowRunStatus {
+    /// Still executing.
+    #[default]
+    Running,
+    /// Finished successfully.
+    Completed,
+    /// Finished with a failure.
+    Failed,
+    /// Cancelled by the caller.
+    Cancelled,
+    /// The owning turn was abandoned before settlement.
+    Interrupted,
+}
+
+impl WorkflowRunStatus {
+    /// Short label for cards and exports.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+            Self::Interrupted => "interrupted",
+        }
+    }
+}
+
+/// One member agent of a workflow run.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WorkflowMember {
+    /// 1-based sequence within the run.
+    pub seq: u64,
+    /// Display label from the workflow script.
+    pub label: String,
+    /// Phase identity, or None when the start event omitted it.
+    pub phase: Option<String>,
+    /// Child session id published at start.
+    pub child_id: String,
+    /// Settlement state.
+    pub status: WorkflowRunStatus,
+}
+
+/// One durable workflow run folded from tool-workflow events.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WorkflowRun {
+    /// Stable run identity from the events.
+    pub run_id: String,
+    /// Display name from run-start.
+    pub name: String,
+    /// Run settlement state.
+    pub status: WorkflowRunStatus,
+    /// Members in start order.
+    pub members: Vec<WorkflowMember>,
+}
+
 /// One renderable row inside a turn.
 #[derive(Clone, Debug)]
 pub enum Item {
@@ -150,6 +207,11 @@ pub enum Item {
     Attempt {
         /// Short account for the disclosure.
         text: String,
+    },
+    /// One durable workflow run and its member agents.
+    WorkflowRun {
+        /// Folded run state keyed by run_id.
+        run: WorkflowRun,
     },
 }
 

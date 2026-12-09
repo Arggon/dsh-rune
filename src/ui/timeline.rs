@@ -176,6 +176,7 @@ fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
             result.as_deref(),
             error.as_deref(),
         ),
+        Item::WorkflowRun { run } => crate::ui::workflow_card::view(t, run),
         Item::Notice { level, text: line } => notice(t, *level, line),
         Item::Attempt { text: line } => row()
             .w_full()

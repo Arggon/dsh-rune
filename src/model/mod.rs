@@ -4,8 +4,9 @@ pub mod events;
 pub mod fixtures;
 pub mod provisional;
 pub mod session;
+pub mod workflow;
 
 pub use session::{
     ColorScheme, Item, NoticeLevel, RunStatus, Session, TodoStatus, ToolStatus, Turn,
-    TurnStatus,
+    TurnStatus, WorkflowMember, WorkflowRun, WorkflowRunStatus,
 };

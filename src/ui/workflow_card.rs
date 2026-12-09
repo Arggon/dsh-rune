@@ -1,0 +1,81 @@
+//! Workflow run card for the transcript.
+
+use rune::{El, col, row, text};
+
+use crate::model::{WorkflowRun, WorkflowRunStatus};
+use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_LG, Theme};
+
+/// Render one folded workflow run with members grouped by phase.
+pub fn view(t: &Theme, run: &WorkflowRun) -> El {
+    let mut card = col()
+        .key(format!("workflow-run-{}", run.run_id))
+        .w_full()
+        .gap(8.0)
+        .padding(12.0)
+        .radius(RADIUS_LG)
+        .border(1.0, t.hairline_weak)
+        .fill(t.panel)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(text(run.name.clone()).font(FONT_UI_MED).color(t.text).single_line())
+                .child(status_chip(t, run.status))
+                .child(rune::el().grow(1.0))
+                .child(text(format!("{} agents", run.members.len())).font(FONT_CAPTION).color(t.text_faint)),
+        );
+    let mut phases: Vec<(Option<String>, Vec<&crate::model::WorkflowMember>)> = Vec::new();
+    for member in &run.members {
+        match phases.iter_mut().find(|(phase, _)| *phase == member.phase) {
+            Some((_, members)) => members.push(member),
+            None => phases.push((member.phase.clone(), vec![member])),
+        }
+    }
+    if phases.is_empty() {
+        card = card.child(text("No agents started").font(FONT_SMALL).color(t.text_faint));
+    }
+    for (phase, members) in &phases {
+        if let Some(phase) = phase {
+            card = card.child(text(phase.clone()).font(FONT_CAPTION).color(t.text_tertiary));
+        }
+        for member in members {
+            card = card.child(member_row(t, member));
+        }
+    }
+    card
+}
+
+fn status_chip(t: &Theme, status: WorkflowRunStatus) -> El {
+    let (label, color) = match status {
+        WorkflowRunStatus::Running => ("Running", t.accent_text),
+        WorkflowRunStatus::Completed => ("Completed", t.success),
+        WorkflowRunStatus::Failed => ("Failed", t.danger),
+        WorkflowRunStatus::Cancelled => ("Cancelled", t.warning),
+        WorkflowRunStatus::Interrupted => ("Interrupted", t.warning),
+    };
+    rune::el()
+        .h(20.0)
+        .px(7.0)
+        .center()
+        .radius(10.0)
+        .fill(t.selected)
+        .child(text(label).font(FONT_CAPTION).color(color))
+}
+
+fn member_row(t: &Theme, member: &crate::model::WorkflowMember) -> El {
+    let color = match member.status {
+        WorkflowRunStatus::Running => t.accent_text,
+        WorkflowRunStatus::Completed => t.success,
+        WorkflowRunStatus::Failed => t.danger,
+        WorkflowRunStatus::Cancelled | WorkflowRunStatus::Interrupted => t.warning,
+    };
+    row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(text(format!("#{}", member.seq)).font(FONT_CAPTION).color(t.text_faint))
+        .child(text(member.label.clone()).font(FONT_SMALL).color(t.text).single_line().truncate().grow(1.0))
+        .child(text(member.child_id.clone()).font(FONT_CAPTION).color(t.text_faint).single_line())
+        .child(text(member.status.label()).font(FONT_CAPTION).color(color))
+}

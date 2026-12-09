@@ -34,6 +34,42 @@ fn tool(
     }
 }
 
+/// A session whose first turn ends with a completed workflow run.
+pub fn workflow_run() -> Session {
+    let at = 1_796_765_926_000;
+    let mut session = Session {
+        id: "session-fixture-workflow".into(),
+        title: "Audit the session store".into(),
+        workspace: "/work/lumen".into(),
+        status: RunStatus::Idle,
+        route: Some(Route { provider: "deepseek-official".into(), model: "deepseek-flash".into(), effort: Some("high".into()) }),
+        ..Session::default()
+    };
+    session.turns = vec![Turn {
+        index: 1,
+        status: TurnStatus::Completed,
+        started_at: at,
+        ended_at: Some(at + 30_000),
+        prompt: Some("Run the audit workflow".into()),
+        items: vec![
+            line("Run the audit workflow"),
+            Item::WorkflowRun { run: WorkflowRun {
+                run_id: "run-audit".into(),
+                name: "audit".into(),
+                status: WorkflowRunStatus::Completed,
+                members: vec![
+                    WorkflowMember { seq: 1, label: "scan-store".into(), phase: Some("collect".into()), child_id: "child-1".into(), status: WorkflowRunStatus::Completed },
+                    WorkflowMember { seq: 2, label: "check-indexes".into(), phase: Some("collect".into()), child_id: "child-2".into(), status: WorkflowRunStatus::Completed },
+                    WorkflowMember { seq: 3, label: "summarize".into(), phase: Some("report".into()), child_id: "child-3".into(), status: WorkflowRunStatus::Failed },
+                ],
+            }},
+            assistant("The audit collected both stores; the summary agent failed.", None, at + 20_000),
+        ],
+        ..Turn::default()
+    }];
+    session
+}
+
 /// A finished session with a two-turn review.
 pub fn chat() -> Session {
     let at = 1_796_765_926_000;

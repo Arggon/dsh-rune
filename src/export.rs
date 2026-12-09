@@ -68,6 +68,14 @@ fn render_turn(turn: &Turn, out: &mut String) {
                     out.push_str(&format!("**Error:** {error}\n\n"));
                 }
             }
+            Item::WorkflowRun { run } => {
+                out.push_str(&format!("#### Workflow `{}` ({})\n\n", run.name, run.status.label()));
+                for member in &run.members {
+                    let phase = member.phase.as_deref().unwrap_or("-");
+                    out.push_str(&format!("- {} · {} · {} · {}\n", member.label, phase, member.child_id, member.status.label()));
+                }
+                out.push('\n');
+            }
             Item::Notice { text, .. } | Item::Attempt { text } => {
                 out.push_str(&format!("> {}\n\n", text.trim()));
             }
