@@ -105,6 +105,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd`（支持多帧 zstd），并通过与实时
   运行时相同的事件归约器重放。打开已有会话后发送消息会先执行 resume。侧栏支持搜索、固定、
   本地归档、未读标记、重命名、Markdown 与持久化归档导出，以及右键菜单。
+- **深链接。** 使用 `dsh-rune --session <id>` 或 `dsh-rune dsh://session/<id>` 启动；历史扫描
+  完成后会直接打开该持久化会话。
   可在最近完成的轮次处分叉会话。
 - **实时轮次。** 提示词、排队输入、步骤活动、工具调用与结果、推理、token 用量、重试、上下文
   压缩、命令、子代理通知，以及轮次失败。已完成回复提供 Copy 与 Helpful / Not helpful

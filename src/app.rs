@@ -495,6 +495,8 @@ pub struct App {
     /// Whether a PR review submission is running.
     pub pr_review_busy: bool,
     pr_review_rx: Option<mpsc::Receiver<Result<(), String>>>,
+    /// Session requested by a `dsh://session/...` launch link.
+    pending_session: Option<String>,
     /// Sessions opened earlier in this process.
     pub saved: Vec<Session>,
     /// Composer buffer.
@@ -799,6 +801,7 @@ impl Default for App {
             pr_review_body: TextEdit::new(""),
             pr_review_busy: false,
             pr_review_rx: None,
+            pending_session: None,
             saved: Vec::new(),
             draft: TextEdit::new(""),
             scheme: ColorScheme::Auto,
@@ -1075,6 +1078,33 @@ impl App {
                     wake();
                 }
             });
+    }
+
+    /// Open a `dsh://session/<id>` launch link once the history scan reaches it.
+    pub fn open_deep_link(&mut self, link: &str) {
+        let id = link
+            .strip_prefix("dsh://session/")
+            .or_else(|| link.strip_prefix("dsh://sessions/"))
+            .unwrap_or(link)
+            .trim();
+        if id.is_empty() {
+            return;
+        }
+        self.pending_session = Some(id.to_string());
+        self.try_open_pending_session();
+    }
+
+    fn try_open_pending_session(&mut self) {
+        let Some(id) = self.pending_session.clone() else {
+            return;
+        };
+        if let Some(index) = self.history.iter().position(|summary| summary.id == id) {
+            self.pending_session = None;
+            self.open_history(index);
+        } else if let Some(index) = self.saved.iter().position(|session| session.id == id) {
+            self.pending_session = None;
+            self.open_saved(index);
+        }
     }
 
     /// Load one persisted session on a worker thread.
@@ -3123,6 +3153,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                             self.open_history(index);
                         }
                     }
+                    self.try_open_pending_session();
                     changed = true;
                 }
                 HistoryEvent::Loaded(session) => {

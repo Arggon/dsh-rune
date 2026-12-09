@@ -41,6 +41,22 @@ pub fn view(app: &App, cx: &mut rune::Cx<App>) -> rune::El {
     crate::ui::shell::view(app, &theme, width, show_sidebar)
 }
 
+/// Session link from the process arguments.
+///
+/// Accepts `dsh://session/<id>`, `dsh://sessions/<id>`, and `--session <id>`.
+pub fn launch_link() -> Option<String> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--session" {
+            return args.next().filter(|id| !id.is_empty());
+        }
+        if arg.starts_with("dsh://session/") || arg.starts_with("dsh://sessions/") {
+            return Some(arg);
+        }
+    }
+    None
+}
+
 /// Keyboard commands that are not owned by a focused control.
 pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
     if event.is_command('n') {

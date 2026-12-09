@@ -38,6 +38,9 @@ fn setup(app: &mut App, waker: Waker) {
     if !entry::is_headless_run() {
         app.start_runtime();
         app.start_history();
+        if let Some(link) = entry::launch_link() {
+            app.open_deep_link(&link);
+        }
         app.refresh_panels();
     }
 }

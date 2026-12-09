@@ -109,6 +109,8 @@ This is a community client, not an official DeepSeek product. See
   reducer the live runtime uses. Opening a persisted session and sending resumes it first.
   The rail supports search, pinning, local archive, unread marks, renaming, Markdown and
   persisted-archive export, forking at the latest completed turn, and a right-click menu.
+- **Deep links.** Launch with `dsh-rune --session <id>` or `dsh-rune dsh://session/<id>`;
+  once the history scan finishes, that persisted session opens directly.
 - **Live turns.** Prompt, queued input, step activity, tool calls and results, reasoning,
   token usage, retries, compactions, commands, subagent notices, and turn-end failures.
   Completed replies expose Copy and Helpful / Not helpful actions; ratings are stored in the
