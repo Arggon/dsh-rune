@@ -108,7 +108,8 @@ This is a community client, not an official DeepSeek product. See
   decoded on a worker thread (multi-frame zstd included) and replayed through the same event
   reducer the live runtime uses. Opening a persisted session and sending resumes it first.
   The rail supports search, pinning, local archive, unread marks, renaming, Markdown and
-  persisted-archive export, forking at the latest completed turn, and a right-click menu.
+  persisted-archive export, forking at the latest completed turn, and a right-click menu that can
+  open a saved session in a separate Rune window.
 - **Deep links.** Launch with `dsh-rune --session <id>` or `dsh-rune dsh://session/<id>`;
   once the history scan finishes, that persisted session opens directly. General registers Rune as
   the desktop `x-scheme-handler/dsh` through a `.desktop` entry and `xdg-mime`.

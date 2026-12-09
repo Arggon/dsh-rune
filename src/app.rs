@@ -1129,6 +1129,20 @@ impl App {
             });
     }
 
+
+    /// Open one persisted session in a separate Rune process.
+    pub fn open_session_window(&mut self, id: &str) {
+        if id.is_empty() {
+            return;
+        }
+        if let Ok(executable) = std::env::current_exe() {
+            let _ = std::process::Command::new(executable)
+                .arg("--session")
+                .arg(id)
+                .spawn();
+        }
+    }
+
     /// Toggle a session pin.
     pub fn toggle_session_pin(&mut self, id: &str) {
         self.session_state.toggle_pin(id);

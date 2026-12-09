@@ -147,7 +147,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 111 | Microphone access | n/a | Yes | No | D3 |
 | 112 | DevTools and diagnostics | n/a | Yes | No | D2 |
 | 113 | System tray and OS notifications | n/a | Yes | No | D1 |
-| 114 | Multi-window support | n/a | Partial | No | D3 |
+| 114 | Multi-window support | n/a | Partial | Partial | D3 |
 
 ## Cross-cutting
 

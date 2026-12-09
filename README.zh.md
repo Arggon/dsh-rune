@@ -104,7 +104,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **磁盘上的会话。** 在后台线程解码
   `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd`（支持多帧 zstd），并通过与实时
   运行时相同的事件归约器重放。打开已有会话后发送消息会先执行 resume。侧栏支持搜索、固定、
-  本地归档、未读标记、重命名、Markdown 与持久化归档导出，以及右键菜单。
+  本地归档、未读标记、重命名、Markdown 与持久化归档导出，以及右键菜单；菜单可在独立的
+  Rune 窗口中打开已保存会话。
 - **深链接。** 使用 `dsh-rune --session <id>` 或 `dsh-rune dsh://session/<id>` 启动；历史扫描
   完成后会直接打开该持久化会话。General 会通过 `.desktop` 条目与 `xdg-mime` 将 Rune 注册为
   桌面 `x-scheme-handler/dsh`。

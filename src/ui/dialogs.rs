@@ -70,6 +70,13 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
             },
         ),
     );
+    let window_id = id.to_string();
+    body = body.child(
+        button(t, "Open in new window", false, false).on_press(move |app: &mut App| {
+            app.open_session_window(&window_id);
+            app.overlay = Overlay::None;
+        }),
+    );
     if active {
         body = body.child(
             button(t, "Fork session", false, false).on_press_tx(
