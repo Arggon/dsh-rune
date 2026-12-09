@@ -235,6 +235,8 @@ pub(super) fn plan_with_origin(method: &str, params: &Value, origin: &str) -> Pl
         "presets/select" => Plan::Shaped { endpoint: "agentPresets/select".to_owned(), args: json!({ "agentId": text_field(params, "sessionId"), "agentPreset": text_field(params, "agentPreset") }), shape: Shape::PresetSelection },
         "presets/read" => Plan::Unary { endpoint: "agentPresets/read".to_owned(), args: json!({ "agentPreset": text_field(params, "agentPreset") }) },
         "settings/describe" => Plan::Unary { endpoint: "settings/describe".to_owned(), args: json!({}) },
+        "productAnalytics/enabled" => Plan::Shaped { endpoint: "productAnalytics/enabled".to_owned(), args: json!({}), shape: Shape::Wrap { key: "enabled" } },
+        "productAnalytics/report" => Plan::Unary { endpoint: "productAnalytics/report".to_owned(), args: json!({ "event": params.get("event").cloned().unwrap_or_else(|| json!({})) }) },
         "settings/mutate" => Plan::Unary { endpoint: "settings/mutate".to_owned(), args: params.clone() },
         "credentials/describe" => Plan::Shaped { endpoint: "credentials/describe".to_owned(), args: json!({ "refs": params.get("refs").cloned().unwrap_or_else(|| json!([])) }), shape: Shape::Wrap { key: "credentials" } },
         "credentials/set" => Plan::Unary { endpoint: "credentials/set".to_owned(), args: json!({ "ref": text_field(params, "ref"), "value": text_field(params, "value") }) },
@@ -519,6 +521,18 @@ mod tests {
         assert_eq!(
             plan("skills/list", &json!({ "sessionId": "s1" })),
             Plan::Unary { endpoint: "skills/list".to_owned(), args: json!({ "request": { "sessionId": "s1" } }) }
+        );
+    }
+
+    #[test]
+    fn maps_product_analytics_policy_and_report() {
+        assert_eq!(
+            plan("productAnalytics/enabled", &json!({})),
+            Plan::Shaped { endpoint: "productAnalytics/enabled".to_owned(), args: json!({}), shape: Shape::Wrap { key: "enabled" } }
+        );
+        assert_eq!(
+            plan("productAnalytics/report", &json!({ "event": { "eventName": "desktop_app_launch", "attributes": {}, "timestamp": 1 } })),
+            Plan::Unary { endpoint: "productAnalytics/report".to_owned(), args: json!({ "event": { "eventName": "desktop_app_launch", "attributes": {}, "timestamp": 1 } }) }
         );
     }
 

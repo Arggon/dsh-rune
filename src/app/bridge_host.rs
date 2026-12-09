@@ -380,6 +380,11 @@ impl App {
             }
             return Ok(true);
         }
+        if Some(id) == self.analytics_enabled_request {
+            self.analytics_enabled_request = None;
+            self.fold_analytics_policy(&result);
+            return Ok(true);
+        }
         if Some(id) == self.settings_describe_request {
             self.settings_describe_request = None;
             match result {

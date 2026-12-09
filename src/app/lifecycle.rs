@@ -126,6 +126,8 @@ impl App {
 
     /// Start the SDK runtime (called from `setup`, never from the view).
     pub fn start_runtime(&mut self) {
+        self.analytics = super::analytics::AnalyticsGate::default();
+        self.analytics_enabled_request = None;
         let Some(wake) = self.wake.clone() else {
             self.phase = RuntimePhase::Failed {
                 message: "No UI waker was installed".into(),

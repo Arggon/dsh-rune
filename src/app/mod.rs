@@ -1,6 +1,7 @@
 //! Application state, runtime wiring, and the view entry point.
 
 mod actions;
+mod analytics;
 mod bridge;
 mod bridge_host;
 mod bridge_session;

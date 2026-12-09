@@ -27,6 +27,7 @@ impl App {
                     self.session.status = RunStatus::Idle;
                 }
                 self.request_host_state();
+                self.request_analytics_policy();
                 if self.remote_list_pending && self.remote_origin.is_some() {
                     self.request_session_list();
                 }

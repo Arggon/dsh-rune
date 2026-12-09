@@ -9,6 +9,20 @@ impl Bridge {
     }
 
 
+    /// Read the Host product-analytics collection policy snapshot.
+    pub fn product_analytics_enabled(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "productAnalytics/enabled", json!({}));
+        id
+    }
+
+    /// Report one gated product event to Host intake.
+    pub fn product_analytics_report(&self, event: &Value) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "productAnalytics/report", json!({ "event": event }));
+        id
+    }
+
     /// List configured plugin market indexes.
     pub fn market_indexes(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

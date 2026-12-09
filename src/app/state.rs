@@ -427,6 +427,10 @@ pub struct App {
     pub(super) schedule_catalog_request: Option<u64>,
     /// A schedule change landed while a catalog request was in flight; refetch when it lands.
     pub(super) schedule_refresh_pending: bool,
+    /// Product-analytics collection gate for this runtime startup.
+    pub(super) analytics: super::analytics::AnalyticsGate,
+    /// In-flight productAnalytics/enabled request id.
+    pub(super) analytics_enabled_request: Option<u64>,
     /// A busy-Enter steer is armed for the prompt now being dispatched.
     pub(super) busy_enter_steer_pending: bool,
     pub(super) schedule_action_request: Option<u64>,
@@ -720,6 +724,8 @@ impl Default for App {
             settings_save_request: None,
             schedule_catalog_request: None,
             schedule_refresh_pending: false,
+            analytics: super::analytics::AnalyticsGate::default(),
+            analytics_enabled_request: None,
             busy_enter_steer_pending: false,
             schedule_action_request: None,
             schedule_create_request: None,
