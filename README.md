@@ -54,9 +54,9 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Workspace files and preview](docs/inspector.png) | ![Git, subagents, tasks, and jobs](docs/environment.png) | ![Composer actions](docs/actions.png) |
 
-| Terminal | Settings |
-| --- | --- |
-| ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) |
+| Terminal | Settings | Plugin configuration |
+| --- | --- | --- |
+| ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Generated plugin settings form](docs/settings-config.png) |
 
 | Profile patch | Add connector |
 | --- | --- |
@@ -140,6 +140,7 @@ by `pnpm` in the profile and require the runtime restart the client performs.
 
 This wave moves the session surface closer to the Web GUI while keeping the native client
 model. It is not full parity yet; the table records what is native and what still needs work.
+The living, complete checklist is [docs/parity.md](docs/parity.md).
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
@@ -151,9 +152,9 @@ model. It is not full parity yet; the table records what is native and what stil
 | Actions | Model, Plan, Compact, Goal, Permission, Settings | Session export archive |
 | Terminal | Interactive PTY in the inspector | Colors, copy/paste, scrollback |
 | Connectors and MCP | Configured inventory, add form, profile patch install | Host connector API, OAuth |
-| Plugin configuration | Enable/disable overrides and raw patch editing | Structured per-plugin forms |
+| Plugin configuration | Generated forms over `settings/describe` and `settings/mutate`, plus raw patch editing | Array/dict editors and field reset |
 | GitHub code review | Local hunks and review pane | Change requests through a forge provider |
-| Settings | General, models, permissions, plugins, runtime, profile | Account, remote connection |
+| Settings | General, models, permissions, plugins, configuration forms, runtime, profile | Account, remote connection |
 
 The Web GUI talks to the Host's Typert gateway and WebSocket API and mounts dozens of client
 packages; the SDK profile exposes the agent loop, session logs, and a smaller image of the
@@ -224,6 +225,7 @@ shown in the transcript with actionable copy; the raw provider detail is not hid
 | `Ctrl+I` | Toggle the inspector |
 | `Ctrl+K` | Actions menu |
 | `Ctrl+Shift+C` | Chat tab |
+| `Ctrl+Shift+F` | Plugin configuration forms |
 | `Ctrl+Shift+T` | Trajectory tab |
 | `Ctrl+Shift+S` | Statistics tab |
 | `Ctrl+Shift+X` | Terminal tab |

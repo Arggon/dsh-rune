@@ -1,6 +1,6 @@
 //! Application state, runtime wiring, and the view entry point.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -104,6 +104,8 @@ pub enum SettingsTab {
     Permissions,
     /// Profile plugin summary.
     Plugins,
+    /// Host plugin configuration forms.
+    Config,
     /// Runtime and launch details.
     Runtime,
     /// Profile patch and connectors.
@@ -118,6 +120,7 @@ impl SettingsTab {
             Self::Models => "Models",
             Self::Permissions => "Permissions",
             Self::Plugins => "Plugins",
+            Self::Config => "Config",
             Self::Runtime => "Runtime",
             Self::Profile => "Profile",
         }
@@ -476,6 +479,16 @@ pub struct App {
     pub sdk_bundles: Option<Vec<crate::host_state::SdkBundle>>,
     /// Agent preset roster returned by the SDK host methods.
     pub sdk_presets: Option<Vec<crate::host_state::SdkPreset>>,
+    /// Redacted settings namespaces from the Host settings controller.
+    pub settings_namespaces: Option<Vec<crate::settings_form::SettingsNamespace>>,
+    /// Selected namespace index.
+    pub settings_selected: usize,
+    /// Field drafts keyed by namespace and path.
+    pub settings_edits: BTreeMap<String, TextEdit>,
+    /// Settings load or save error.
+    pub settings_error: Option<String>,
+    /// Whether a settings write is in flight.
+    pub settings_busy: bool,
     plugins_request: Option<u64>,
     connectors_request: Option<u64>,
     bundles_request: Option<u64>,
@@ -488,6 +501,8 @@ pub struct App {
     connector_auth_request: Option<u64>,
     connector_auth_cancel_request: Option<u64>,
     connector_signout_request: Option<u64>,
+    settings_describe_request: Option<u64>,
+    settings_save_request: Option<u64>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.
@@ -577,6 +592,11 @@ impl Default for App {
             sdk_connectors: None,
             sdk_bundles: None,
             sdk_presets: None,
+            settings_namespaces: None,
+            settings_selected: 0,
+            settings_edits: BTreeMap::new(),
+            settings_error: None,
+            settings_busy: false,
             plugins_request: None,
             connectors_request: None,
             bundles_request: None,
@@ -589,6 +609,8 @@ impl Default for App {
             connector_auth_request: None,
             connector_auth_cancel_request: None,
             connector_signout_request: None,
+            settings_describe_request: None,
+            settings_save_request: None,
             connector_auth: None,
             profile_draft: TextEdit::new(""),
             profile_error: None,
@@ -884,6 +906,93 @@ impl App {
         }
         if let Some(bridge) = &self.bridge {
             self.bundle_toggle_request = Some(bridge.set_bundle_enabled(name, enabled));
+        }
+    }
+
+    /// Request the Host's redacted settings namespaces.
+    pub fn request_settings(&mut self) {
+        if !self.phase.is_ready() || self.settings_describe_request.is_some() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.settings_describe_request = Some(bridge.settings_describe());
+            self.settings_error = None;
+        }
+    }
+
+    /// Whether a settings describe request is in flight.
+    pub fn settings_loading(&self) -> bool {
+        self.settings_describe_request.is_some()
+    }
+
+    /// Select one settings namespace and seed its field drafts.
+    pub fn select_settings(&mut self, index: usize) {
+        self.settings_selected = index;
+        self.seed_settings_edits();
+        self.settings_error = None;
+    }
+
+    fn seed_settings_edits(&mut self) {
+        self.settings_edits.clear();
+        let Some(namespace) = self
+            .settings_namespaces
+            .as_ref()
+            .and_then(|rows| rows.get(self.settings_selected))
+        else {
+            return;
+        };
+        let drafts = crate::settings_form::fields(namespace)
+            .into_iter()
+            .map(|field| {
+                (
+                    field.key.clone(),
+                    TextEdit::new(&crate::settings_form::edit_text(&field.value)),
+                )
+            })
+            .collect::<Vec<_>>();
+        self.settings_edits.extend(drafts);
+    }
+
+    /// Apply the changed field drafts to the selected namespace.
+    pub fn save_settings(&mut self, tx: &mut Tx) {
+        let Some(namespace) = self
+            .settings_namespaces
+            .as_ref()
+            .and_then(|rows| rows.get(self.settings_selected))
+        else {
+            return;
+        };
+        let mut ops = Vec::new();
+        for field in crate::settings_form::fields(namespace) {
+            let Some(draft) = self
+                .settings_edits
+                .get(&field.key)
+                .map(|edit| edit.text.clone())
+            else {
+                continue;
+            };
+            if !field.secret && draft == crate::settings_form::edit_text(&field.value) {
+                continue;
+            }
+            match crate::settings_form::set_op(&field, &draft) {
+                Ok(Some(op)) => ops.push(op),
+                Ok(None) => {}
+                Err(error) => {
+                    self.settings_error = Some(error);
+                    return;
+                }
+            }
+        }
+        if ops.is_empty() {
+            self.notify("No settings changes to save", tx);
+            return;
+        }
+        let ns = namespace.ns.clone();
+        let revision = namespace.revision;
+        if let Some(bridge) = &self.bridge {
+            self.settings_save_request = Some(bridge.settings_mutate(&ns, &ops, revision));
+            self.settings_busy = true;
+            self.settings_error = None;
         }
     }
 
@@ -1590,6 +1699,9 @@ impl App {
                     self.session.status = RunStatus::Idle;
                 }
                 self.request_host_state();
+                if self.settings_tab == SettingsTab::Config {
+                    self.request_settings();
+                }
                 tx.focus("composer", true);
                 tx.instant();
                 true
@@ -1870,6 +1982,51 @@ impl App {
                             self.refresh_panels();
                         }
                         Err(error) => self.notify(format!("Connector sign-out · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.settings_describe_request {
+                    self.settings_describe_request = None;
+                    match result {
+                        Ok(value) => match crate::settings_form::parse_describe(&value) {
+                            Ok(rows) => {
+                                self.settings_namespaces = Some(rows);
+                                self.settings_selected = 0;
+                                self.seed_settings_edits();
+                                self.settings_error = None;
+                            }
+                            Err(error) => self.settings_error = Some(error),
+                        },
+                        Err(error) => {
+                            self.settings_error =
+                                Some(format!("Plugin settings · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.settings_save_request {
+                    self.settings_save_request = None;
+                    self.settings_busy = false;
+                    match result {
+                        Ok(value) => match crate::settings_form::parse_namespace(&value) {
+                            Some(namespace) => {
+                                if let Some(rows) = &mut self.settings_namespaces {
+                                    if let Some(row) = rows.get_mut(self.settings_selected) {
+                                        *row = namespace;
+                                    }
+                                }
+                                self.seed_settings_edits();
+                                self.settings_error = None;
+                                self.notify("Plugin settings saved", tx);
+                            }
+                            None => {
+                                self.settings_error =
+                                    Some("settings/mutate returned no namespace".into());
+                            }
+                        },
+                        Err(error) => {
+                            self.settings_error = Some(format!("Save settings · {error}"));
+                        }
                     }
                     return true;
                 }

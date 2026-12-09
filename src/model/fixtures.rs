@@ -2,6 +2,7 @@
 
 use crate::app::{ApprovalRequest, Question, QuestionOption, QuestionRequest};
 use crate::model::session::{Item, Route, RunStatus, Session, ToolStatus, Turn, TurnStatus, Usage};
+use serde_json::json;
 
 fn line(text: impl Into<String>) -> Item {
     Item::User {
@@ -697,6 +698,67 @@ pub fn sdk_presets() -> Vec<crate::host_state::SdkPreset> {
             name: Some("Minimal".into()),
             description: Some("Smallest useful composition".into()),
             broken: None,
+        },
+    ]
+}
+
+/// Sample settings namespaces for the configuration scene.
+pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
+    vec![
+        crate::settings_form::SettingsNamespace {
+            ns: "ui-settings".into(),
+            revision: 4,
+            value: json!({"mode": "one", "showLineNumbers": true}),
+            secrets: vec![crate::settings_form::SecretSlot {
+                path: vec!["apiKey".into()],
+                set: true,
+            }],
+            schema: json!({
+                "uid": 1,
+                "refs": {
+                    "1": {
+                        "type": "object",
+                        "dict": {
+                            "mode": {
+                                "type": "union",
+                                "list": [
+                                    {"type": "const", "value": "one"},
+                                    {"type": "const", "value": "two"}
+                                ],
+                                "meta": {"description": "Theme profile"}
+                            },
+                            "showLineNumbers": {
+                                "type": "boolean",
+                                "meta": {"description": "Show line numbers in code blocks"}
+                            },
+                            "apiKey": {
+                                "type": "string",
+                                "meta": {"role": "secret", "description": "Provider key"}
+                            }
+                        }
+                    }
+                }
+            }),
+        },
+        crate::settings_form::SettingsNamespace {
+            ns: "shell".into(),
+            revision: 1,
+            value: json!({"timeoutMs": 120000}),
+            secrets: vec![],
+            schema: json!({
+                "uid": 2,
+                "refs": {
+                    "2": {
+                        "type": "object",
+                        "dict": {
+                            "timeoutMs": {
+                                "type": "number",
+                                "meta": {"description": "Command timeout in milliseconds"}
+                            }
+                        }
+                    }
+                }
+            }),
         },
     ]
 }

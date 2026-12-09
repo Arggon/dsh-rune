@@ -4,7 +4,7 @@ use crate::app::{App, Overlay};
 use crate::model::ColorScheme;
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
-use rune::{Cursor, El, col, el, row, text};
+use rune::{Cursor, El, ScrollSpec, TextEdit, col, el, row, text};
 use rune_kit::Dialog;
 
 /// Mount the Settings dialog into the root layer.
@@ -21,6 +21,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::Models,
         crate::app::SettingsTab::Permissions,
         crate::app::SettingsTab::Plugins,
+        crate::app::SettingsTab::Config,
         crate::app::SettingsTab::Runtime,
         crate::app::SettingsTab::Profile,
     ] {
@@ -32,6 +33,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::Models => settings_models(app, t),
         crate::app::SettingsTab::Permissions => settings_permissions(app, t),
         crate::app::SettingsTab::Plugins => settings_plugins(app, t),
+        crate::app::SettingsTab::Config => settings_config(app, t),
         crate::app::SettingsTab::Runtime => settings_runtime(app, t),
         crate::app::SettingsTab::Profile => settings_profile(app, t),
     };
@@ -81,7 +83,12 @@ fn settings_tab_button(
         .label(tab.label())
         .focusable(true)
         .press_on_return()
-        .on_press(move |app: &mut App| app.settings_tab = tab)
+        .on_press(move |app: &mut App| {
+            app.settings_tab = tab;
+            if tab == crate::app::SettingsTab::Config {
+                app.request_settings();
+            }
+        })
         .child(
             text(tab.label())
                 .font(if active { FONT_UI_MED } else { FONT_UI })
@@ -354,6 +361,212 @@ fn settings_plugins(app: &App, t: &Theme) -> El {
             app.overlay = Overlay::None;
         }),
     )
+}
+
+fn settings_config(app: &App, t: &Theme) -> El {
+    let mut page = col().w_full().gap(10.0);
+    if let Some(error) = &app.settings_error {
+        page = page.child(
+            text(error.clone())
+                .font(FONT_SMALL)
+                .color(t.danger)
+                .wrap(),
+        );
+    }
+    let Some(rows) = &app.settings_namespaces else {
+        return page.child(
+            text(if app.settings_loading() {
+                "Loading plugin settings…"
+            } else {
+                "Open this page after the runtime is ready."
+            })
+            .font(FONT_SMALL)
+            .color(t.text_faint),
+        );
+    };
+    if rows.is_empty() {
+        return page.child(
+            text("No plugin entries expose configurable volatile fields.")
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        );
+    }
+    let index = app.settings_selected.min(rows.len() - 1);
+    let namespace = &rows[index];
+    let count = rows.len();
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                button(t, "Previous", false, false)
+                    .disabled(index == 0)
+                    .on_press(move |app: &mut App| {
+                        app.select_settings(index.saturating_sub(1));
+                    }),
+            )
+            .child(
+                text(namespace.ns.clone())
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                text(format!("{} of {count}", index + 1))
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint),
+            )
+            .child(
+                button(t, "Next", false, false)
+                    .disabled(index + 1 >= count)
+                    .on_press(move |app: &mut App| {
+                        app.select_settings((index + 1).min(count - 1));
+                    }),
+            ),
+    );
+    page = page.child(
+        text(format!(
+            "Revision {} · values are the redacted effective configuration",
+            namespace.revision
+        ))
+        .font(FONT_CAPTION)
+        .color(t.text_faint),
+    );
+    let fields = crate::settings_form::fields(namespace);
+    let mut form = col()
+        .w_full()
+        .gap(10.0)
+        .scroll(ScrollSpec::default())
+        .max_h(440.0);
+    for field in &fields {
+        form = form.child(settings_field_row(app, t, field));
+    }
+    if fields.is_empty() {
+        form = form.child(
+            text("This entry has no editable fields.")
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        );
+    }
+    page = page.child(form);
+    page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(
+                button(t, "Reload", false, false)
+                    .on_press(|app: &mut App| {
+                        app.settings_namespaces = None;
+                        app.request_settings();
+                    }),
+            )
+            .child(
+                button(t, "Save changes", true, app.settings_busy)
+                    .disabled(app.settings_busy)
+                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                        app.save_settings(tx);
+                    }),
+            ),
+    )
+}
+
+fn settings_field_row(
+    app: &App,
+    t: &Theme,
+    field: &crate::settings_form::SettingsField,
+) -> El {
+    let key = field.key.clone();
+    let Some(edit) = app.settings_edits.get(&key) else {
+        return el();
+    };
+    let draft = edit.text.clone();
+    let mut body = col().w_full().gap(4.0);
+    let mut heading = row().w_full().gap(6.0).center_y().child(
+        text(field.label.clone())
+            .font(FONT_UI)
+            .color(t.text)
+            .grow(1.0),
+    );
+    if field.required {
+        heading = heading.child(text("Required").font(FONT_CAPTION).color(t.warning));
+    }
+    if field.secret {
+        heading = heading.child(
+            text(if field.secret_set { "Stored" } else { "Not set" })
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
+    body = body.child(heading);
+    if let Some(description) = &field.description {
+        body = body.child(
+            text(description.clone())
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .wrap(),
+        );
+    }
+    let control: El = match &field.kind {
+        crate::settings_form::FieldKind::Boolean => {
+            let on = draft == "true";
+            let toggle_key = key.clone();
+            row().w_full().child(
+                button(t, if on { "On" } else { "Off" }, on, false).on_press(
+                    move |app: &mut App| {
+                        if let Some(edit) = app.settings_edits.get_mut(&toggle_key) {
+                            *edit = TextEdit::new(if on { "false" } else { "true" });
+                        }
+                    },
+                ),
+            )
+        }
+        crate::settings_form::FieldKind::Enum(options) => {
+            let mut choices = row().w_full().gap(4.0);
+            for option in options {
+                let selected = &draft == option;
+                let option_key = key.clone();
+                let value = option.clone();
+                choices = choices.child(
+                    button(t, option, selected, false).on_press(move |app: &mut App| {
+                        if let Some(edit) = app.settings_edits.get_mut(&option_key) {
+                            *edit = TextEdit::new(&value);
+                        }
+                    }),
+                );
+            }
+            choices
+        }
+        _ => {
+            let input_key = key.clone();
+            let placeholder = if field.secret {
+                if field.secret_set {
+                    "Leave blank to keep the stored value"
+                } else {
+                    "Enter a value"
+                }
+            } else if matches!(field.kind, crate::settings_form::FieldKind::Json) {
+                "JSON value"
+            } else {
+                ""
+            };
+            rune::text_input(edit, FONT_UI)
+                .key(format!("settings-field-{key}"))
+                .label(field.label.clone())
+                .placeholder(placeholder, t.text_faint)
+                .color(t.text)
+                .caret(t.accent, t.selected)
+                .padding(8.0)
+                .w_full()
+                .on_edit(move |app: &mut App| {
+                    app.settings_edits
+                        .get_mut(&input_key)
+                        .expect("seeded settings field")
+                })
+        }
+    };
+    body = body.child(control);
+    body
 }
 
 fn settings_runtime(app: &App, t: &Theme) -> El {

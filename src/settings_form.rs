@@ -1,0 +1,370 @@
+//! Host settings descriptors projected into a native form model.
+
+use serde_json::{Map, Value, json};
+
+/// One redacted settings namespace from `settings/describe`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingsNamespace {
+    /// Profile entry id.
+    pub ns: String,
+    /// Monotonic revision a write must name.
+    pub revision: u64,
+    /// Redacted resolved value.
+    pub value: Value,
+    /// Schema-declared secret slots.
+    pub secrets: Vec<SecretSlot>,
+    /// Serialized schemastery envelope.
+    pub schema: Value,
+}
+
+/// One schema-declared secret position.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecretSlot {
+    /// Path from the section root.
+    pub path: Vec<String>,
+    /// Whether the slot currently holds a value.
+    pub set: bool,
+}
+
+/// The control a field renders.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldKind {
+    /// Free text.
+    Text,
+    /// Numeric text.
+    Number,
+    /// Boolean toggle.
+    Boolean,
+    /// One of a fixed set of strings.
+    Enum(Vec<String>),
+    /// JSON object or array rendered as text.
+    Json,
+}
+
+/// One editable leaf of a namespace.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingsField {
+    /// Stable key (`ns` plus path).
+    pub key: String,
+    /// Path from the section root.
+    pub path: Vec<String>,
+    /// Display label.
+    pub label: String,
+    /// Schema description.
+    pub description: Option<String>,
+    /// Control to render.
+    pub kind: FieldKind,
+    /// Current resolved value.
+    pub value: Value,
+    /// Whether this is a write-only secret slot.
+    pub secret: bool,
+    /// Whether a secret currently holds a value.
+    pub secret_set: bool,
+    /// Whether the schema requires the field.
+    pub required: bool,
+}
+
+/// Parse a `settings/describe` result.
+pub fn parse_describe(value: &Value) -> Result<Vec<SettingsNamespace>, String> {
+    let rows = value
+        .get("namespaces")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "settings/describe returned no namespaces array".to_string())?;
+    let mut namespaces = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Some(ns) = row.get("ns").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(revision) = row.get("revision").and_then(Value::as_u64) else {
+            continue;
+        };
+        let secrets = row
+            .get("secrets")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| {
+                        let path = item
+                            .get("path")
+                            .and_then(Value::as_array)?
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect::<Vec<_>>();
+                        Some(SecretSlot {
+                            path,
+                            set: item.get("set").and_then(Value::as_bool).unwrap_or(false),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        namespaces.push(SettingsNamespace {
+            ns: ns.to_string(),
+            revision,
+            value: row.get("value").cloned().unwrap_or(Value::Null),
+            secrets,
+            schema: row.get("schema").cloned().unwrap_or(Value::Null),
+        });
+    }
+    Ok(namespaces)
+}
+
+/// Parse one namespace returned by `settings/mutate` or `settings/update`.
+pub fn parse_namespace(value: &Value) -> Option<SettingsNamespace> {
+    parse_describe(&json!({ "namespaces": [value] }))
+        .ok()?
+        .into_iter()
+        .next()
+}
+
+/// Flatten one namespace schema into editable leaves.
+pub fn fields(namespace: &SettingsNamespace) -> Vec<SettingsField> {
+    let Some(refs) = namespace.schema.get("refs").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let Some(root) = schema_root(&namespace.schema, refs) else {
+        return Vec::new();
+    };
+    let mut fields = Vec::new();
+    walk_object(root, refs, &namespace.value, &[], namespace, &mut fields);
+    fields
+}
+
+fn schema_root<'a>(schema: &'a Value, refs: &'a Map<String, Value>) -> Option<&'a Value> {
+    let uid = schema.get("uid")?.as_u64()?.to_string();
+    refs.get(&uid)
+}
+
+fn resolve<'a>(node: &'a Value, refs: &'a Map<String, Value>) -> &'a Value {
+    match node.as_u64() {
+        Some(uid) => refs.get(&uid.to_string()).unwrap_or(&Value::Null),
+        None => node,
+    }
+}
+
+fn walk_object(
+    node: &Value,
+    refs: &Map<String, Value>,
+    value: &Value,
+    path: &[String],
+    namespace: &SettingsNamespace,
+    out: &mut Vec<SettingsField>,
+) {
+    let Some(dict) = node.get("dict").and_then(Value::as_object) else {
+        return;
+    };
+    for (key, child) in dict {
+        let child = resolve(child, refs);
+        let mut field_path = path.to_vec();
+        field_path.push(key.clone());
+        let child_value = lookup(value, &field_path).unwrap_or(&Value::Null);
+        if child.get("type").and_then(Value::as_str) == Some("object")
+            && child.get("dict").and_then(Value::as_object).is_some_and(|dict| !dict.is_empty())
+        {
+            walk_object(child, refs, value, &field_path, namespace, out);
+            continue;
+        }
+        let secret_set = namespace
+            .secrets
+            .iter()
+            .find(|secret| secret.path == field_path)
+            .map(|secret| secret.set);
+        let secret = secret_set.is_some();
+        out.push(SettingsField {
+            key: format!("{}:{}", namespace.ns, field_path.join(".")),
+            path: field_path,
+            label: key.clone(),
+            description: child
+                .get("meta")
+                .and_then(|meta| meta.get("description"))
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            kind: kind_of(child, refs),
+            value: child_value.clone(),
+            secret,
+            secret_set: secret_set.unwrap_or(false),
+            required: child
+                .get("meta")
+                .and_then(|meta| meta.get("required"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        });
+    }
+}
+
+fn kind_of(node: &Value, refs: &Map<String, Value>) -> FieldKind {
+    match node.get("type").and_then(Value::as_str) {
+        Some("string") => FieldKind::Text,
+        Some("number") => FieldKind::Number,
+        Some("boolean") => FieldKind::Boolean,
+        Some("union") => {
+            let options = node
+                .get("list")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| {
+                            resolve(item, refs).get("value").and_then(Value::as_str)
+                        })
+                        .map(str::to_string)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            if options.is_empty() {
+                FieldKind::Json
+            } else {
+                FieldKind::Enum(options)
+            }
+        }
+        _ => FieldKind::Json,
+    }
+}
+
+fn lookup<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
+    let mut current = value;
+    for key in path {
+        current = current.get(key)?;
+    }
+    Some(current)
+}
+
+/// Render a value as the initial editor text.
+pub fn edit_text(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+/// Build a path-addressed set operation from a field draft.
+pub fn set_op(field: &SettingsField, text: &str) -> Result<Option<Value>, String> {
+    if field.secret && text.is_empty() {
+        return Ok(None);
+    }
+    let value = match field.kind {
+        FieldKind::Text => Value::String(text.to_string()),
+        FieldKind::Number => {
+            let number = text
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| format!("{} requires a number", field.label))?;
+            serde_json::Number::from_f64(number)
+                .map(Value::Number)
+                .ok_or_else(|| format!("{} requires a finite number", field.label))?
+        }
+        FieldKind::Boolean => Value::Bool(text == "true"),
+        FieldKind::Enum(_) => Value::String(text.to_string()),
+        FieldKind::Json => serde_json::from_str(text)
+            .map_err(|error| format!("{} is not valid JSON: {error}", field.label))?,
+    };
+    let mut op = Map::new();
+    op.insert("op".into(), Value::String("set".into()));
+    op.insert(
+        "path".into(),
+        Value::Array(
+            field
+                .path
+                .iter()
+                .cloned()
+                .map(Value::String)
+                .collect(),
+        ),
+    );
+    op.insert("value".into(), value);
+    Ok(Some(Value::Object(op)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn envelope() -> Value {
+        json!({
+            "uid": 1,
+            "refs": {
+                "1": {
+                    "type": "object",
+                    "dict": {
+                        "mode": {"type": "union", "list": [
+                            {"type": "const", "value": "one"},
+                            {"type": "const", "value": "two"}
+                        ], "meta": {"description": "Execution mode"}},
+                        "limit": {"type": "number", "meta": {"description": "Limit"}},
+                        "enabled": {"type": "boolean"},
+                        "nested": {"type": "object", "dict": {
+                            "name": {"type": "string"}
+                        }}
+                    }
+                }
+            }
+        })
+    }
+
+    fn namespace() -> SettingsNamespace {
+        SettingsNamespace {
+            ns: "demo".into(),
+            revision: 3,
+            value: json!({"mode": "one", "limit": 4, "enabled": true, "nested": {"name": "x"}}),
+            secrets: vec![],
+            schema: envelope(),
+        }
+    }
+
+    #[test]
+    fn flattens_objects_and_union_enums() {
+        let fields = fields(&namespace());
+        assert_eq!(fields.len(), 4);
+        let mode = fields.iter().find(|field| field.path == ["mode"]).unwrap();
+        assert_eq!(mode.kind, FieldKind::Enum(vec!["one".into(), "two".into()]));
+        assert_eq!(mode.description.as_deref(), Some("Execution mode"));
+        let name = fields.iter().find(|field| field.path == ["nested", "name"]).unwrap();
+        assert_eq!(name.kind, FieldKind::Text);
+    }
+
+    #[test]
+    fn builds_path_operations_and_rejects_bad_numbers() {
+        let fields = fields(&namespace());
+        let limit = fields.iter().find(|field| field.label == "limit").unwrap();
+        let op = set_op(limit, "7").unwrap().unwrap();
+        assert_eq!(op["path"], json!(["limit"]));
+        assert_eq!(op["value"].as_f64(), Some(7.0));
+        assert!(set_op(limit, "nope").is_err());
+    }
+
+    #[test]
+    fn parses_namespaces_and_secrets() {
+        let value = json!({"namespaces": [{
+            "ns": "demo", "revision": 2, "value": {"token": null},
+            "secrets": [{"path": ["token"], "set": true}],
+            "schema": envelope()
+        }]});
+        let rows = parse_describe(&value).unwrap();
+        assert_eq!(rows[0].revision, 2);
+        assert!(rows[0].secrets[0].set);
+    }
+
+    #[test]
+    fn resolves_numeric_schema_references() {
+        let namespace = SettingsNamespace {
+            ns: "demo".into(),
+            revision: 0,
+            value: json!({"enabled": true}),
+            secrets: vec![],
+            schema: json!({
+                "uid": 2,
+                "refs": {
+                    "1": {"type": "boolean"},
+                    "2": {"type": "object", "dict": {"enabled": 1}}
+                }
+            }),
+        };
+        let fields = fields(&namespace);
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].kind, FieldKind::Boolean);
+    }
+}

@@ -6,6 +6,8 @@
       config:
         host: 127.0.0.1
         port: 0
+    - id: settings-controller
+      name: '@deepseek-ai/dsh-api-settings-controller'
 - id: agent-preset-registry
   disabled: false
   config:

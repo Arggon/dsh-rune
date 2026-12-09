@@ -12,6 +12,7 @@ mod host_state;
 mod model;
 mod profile_config;
 mod review;
+mod settings_form;
 mod runtime;
 mod terminal;
 mod trajectory;

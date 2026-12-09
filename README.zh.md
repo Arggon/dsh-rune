@@ -51,9 +51,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- | --- | --- |
 | ![工作区文件与预览](docs/inspector.png) | ![Git、子代理、任务与后台作业](docs/environment.png) | ![输入区操作菜单](docs/actions.png) |
 
-| 终端 | 设置 |
-| --- | --- |
-| ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) |
+| 终端 | 设置 | 插件配置 |
+| --- | --- | --- |
+| ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) | ![生成的插件配置表单](docs/settings-config.png) |
 
 | Profile patch | 添加连接器 |
 | --- | --- |
@@ -125,6 +125,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 ## Web 对齐
 
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
+完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 部分与仍待完成的部分。
 
 | 界面 | DSH Rune 现状 | 下一步 |
@@ -137,9 +138,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | 操作 | Model、Plan、Compact、Goal、Permission、Settings | 会话导出归档 |
 | 终端 | 检查器内的交互式 PTY | 颜色、复制粘贴、滚动历史 |
 | 连接器与 MCP | 已配置清单、添加表单、profile patch 安装 | Host 连接器 API、OAuth |
-| 插件配置 | 启用/禁用覆盖与原始 patch 编辑 | 结构化的每插件表单 |
+| 插件配置 | 基于 `settings/describe` 与 `settings/mutate` 生成表单，并保留原始 patch 编辑 | 数组/字典编辑器与字段重置 |
 | GitHub 代码审查 | 本地 hunks 与审查面板 | 通过 forge 提供方读取变更请求 |
-| 设置 | 常规、模型、权限、插件、运行时、Profile | 账户、远程连接 |
+| 设置 | 常规、模型、权限、插件、配置表单、运行时、Profile | 账户、远程连接 |
 
 Web GUI 通过 Host 的 Typert 网关与 WebSocket API 通信，并挂载数十个客户端包；SDK profile
 只暴露 agent 循环、会话日志与 Host 的一小部分。完全对齐意味着采用该 Host 协议，或逐面
@@ -206,6 +207,7 @@ node --import tsx/esm apps/cli/src/bin.ts --profile sdk \
 | `Ctrl+I` | 显示/隐藏检查器 |
 | `Ctrl+K` | 操作菜单 |
 | `Ctrl+Shift+C` | Chat 标签 |
+| `Ctrl+Shift+F` | 插件配置表单 |
 | `Ctrl+Shift+T` | Trajectory 标签 |
 | `Ctrl+Shift+S` | Statistics 标签 |
 | `Ctrl+Shift+X` | 终端标签 |

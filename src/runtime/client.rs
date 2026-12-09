@@ -305,6 +305,24 @@ impl Bridge {
         id
     }
 
+    /// Request redacted plugin settings namespaces (`settings/describe`).
+    pub fn settings_describe(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "settings/describe", json!({}));
+        id
+    }
+
+    /// Apply path-addressed settings edits to one namespace.
+    pub fn settings_mutate(&self, ns: &str, ops: &[Value], revision: u64) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "settings/mutate",
+            json!({ "ns": ns, "ops": ops, "expectedRevision": revision }),
+        );
+        id
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {

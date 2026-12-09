@@ -64,6 +64,11 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
             't' => app.session_tab = crate::app::SessionTab::Trajectory,
             's' => app.session_tab = crate::app::SessionTab::Statistics,
             'c' => app.session_tab = crate::app::SessionTab::Chat,
+            'f' => {
+                app.settings_tab = crate::app::SettingsTab::Config;
+                app.overlay = Overlay::Settings;
+                app.request_settings();
+            }
             'i' => app.toggle_inspector(),
             'x' => {
                 app.inspector_open = true;
@@ -201,6 +206,14 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             });
             app.overlay = Overlay::ConnectorAuth;
             app.view = View::Plugins;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("settings-config", |app| {
+            app.session = fixtures::chat();
+            app.settings_namespaces = Some(fixtures::settings_namespaces());
+            app.settings_tab = crate::app::SettingsTab::Config;
+            app.select_settings(0);
+            app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;
         }),
         ("settings-models", |app| {
