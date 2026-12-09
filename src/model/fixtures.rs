@@ -824,3 +824,40 @@ pub fn question() -> QuestionRequest {
         }],
     }
 }
+
+/// Sample configured market indexes for the Discover scene.
+pub fn market_indexes() -> Vec<crate::market::MarketIndex> {
+    vec![crate::market::MarketIndex {
+        url: "https://example.com/index.json".into(),
+        title: "Community plugins".into(),
+        error: None,
+    }]
+}
+
+/// Sample market search page for the Discover scene.
+pub fn market_page() -> crate::market::MarketPage {
+    crate::market::MarketPage {
+        title: "Community plugins".into(),
+        total: 2,
+        entries: vec![
+            crate::market::MarketEntry {
+                name: "@acme/dsh-notion".into(),
+                title: "Notion tools".into(),
+                description: "Read and update Notion pages from a session.".into(),
+                version: Some("0.4.1".into()),
+                install_spec: Some("@acme/dsh-notion@0.4.1".into()),
+                status: "not-installed".into(),
+                installed_version: None,
+            },
+            crate::market::MarketEntry {
+                name: "@acme/dsh-linear".into(),
+                title: "Linear issues".into(),
+                description: "Browse and triage Linear issues.".into(),
+                version: Some("1.0.0".into()),
+                install_spec: None,
+                status: "installed".into(),
+                installed_version: Some("1.0.0".into()),
+            },
+        ],
+    }
+}

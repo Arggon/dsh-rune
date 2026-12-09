@@ -400,6 +400,32 @@ impl Bridge {
         id
     }
 
+
+    /// List configured plugin market indexes.
+    pub fn market_indexes(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "market/list-indexes", json!({}));
+        id
+    }
+
+    /// Replace configured plugin market indexes.
+    pub fn market_set_indexes(&self, urls: &[String]) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "market/set-indexes", json!({ "urls": urls }));
+        id
+    }
+
+    /// Search one configured plugin market index.
+    pub fn market_search(&self, url: &str, text: &str, offset: u64, limit: u64) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "market/search",
+            json!({ "url": url, "text": text, "offset": offset, "limit": limit }),
+        );
+        id
+    }
+
     /// Request the Host schedule catalog.
     pub fn schedule_catalog(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

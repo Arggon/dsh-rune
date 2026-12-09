@@ -82,6 +82,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Config page listing API-key presence and masked values](docs/credentials.png) |
 
+| Discover |
+| --- |
+| ![Plugin market indexes and search results](docs/discover.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -118,6 +122,10 @@ This is a community client, not an official DeepSeek product. See
 - **Bundles.** When the manager reports bundles, Plugins groups them under Bundles with
   version, description, selection state, and Select/Deselect through
   `plugins/set-bundle-enabled`. Core base and SDK-app bundles are protected.
+- **Discover.** The plugin market lists configured JSON or Git index sources through
+  `market/list-indexes`, adds one with `market/set-indexes`, and searches the selected index
+  through `market/search`. Results show title, package, default version, installation status,
+  and description; Install passes the entry's default spec to `plugins/install`.
 - **Review.** Write, edit, and apply-patch results carry their applied hunks; the review pane
   collects them per file and renders added, removed, and context lines.
 - **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The
@@ -264,6 +272,7 @@ shown in the transcript with actionable copy; the raw provider detail is not hid
 | `Ctrl+2` | Workspaces |
 | `Ctrl+3` | Automation tasks |
 | `Ctrl+4` | Plugins |
+| `Ctrl+6` | Discover |
 | `Ctrl+5` | Review changes |
 | `Ctrl+I` | Toggle the inspector |
 | `Ctrl+K` | Actions menu |

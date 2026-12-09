@@ -37,6 +37,7 @@ fn content_card(
         View::Workspaces => workspaces::view(app, t),
         View::Automation => automation::view(app, t),
         View::Plugins => plugins::view(app, t),
+        View::Discover => super::market::view(app, t),
         View::Skills => skills::view(app, t),
         View::Review => review::view(app, t),
     };

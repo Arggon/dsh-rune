@@ -79,6 +79,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![Config 页列出 API Key 是否存在及掩码值](docs/credentials.png) |
 
+| Discover |
+| --- |
+| ![插件市场索引与搜索结果](docs/discover.png) |
+
 ## 已实现
 
 - **磁盘上的会话。** 在后台线程解码
@@ -106,6 +110,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   plugin manager 时，安装与移除使用 `plugins/install` / `plugins/remove`，Enable/Disable
   使用 `plugins/set-enabled`，`plugins/list` 补充实时 fiber 阶段与只读标记。没有该
   manager 时，安装器回退到后台线程中的官方 `dsh plugin --profile sdk` 命令。
+- **Discover。** 插件市场通过 `market/list-indexes` 列出已配置的 JSON 或 Git 索引源，使用
+  `market/set-indexes` 添加索引，并通过 `market/search` 搜索选中的索引。结果显示标题、包名、
+  默认版本、安装状态与描述；Install 会把条目的默认 spec 交给 `plugins/install`。
 - **Bundles。** manager 报告 bundle 时，Plugins 会在 Bundles 分组下列出版本、描述与选择状态，
   并通过 `plugins/set-bundle-enabled` 执行 Select/Deselect。核心 base 与 sdk-app bundle 受保护。
 - **审查。** write、edit 与 apply-patch 结果携带实际应用的 hunks；审查面板按文件收集，并
@@ -243,6 +250,7 @@ node --import tsx/esm apps/cli/src/bin.ts --profile sdk \
 | `Ctrl+2` | 工作区 |
 | `Ctrl+3` | 自动化任务 |
 | `Ctrl+4` | 插件 |
+| `Ctrl+6` | Discover |
 | `Ctrl+5` | 审查变更 |
 | `Ctrl+I` | 显示/隐藏检查器 |
 | `Ctrl+K` | 操作菜单 |

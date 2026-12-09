@@ -6,6 +6,7 @@ pub mod dialogs;
 pub mod empty;
 pub mod header;
 pub mod inspector;
+pub mod market;
 pub mod panel;
 pub mod plugins;
 pub mod profile;

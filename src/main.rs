@@ -10,6 +10,7 @@ mod entry;
 mod export;
 mod history;
 mod host_state;
+mod market;
 mod model;
 mod profile_config;
 mod review;

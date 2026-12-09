@@ -103,7 +103,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 77 | Session-log upload setting | Yes | Yes | No | C2 |
 | 78 | Plugin manager: install, retry, compose | Yes | Yes | Partial | P1 |
 | 79 | Plugin versions and update checks | Yes | Yes | Partial | P1 |
-| 80 | Plugin market discovery | Yes | Yes | No | P2 |
+| 80 | Plugin market discovery | Yes | Yes | Partial | P2 |
 | 81 | Plugin recommendations | Yes | Yes | No | P2 |
 | 82 | Plugin-built pages and custom UI | Yes | Yes | No | P3 |
 | 83 | Connector catalog and official connectors | Yes | Yes | No | P4 |

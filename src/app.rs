@@ -23,6 +23,8 @@ pub enum View {
     Automation,
     /// Composed profile plugins.
     Plugins,
+    /// Configured plugin market indexes and search.
+    Discover,
     /// Host skill inventory.
     Skills,
     /// File changes announced by the active session.
@@ -37,6 +39,7 @@ impl View {
             Self::Workspaces => "Workspaces",
             Self::Automation => "Automation tasks",
             Self::Plugins => "Plugins",
+            Self::Discover => "Discover",
             Self::Skills => "Skills",
             Self::Review => "Review changes",
         }
@@ -510,6 +513,23 @@ pub struct App {
     pub updates_busy: bool,
     /// Registry check failure.
     pub updates_error: Option<String>,
+    /// Configured plugin market indexes.
+    pub market_indexes: Option<Vec<crate::market::MarketIndex>>,
+    /// Current market search page.
+    pub market_page: Option<crate::market::MarketPage>,
+    /// Selected index URL.
+    pub market_selected: Option<String>,
+    /// Market search text.
+    pub market_query: TextEdit,
+    /// New index URL draft.
+    pub market_index_draft: TextEdit,
+    /// Market failure message.
+    pub market_error: Option<String>,
+    /// Whether a market request is in flight.
+    pub market_busy: bool,
+    market_indexes_request: Option<u64>,
+    market_search_request: Option<u64>,
+    market_set_request: Option<u64>,
     /// Credential statuses by reference.
     pub credential_info: Option<BTreeMap<String, crate::host_state::CredentialStatus>>,
     /// Credential value draft.
@@ -745,6 +765,16 @@ impl Default for App {
             plugin_updates: None,
             updates_busy: false,
             updates_error: None,
+            market_indexes: None,
+            market_page: None,
+            market_selected: None,
+            market_query: TextEdit::new(""),
+            market_index_draft: TextEdit::new(""),
+            market_error: None,
+            market_busy: false,
+            market_indexes_request: None,
+            market_search_request: None,
+            market_set_request: None,
             credential_info: None,
             credential_value: TextEdit::new(""),
             credential_target: None,
@@ -1395,6 +1425,81 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 let _ = tx.send(map);
                 wake();
             });
+    }
+
+    /// Load configured plugin market indexes.
+    pub fn request_market_indexes(&mut self) {
+        if self.market_indexes_request.is_some() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.market_busy = true;
+            self.market_error = None;
+            self.market_indexes_request = Some(bridge.market_indexes());
+        }
+    }
+
+    /// Search the selected index with the current query.
+    pub fn request_market_search(&mut self) {
+        let Some(url) = self.market_selected.clone() else {
+            return;
+        };
+        if self.market_search_request.is_some() {
+            return;
+        }
+        let text = self.market_query.text.trim().to_string();
+        if let Some(bridge) = &self.bridge {
+            self.market_busy = true;
+            self.market_error = None;
+            self.market_search_request = Some(bridge.market_search(&url, &text, 0, 30));
+        }
+    }
+
+    /// Select an index and search it.
+    pub fn select_market_index(&mut self, url: &str) {
+        self.market_selected = Some(url.to_string());
+        self.request_market_search();
+    }
+
+    /// Add the drafted index URL to the configured sources.
+    pub fn add_market_index(&mut self, tx: &mut Tx) {
+        let url = self.market_index_draft.text.trim().to_string();
+        if url.is_empty() {
+            self.notify("Enter an index URL", tx);
+            return;
+        }
+        if !url.starts_with("https://") && !url.starts_with("http://") && !url.starts_with("git+") {
+            self.notify("Index URLs use https://, http://, or git+", tx);
+            return;
+        }
+        let mut urls: Vec<String> = self
+            .market_indexes
+            .as_ref()
+            .map(|indexes| indexes.iter().map(|index| index.url.clone()).collect())
+            .unwrap_or_default();
+        if urls.iter().any(|existing| existing == &url) {
+            self.notify("That index is already configured", tx);
+            return;
+        }
+        urls.push(url);
+        if let Some(bridge) = &self.bridge {
+            self.market_set_request = Some(bridge.market_set_indexes(&urls));
+            self.market_busy = true;
+        }
+    }
+
+    /// Install one market entry at its default version.
+    pub fn install_market_entry(&mut self, spec: &str, tx: &mut Tx) {
+        if self.phase.is_ready() {
+            if let Some(bridge) = &self.bridge {
+                self.plugin_install_request = Some(bridge.install_plugin(spec, true));
+                self.panel_busy = true;
+                self.plugin_busy = Some(spec.to_string());
+                self.notify(format!("Installing {spec}"), tx);
+                return;
+            }
+        }
+        self.notify("The runtime is not ready yet", tx);
     }
 
     /// Refresh workspaces, automation tasks, and the profile inventory on a worker thread.
@@ -3101,6 +3206,59 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                             self.refresh_panels();
                         }
                         Err(error) => self.notify(format!("Connector sign-out · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.market_indexes_request {
+                    self.market_indexes_request = None;
+                    self.market_busy = false;
+                    match result {
+                        Ok(value) => {
+                            let indexes = crate::market::parse_indexes(&value);
+                            let selected = self
+                                .market_selected
+                                .clone()
+                                .filter(|url| indexes.iter().any(|index| &index.url == url))
+                                .or_else(|| indexes.first().map(|index| index.url.clone()));
+                            self.market_indexes = Some(indexes);
+                            self.market_selected = selected;
+                            self.market_busy = false;
+                            if self.market_selected.is_some() {
+                                self.request_market_search();
+                            }
+                        }
+                        Err(error) => {
+                            self.market_error = Some(format!("Market indexes · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.market_search_request {
+                    self.market_search_request = None;
+                    self.market_busy = false;
+                    match result {
+                        Ok(value) => {
+                            self.market_page = Some(crate::market::parse_search(&value));
+                            self.market_error = None;
+                        }
+                        Err(error) => {
+                            self.market_error = Some(format!("Market search · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.market_set_request {
+                    self.market_set_request = None;
+                    self.market_busy = false;
+                    match result {
+                        Ok(_) => {
+                            self.market_index_draft = TextEdit::new("");
+                            self.market_indexes_request = None;
+                            self.request_market_indexes();
+                        }
+                        Err(error) => {
+                            self.market_error = Some(format!("Market index · {error}"));
+                        }
                     }
                     return true;
                 }

@@ -110,6 +110,7 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
             '2' => app.view = View::Workspaces,
             '3' => app.view = View::Automation,
             '4' => app.view = View::Plugins,
+            '6' => { app.view = View::Discover; app.request_market_indexes(); }
             '5' => app.view = View::Review,
             _ => return false,
         }
@@ -360,6 +361,14 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
                     bytes: 2_100,
                 },
             ];
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("discover", |app| {
+            app.session = fixtures::chat();
+            app.view = View::Discover;
+            app.market_indexes = Some(fixtures::market_indexes());
+            app.market_page = Some(fixtures::market_page());
+            app.market_selected = Some("https://example.com/index.json".into());
             app.phase = RuntimePhase::Idle;
         }),
         ("failed-turn", |app| {
