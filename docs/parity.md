@@ -25,8 +25,8 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 9 | Session export or archive download | Yes | Yes | Yes | — |
 | 10 | Share or public deployment link | Yes | Yes | No | S9 |
 | 11 | Live prompt streaming | Yes | Yes | Partial | S2 |
-| 12 | Markdown, tables, and syntax highlighting | Yes | Yes | Partial | S2 |
-| 13 | Code block copy and message copy | Yes | Yes | Partial | S2 |
+| 12 | Markdown, tables, and syntax highlighting | Yes | Yes | Yes | S2 |
+| 13 | Code block copy and message copy | Yes | Yes | Yes | S2 |
 | 14 | Reasoning disclosure | Yes | Yes | Yes | — |
 | 15 | Tool call tree and result inspection | Yes | Yes | Partial | S2 |
 | 16 | Approvals | Yes | Yes | Yes | — |
@@ -47,8 +47,8 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 31 | Queued prompt editing | Yes | Yes | Yes | — |
 | 32 | Context compaction controls | Yes | Yes | Partial | S3 |
 | 33 | Token, time, and cache statistics | Yes | Yes | Yes | — |
-| 34 | Session log viewer | Yes | Yes | Partial | S1 |
-| 35 | Draft persistence across navigation | Yes | Yes | Partial | S1 |
+| 34 | Session log viewer | Yes | Yes | Yes | S1 |
+| 35 | Draft persistence across navigation | Yes | Yes | Yes | S1 |
 | 36 | Desktop and system notifications | Yes | Yes | Partial | S8 |
 | 37 | Sounds and attention settings | Yes | Yes | Partial | S8 |
 | 38 | UI language switching | Yes | Yes | No | S7 |
@@ -72,14 +72,14 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 51 | File actions and save original | Yes | Yes | No | W2 |
 | 52 | Native directory picker | Yes | Yes | Yes | — |
 | 53 | Open file or directory in app | Yes | Yes | Yes | — |
-| 54 | Sidebar terminal | Yes | Yes | Partial | W4 |
+| 54 | Sidebar terminal | Yes | Yes | Yes | W4 |
 | 55 | Multiple terminal tabs | Yes | Yes | Yes | — |
 | 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Yes | — |
 | 57 | Session terminal settings | Yes | Yes | Partial | W4 |
 | 58 | Right-sidebar docking and resizing | Yes | Yes | Yes | — |
-| 59 | Floating session panel | Yes | Yes | No | W5 |
+| 59 | Floating session panel | Yes | Yes | Yes | W5 |
 | 60 | Split and dock layout customization | Yes | Yes | No | W5 |
-| 61 | Embedded document preview sidebar | Yes | Yes | No | W2 |
+| 61 | Embedded document preview sidebar | Yes | Yes | Yes | W2 |
 | 62 | Browser tabs | Yes | Yes | No | W6 |
 | 63 | Left-session tree grouping | Yes | Yes | Partial | S1 |
 | 64 | Keyboard shortcut customization | Yes | Yes | No | W7 |
@@ -136,12 +136,12 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 
 | # | Feature | Web | Desktop | Rune | Wave |
 | --- | --- | --- | --- | --- | --- |
-| 103 | Native window and quit lifecycle | n/a | Yes | Partial | D1 |
+| 103 | Native window and quit lifecycle | n/a | Yes | Yes | D1 |
 | 104 | Close-to-tray and tray menu | n/a | Yes | Yes | — |
-| 105 | Quit interruption confirmation | n/a | Yes | Partial | D1 |
+| 105 | Quit interruption confirmation | n/a | Yes | Yes | D1 |
 | 106 | About panel | n/a | Yes | Yes | — |
 | 107 | Auto-update install and restart | n/a | Yes | No | D1 |
-| 108 | CLI command install and repair | n/a | Yes | Partial | D2 |
+| 108 | CLI command install and repair | n/a | Yes | Yes | D2 |
 | 109 | Deep links (`dsh://`) | n/a | Yes | Yes | — |
 | 110 | Embedded Platform browser | n/a | Yes | No | D3 |
 | 111 | Microphone access | n/a | Yes | No | D3 |
