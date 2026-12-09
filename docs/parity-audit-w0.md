@@ -68,3 +68,31 @@ directory root. The inspector keeps its extracted-text preview as the fallback,
 and images also render inline through the image cache. Row 47 therefore closes
 to Yes under that definition; an inline rendered document pane inside the
 inspector remains the named gap if a stricter reading is required later.
+
+## Phase C PART 1 evidence: slices C1-C6
+
+These six slices were already committed when this dispatch started
+(`2911697985`.. `e5d81a874d`, on top of the Phase B end `932ee17db1` at
+75 Yes / 33 Partial / 12 No); the working tree was clean. This dispatch
+verified every slice against source, tests, and scenes, fixed two missing
+spec clauses in `5c84d63901`, and recorded the two remainders below.
+Counts right after C6: 81 Yes / 28 Partial / 11 No. Later commits on this
+branch moved the ledger to 86 Yes / 25 Partial / 9 No; those are outside
+PART 1.
+
+| Row | Status | Evidence |
+| --- | --- | --- |
+| 56 Terminal colors | Yes | `terminal.rs` `Screen` keeps `lines: Vec<String>` for copy compatibility and adds per-row color runs (fg/bg, bold/dim/italic/underline/inverse, 256-color and RGB) built from vt100 cells; `ui/inspector/terminal.rs` renders the runs. Test `parser_snapshot_retains_cell_colors_and_attrs` covers red/bold, 256-color, and RGB. `docs/terminal.png` re-snapped. |
+| 24 Workflow-run nodes | Yes | `Item::WorkflowRun` with phases/members; `model/workflow.rs` folds `tool-workflow/run-start\|agent-start\|agent-end\|run-end` keyed by `runId`; `mark_workflows_interrupted` settles open runs on an abandoned turn. Tests `workflow_events_fold_into_one_run_card` and `interrupted_turn_marks_open_workflow_interrupted`. `ui/workflow_card.rs` groups members by phase; member rows with a `childId` open that session through `App::open_session_window` (added in `5c84d63901`). No collapse toggle: members render expanded. Scene `workflow-run`, `docs/workflow-run.png`. |
+| 19 Goal bar / 18 Plan cards | Yes | `ui/shell.rs` `goal_bar` beside the todo bar: phase label, inline edit prefilled in the composer, pause/resume/clear through the one `run_slash_command` helper reusing the send/busy/queue path. `GoalRecord` gained `revision`/`blocked_reason`, parsed tolerantly. Composer Plan chip dispatches `/plan off`. Submitted-plan tail card from the `exit_plan_mode` tool arguments (title = first `#` heading) and a `PlanPreview` overlay dialog. Scenes `goal-bar`, `plan-card`, `plan-preview` with PNGs. |
+| 23 Team board | Yes | `TaskRecord` gained `description`/`ready`/`owner_name` (tolerant parse in `push_task`, ready recomputed from blockers); inspector ordering in_progress, then ready pending, then blocked pending, then completed reversed, with progress phrase and expandable owner/description. |
+| 21 Background jobs | Partial | Remainder: `JobRecord` gained `status`/`exit_code` (registered as running, settled from the payload) and the inspector shows status label, duration, and detail rows with fold/expand. Kill and live output are not implemented: they need SDK `jobs/*` methods, which C4 explicitly did not add. |
+| 15 Tool cards | Partial | Remainder: PTC nested tree. `ui/tool_card.rs` was extracted from `ui/timeline.rs` with Web-mirroring variants (bash/read/write/edit/search/code/other), argument diffs, Copy result and Open path actions, and classification/diff/path unit tests; scene `tool-diff`. Not done: `tool/ptc-dispatch-start` / `tool/ptc-dispatch` events are not folded into nested sub-call rows under the parent card, and tool duration is not shown because `Item::Tool` carries no timestamps. |
+| 25 Deliverables | Yes | Per-turn attribution (`Turn.changed_files` from the tool/result meta paths at the fold site, `Turn.presented_files` from `deliverables/presented` and present-tool results) folds in `model/deliverables.rs`; `ui/deliverables.rs` renders the turn-tail card, fold-4, rows open Review at the file. Rows now show per-turn `+n -m` counts (added in `5c84d63901`). Deviation: counts come from the turn's own tool arguments via `tool_card::diff_lines`, not `review::hunk_lines`, because `ReviewFile` aggregates hunks session-wide with no turn index, so hunk counts would misattribute files edited in several turns. Scene `deliverables`, `docs/deliverables.png`. |
+
+Verification measured at this dispatch's end: `cargo test` 280 passed /
+6 ignored, `cargo clippy --all-targets -- -D warnings` clean,
+`check_line_cap.py` passes (max `host_state.rs` 796/800),
+`check_parity.py` passes, `git diff --check` clean, and the
+`workflow-run` and `deliverables` scenes re-rendered headlessly
+(`--scene ... --snap ... --size 1280x820 --scale 2 --theme dark --settle`).
