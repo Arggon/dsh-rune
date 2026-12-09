@@ -3,6 +3,8 @@
 //! The drill-down shows one step's tool calls and results plus the raw
 //! session-log events whose time falls inside the step window. Log entries
 //! carry no turn or step tag, so the time window is the covering rule.
+//! Events inside no step window are listed in the overview's outside-steps
+//! section, so every session-log event stays reachable.
 
 use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 use rune_theme_opencode::icons;
@@ -22,7 +24,9 @@ pub fn view(app: &App, t: &Theme) -> El {
 
 fn overview(app: &App, t: &Theme) -> El {
     let trajectory = &app.session.trajectory;
-    if trajectory.turns.is_empty() {
+    if trajectory.turns.is_empty()
+        && events_outside_steps(trajectory, &app.session.log, "").is_empty()
+    {
         return crate::ui::panel::empty(
             t,
             &icons::TERMINAL,
@@ -31,18 +35,21 @@ fn overview(app: &App, t: &Theme) -> El {
             Vec::new(),
         );
     }
-    let stats = trajectory.statistics();
     let mut body = col()
         .w_full()
         .max_w(900.0)
         .self_center()
         .padding(24.0)
         .gap(14.0);
-    body = body.child(summary(t, &stats));
-    body = body.child(table(t, &stats, app.inspector_open));
-    for turn in trajectory.turns.iter().rev() {
-        body = body.child(turn_card(t, turn));
+    if !trajectory.turns.is_empty() {
+        let stats = trajectory.statistics();
+        body = body.child(summary(t, &stats));
+        body = body.child(table(t, &stats, app.inspector_open));
+        for turn in trajectory.turns.iter().rev() {
+            body = body.child(turn_card(t, turn));
+        }
     }
+    body = outside_steps_section(app, t, body);
     col()
         .key("activity-body")
         .w_full()
@@ -82,14 +89,45 @@ pub(crate) fn events_for_step<'a>(
     let query = query.trim().to_lowercase();
     log.iter()
         .filter(|entry| entry.time >= step.started_ms && entry.time <= end)
-        .filter(|entry| {
-            query.is_empty()
-                || entry.kind.to_lowercase().contains(&query)
-                || entry.summary.to_lowercase().contains(&query)
-        })
+        .filter(|entry| matches_log_query(entry, &query))
         .rev()
         .take(300)
         .collect()
+}
+
+/// Raw log events inside no step window, newest first, capped the same way.
+///
+/// These are the events before the first step, between steps, and after the
+/// last step. The overview lists them so no session-log event is unreachable.
+/// The query filters kind and summary, case-insensitively, as everywhere.
+pub(crate) fn events_outside_steps<'a>(
+    trajectory: &Trajectory,
+    log: &'a [LogEntry],
+    query: &str,
+) -> Vec<&'a LogEntry> {
+    let query = query.trim().to_lowercase();
+    log.iter()
+        .filter(|entry| {
+            !trajectory
+                .turns
+                .iter()
+                .flat_map(|turn| &turn.steps)
+                .any(|step| {
+                    entry.time >= step.started_ms
+                        && entry.time <= step.finished_ms.unwrap_or(u64::MAX)
+                })
+        })
+        .filter(|entry| matches_log_query(entry, &query))
+        .rev()
+        .take(300)
+        .collect()
+}
+
+/// Whether a log entry matches the lowercased, trimmed filter query.
+fn matches_log_query(entry: &LogEntry, query: &str) -> bool {
+    query.is_empty()
+        || entry.kind.to_lowercase().contains(query)
+        || entry.summary.to_lowercase().contains(query)
 }
 
 fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
@@ -142,18 +180,7 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
                 body = body.child(tool_row(t, tool));
             }
             body = body.child(section_label(t, "Session log"));
-            body = body.child(
-                row().w_full().child(
-                    rune::text_input(&app.log_filter, FONT_CAPTION)
-                        .key("log-filter")
-                        .w_full()
-                        .h(26.0)
-                        .radius(5.0)
-                        .fill(t.raised)
-                        .border(1.0, t.hairline_weak)
-                        .on_edit(|app: &mut App| &mut app.log_filter),
-                ),
-            );
+            body = body.child(log_filter_input(app, t));
             body = log_rows(app, t, step, body);
         }
     }
@@ -189,6 +216,64 @@ fn section_label(t: &Theme, label: &str) -> El {
         .color(t.text_faint)
 }
 
+fn log_filter_input(app: &App, t: &Theme) -> El {
+    row().w_full().child(
+        rune::text_input(&app.log_filter, FONT_CAPTION)
+            .key("log-filter")
+            .w_full()
+            .h(26.0)
+            .radius(5.0)
+            .fill(t.raised)
+            .border(1.0, t.hairline_weak)
+            .on_edit(|app: &mut App| &mut app.log_filter),
+    )
+}
+
+fn log_entry_row(t: &Theme, entry: &LogEntry, key: String) -> El {
+    row()
+        .key(key)
+        .w_full()
+        .py(3.0)
+        .px(4.0)
+        .gap(6.0)
+        .child(
+            text(crate::ui::inspector::shared::clock(entry.time))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        )
+        .child(
+            text(entry.kind.clone())
+                .font(FONT_CODE)
+                .color(t.text_tertiary)
+                .single_line()
+                .truncate(),
+        )
+        .child(
+            text(entry.summary.clone())
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .single_line()
+                .truncate()
+                .grow(1.0),
+        )
+}
+
+fn outside_steps_section(app: &App, t: &Theme, mut body: El) -> El {
+    if events_outside_steps(&app.session.trajectory, &app.session.log, "").is_empty() {
+        return body;
+    }
+    body = body.child(section_label(t, "Outside steps"));
+    body = body.child(log_filter_input(app, t));
+    for (index, entry) in
+        events_outside_steps(&app.session.trajectory, &app.session.log, &app.log_filter.text)
+            .iter()
+            .enumerate()
+    {
+        body = body.child(log_entry_row(t, entry, format!("log-outside-{index}")));
+    }
+    body
+}
+
 fn log_rows(app: &App, t: &Theme, step: &StepRecord, mut body: El) -> El {
     let covering = events_for_step(&app.session.log, step, "");
     if covering.is_empty() {
@@ -202,34 +287,7 @@ fn log_rows(app: &App, t: &Theme, step: &StepRecord, mut body: El) -> El {
         .iter()
         .enumerate()
     {
-        body = body.child(
-            row()
-                .key(format!("log-{index}"))
-                .w_full()
-                .py(3.0)
-                .px(4.0)
-                .gap(6.0)
-                .child(
-                    text(crate::ui::inspector::shared::clock(entry.time))
-                        .font(FONT_CAPTION)
-                        .color(t.text_faint),
-                )
-                .child(
-                    text(entry.kind.clone())
-                        .font(FONT_CODE)
-                        .color(t.text_tertiary)
-                        .single_line()
-                        .truncate(),
-                )
-                .child(
-                    text(entry.summary.clone())
-                        .font(FONT_CAPTION)
-                        .color(t.text_faint)
-                        .single_line()
-                        .truncate()
-                        .grow(1.0),
-                ),
-        );
+        body = body.child(log_entry_row(t, entry, format!("log-{index}")));
     }
     body
 }
@@ -674,5 +732,43 @@ mod tests {
         assert_eq!(kinds, ["tool/call"]);
         assert!(find_step(&trajectory, 1, 9).is_none());
         assert!(find_step(&trajectory, 9, 1).is_none());
+    }
+
+    #[test]
+    fn outside_steps_exposes_events_no_step_covers() {
+        let (trajectory, log) = covered();
+        let summaries: Vec<&str> = events_outside_steps(&trajectory, &log, "")
+            .iter()
+            .map(|entry| entry.summary.as_str())
+            .collect();
+        // Newest first: the event between the steps, then the one before
+        // the first step. Neither lies inside a step window.
+        assert_eq!(summaries, ["between steps", "before the step"]);
+        let by_summary: Vec<&str> = events_outside_steps(&trajectory, &log, "BETWEEN")
+            .iter()
+            .map(|entry| entry.summary.as_str())
+            .collect();
+        assert_eq!(by_summary, ["between steps"]);
+        let by_kind: Vec<&str> = events_outside_steps(&trajectory, &log, "SESSION/TITLE")
+            .iter()
+            .map(|entry| entry.summary.as_str())
+            .collect();
+        assert_eq!(by_kind, ["before the step"]);
+        // Covered plus outside partition the whole log.
+        let mut reached: Vec<&str> = Vec::new();
+        for turn in &trajectory.turns {
+            for step in &turn.steps {
+                reached.extend(
+                    events_for_step(&log, step, "")
+                        .iter()
+                        .map(|entry| entry.summary.as_str()),
+                );
+            }
+        }
+        reached.extend(summaries);
+        reached.sort_unstable();
+        let mut all: Vec<&str> = log.iter().map(|entry| entry.summary.as_str()).collect();
+        all.sort_unstable();
+        assert_eq!(reached, all);
     }
 }
