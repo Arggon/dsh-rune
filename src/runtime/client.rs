@@ -323,6 +323,40 @@ impl Bridge {
         id
     }
 
+    /// Request the Host schedule catalog.
+    pub fn schedule_catalog(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "schedule/catalog", json!({}));
+        id
+    }
+
+    /// Pause, resume, edit, or delete one scheduled task.
+    pub fn schedule_edit(
+        &self,
+        task: &str,
+        action: &str,
+        patch: Option<Value>,
+        expected_updated_at: Option<&str>,
+    ) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let mut params = json!({ "id": task, "action": action });
+        if let Some(patch) = patch {
+            params["patch"] = patch;
+        }
+        if let Some(expected) = expected_updated_at {
+            params["expectedUpdatedAt"] = json!(expected);
+        }
+        self.send(id, "schedule/edit", params);
+        id
+    }
+
+    /// Run one scheduled task now.
+    pub fn schedule_run(&self, task: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "schedule/run", json!({ "id": task }));
+        id
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {

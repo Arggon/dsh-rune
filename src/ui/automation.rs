@@ -80,6 +80,41 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
         .as_deref()
         .map(|at| format!("{} · {}", task.kind, format_instant(at)))
         .unwrap_or_else(|| task.kind.clone());
+    let pause_id = task.id.clone();
+    let pause_updated = task.updated_at.clone();
+    let pause_active = task.status != "active";
+    let run_id = task.id.clone();
+    let delete_id = task.id.clone();
+    let delete_title = task.title.clone();
+    let delete_updated = task.updated_at.clone();
+    let mut actions = row().w_full().gap(6.0).pt(4.0);
+    if task.status != "ended" {
+        actions = actions.child(
+            action_button(t, if pause_active { "Resume" } else { "Pause" }).on_press(
+                move |app: &mut App| {
+                    app.set_schedule_active(
+                        &pause_id,
+                        pause_active,
+                        pause_updated.as_deref(),
+                    );
+                },
+            ),
+        );
+    }
+    actions = actions
+        .child(
+            action_button(t, "Run now")
+                .on_press(move |app: &mut App| app.run_schedule(&run_id)),
+        )
+        .child(
+            action_button(t, "Delete").on_press(move |app: &mut App| {
+                app.overlay = crate::app::Overlay::DeleteSchedule {
+                    id: delete_id.clone(),
+                    title: delete_title.clone(),
+                    updated_at: delete_updated.clone(),
+                };
+            }),
+        );
     panel::card(t)
         .key(format!("task-{index}"))
         .padding(12.0)
@@ -130,10 +165,27 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
                         .color(t.text_faint),
                 ),
         )
+        .child(actions)
         .hover(t.hover)
         .cursor(Cursor::Default)
         .role("listitem")
         .label(task.title.clone())
+}
+
+fn action_button(t: &Theme, label: &str) -> El {
+    row()
+        .h(24.0)
+        .px(8.0)
+        .center()
+        .radius(5.0)
+        .border(1.0, t.hairline_weak)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .press_on_return()
+        .child(text(label.to_string()).font(FONT_CAPTION).color(t.text_secondary))
 }
 
 /// Render a stored UTC instant as a compact local-looking `YYYY-MM-DD HH:MM`.

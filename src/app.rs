@@ -254,6 +254,15 @@ pub enum Overlay {
     AddConnector,
     /// Browser authorization progress for one MCP connector.
     ConnectorAuth,
+    /// Confirm deletion of one scheduled task.
+    DeleteSchedule {
+        /// Task identity.
+        id: String,
+        /// Task title.
+        title: String,
+        /// Stored revision to send with the delete.
+        updated_at: Option<String>,
+    },
 }
 
 /// Live OAuth attempt shown by the connector authorization dialog.
@@ -491,6 +500,10 @@ pub struct App {
     pub settings_error: Option<String>,
     /// Whether a settings write is in flight.
     pub settings_busy: bool,
+    /// Schedule catalog load error.
+    pub schedule_error: Option<String>,
+    /// Whether a schedule action is in flight.
+    pub schedule_busy: bool,
     plugins_request: Option<u64>,
     connectors_request: Option<u64>,
     bundles_request: Option<u64>,
@@ -505,6 +518,8 @@ pub struct App {
     connector_signout_request: Option<u64>,
     settings_describe_request: Option<u64>,
     settings_save_request: Option<u64>,
+    schedule_catalog_request: Option<u64>,
+    schedule_action_request: Option<u64>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.
@@ -600,6 +615,8 @@ impl Default for App {
             settings_edits: BTreeMap::new(),
             settings_error: None,
             settings_busy: false,
+            schedule_error: None,
+            schedule_busy: false,
             plugins_request: None,
             connectors_request: None,
             bundles_request: None,
@@ -614,6 +631,8 @@ impl Default for App {
             connector_signout_request: None,
             settings_describe_request: None,
             settings_save_request: None,
+            schedule_catalog_request: None,
+            schedule_action_request: None,
             connector_auth: None,
             profile_draft: TextEdit::new(""),
             profile_error: None,
@@ -819,6 +838,9 @@ impl App {
         if self.presets_request.is_none() {
             self.presets_request = Some(bridge.presets_list());
         }
+        if self.schedule_catalog_request.is_none() {
+            self.schedule_catalog_request = Some(bridge.schedule_catalog());
+        }
     }
 
     /// Toggle a plugin through the SDK manager, falling back to the profile patch.
@@ -997,6 +1019,36 @@ impl App {
             self.settings_busy = true;
             self.settings_error = None;
         }
+    }
+
+    /// Pause or resume one scheduled task through the Host scheduler.
+    pub fn set_schedule_active(&mut self, task: &str, active: bool, updated_at: Option<&str>) {
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        let patch = json!({ "active": active });
+        self.schedule_action_request =
+            Some(bridge.schedule_edit(task, "update", Some(patch), updated_at));
+        self.schedule_busy = true;
+    }
+
+    /// Run one scheduled task now.
+    pub fn run_schedule(&mut self, task: &str) {
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        self.schedule_action_request = Some(bridge.schedule_run(task));
+        self.schedule_busy = true;
+    }
+
+    /// Delete one scheduled task.
+    pub fn delete_schedule(&mut self, task: &str, updated_at: Option<&str>) {
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        self.schedule_action_request =
+            Some(bridge.schedule_edit(task, "delete", None, updated_at));
+        self.schedule_busy = true;
     }
 
     /// Open a new session in one Host workspace.
@@ -2030,6 +2082,62 @@ impl App {
                         Err(error) => {
                             self.settings_error = Some(format!("Save settings · {error}"));
                         }
+                    }
+                    return true;
+                }
+                if Some(id) == self.schedule_catalog_request {
+                    self.schedule_catalog_request = None;
+                    match result {
+                        Ok(value) => match crate::host_state::parse_schedule(&value) {
+                            Ok(rows) => {
+                                self.automation = rows
+                                    .into_iter()
+                                    .map(|row| crate::dsh_state::AutomationTask {
+                                        id: row.id,
+                                        title: row.title,
+                                        prompt: row.prompt,
+                                        kind: row.kind,
+                                        status: row.status,
+                                        scheduled_at: row.scheduled_at,
+                                        target: row.target.unwrap_or_else(|| "session".into()),
+                                        updated_at: row.updated_at,
+                                    })
+                                    .collect();
+                                self.schedule_error = None;
+                            }
+                            Err(error) => self.schedule_error = Some(error),
+                        },
+                        Err(error) => {
+                            self.schedule_error = Some(format!("Schedule catalog · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.schedule_action_request {
+                    self.schedule_action_request = None;
+                    self.schedule_busy = false;
+                    match result {
+                        Ok(value) => {
+                            let code = value.get("code").and_then(Value::as_str);
+                            self.notify(
+                                match code {
+                                    Some("schedule_conflict") => {
+                                        "Schedule changed elsewhere; refreshed".to_string()
+                                    }
+                                    Some("schedule_not_found") => {
+                                        "Schedule no longer exists".to_string()
+                                    }
+                                    Some("schedule_execution_pending") => {
+                                        "A run is already in progress".to_string()
+                                    }
+                                    _ => "Schedule updated".to_string(),
+                                },
+                                tx,
+                            );
+                            self.request_host_state();
+                            self.refresh_panels();
+                        }
+                        Err(error) => self.schedule_error = Some(format!("Schedule action · {error}")),
                     }
                     return true;
                 }

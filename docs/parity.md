@@ -124,7 +124,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 94 | Subagent model controls | Yes | Yes | No | A2 |
 | 95 | Schedule inventory | Yes | Yes | Yes | — |
 | 96 | Schedule create with templates | Yes | Yes | Partial | A3 |
-| 97 | Schedule edit, pause, and delete | Yes | Yes | No | A3 |
+| 97 | Schedule edit, pause, and delete | Yes | Yes | Partial | A3 |
 | 98 | Reminders and notifications | Yes | Yes | No | A3 |
 | 99 | Local change review | Yes | Yes | Yes | — |
 | 100 | Hunk apply and revert | Yes | Yes | Partial | R1 |

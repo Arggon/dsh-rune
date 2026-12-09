@@ -70,6 +70,27 @@ pub struct SdkPreset {
     pub broken: Option<String>,
 }
 
+/// One scheduled task returned by `schedule/catalog`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SdkScheduleTask {
+    /// Durable task identity.
+    pub id: String,
+    /// Stored title.
+    pub title: String,
+    /// Instruction delivered on each occurrence.
+    pub prompt: String,
+    /// Delivery state.
+    pub status: String,
+    /// Timing kind.
+    pub kind: String,
+    /// Next occurrence as a canonical UTC instant.
+    pub scheduled_at: Option<String>,
+    /// Destination kind.
+    pub target: Option<String>,
+    /// Latest stored change.
+    pub updated_at: Option<String>,
+}
+
 /// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     let rows = value
@@ -216,6 +237,56 @@ pub fn parse_presets(value: &Value) -> Result<Vec<SdkPreset>, String> {
     Ok(presets)
 }
 
+/// Parse the `schedule/catalog` result.
+pub fn parse_schedule(value: &Value) -> Result<Vec<SdkScheduleTask>, String> {
+    let rows = value
+        .get("tasks")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "schedule/catalog returned no tasks array".to_string())?;
+    let mut tasks = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Some(id) = row.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        tasks.push(SdkScheduleTask {
+            id: id.to_string(),
+            title: row
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            prompt: row
+                .get("prompt")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            status: row
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("ended")
+                .to_string(),
+            kind: row
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+                .to_string(),
+            scheduled_at: row
+                .get("scheduledAt")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            target: row
+                .get("target")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            updated_at: row
+                .get("updatedAt")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        });
+    }
+    Ok(tasks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,5 +358,20 @@ mod tests {
         assert_eq!(presets.len(), 2);
         assert!(presets[0].is_default);
         assert_eq!(presets[1].broken.as_deref(), Some("missing plugin"));
+    }
+
+    #[test]
+    fn parses_schedule_rows() {
+        let value = json!({"tasks": [
+            {"id": "t1", "title": "Daily", "prompt": "summarize", "status": "active",
+             "kind": "daily", "scheduledAt": "2026-01-01T09:00:00Z", "target": "session",
+             "updatedAt": "2025-12-31T00:00:00Z"},
+            {"id": "t2", "title": "Old", "prompt": "x", "status": "ended", "kind": "at"}
+        ]});
+        let tasks = parse_schedule(&value).unwrap();
+        assert_eq!(tasks.len(), 2);
+        assert_eq!(tasks[0].target.as_deref(), Some("session"));
+        assert_eq!(tasks[0].updated_at.as_deref(), Some("2025-12-31T00:00:00Z"));
+        assert_eq!(tasks[1].status, "ended");
     }
 }

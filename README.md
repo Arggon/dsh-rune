@@ -78,8 +78,10 @@ This is a community client, not an official DeepSeek product. See
   default marker. Starting a session in one sets the session working directory before the
   first prompt.
 - **Automation tasks.** The Host schedule store is listed with status, repeat kind, next run,
-  and delivery target. New tasks and their recommended templates start a session with a
-  ready-to-send instruction for the schedule tools.
+  and delivery target. Pause/Resume, Run now, and Delete use `schedule/edit` and
+  `schedule/run` through the Host scheduler, with conflict codes surfaced. New tasks and
+  their recommended templates start a session with a ready-to-send instruction for the
+  schedule tools.
 - **Plugins.** Every entry in the composed `sdk` profile is grouped by bundle with its
   effective state. When the runtime mounts the plugin manager, install and remove use
   `plugins/install` / `plugins/remove`, Enable/Disable uses `plugins/set-enabled`, and

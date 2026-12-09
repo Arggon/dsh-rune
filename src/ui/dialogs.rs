@@ -24,7 +24,52 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::ProfileEditor => crate::ui::profile::editor(app, t, layer),
         Overlay::AddConnector => crate::ui::profile::connector(app, t, layer),
         Overlay::ConnectorAuth => connector_auth(app, t, layer),
+        Overlay::DeleteSchedule {
+            id,
+            title,
+            updated_at,
+        } => delete_schedule(t, id, title, updated_at.as_deref(), layer),
     }
+}
+
+fn delete_schedule(
+    t: &Theme,
+    id: &str,
+    title: &str,
+    updated_at: Option<&str>,
+    layer: &mut Vec<El>,
+) {
+    let id = id.to_string();
+    let updated = updated_at.map(str::to_string);
+    let body = col().w_full().padding(20.0).gap(8.0).child(
+        text(format!("Delete “{title}” and its delivery history?"))
+            .font(FONT_SMALL)
+            .color(t.text)
+            .wrap(),
+    );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(button(t, "Delete", true, false).on_press(move |app: &mut App| {
+            app.delete_schedule(&id, updated.as_deref());
+            app.overlay = Overlay::None;
+        }));
+    Dialog::new("delete-schedule-dialog", "Delete scheduled task")
+        .open(true)
+        .modal(true)
+        .width(440.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
 }
 
 fn connector_auth(app: &App, t: &Theme, layer: &mut Vec<El>) {
