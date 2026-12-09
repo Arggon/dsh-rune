@@ -126,6 +126,8 @@ mod tests {
         };
         session.turns.push(Turn {
             index: 1,
+            end_seq: None,
+            prompt: None,
             items: vec![
                 Item::User {
                     id: "u".into(),

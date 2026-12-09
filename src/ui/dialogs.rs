@@ -39,6 +39,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::About => about(app, t, layer),
         Overlay::ConfirmQuit => confirm_quit(t, layer),
         Overlay::Credential { reference } => credential(app, t, layer, reference),
+        Overlay::EditPrompt => edit_prompt(app, t, layer),
         Overlay::EditQueued { item } => edit_queued(app, t, item, layer),
     }
 }
@@ -292,6 +293,41 @@ fn confirm_quit(t: &Theme, layer: &mut Vec<El>) {
         .build(t.kit(), layer);
 }
 
+
+
+fn edit_prompt(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let body = col().w_full().padding(20.0).gap(8.0).child(
+        rune::text_input(&app.prompt_edit, FONT_UI)
+            .key("prompt-edit")
+            .w_full()
+            .min_h(96.0)
+            .wrap()
+            .placeholder("Edit the latest prompt", t.text_faint),
+    );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, "Send on a fork", true, false)
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.submit_prompt_edit(tx)),
+        );
+    Dialog::new("edit-prompt-dialog", "Edit latest prompt")
+        .open(true)
+        .modal(true)
+        .width(620.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
 
 fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &str) {
     let input = rune::text_input(&app.credential_value, FONT_CODE)

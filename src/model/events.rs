@@ -64,6 +64,7 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             let status = turn_status(&reason);
             let entry = session.turn_mut(turn, at);
             entry.ended_at = Some(at);
+            entry.end_seq = Some(seq);
             entry.status = status.clone();
             match &status {
                 TurnStatus::Error(message) if !message.is_empty() => {
@@ -109,7 +110,11 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             }
             let turn = current_turn(session, at);
             let id = data.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
-            session.turn_mut(turn, at).items.push(Item::User { id, text });
+            let entry = session.turn_mut(turn, at);
+            if entry.prompt.is_none() {
+                entry.prompt = Some(text.clone());
+            }
+            entry.items.push(Item::User { id, text });
             session.ensure_title();
             true
         }

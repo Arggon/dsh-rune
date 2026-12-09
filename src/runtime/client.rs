@@ -478,6 +478,17 @@ impl Bridge {
         id
     }
 
+    /// Fork a Session at one inclusive completed source event.
+    pub fn fork_session_at(&self, session_id: &str, seq: u64) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "session/fork",
+            json!({ "sessionId": session_id, "atSeq": seq }),
+        );
+        id
+    }
+
     /// Retry the latest eligible failed generation.
     pub fn retry_session(&self, session_id: &str) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

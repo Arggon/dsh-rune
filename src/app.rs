@@ -307,6 +307,8 @@ pub enum Overlay {
         /// Reference name.
         reference: String,
     },
+    /// Edit the latest prompt and replay it on a fork of the prior prefix.
+    EditPrompt,
     /// Edit one queued prompt.
     EditQueued {
         /// Queued message identity.
@@ -534,9 +536,13 @@ pub struct App {
     pub credential_info: Option<BTreeMap<String, crate::host_state::CredentialStatus>>,
     /// Credential value draft.
     pub credential_value: TextEdit,
+    /// Latest prompt edit draft.
+    pub prompt_edit: TextEdit,
     credential_target: Option<String>,
     credential_describe_request: Option<u64>,
     credential_write_request: Option<u64>,
+    fork_boundary: Option<u64>,
+    fork_prompt: Option<String>,
     updates_rx: Option<mpsc::Receiver<BTreeMap<String, String>>>,
     /// Human-readable panel read failure.
     pub panel_error: Option<String>,
@@ -777,9 +783,12 @@ impl Default for App {
             market_set_request: None,
             credential_info: None,
             credential_value: TextEdit::new(""),
+            prompt_edit: TextEdit::new(""),
             credential_target: None,
             credential_describe_request: None,
             credential_write_request: None,
+            fork_boundary: None,
+            fork_prompt: None,
             updates_rx: None,
             panel_error: None,
             panel_busy: false,
@@ -1121,6 +1130,89 @@ impl App {
         if let Some(bridge) = &self.bridge {
             self.fork_request = Some(bridge.fork_session(&self.session.id));
             self.notify("Forking session…", tx);
+        }
+    }
+
+    /// Boundary seq before the latest turn: the prior turn's closing event, or 0.
+    fn latest_turn_boundary(&self) -> Option<u64> {
+        let last = self.session.turns.last()?;
+        if last.is_running() {
+            return None;
+        }
+        Some(
+            self.session
+                .turns
+                .iter()
+                .rev()
+                .nth(1)
+                .and_then(|turn| turn.end_seq)
+                .unwrap_or(0),
+        )
+    }
+
+    /// Edit the latest prompt and replay it on a fork of the prior prefix.
+    pub fn edit_last_prompt(&mut self, tx: &mut Tx) {
+        let Some(text) = self
+            .session
+            .turns
+            .last()
+            .and_then(|turn| turn.prompt.clone())
+        else {
+            self.notify("The latest turn has no editable prompt", tx);
+            return;
+        };
+        let Some(boundary) = self.latest_turn_boundary() else {
+            self.notify("Wait for the current turn to finish", tx);
+            return;
+        };
+        self.prompt_edit = TextEdit::new(&text);
+        self.fork_boundary = Some(boundary);
+        self.overlay = Overlay::EditPrompt;
+        tx.focus("prompt-edit", true);
+    }
+
+    /// Regenerate the latest completed turn on a fork of the prior prefix.
+    pub fn regenerate_last_turn(&mut self, tx: &mut Tx) {
+        let Some(text) = self
+            .session
+            .turns
+            .last()
+            .and_then(|turn| turn.prompt.clone())
+        else {
+            self.notify("The latest turn has no prompt to regenerate", tx);
+            return;
+        };
+        let Some(boundary) = self.latest_turn_boundary() else {
+            self.notify("Wait for the current turn to finish", tx);
+            return;
+        };
+        self.start_fork_prompt(text, boundary, tx);
+    }
+
+    /// Submit the edited latest prompt on a fork.
+    pub fn submit_prompt_edit(&mut self, tx: &mut Tx) {
+        let text = self.prompt_edit.text.trim().to_string();
+        if text.is_empty() {
+            self.notify("Enter a prompt", tx);
+            return;
+        }
+        let Some(boundary) = self.fork_boundary else {
+            return;
+        };
+        self.overlay = Overlay::None;
+        self.start_fork_prompt(text, boundary, tx);
+    }
+
+    fn start_fork_prompt(&mut self, text: String, boundary: u64, tx: &mut Tx) {
+        let session_id = self.session.id.clone();
+        if session_id.is_empty() {
+            self.notify("Start a session before editing its prompt", tx);
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.fork_prompt = Some(text);
+            self.fork_request = Some(bridge.fork_session_at(&session_id, boundary));
+            self.notify("Forking before the latest turn…", tx);
         }
     }
 
@@ -3589,12 +3681,25 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                                 self.pending_file_attachment = None;
                                 self.overlay = Overlay::None;
                                 self.view = View::Session;
-                                self.fork_child = Some(child);
+                                self.fork_child = Some(child.clone());
                                 self.start_history();
-                                self.notify("Session forked", tx);
+                                if let Some(prompt) = self.fork_prompt.take() {
+                                    if let Some(bridge) = &self.bridge {
+                                        self.prompt_request =
+                                            Some(bridge.prompt(&child, &prompt, None));
+                                        self.session.status = RunStatus::Running;
+                                        self.awaiting_turn = true;
+                                        self.notify("Replaying the edited prompt", tx);
+                                    }
+                                } else {
+                                    self.notify("Session forked", tx);
+                                }
                             }
                         }
-                        Err(error) => self.notify(format!("Fork · {error}"), tx),
+                        Err(error) => {
+                            self.fork_prompt = None;
+                            self.notify(format!("Fork · {error}"), tx);
+                        }
                     }
                     return true;
                 }

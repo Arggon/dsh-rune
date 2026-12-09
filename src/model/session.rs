@@ -229,6 +229,10 @@ pub struct Turn {
     pub started_at: u64,
     /// Event time when the turn closed, in milliseconds.
     pub ended_at: Option<u64>,
+    /// Inclusive session seq of the closing `turn/end` event.
+    pub end_seq: Option<u64>,
+    /// First user prompt text, when the turn has one.
+    pub prompt: Option<String>,
     /// Renderable rows in commit order.
     pub items: Vec<Item>,
 }

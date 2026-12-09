@@ -70,6 +70,8 @@ pub fn chat() -> Session {
         status: TurnStatus::Completed,
         started_at: at,
         ended_at: Some(at + 44_000),
+        end_seq: Some(1),
+        prompt: Some("The event stream drops after the laptop sleeps, and the sidebar stops updating until I reload. Can you find out why and fix it?".into()),
         items: vec![
             line(
                 "The event stream drops after the laptop sleeps, and the sidebar stops updating \
@@ -130,6 +132,8 @@ pub fn chat() -> Session {
         status: TurnStatus::Completed,
         started_at: at + 64_000,
         ended_at: Some(at + 96_000),
+        end_seq: Some(7),
+        prompt: Some("Good. Add a regression test for the half-open case.".into()),
         items: vec![
             line("Good. Add a regression test for the half-open case."),
             assistant(

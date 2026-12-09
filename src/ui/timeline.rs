@@ -15,8 +15,9 @@ use crate::theme::{
 pub fn view(app: &App, t: &Theme) -> El {
     let session = &app.session;
     let mut turns = col().w_full().gap(RHYTHM_L);
+    let last_index = session.turns.len().saturating_sub(1);
     for (index, turn) in session.turns.iter().enumerate() {
-        turns = turns.child(turn_block(app, t, turn, index == 0));
+        turns = turns.child(turn_block(app, t, turn, index == 0, index == last_index));
     }
     if let Some(queued) = &session.queued {
         turns = turns.child(queued_bubble(app, t, queued));
@@ -38,7 +39,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .child(content)
 }
 
-fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool) -> El {
+fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, latest: bool) -> El {
     let mut items = col().w_full().gap(RHYTHM_M);
     for item in &turn.items {
         items = items.child(item_row(app, t, turn, item));
@@ -66,6 +67,43 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool) -> El {
                     .child(text("Retry").font(FONT_CAPTION).color(t.text_secondary)),
             ),
         );
+    }
+    if latest && !turn.is_running() && turn.prompt.is_some() {
+        let mut actions = row().w_full().gap(8.0).child(
+            rune::el()
+                .h(24.0)
+                .px(8.0)
+                .center()
+                .radius(5.0)
+                .border(1.0, t.hairline_weak)
+                .fill(t.raised)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Edit the latest prompt")
+                .focusable(true)
+                .press_on_return()
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.edit_last_prompt(tx))
+                .child(text("Edit prompt").font(FONT_CAPTION).color(t.text_secondary)),
+        );
+        actions = actions.child(
+            rune::el()
+                .h(24.0)
+                .px(8.0)
+                .center()
+                .radius(5.0)
+                .border(1.0, t.hairline_weak)
+                .fill(t.raised)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Regenerate the latest turn")
+                .focusable(true)
+                .press_on_return()
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.regenerate_last_turn(tx))
+                .child(text("Regenerate").font(FONT_CAPTION).color(t.text_secondary)),
+        );
+        items = items.child(actions);
     }
     let spine = match &turn.status {
         TurnStatus::Running => t.accent.alpha(0.40),

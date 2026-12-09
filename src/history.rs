@@ -743,6 +743,9 @@ mod tests {
         assert!(matches!(&session.turns[0].items[1], crate::model::Item::Assistant { text, .. } if text == "Here is the answer."));
         assert!(matches!(&session.turns[1].items[0], crate::model::Item::User { text, .. } if text == "second prompt"));
         assert!(session.turns.iter().all(|turn| !turn.is_running()));
+        assert_eq!(session.turns[0].end_seq, Some(3));
+        assert_eq!(session.turns[1].end_seq, Some(7));
+        assert_eq!(session.turns[1].prompt.as_deref(), Some("second prompt"));
     }
 
     #[test]

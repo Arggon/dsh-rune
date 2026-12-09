@@ -99,7 +99,9 @@ This is a community client, not an official DeepSeek product. See
   shared session log through the message-feedback service, with a category and optional note
   in the feedback dialog. Queued prompts can be edited, removed, or steered into the
   running turn.
-  A failed turn exposes Retry, which submits the Host's empty continuation prompt.
+  A failed turn exposes Retry, which submits the Host's empty continuation prompt. The latest
+  completed turn exposes Edit prompt and Regenerate: both fork at the prior turn's closing seq
+  and replay the edited or original prompt in the child session.
 - **Approvals and questions.** `approval/request` renders one-operation Allow/Reject; the
   `ask_user_question` tool renders structured options. Unanswered dialogs fail closed.
 - **Model routes.** `deepseek-flash` and `deepseek-v4-pro` are offered; changing the route
