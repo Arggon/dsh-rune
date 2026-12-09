@@ -301,7 +301,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 75 Yes / 33 Partial / 12 No across 120 rows.
+Parity counts: 76 Yes / 32 Partial / 12 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
@@ -322,7 +322,7 @@ packages; the SDK profile exposes the agent loop, session logs, and a smaller im
 Host. Full parity means either adopting that Host protocol or implementing each surface
 natively. This wave closes the terminal copy, paste, and scrollback gaps and the settings
 gaps, and adds validated profile editing, so plugin state and connector entries are changeable
-without hand-editing YAML. Per-cell terminal colors, a connector catalog, and structured
+without hand-editing YAML. A connector catalog and structured
 array and dict editors in plugin forms remain the next work.
 
 ## Run it
@@ -530,8 +530,8 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   does not survive a host restart; paste a fresh URL and choose Re-pair.
 - Remote environments, forge change requests beyond GitHub through `gh`, and the full Web
   settings backend are not native yet; see the parity table.
-- The terminal renders plain text from the VT parser in a single color (the cursor cell
-  excepted), without per-cell colors. Copy, Paste, and Older/Newer/Live scrollback are
+- The terminal renders per-cell foreground and background colors from the VT parser
+  (`Screen::runs` in `src/terminal.rs`), with bold, dim, and italic attributes. Copy, Paste, and Older/Newer/Live scrollback are
   available; connectors can be added through the profile patch, and OAuth authorization runs
   through the SDK runtime loopback server.
 - Profile editing is raw YAML with composition validation only: it does not type-check every

@@ -75,7 +75,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 53 | Open file or directory in app | Yes | Yes | Yes | — |
 | 54 | Sidebar terminal | Yes | Yes | Yes | W4 |
 | 55 | Multiple terminal tabs | Yes | Yes | Yes | — |
-| 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Partial | — |
+| 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Yes | — |
 | 57 | Session terminal settings | Yes | Yes | Partial | W4 |
 | 58 | Right-sidebar docking and resizing | Yes | Yes | Yes | — |
 | 59 | Floating session panel | Yes | Yes | Yes | W5 |

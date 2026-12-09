@@ -198,8 +198,34 @@ pub fn panel_terminal() -> crate::terminal::Screen {
     while lines.len() < 24 {
         lines.push(String::new());
     }
+    let runs: Vec<Vec<crate::terminal::CellRun>> = lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            if line.is_empty() {
+                return Vec::new();
+            }
+            let mut run = crate::terminal::CellRun {
+                start: 0,
+                text: line.clone(),
+                ..Default::default()
+            };
+            if index == 1 {
+                run.fg = crate::terminal::TermColor::Idx(2);
+                run.bold = true;
+            }
+            if index == 4 {
+                run.fg = crate::terminal::TermColor::Idx(2);
+            }
+            if index == 8 {
+                run.fg = crate::terminal::TermColor::Idx(1);
+            }
+            vec![run]
+        })
+        .collect();
     crate::terminal::Screen {
         lines,
+        runs,
         cursor: Some((cursor_row, cursor_col.saturating_sub(1))),
         title: "zsh".into(),
         scrollback: 0,

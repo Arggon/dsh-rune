@@ -2,6 +2,7 @@
 
 use rune::{Cursor, El, PhysicalInput, PhysicalKeyCode, ScrollSpec, TextStyle, col, row, text};
 use crate::app::{App};
+use crate::terminal::{CellRun, TermColor};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};
 
 use super::shared::{empty_hint, scroll_body};
@@ -163,7 +164,8 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
             .cursor
             .filter(|(row, _)| *row as usize == row_index)
             .map(|(_, col)| col as usize);
-        grid = grid.child(terminal_line(t, font, line, cursor));
+        let runs = screen.runs.get(row_index).map(Vec::as_slice).unwrap_or(&[]);
+        grid = grid.child(terminal_line(t, font, line, runs, cursor));
     }
     let cwd = if app.session.workspace.is_empty() {
         app.config.workspace.display().to_string()
@@ -269,44 +271,119 @@ fn terminal_line(
     t: &Theme,
     font: TextStyle,
     line: &str,
+    runs: &[CellRun],
     cursor: Option<usize>,
 ) -> El {
     let mut chars: Vec<char> = line.chars().collect();
-    let col = cursor.unwrap_or(usize::MAX);
-    if col != usize::MAX {
+    if let Some(col) = cursor {
         while chars.len() <= col {
             chars.push(' ');
         }
     }
+    let styles: Vec<Option<CellRun>> = chars
+        .iter()
+        .enumerate()
+        .map(|(index, _)| {
+            runs.iter()
+                .find(|run| index >= run.start && index < run.start + run.text.chars().count())
+                .cloned()
+        })
+        .collect();
     let mut row_el = row().w_full().h(13.0).min_w(0.0);
-    if col == usize::MAX || col >= chars.len() {
-        return row_el.child(
-            text(chars.into_iter().collect::<String>())
-                .font(font)
-                .color(t.text_secondary)
-                .single_line(),
-        );
+    let mut index = 0usize;
+    while index < chars.len() {
+        let is_cursor = cursor == Some(index);
+        let style = styles[index].clone();
+        let mut end = index + 1;
+        while end < chars.len() && cursor != Some(end) && styles[end].as_ref().map(run_key) == style.as_ref().map(run_key) {
+            end += 1;
+        }
+        let segment: String = chars[index..end].iter().collect();
+        row_el = row_el.child(terminal_segment(t, font, segment, style.as_ref(), is_cursor));
+        index = end;
     }
-    let before: String = chars[..col].iter().collect();
-    let at = chars[col];
-    let after: String = chars[col + 1..].iter().collect();
-    row_el = row_el.child(
-        text(before)
-            .font(font)
-            .color(t.text_secondary)
-            .single_line(),
-    );
-    row_el = row_el.child(
-        rune::el()
+    row_el
+}
+
+fn run_key(run: &CellRun) -> (TermColor, TermColor, bool, bool, bool, bool, bool) {
+    (run.fg, run.bg, run.bold, run.dim, run.italic, run.underline, run.inverse)
+}
+
+fn terminal_segment(t: &Theme, font: TextStyle, segment: String, run: Option<&CellRun>, is_cursor: bool) -> El {
+    if is_cursor {
+        return rune::el()
             .fill(t.accent)
-            .child(text(at.to_string()).font(font).color(t.on_accent)),
-    );
-    row_el.child(
-        text(after)
-            .font(font)
-            .color(t.text_secondary)
-            .single_line(),
-    )
+            .child(text(segment).font(font).color(t.on_accent).single_line());
+    }
+    let mut style = font;
+    let (fg, bg) = match run {
+        Some(run) => {
+            if run.bold { style.weight = 700.0; }
+            if run.dim { style.weight = 300.0; }
+            if run.italic { style.italic = true; }
+            (resolve_color(run.fg, t, true).unwrap_or(t.text_secondary), resolve_color(run.bg, t, false))
+        }
+        None => (t.text_secondary, None),
+    };
+    if run.is_some_and(|run| run.inverse) {
+        let bg_color = bg.unwrap_or(t.code_bg);
+        let el = text(segment).font(style).color(bg_color).single_line();
+        return rune::el().fill(fg).child(el);
+    }
+    let el = text(segment).font(style).color(fg).single_line();
+    match bg {
+        Some(bg) => rune::el().fill(bg).child(el),
+        None => el,
+    }
+}
+
+fn resolve_color(color: TermColor, t: &Theme, foreground: bool) -> Option<rune::Color> {
+    match color {
+        TermColor::Default => {
+            if foreground { Some(t.text_secondary) } else { None }
+        }
+        TermColor::Rgb(r, g, b) => Some(hex_color(r, g, b)),
+        TermColor::Idx(index) => Some(ansi_color(index)),
+    }
+}
+
+fn hex_color(r: u8, g: u8, b: u8) -> rune::Color {
+    rune::color::hex(&format!("#{r:02x}{g:02x}{b:02x}")).unwrap_or(rune::Color::WHITE)
+}
+
+fn ansi_color(index: u8) -> rune::Color {
+    let (r, g, b): (u8, u8, u8) = match index {
+        0 => (0x1b, 0x1b, 0x1b),
+        1 => (0xcc, 0x33, 0x33),
+        2 => (0x33, 0xaa, 0x33),
+        3 => (0xcc, 0xaa, 0x33),
+        4 => (0x33, 0x66, 0xcc),
+        5 => (0xcc, 0x33, 0xaa),
+        6 => (0x33, 0xaa, 0xaa),
+        7 => (0xcc, 0xcc, 0xcc),
+        8 => (0x66, 0x66, 0x66),
+        9 => (0xff, 0x55, 0x55),
+        10 => (0x55, 0xff, 0x55),
+        11 => (0xff, 0xff, 0x55),
+        12 => (0x55, 0x88, 0xff),
+        13 => (0xff, 0x55, 0xff),
+        14 => (0x55, 0xff, 0xff),
+        15 => (0xee, 0xee, 0xee),
+        16..=231 => {
+            let value = index - 16;
+            let levels = [0u8, 95, 135, 175, 215, 255];
+            (
+                levels[(value / 36) as usize],
+                levels[((value / 6) % 6) as usize],
+                levels[(value % 6) as usize],
+            )
+        }
+        _ => {
+            let gray = 8 + (index - 232) * 10;
+            (gray, gray, gray)
+        }
+    };
+    hex_color(r, g, b)
 }
 
 fn terminal_bytes(input: &PhysicalInput) -> Option<Vec<u8>> {

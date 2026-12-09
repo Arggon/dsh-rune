@@ -32,6 +32,41 @@ const READER_EXIT_WAIT: Duration = Duration::from_millis(500);
 /// Poll interval while waiting for the shell or the reader thread.
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
 
+/// One terminal colour, as reported by the parser for a cell.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TermColor {
+    /// The terminal default colour.
+    #[default]
+    Default,
+    /// An indexed colour (0-255).
+    Idx(u8),
+    /// A direct RGB colour.
+    Rgb(u8, u8, u8),
+}
+
+/// A run of consecutive cells sharing one set of attributes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CellRun {
+    /// Character offset of this run within its row in `Screen::lines`.
+    pub start: usize,
+    /// The run text, exactly as it appears in the row string.
+    pub text: String,
+    /// Foreground colour.
+    pub fg: TermColor,
+    /// Background colour.
+    pub bg: TermColor,
+    /// Whether the cells are bold.
+    pub bold: bool,
+    /// Whether the cells are dim.
+    pub dim: bool,
+    /// Whether the cells are italic.
+    pub italic: bool,
+    /// Whether the cells are underlined.
+    pub underline: bool,
+    /// Whether foreground and background are swapped.
+    pub inverse: bool,
+}
+
 /// One rendered frame of the terminal screen.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Screen {
@@ -40,6 +75,9 @@ pub struct Screen {
     /// Always contains exactly the terminal height in strings; empty rows are
     /// empty strings.
     pub lines: Vec<String>,
+    /// Colour runs parallel to `lines`; each inner vec covers its row up to the
+    /// last non-space character. Empty for a row with no visible text.
+    pub runs: Vec<Vec<CellRun>>,
     /// Cursor position as `(row, col)` within [`Screen::lines`], or `None`
     /// while the shell hides the cursor.
     pub cursor: Option<(u16, u16)>,
@@ -315,17 +353,78 @@ fn new_parser(rows: u16, cols: u16, scrollback: usize) -> TerminalParser {
     )
 }
 
+/// Build one snapshot row plus its colour runs from the parser cells.
+fn snapshot_row(vt: &vt100::Screen, row: u16, cols: u16) -> (String, Vec<CellRun>) {
+    let mut line = String::new();
+    let mut runs: Vec<CellRun> = Vec::new();
+    let mut char_pos = 0usize;
+    for col in 0..cols {
+        let Some(cell) = vt.cell(row, col) else { continue };
+        if cell.is_wide_continuation() { continue; }
+        let text = if cell.has_contents() { cell.contents() } else { " " };
+        let run = CellRun {
+            start: char_pos,
+            text: text.to_string(),
+            fg: term_color(cell.fgcolor()),
+            bg: term_color(cell.bgcolor()),
+            bold: cell.bold(),
+            dim: cell.dim(),
+            italic: cell.italic(),
+            underline: cell.underline(),
+            inverse: cell.inverse(),
+        };
+        char_pos += run.text.chars().count();
+        line.push_str(&run.text);
+        match runs.last_mut() {
+            Some(last) if same_attrs(last, &run) => {
+                last.text.push_str(&run.text);
+            }
+            _ => runs.push(run),
+        }
+    }
+    let trimmed_chars = line.trim_end().chars().count();
+    let trimmed: String = line.chars().take(trimmed_chars).collect();
+    truncate_runs(&mut runs, trimmed_chars);
+    (trimmed, runs)
+}
+
+fn same_attrs(a: &CellRun, b: &CellRun) -> bool {
+    a.fg == b.fg && a.bg == b.bg && a.bold == b.bold && a.dim == b.dim && a.italic == b.italic && a.underline == b.underline && a.inverse == b.inverse
+}
+
+fn truncate_runs(runs: &mut Vec<CellRun>, keep_chars: usize) {
+    let mut remaining = keep_chars;
+    runs.retain_mut(|run| {
+        if run.start >= keep_chars { return false; }
+        let count = run.text.chars().count();
+        if count > remaining {
+            run.text = run.text.chars().take(remaining).collect();
+        }
+        remaining = remaining.saturating_sub(count);
+        !run.text.is_empty()
+    });
+}
+
+fn term_color(color: vt100::Color) -> TermColor {
+    match color {
+        vt100::Color::Default => TermColor::Default,
+        vt100::Color::Idx(index) => TermColor::Idx(index),
+        vt100::Color::Rgb(r, g, b) => TermColor::Rgb(r, g, b),
+    }
+}
+
 /// Render the visible parser screen into an owned snapshot.
 fn snapshot(parser: &TerminalParser) -> Screen {
     let vt = parser.screen();
     let (rows, cols) = vt.size();
     let row_count = usize::from(rows.get());
-    let mut lines: Vec<String> = vt
-        .rows(0, cols.get())
-        .map(|line| line.trim_end().to_string())
-        .collect();
-    lines.truncate(row_count);
-    lines.resize(row_count, String::new());
+    let mut lines: Vec<String> = Vec::with_capacity(row_count);
+    let mut runs: Vec<Vec<CellRun>> = Vec::with_capacity(row_count);
+    for row in 0..rows.get() {
+        let (line, row_runs) = snapshot_row(vt, row, cols.get());
+        lines.push(line);
+        runs.push(row_runs);
+    }
     let (cursor_row, cursor_col) = vt.cursor_position();
     let scrollback = vt.scrollback();
     let scrollback_len = vt.scrollback_len();
@@ -336,6 +435,7 @@ fn snapshot(parser: &TerminalParser) -> Screen {
     };
     Screen {
         lines,
+        runs,
         cursor,
         title: parser.callbacks().title.clone(),
         scrollback,
@@ -416,6 +516,38 @@ mod tests {
             "escape codes must not reach the snapshot: {:?}",
             screen.lines
         );
+    }
+
+
+    #[test]
+    fn parser_snapshot_retains_cell_colors_and_attrs() {
+        let screen = screen_from_bytes(
+            40,
+            4,
+            b"\x1b[1;31mRED\x1b[0m \x1b[48;5;240;38;5;82mGRN\x1b[0m \x1b[38;2;10;20;30mRGB\x1b[0m",
+        );
+        assert_eq!(screen.lines[0], "RED GRN RGB");
+        assert_eq!(screen.runs.len(), 4);
+        let runs = &screen.runs[0];
+        assert!(runs.len() >= 3, "expected grouped runs: {runs:?}");
+        assert_eq!(runs[0].text, "RED");
+        assert_eq!(runs[0].fg, TermColor::Idx(1));
+        assert!(runs[0].bold);
+        assert_eq!(runs[0].start, 0);
+        let grn = runs.iter().find(|run| run.text.contains("GRN")).expect("green run");
+        assert_eq!(grn.fg, TermColor::Idx(82));
+        assert_eq!(grn.bg, TermColor::Idx(240));
+        let rgb = runs.iter().find(|run| run.text.contains("RGB")).expect("rgb run");
+        assert_eq!(rgb.fg, TermColor::Rgb(10, 20, 30));
+        assert_eq!(rgb.start, 8);
+    }
+
+    #[test]
+    fn parser_snapshot_trims_runs_with_trailing_spaces() {
+        let screen = screen_from_bytes(20, 3, b"hi   ");
+        assert_eq!(screen.lines[0], "hi");
+        let joined: String = screen.runs[0].iter().map(|run| run.text.as_str()).collect();
+        assert_eq!(joined, "hi");
     }
 
     #[test]
