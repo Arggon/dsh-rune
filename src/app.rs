@@ -481,6 +481,8 @@ pub struct App {
     pub sdk_presets: Option<Vec<crate::host_state::SdkPreset>>,
     /// Redacted settings namespaces from the Host settings controller.
     pub settings_namespaces: Option<Vec<crate::settings_form::SettingsNamespace>>,
+    /// Sidebar session search query.
+    pub session_query: TextEdit,
     /// Selected namespace index.
     pub settings_selected: usize,
     /// Field drafts keyed by namespace and path.
@@ -593,6 +595,7 @@ impl Default for App {
             sdk_bundles: None,
             sdk_presets: None,
             settings_namespaces: None,
+            session_query: TextEdit::new(""),
             settings_selected: 0,
             settings_edits: BTreeMap::new(),
             settings_error: None,

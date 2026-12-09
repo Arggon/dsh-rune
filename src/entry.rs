@@ -59,6 +59,9 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
     } else if event.is_command('k') {
         app.overlay = Overlay::Actions;
         true
+    } else if event.is_command('f') {
+        tx.focus("session-search", true);
+        true
     } else if let Some(letter) = command_shift_letter(event) {
         match letter {
             't' => app.session_tab = crate::app::SessionTab::Trajectory,

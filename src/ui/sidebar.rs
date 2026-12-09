@@ -13,7 +13,11 @@ use crate::theme::{
 pub fn view(app: &App, t: &Theme) -> El {
     let mut rows = col().w_full().gap(2.0);
     rows = rows.child(session_row(app, t, None, true));
-    for (index, _session) in app.saved.iter().enumerate() {
+    let query = app.session_query.text.trim().to_lowercase();
+    for (index, session) in app.saved.iter().enumerate() {
+        if !matches_query(&query, &session.title, &session.workspace, &session.id) {
+            continue;
+        }
         rows = rows.child(session_row(app, t, Some(index), false));
     }
     let recent: Vec<(usize, &crate::history::SessionSummary)> = app
@@ -23,10 +27,22 @@ pub fn view(app: &App, t: &Theme) -> El {
         .filter(|(_, summary)| {
             summary.id != app.session.id && !app.saved.iter().any(|session| session.id == summary.id)
         })
+        .filter(|(_, summary)| {
+            matches_query(&query, &summary.title, &summary.workspace, &summary.id)
+        })
         .collect();
     if !recent.is_empty() {
-        rows = rows.child(section_label(t, "Recent"));
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_millis() as u64)
+            .unwrap_or(0);
+        let mut group = "";
         for (index, summary) in recent {
+            let next = history_group(summary.created_at, now);
+            if next != group {
+                group = next;
+                rows = rows.child(section_label(t, group));
+            }
             rows = rows.child(history_row(app, t, index, summary));
         }
     }
@@ -69,6 +85,16 @@ pub fn view(app: &App, t: &Theme) -> El {
         .child(rune::icon(&icons::PLUS, 16.0).color(t.text_tertiary))
         .child(rune::text("New session").font(FONT_UI).color(t.text_secondary).grow(1.0))
         .child(rune::text("Ctrl N").font(FONT_CAPTION).color(t.text_faint));
+
+    let search = rune::text_input(&app.session_query, FONT_UI)
+        .key("session-search")
+        .label("Search sessions")
+        .placeholder("Search sessions", t.text_faint)
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(6.0)
+        .w_full()
+        .on_edit(|app: &mut App| &mut app.session_query);
 
     let automation_count = app.automation.iter().filter(|task| task.status == "active").count();
     let nav = col()
@@ -117,6 +143,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .gap(8.0)
         .child(brand)
         .child(new_session)
+        .child(search)
         .child(nav)
         .child(
             col()
@@ -339,6 +366,49 @@ fn workspace_label(path: &str) -> String {
         [a, b] => format!("{b}/{a}"),
         [a] => (*a).to_string(),
         _ => "No workspace".to_string(),
+    }
+}
+
+fn matches_query(query: &str, title: &str, workspace: &str, id: &str) -> bool {
+    query.is_empty()
+        || title.to_lowercase().contains(query)
+        || workspace.to_lowercase().contains(query)
+        || id.to_lowercase().contains(query)
+}
+
+fn history_group(created_at: u64, now: u64) -> &'static str {
+    if created_at == 0 {
+        return "Older";
+    }
+    let days = now.saturating_sub(created_at) / 86_400_000;
+    match days {
+        0 => "Today",
+        1 => "Yesterday",
+        2..=6 => "Earlier this week",
+        _ => "Older",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_on_title_workspace_and_id() {
+        assert!(matches_query("", "Any", "/w", "id"));
+        assert!(matches_query("fix", "Fix reconnect", "/w", "id"));
+        assert!(matches_query("lumen", "Fix reconnect", "/work/lumen", "id"));
+        assert!(matches_query("abc", "Fix reconnect", "/work/lumen", "abc"));
+        assert!(!matches_query("missing", "Fix reconnect", "/work/lumen", "abc"));
+    }
+
+    #[test]
+    fn groups_recent_days() {
+        let now = 10 * 86_400_000;
+        assert_eq!(history_group(now, now), "Today");
+        assert_eq!(history_group(now - 86_400_000, now), "Yesterday");
+        assert_eq!(history_group(now - 3 * 86_400_000, now), "Earlier this week");
+        assert_eq!(history_group(0, now), "Older");
     }
 }
 
