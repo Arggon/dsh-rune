@@ -52,6 +52,101 @@ pub fn append_plugin_override(
     Ok(append_entry(text, &entry))
 }
 
+/// Structural checks for an edited preset `plugins` YAML list, before any profile write.
+///
+/// The list must be non-empty, tab-free (YAML indentation forbids tabs), free of
+/// control characters other than newlines, start its first entry line with `- `, and
+/// name at least one plugin row. Full YAML validation still happens in the profile
+/// dump during [`super::apply`], which rolls the patch back on failure.
+///
+/// # Errors
+///
+/// Returns an error naming the first structural problem found.
+pub fn preset_plugins_problem(text: &str) -> Result<(), String> {
+    if text.contains('\t') {
+        return Err("the plugins list contains a tab; YAML indentation must use spaces".to_string());
+    }
+    if text.chars().any(|ch| ch.is_control() && ch != '\n') {
+        return Err("the plugins list contains control characters".to_string());
+    }
+    let mut first_entry = false;
+    let mut named = false;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if !first_entry {
+            first_entry = true;
+            if !trimmed.starts_with("- ") && trimmed != "-" {
+                return Err("the plugins list must start with a list entry such as `- name: <package>`".to_string());
+            }
+        }
+        if trimmed.starts_with("- name:") || trimmed.starts_with("name:") {
+            named = true;
+        }
+    }
+    if !first_entry {
+        return Err("the plugins list is empty".to_string());
+    }
+    if !named {
+        return Err("the plugins list names no plugin row (`- name: <package>`)".to_string());
+    }
+    Ok(())
+}
+
+/// Write one preset composition override into the profile patch text.
+///
+/// The override targets loader id `preset-<id>` with the shipped declaration
+/// package and carries the complete replacement `plugins` list from the editor;
+/// an existing override block for the same preset is replaced whole, otherwise
+/// the row is appended (or inserted as the only row of an empty patch). Saving
+/// therefore replaces a shipped preset's child list outright, with no merge.
+///
+/// # Errors
+///
+/// Returns an error for an empty or control-bearing preset id, or when
+/// [`preset_plugins_problem`] rejects the edited list.
+pub fn preset_override(text: &str, preset_id: &str, plugins_yaml: &str) -> Result<String, String> {
+    validate_token("preset id", preset_id)?;
+    preset_plugins_problem(plugins_yaml)?;
+    let row_id = format!("preset-{preset_id}");
+    let mut entry = format!(
+        "- id: {}\n  name: '@deepseek-ai/dsh-agent-preset'\n  config:\n    id: {}\n    plugins:",
+        yaml_scalar(&row_id),
+        yaml_scalar(preset_id),
+    );
+    for line in plugins_yaml.trim_end().lines() {
+        entry.push('\n');
+        if !line.trim().is_empty() {
+            entry.push_str("      ");
+            entry.push_str(line);
+        }
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(start) = lines
+        .iter()
+        .position(|line| entry_scalar(line).is_some_and(|value| value == row_id))
+    else {
+        return Ok(append_entry(text, &entry));
+    };
+    let end = lines[start + 1..]
+        .iter()
+        .position(|line| line.starts_with("- "))
+        .map_or(lines.len(), |offset| start + 1 + offset);
+    let mut out = String::new();
+    for line in &lines[..start] {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str(entry.trim_end());
+    out.push('\n');
+    for line in &lines[end..] {
+        out.push_str(line);
+        out.push('\n');
+    }
+    Ok(out)
+}
 /// One external MCP server to add to the profile.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConnectorSpec {

@@ -1,9 +1,9 @@
 //! Profile tab: validated profile patch editor entry points.
 
-use rune::{El, col, el, row, text};
+use rune::{El, Tx, col, el, row, text};
 
 use crate::app::App;
-use crate::theme::{FONT_SMALL, Theme};
+use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
 use crate::ui::settings::shared::detail_row;
 
@@ -23,6 +23,145 @@ pub(super) fn actions(_app: &App, _t: &Theme) -> Vec<El> {
     Vec::new()
 }
 
+
+fn preset_editor(app: &App, t: &Theme, mut body: El) -> El {
+    body = body.child(
+        text("Agent presets")
+            .font(FONT_UI_MED)
+            .color(t.text)
+            .pt(6.0),
+    );
+    match &app.sdk_presets {
+        Some(presets) if !presets.is_empty() => {
+            let mut picker = row().w_full().gap(6.0);
+            for preset in presets {
+                let selected = app.preset_editor_id.as_deref() == Some(preset.id.as_str());
+                let id = preset.id.clone();
+                let label = crate::host_state::preset_label(&preset.id);
+                picker = picker.child(
+                    button(t, &label, selected, false)
+                        .on_press(move |app: &mut App, tx: &mut Tx| {
+                            app.open_preset_editor(id.clone(), tx);
+                        }),
+                );
+            }
+            body = body.child(picker);
+        }
+        Some(_) => {
+            body = body.child(text("The runtime reports no presets.").font(FONT_SMALL).color(t.text_faint));
+        }
+        None => {
+            body = body.child(text("Loading presets…").font(FONT_SMALL).color(t.text_faint));
+        }
+    }
+    let Some(selected) = &app.preset_editor_id else {
+        return body.child(
+            text("Choose a preset to view and edit its composition.")
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        );
+    };
+    if let Some(composition) = app
+        .preset_composition
+        .as_ref()
+        .and_then(|rows| rows.iter().find(|row| &row.id == selected))
+    {
+        if let Some(broken) = &composition.broken {
+            body = body.child(
+                text(format!("This preset cannot compose a session: {broken}"))
+                    .font(FONT_SMALL)
+                    .color(t.danger)
+                    .wrap(),
+            );
+        }
+        for preset_row in &composition.rows {
+            let (state_label, state_color) = match preset_row.enabled {
+                crate::host_state::PresetRowEnabled::Enabled => ("Enabled", t.success),
+                crate::host_state::PresetRowEnabled::Disabled => ("Disabled", t.text_faint),
+                crate::host_state::PresetRowEnabled::Conditional => ("Conditional", t.warning),
+            };
+            let mut row_el = row()
+                .key(format!("preset-row-{}", preset_row.module_name))
+                .w_full()
+                .padding(6.0)
+                .gap(8.0)
+                .radius(RADIUS_MD)
+                .border(1.0, t.hairline_weak)
+                .child(text(preset_row.module_name.clone()).font(FONT_UI).color(t.text).grow(1.0));
+            if let Some(entry_id) = &preset_row.entry_id {
+                row_el = row_el.child(text(entry_id.clone()).font(FONT_CODE).color(t.text_faint));
+            }
+            row_el = row_el.child(text(state_label).font(FONT_CAPTION).color(state_color));
+            if let Some(fiber_state) = &preset_row.fiber_state {
+                row_el = row_el.child(text(fiber_state.clone()).font(FONT_CAPTION).color(t.text_faint));
+            }
+            body = body.child(row_el);
+            if let Some(condition) = &preset_row.condition {
+                body = body.child(
+                    text(format!("disabled when: {condition}"))
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                );
+            }
+        }
+    } else if app.preset_document.is_some() {
+        body = body.child(text("Loading composition…").font(FONT_SMALL).color(t.text_faint));
+    }
+    if app.preset_document.is_none() {
+        body = body.child(text("Loading preset…").font(FONT_SMALL).color(t.text_faint));
+        return body;
+    }
+    let input = rune::text_input(&app.preset_draft, FONT_CODE)
+        .key("preset-plugins")
+        .label("Preset plugins")
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(0.0)
+        .w_full()
+        .on_edit(|app: &mut App| &mut app.preset_draft);
+    let field = rune::auto_grow(input, 10, 24).max_h(320.0);
+    body = body
+        .child(
+            text(format!("Plugins for preset-{selected} (whole-list replacement on save)"))
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        )
+        .child(
+            col()
+                .w_full()
+                .h(240.0)
+                .scroll(rune::ScrollSpec::default())
+                .padding(10.0)
+                .radius(RADIUS_MD)
+                .fill(t.code_bg)
+                .border(1.0, t.hairline_weak)
+                .child(field),
+        );
+    if let Some(error) = &app.preset_editor_error {
+        body = body.child(
+            text(error.clone())
+                .font(FONT_SMALL)
+                .color(t.danger)
+                .max_lines(4)
+                .wrap(),
+        );
+    }
+    body.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(
+                button(t, "Save plugins override", true, app.profile_busy)
+                    .disabled(app.profile_busy)
+                    .on_press(|app: &mut App| app.save_preset_override()),
+            )
+            .child(if app.profile_busy {
+                text("Validating…").font(FONT_SMALL).color(t.warning)
+            } else {
+                el()
+            }),
+    )
+}
 pub(super) fn body(app: &App, t: &Theme) -> El {
     let patch = app
         .profile_files
@@ -36,7 +175,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
         .and_then(|files| files.config.as_ref())
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "~/.dsh/profiles/sdk/cordis.yml".into());
-    col()
+    let body = col()
         .w_full()
         .gap(8.0)
         .child(detail_row(t, "Patch", &patch, true))
@@ -71,5 +210,6 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 .wrap()
         } else {
             el()
-        })
+        });
+    preset_editor(app, t, body)
 }

@@ -200,6 +200,9 @@ impl App {
                         ProfileJob::Connector(spec) => {
                             crate::profile_config::append_connector(&patch.text, &spec)?
                         }
+                        ProfileJob::Preset { id, plugins } => {
+                            crate::profile_config::preset_override(&patch.text, &id, &plugins)?
+                        }
                     };
                     crate::profile_config::apply(&repo_root, &home, "sdk", &text)
                 })();
@@ -223,6 +226,45 @@ impl App {
         }
     }
 
+
+    /// Open the composition editor for one preset in Extensions > Profile and load its declaration.
+    pub fn open_preset_editor(&mut self, preset: String, _tx: &mut Tx) {
+        self.view = View::Extensions;
+        self.extensions_tab = ExtensionsTab::Profile;
+        self.preset_editor_id = Some(preset);
+        self.preset_document = None;
+        self.preset_composition = None;
+        self.preset_draft = TextEdit::new("");
+        self.preset_editor_error = None;
+        self.refresh_preset_editor();
+    }
+
+    /// Re-read the selected preset's declaration and composition from the runtime.
+    pub fn refresh_preset_editor(&mut self) {
+        let Some(id) = self.preset_editor_id.clone() else {
+            return;
+        };
+        if let Some(bridge) = &self.bridge {
+            self.preset_read_request = Some(bridge.presets_read(&id));
+            self.preset_composition_request = Some(bridge.presets_composition(&id));
+        }
+    }
+
+    /// Validate the edited plugins list, then save it as a profile patch override.
+    /// Structural problems surface in the editor and submit no profile job; the
+    /// job's dump validation remains the second gate and rolls back on failure.
+    pub fn save_preset_override(&mut self) {
+        let Some(id) = self.preset_editor_id.clone() else {
+            return;
+        };
+        let plugins = self.preset_draft.text.clone();
+        if let Err(error) = crate::profile_config::preset_plugins_problem(&plugins) {
+            self.preset_editor_error = Some(error);
+            return;
+        }
+        self.preset_editor_error = None;
+        self.spawn_profile_job(ProfileJob::Preset { id, plugins });
+    }
     /// Persist one preset as the roster default.
     pub fn set_default_preset(&mut self, preset: String, _tx: &mut Tx) {
         if let Some(bridge) = &self.bridge {

@@ -316,6 +316,20 @@ impl Bridge {
         id
     }
 
+    /// Read one preset declaration (`presets/read`).
+    pub fn presets_read(&self, agent_preset: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "presets/read", json!({ "agentPreset": agent_preset }));
+        id
+    }
+
+    /// Read composition rows for one preset (`presets/composition`).
+    pub fn presets_composition(&self, agent_preset: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "presets/composition", json!({ "agentPreset": agent_preset }));
+        id
+    }
+
     /// Request redacted plugin settings namespaces (`settings/describe`).
     pub fn settings_describe(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

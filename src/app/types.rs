@@ -278,6 +278,13 @@ pub(super) enum ProfileJob {
         enabled: bool,
     },
     Connector(crate::profile_config::ConnectorSpec),
+    /// Replace one preset declaration's plugins list in the profile patch.
+    Preset {
+        /// Preset identity the override row targets (`preset-<id>`).
+        id: String,
+        /// Edited entry-list YAML for the declaration's plugins.
+        plugins: String,
+    },
 }
 
 /// Transport selected in the connector dialog.

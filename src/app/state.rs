@@ -320,6 +320,18 @@ pub struct App {
     pub(super) presets_request: Option<u64>,
     pub(super) preset_select_request: Option<u64>,
     pub(super) preset_default_request: Option<u64>,
+    pub(super) preset_read_request: Option<u64>,
+    pub(super) preset_composition_request: Option<u64>,
+    /// Preset selected in the Extensions Profile composition editor.
+    pub preset_editor_id: Option<String>,
+    /// Declaration document for the editor's selected preset.
+    pub preset_document: Option<crate::host_state::SdkPresetDocument>,
+    /// Composition rows for the editor's selected preset.
+    pub preset_composition: Option<Vec<crate::host_state::SdkPresetComposition>>,
+    /// Edited plugins YAML draft for the selected preset.
+    pub preset_draft: TextEdit,
+    /// Editor validation error, shown before any profile write.
+    pub preset_editor_error: Option<String>,
     /// Preset staged for the next prompt on a blank session.
     pub staged_preset: Option<String>,
     pub(super) bundle_toggle_request: Option<u64>,
@@ -558,6 +570,13 @@ impl Default for App {
             presets_request: None,
             preset_select_request: None,
             preset_default_request: None,
+            preset_read_request: None,
+            preset_composition_request: None,
+            preset_editor_id: None,
+            preset_document: None,
+            preset_composition: None,
+            preset_draft: TextEdit::new(""),
+            preset_editor_error: None,
             staged_preset: None,
             bundle_toggle_request: None,
             plugin_toggle_request: None,

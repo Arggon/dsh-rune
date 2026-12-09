@@ -122,6 +122,12 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                     ),
                 );
             }
+            let edit_id = preset.id.clone();
+            row_el = row_el.child(
+                button(t, "Edit", false, false).on_press(move |app: &mut App, tx: &mut Tx| {
+                    app.open_preset_editor(edit_id.clone(), tx);
+                }),
+            );
             page = page.child(row_el);
         }
     } else {

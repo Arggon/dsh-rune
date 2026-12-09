@@ -94,6 +94,35 @@ impl App {
             }
             return Ok(true);
         }
+        if Some(id) == self.preset_read_request {
+            self.preset_read_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_preset_document(&value) {
+                    Ok(document) => {
+                        let selected = self.preset_editor_id.as_deref() == Some(document.agent_preset.as_str());
+                        if selected {
+                            self.preset_draft = TextEdit::new(document.content.clone());
+                        }
+                        self.preset_document = Some(document);
+                        self.preset_editor_error = None;
+                    }
+                    Err(error) => self.notify(format!("Preset editor · {error}"), tx),
+                },
+                Err(error) => self.notify(format!("Preset editor · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.preset_composition_request {
+            self.preset_composition_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_preset_composition(&value) {
+                    Ok(rows) => self.preset_composition = Some(rows),
+                    Err(error) => self.notify(format!("Preset editor · {error}"), tx),
+                },
+                Err(error) => self.notify(format!("Preset editor · {error}"), tx),
+            }
+            return Ok(true);
+        }
         if Some(id) == self.bundle_toggle_request {
             self.bundle_toggle_request = None;
             match result {

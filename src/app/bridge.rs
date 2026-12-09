@@ -27,6 +27,9 @@ impl App {
                     self.session.status = RunStatus::Idle;
                 }
                 self.request_host_state();
+                if self.preset_editor_id.is_some() {
+                    self.refresh_preset_editor();
+                }
                 if self.settings_tab == SettingsTab::Config {
                     self.request_settings();
                 }

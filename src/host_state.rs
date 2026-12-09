@@ -72,6 +72,9 @@ pub struct SdkPreset {
     pub broken: Option<String>,
 }
 
+mod presets;
+pub use self::presets::{parse_preset_composition, parse_preset_document, PresetRowEnabled, SdkPresetComposition, SdkPresetDocument};
+
 /// Display label for one preset identity, falling back to the id itself.
 pub fn preset_label(id: &str) -> String {
     match id {

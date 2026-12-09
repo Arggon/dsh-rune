@@ -213,6 +213,31 @@ mod tests {
         assert!(append_plugin_override("[]", "id", "pkg\u{7}", true).is_err());
     }
 
+
+    #[test]
+    fn preset_override_appends_and_replaces_the_preset_block() {
+        let plugins = "- id: tool-x\n  name: '@deepseek-ai/dsh-tool-x'";
+        let out = preset_override("[]\n", "minimal", plugins).expect("preset override");
+        assert!(out.contains("- id: preset-minimal\n"));
+        assert!(out.contains("name: '@deepseek-ai/dsh-agent-preset'"));
+        assert!(out.contains("    id: minimal\n"));
+        assert!(out.contains("      - id: tool-x\n        name: '@deepseek-ai/dsh-tool-x'"));
+        let again = preset_override(&out, "minimal", "- name: '@deepseek-ai/dsh-tool-y'")
+            .expect("preset override replaces");
+        assert_eq!(again.matches("preset-minimal").count(), 1);
+        assert!(again.contains("dsh-tool-y"));
+        assert!(!again.contains("dsh-tool-x"));
+    }
+
+    #[test]
+    fn preset_override_validates_the_edited_list() {
+        assert!(preset_override("[]", "minimal", "").is_err());
+        assert!(preset_override("[]", "minimal", "name: x").is_err());
+        assert!(preset_override("[]", "minimal", "- id: x").is_err());
+        assert!(preset_override("[]", "minimal", "-\tname: x").is_err());
+        assert!(preset_override("[]", "", "- name: x").is_err());
+        assert!(preset_plugins_problem("- name: x").is_ok());
+    }
     #[test]
     fn connector_stdio_emits_args_env_and_insert_row() {
         let spec = ConnectorSpec {
