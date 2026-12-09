@@ -393,6 +393,14 @@ mod tests {
             state.cycle_font_family(FontRole::Terminal);
         }
         assert_eq!(state.font_family(FontRole::Terminal), "");
+        // Persisted bumps above wrote the real state file; restore defaults.
+        state.font_text_size = FontRole::Text.default_size();
+        state.font_code_size = FontRole::Code.default_size();
+        state.font_terminal_size = FontRole::Terminal.default_size();
+        state.font_text_family.clear();
+        state.font_code_family.clear();
+        state.font_terminal_family.clear();
+        state.save();
     }
 
     #[test]
