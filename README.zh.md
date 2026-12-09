@@ -68,7 +68,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **磁盘上的会话。** 在后台线程解码
   `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd`（支持多帧 zstd），并通过与实时
   运行时相同的事件归约器重放。打开已有会话后发送消息会先执行 resume。侧栏支持搜索、固定、
-  本地归档、未读标记、重命名与右键菜单。
+  本地归档、未读标记、重命名、Markdown 导出与右键菜单。
 - **实时轮次。** 提示词、排队输入、步骤活动、工具调用与结果、推理、token 用量、重试、上下文
   压缩、命令、子代理通知，以及轮次失败。已完成回复提供 Copy 与 Helpful / Not helpful
   操作；评分通过 message-feedback 服务写入共享会话日志，并可在反馈对话框中添加类别与备注。

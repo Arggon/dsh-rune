@@ -912,6 +912,18 @@ impl App {
         self.session_state.toggle_archive(id);
     }
 
+    /// Write the active session to a Markdown export.
+    pub fn export_session(&mut self, tx: &mut Tx) {
+        if self.session.id.is_empty() {
+            self.notify("There is no session to export yet", tx);
+            return;
+        }
+        match crate::export::write(&self.session) {
+            Ok(path) => self.notify(format!("Exported to {}", path.display()), tx),
+            Err(error) => self.notify(format!("Export · {error}"), tx),
+        }
+    }
+
     /// Open the rename dialog for one session.
     pub fn open_rename_session(&mut self, id: &str, title: &str, tx: &mut Tx) {
         self.rename_field = TextEdit::new(title);

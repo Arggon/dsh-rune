@@ -18,10 +18,10 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 3 | Multiple session tabs | Yes | Yes | Yes | — |
 | 4 | Session search and filtering | Yes | Yes | Yes | — |
 | 5 | Session rename | Yes | Yes | Yes | — |
-| 6 | Session delete and archive | Yes | Yes | Partial | S1 |
+| 6 | Session archive | Yes | Yes | Partial | S1 |
 | 7 | Session pinning and grouping | Yes | Yes | Partial | S1 |
 | 8 | Unread and activity state dots | Yes | Yes | Partial | S1 |
-| 9 | Session export or archive download | Yes | Yes | No | S1 |
+| 9 | Session export or archive download | Yes | Yes | Partial | S1 |
 | 10 | Share or public deployment link | Yes | Yes | No | S9 |
 | 11 | Live prompt streaming | Yes | Yes | Partial | S2 |
 | 12 | Markdown, tables, and syntax highlighting | Yes | Yes | Partial | S2 |
@@ -124,7 +124,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 94 | Subagent model controls | Yes | Yes | No | A2 |
 | 95 | Schedule inventory | Yes | Yes | Yes | — |
 | 96 | Schedule create with templates | Yes | Yes | Partial | A3 |
-| 97 | Schedule edit, pause, and delete | Yes | Yes | Partial | A3 |
+| 97 | Schedule edit, pause, and delete | Yes | Yes | Yes | A3 |
 | 98 | Reminders and notifications | Yes | Yes | No | A3 |
 | 99 | Local change review | Yes | Yes | Yes | — |
 | 100 | Hunk apply and revert | Yes | Yes | Partial | R1 |

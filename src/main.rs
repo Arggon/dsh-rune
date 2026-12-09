@@ -7,6 +7,7 @@ mod brand;
 mod connectors;
 mod dsh_state;
 mod entry;
+mod export;
 mod history;
 mod host_state;
 mod model;

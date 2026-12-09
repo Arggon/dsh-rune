@@ -61,6 +61,16 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
             },
         ),
     );
+    if active {
+        body = body.child(
+            button(t, "Export session", false, false).on_press_tx(
+                |app: &mut App, tx: &mut rune::Tx| {
+                    app.export_session(tx);
+                    app.overlay = Overlay::None;
+                },
+            ),
+        );
+    }
     body = body.child(
         button(t, if pinned { "Unpin session" } else { "Pin session" }, false, false)
             .on_press(move |app: &mut App| {
