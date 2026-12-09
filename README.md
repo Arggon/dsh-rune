@@ -191,6 +191,8 @@ This is a community client, not an official DeepSeek product. See
   selected name. Image paths stage a PNG, JPEG, WebP, or GIF for the next prompt; typing `@`
   completes workspace-relative file paths. Attach file uploads a non-image file to the Host
   and stages its receipt for a durable file block.
+- **System tray.** A status-notifier icon exposes New window and Quit; closing the window still
+  exits rather than hiding to the tray.
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
   Multiple shell tabs can be opened, switched, and closed independently. Copy writes the

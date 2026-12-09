@@ -3,6 +3,58 @@
 use crate::app::{App, Overlay, RuntimePhase, View};
 use crate::model::{ColorScheme, RunStatus, Session, fixtures};
 
+/// Set by the tray "Quit" item; drained by the frame poll.
+static TRAY_QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Drain a tray quit request.
+pub fn take_tray_quit() -> bool {
+    TRAY_QUIT.swap(false, std::sync::atomic::Ordering::AcqRel)
+}
+
+/// Install the system-tray icon for the app's lifetime.
+pub fn install_tray(wake: rune::Waker) {
+    let mut pixels = Vec::with_capacity(16 * 16 * 4);
+    for y in 0..16 {
+        for x in 0..16 {
+            let dx = x as f32 - 7.5;
+            let dy = y as f32 - 7.5;
+            let inside = dx * dx + dy * dy <= 49.0;
+            pixels.extend_from_slice(if inside {
+                &[77, 148, 255, 255]
+            } else {
+                &[0, 0, 0, 0]
+            });
+        }
+    }
+    let icon = rune::TrayIcon::rgba(16, 16, pixels);
+    let spec = rune::TraySpec::new("ai.dsh.rune", "DSH Rune", icon)
+        .tooltip("DSH Rune")
+        .menu_on_primary_click(true)
+        .menu(vec![
+            rune::TrayItem::action("new-window", "New window"),
+            rune::TrayItem::action("quit", "Quit"),
+        ]);
+    match rune::Tray::new(spec, move |event| {
+        if let rune::TrayEvent::Menu(id) = event {
+            match id.as_str() {
+                "quit" => {
+                    TRAY_QUIT.store(true, std::sync::atomic::Ordering::Release);
+                }
+                "new-window" => {
+                    if let Ok(executable) = std::env::current_exe() {
+                        let _ = std::process::Command::new(executable).spawn();
+                    }
+                }
+                _ => {}
+            }
+        }
+        wake();
+    }) {
+        Ok(tray) => std::mem::forget(tray),
+        Err(error) => eprintln!("tray unavailable: {error}"),
+    }
+}
+
 /// Generate a client-side session id in the reference client's format.
 pub(crate) fn mint_session_id() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};

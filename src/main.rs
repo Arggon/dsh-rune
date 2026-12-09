@@ -35,7 +35,10 @@ fn init() -> App {
 /// The first-frame setup: install the waker and start the SDK runtime. Headless
 /// snapshot runs never spawn a process.
 fn setup(app: &mut App, waker: Waker) {
-    app.wake = Some(waker);
+    app.wake = Some(waker.clone());
+    if !entry::is_headless_run() {
+        entry::install_tray(waker);
+    }
     if !entry::is_headless_run() {
         app.start_runtime();
         app.start_history();
@@ -47,6 +50,10 @@ fn setup(app: &mut App, waker: Waker) {
 }
 
 fn poll(app: &mut App, time: f64, tx: &mut Tx) -> bool {
+    if entry::take_tray_quit() {
+        tx.quit();
+        return true;
+    }
     app.poll(time, tx)
 }
 

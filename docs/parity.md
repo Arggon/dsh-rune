@@ -137,7 +137,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | # | Feature | Web | Desktop | Rune | Wave |
 | --- | --- | --- | --- | --- | --- |
 | 103 | Native window and quit lifecycle | n/a | Yes | Partial | D1 |
-| 104 | Close-to-tray and tray menu | n/a | Yes | No | D1 |
+| 104 | Close-to-tray and tray menu | n/a | Yes | Partial | D1 |
 | 105 | Quit interruption confirmation | n/a | Yes | Partial | D1 |
 | 106 | About panel | n/a | Yes | Yes | — |
 | 107 | Auto-update install and restart | n/a | Yes | No | D1 |
@@ -146,7 +146,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 110 | Embedded Platform browser | n/a | Yes | No | D3 |
 | 111 | Microphone access | n/a | Yes | No | D3 |
 | 112 | DevTools and diagnostics | n/a | Yes | Partial | D2 |
-| 113 | System tray and OS notifications | n/a | Yes | No | D1 |
+| 113 | System tray and OS notifications | n/a | Yes | Yes | — |
 | 114 | Multi-window support | n/a | Partial | Partial | D3 |
 
 ## Cross-cutting
