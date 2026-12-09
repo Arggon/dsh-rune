@@ -33,7 +33,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::Runtime => settings_runtime(app, t),
         crate::app::SettingsTab::Profile => settings_profile(app, t),
     };
-    body = body.child(page);
+    body = body.child(page.key(format!("settings-page-{}", app.settings_tab.label())));
     let footer = row()
         .w_full()
         .padding(12.0)
@@ -124,7 +124,7 @@ fn settings_general(app: &App, t: &Theme) -> El {
             page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
         }
     }
-    page.child(detail_row(t, "Profile", "sdk", false))
+    page.child(detail_row(t, "Active profile", "sdk", false))
 }
 
 fn settings_models(app: &App, t: &Theme) -> El {
@@ -165,6 +165,7 @@ fn settings_models(app: &App, t: &Theme) -> El {
         for route in &profile.routes {
             page = page.child(
                 row()
+                    .key(format!("settings-route-{}", route.label))
                     .w_full()
                     .padding(8.0)
                     .gap(8.0)
@@ -380,6 +381,7 @@ fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
 
 fn detail_row(t: &Theme, label: &str, value: &str, mono: bool) -> El {
     row()
+        .key(format!("detail-row-{label}"))
         .w_full()
         .gap(12.0)
         .child(text(label).font(FONT_SMALL).color(t.text_faint).w(84.0))
