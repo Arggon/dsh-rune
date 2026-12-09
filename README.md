@@ -87,6 +87,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Session marked unread in the sidebar](docs/sidebar-unread.png) |
 
+| Inspector overlay | Narrow inspector |
+| --- | --- |
+| ![Inspector floating over the session at 1000px](docs/inspector-overlay.png) | ![Inspector overlay at 700px](docs/narrow-inspector.png) |
+
 | Plan and todos |
 | --- |
 | ![Todo progress above the composer](docs/todos.png) |
@@ -309,7 +313,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 90 Yes / 21 Partial / 9 No across 120 rows.
+Parity counts: 91 Yes / 20 Partial / 9 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |

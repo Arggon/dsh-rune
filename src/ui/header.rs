@@ -87,6 +87,13 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
     let settings = icon_button(t, &icons::SETTINGS_GEAR, "Settings", "open-settings", |app| {
         app.open_settings(SettingsTab::General);
     });
+    let inspector_toggle = if narrow {
+        icon_button(t, &icons::SIDEBAR, "Toggle inspector", "header-inspector-toggle", |app| {
+            app.toggle_inspector();
+        })
+    } else {
+        rune::el()
+    };
     let mut right = row().center_y().gap(if narrow { 6.0 } else { 10.0 }).child(dot);
     if !narrow {
         right = right.child(status);
@@ -116,7 +123,7 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
                 ),
         );
     }
-    let right = right.child(chip).child(settings);
+    let right = right.child(chip).child(inspector_toggle).child(settings);
     row()
         .key("header")
         .w_full()

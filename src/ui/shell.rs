@@ -9,11 +9,40 @@ use crate::ui::{
     review, session_tabs, sidebar, timeline, workspaces,
 };
 
+/// Minimum window width that fits the docked inspector beside the transcript.
+pub const INSPECTOR_DOCK_MIN_W: f32 = 1_100.0;
+
+/// How the inspector presents at one window width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InspectorPresentation {
+    /// Docked beside the transcript, with the resize handle.
+    Docked,
+    /// Floating over the transcript with a scrim.
+    Overlay,
+    /// Not rendered.
+    Hidden,
+}
+
+/// Pick the inspector presentation for one width and open state.
+///
+/// Mirrors the Web panel visibility rule: docked only when the window fits
+/// it and the panel is open; an open panel overlays at narrower widths;
+/// a closed panel is hidden.
+pub fn inspector_presentation(width: f32, open: bool) -> InspectorPresentation {
+    if !open {
+        InspectorPresentation::Hidden
+    } else if width >= INSPECTOR_DOCK_MIN_W {
+        InspectorPresentation::Docked
+    } else {
+        InspectorPresentation::Overlay
+    }
+}
+
 /// Build the root view for `app`.
 pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) -> El {
     let compact = width < 760.0;
-    let inspector_fits = width >= 1_100.0;
-    let content = content_card(app, t, show_sidebar, compact, inspector_fits, scale);
+    let presentation = inspector_presentation(width, app.inspector_open);
+    let content = content_card(app, t, show_sidebar, compact, presentation, scale);
     let mut page = row().key("app-root").w_full().h_full().fill(t.page).padding(PAGE_GUTTER);
     if show_sidebar {
         page = page.child(sidebar::view(app, t));
@@ -21,8 +50,62 @@ pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) ->
     let body = col().w_full().h_full().fill(t.page).child(page.child(content));
 
     let mut layer = Vec::new();
+    if width < 940.0 && app.sidebar_open {
+        layer.push(sidebar_drawer(app, t));
+    }
+    if presentation == InspectorPresentation::Overlay {
+        layer.push(inspector_overlay(app, t));
+    }
     dialogs::mount(app, t, &mut layer);
     rune_kit::root(body, layer)
+}
+
+/// Scrim-backed inspector panel for widths that cannot dock it.
+fn inspector_overlay(app: &App, t: &Theme) -> El {
+    row()
+        .key("inspector-overlay")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .w_full()
+        .h_full()
+        .child(
+            el()
+                .key("inspector-overlay-scrim")
+                .grow(1.0)
+                .h_full()
+                .fill(t.scrim)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Close inspector")
+                .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                    app.inspector_open = false;
+                    tx.focus("inspector-toggle", true);
+                }),
+        )
+        .child(el().fill(t.panel).child(inspector::view(app, t)))
+}
+
+/// Scrim-backed sidebar drawer for widths below the docked sidebar minimum.
+fn sidebar_drawer(app: &App, t: &Theme) -> El {
+    row()
+        .key("sidebar-drawer")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .w_full()
+        .h_full()
+        .child(el().fill(t.page).child(sidebar::view(app, t)))
+        .child(
+            el()
+                .key("sidebar-drawer-scrim")
+                .grow(1.0)
+                .h_full()
+                .fill(t.scrim)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Close sidebar")
+                .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                    app.sidebar_open = false;
+                    tx.focus("toggle-sidebar", true);
+                }),
+        )
 }
 
 fn content_card(
@@ -30,11 +113,11 @@ fn content_card(
     t: &Theme,
     show_sidebar: bool,
     compact: bool,
-    inspector_fits: bool,
+    presentation: InspectorPresentation,
     scale: f32,
 ) -> El {
     let inner = match app.view {
-        View::Session => session_card(app, t, show_sidebar, compact, inspector_fits),
+        View::Session => session_card(app, t, show_sidebar, compact, presentation),
         View::Workspaces => workspaces::view(app, t),
         View::Automation => automation::view(app, t),
         View::Extensions => extensions::view(app, t),
@@ -58,7 +141,7 @@ fn session_card(
     t: &Theme,
     show_sidebar: bool,
     compact: bool,
-    inspector_fits: bool,
+    presentation: InspectorPresentation,
 ) -> El {
     let empty = app.session.turns.is_empty() && app.session.queued.is_none();
     let body = match app.session_tab {
@@ -76,14 +159,14 @@ fn session_card(
             app,
             t,
             !show_sidebar,
-            compact || (app.inspector_open && inspector_fits),
+            compact || presentation == InspectorPresentation::Docked,
         ))
         .child(session_tabs::view(app, t))
         .child(body.key("session-body"))
         .child(goal_bar(app, t))
         .child(todo_bar(app, t))
         .child(composer::view(app, t, compact));
-    if app.inspector_open && !compact && inspector_fits {
+    if presentation == InspectorPresentation::Docked {
         row()
             .w_full()
             .h_full()
@@ -227,4 +310,19 @@ fn todo_bar(app: &App, t: &Theme) -> El {
                 .color(t.text_faint),
         )
         .child(rows)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inspector_presentation_docks_only_when_open_and_wide() {
+        assert_eq!(inspector_presentation(1_280.0, true), InspectorPresentation::Docked);
+        assert_eq!(inspector_presentation(INSPECTOR_DOCK_MIN_W, true), InspectorPresentation::Docked);
+        assert_eq!(inspector_presentation(1_000.0, true), InspectorPresentation::Overlay);
+        assert_eq!(inspector_presentation(700.0, true), InspectorPresentation::Overlay);
+        assert_eq!(inspector_presentation(480.0, true), InspectorPresentation::Overlay);
+        assert_eq!(inspector_presentation(1_280.0, false), InspectorPresentation::Hidden);
+        assert_eq!(inspector_presentation(700.0, false), InspectorPresentation::Hidden);
+    }
 }

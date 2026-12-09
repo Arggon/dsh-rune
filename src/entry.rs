@@ -153,6 +153,14 @@ pub fn launch_link() -> Option<String> {
 
 /// Keyboard commands that are not owned by a focused control.
 pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    if matches!(event.key, rune::Key::Escape)
+        && app.inspector_open
+        && matches!(app.overlay, Overlay::None)
+    {
+        app.inspector_open = false;
+        tx.focus("inspector-toggle", true);
+        return true;
+    }
     if event.is_command('n') {
         app.new_session();
         tx.instant();

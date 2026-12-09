@@ -626,6 +626,34 @@ pub fn scenes() -> &'static [Scene] {
             });
             app.phase = RuntimePhase::Idle;
         }),
+        ("inspector-overlay", |app| {
+            app.session = fixtures::trajectory_session();
+            app.inspector_open = true;
+            app.files = fixtures::panel_files();
+            app.environment = fixtures::panel_environment();
+            app.selected_file = Some("apps/rune/src/ui/timeline.rs".into());
+            let preview = fixtures::panel_preview();
+            app.file_preview = Some(crate::app::FilePreview {
+                relative: "apps/rune/src/ui/timeline.rs".into(),
+                text: preview.text,
+                truncated: preview.truncated,
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("narrow-inspector", |app| {
+            app.session = fixtures::trajectory_session();
+            app.inspector_open = true;
+            app.files = fixtures::panel_files();
+            app.environment = fixtures::panel_environment();
+            app.selected_file = Some("apps/rune/src/ui/timeline.rs".into());
+            let preview = fixtures::panel_preview();
+            app.file_preview = Some(crate::app::FilePreview {
+                relative: "apps/rune/src/ui/timeline.rs".into(),
+                text: preview.text,
+                truncated: preview.truncated,
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
         ("inspector", |app| {
             app.session = fixtures::trajectory_session();
             app.inspector_open = true;

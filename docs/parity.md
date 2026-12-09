@@ -55,7 +55,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 38 | UI language switching | Yes | Yes | No | S7 |
 | 39 | Theme: light, dark, system | Yes | Yes | Yes | — |
 | 40 | Custom palette and density | Partial | Partial | Partial | S7 |
-| 41 | Responsive and narrow layouts | Yes | Yes | Partial | S7 |
+| 41 | Responsive and narrow layouts | Yes | Yes | Yes | S7 |
 
 ## Navigation and workspace
 

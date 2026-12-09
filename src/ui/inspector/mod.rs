@@ -47,7 +47,10 @@ pub fn view(app: &App, t: &Theme) -> El {
             .label("Close inspector")
             .focusable(true)
             .press_on_return()
-            .on_press(|app: &mut App| app.inspector_open = false)
+            .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                app.inspector_open = false;
+                tx.focus("inspector-toggle", true);
+            })
             .child(rune::icon(&icons::CLOSE, 13.0).color(t.text_faint)),
     );
     let body = match app.inspector_tab {
