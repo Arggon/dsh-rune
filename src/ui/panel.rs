@@ -78,6 +78,33 @@ pub fn action(t: &Theme, icon: &'static rune::Icon, label: &str, on_press: impl 
         .child(text(label.to_string()).font(FONT_UI).color(t.text_secondary))
 }
 
+
+/// A header action that can use the Rune transaction.
+pub fn action_tx(
+    t: &Theme,
+    icon: &'static rune::Icon,
+    label: &str,
+    on_press: impl Fn(&mut App, &mut rune::Tx) + 'static,
+) -> El {
+    row()
+        .h(28.0)
+        .px(10.0)
+        .center_y()
+        .gap(6.0)
+        .radius(RADIUS_MD)
+        .border(1.0, t.hairline_weak)
+        .fill(t.raised)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .press_on_return()
+        .on_press_tx(on_press)
+        .child(rune::icon(icon, 14.0).color(t.text_tertiary))
+        .child(text(label.to_string()).font(FONT_UI).color(t.text_secondary))
+}
+
 /// A prominent header action.
 pub fn primary_action(t: &Theme, icon: &'static rune::Icon, label: &str, on_press: impl Fn(&mut App) + 'static) -> El {
     row()

@@ -146,7 +146,8 @@ This is a community client, not an official DeepSeek product. See
   restarts the runtime and resumes the session on the new route. The picker reads the
   composed profile, so every enabled provider appears, with its reasoning efforts.
 - **Workspaces.** The Host's project directories are listed with their session counts and
-  default marker. Starting a session in one sets the session working directory before the
+  default marker. **Add workspace** picks a directory with the native chooser and appends it
+  to the Host store. Starting a session in one sets the session working directory before the
   first prompt.
 - **Automation tasks.** The Host schedule store is listed with status, repeat kind, next run,
   and delivery target. Pause/Resume, Run now, and Delete use `schedule/edit` and

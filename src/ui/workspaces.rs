@@ -10,6 +10,9 @@ use crate::ui::panel;
 /// Panel body.
 pub fn view(app: &App, t: &Theme) -> El {
     let mut header_actions = vec![panel::refresh_action(t)];
+    header_actions.push(panel::action_tx(t, &icons::PLUS, "Add workspace", |app: &mut App, tx: &mut rune::Tx| {
+        app.add_workspace(tx);
+    }));
     header_actions.push(panel::action(t, &icons::PLUS, "New session", |app: &mut App| {
         app.new_session();
         app.view = crate::app::View::Session;

@@ -184,6 +184,81 @@ pub fn read_workspaces(home: &Path) -> Vec<Workspace> {
     workspaces
 }
 
+/// Add one directory to the Host workspace store.
+///
+/// The store is written atomically with a new workspace id appended to the
+/// global order. Existing tables, sessions, and the default workspace are
+/// preserved.
+pub fn create_workspace(home: &Path, path: &Path, title: &str) -> Result<Workspace, String> {
+    let file = home.join("storages").join("workspace.json");
+    let mut value = read_state_file(&file).ok_or_else(|| "workspace store is unavailable".to_string())?;
+    if !unit_matches(&value, "workspace", &[2]) {
+        return Err("workspace store has an unsupported format".to_string());
+    }
+    let path = path
+        .canonicalize()
+        .map_err(|_| "directory is unavailable".to_string())?;
+    if !path.is_dir() {
+        return Err("not a directory".to_string());
+    }
+    let path_text = path.display().to_string();
+    let title = if title.trim().is_empty() {
+        directory_name(&path_text)
+    } else {
+        title.trim().to_string()
+    };
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    let id = format!("workspace-{nanos:032x}");
+    let tables = value
+        .get_mut("tables")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| "workspace store has no tables".to_string())?;
+    let workspaces = tables
+        .entry("workspaces")
+        .or_insert_with(|| Value::Object(serde_json::Map::new()));
+    let rows = workspaces
+        .as_object_mut()
+        .ok_or_else(|| "workspace store has malformed tables".to_string())?;
+    rows.insert(
+        id.clone(),
+        serde_json::json!({
+            "path": path_text,
+            "title": title,
+            "sessionIds": [],
+        }),
+    );
+    let global = value
+        .get_mut("global")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| "workspace store has no global order".to_string())?;
+    let ids = global
+        .entry("workspaceIds")
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(ids) = ids.as_array_mut() else {
+        return Err("workspace order is malformed".to_string());
+    };
+    ids.push(Value::String(id.clone()));
+    write_state_file(&file, &value)?;
+    Ok(Workspace {
+        id,
+        title,
+        path: path.display().to_string(),
+        session_ids: Vec::new(),
+        is_default: false,
+    })
+}
+
+/// Replace one store file after serializing it.
+fn write_state_file(path: &Path, value: &Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(value).map_err(|_| "cannot encode workspace store".to_string())?;
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, text).map_err(|_| "cannot write workspace store".to_string())?;
+    fs::rename(&temp, path).map_err(|_| "cannot replace workspace store".to_string())
+}
+
 /// Read the Host schedule store from `<home>/storages/schedule.json`.
 ///
 /// Tasks are ordered active first by next occurrence, then paused, then ended;
@@ -885,6 +960,31 @@ mod tests {
         assert!(!workspaces[0].is_default);
         assert_eq!(workspaces[1].title, "beta");
         assert!(workspaces[1].is_default);
+        fs::remove_dir_all(&home).expect("remove temp home");
+    }
+
+    #[test]
+    fn create_workspace_appends_and_preserves_the_store() {
+        let home = temp_home("workspaces-create");
+        fs::create_dir_all(home.join("storages")).expect("storages");
+        store(
+            &home,
+            "workspace.json",
+            &json!({
+                "unit": {"name": "workspace", "version": 2},
+                "global": {"workspaceIds": ["first"], "defaultWorkspaceId": "first"},
+                "tables": {"workspaces": {
+                    "first": {"path": "/projects/alpha", "title": "Alpha", "sessionIds": ["s1"]}
+                }}
+            }),
+        );
+        let added = create_workspace(&home, &home, "Beta").expect("create");
+        let workspaces = read_workspaces(&home);
+        assert_eq!(workspaces.len(), 2);
+        assert_eq!(workspaces[1].id, added.id);
+        assert_eq!(workspaces[1].title, "Beta");
+        assert!(workspaces[0].is_default);
+        assert_eq!(workspaces[0].session_ids, ["s1"]);
         fs::remove_dir_all(&home).expect("remove temp home");
     }
 

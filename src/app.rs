@@ -2709,6 +2709,37 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
+    /// Pick a directory with the native chooser and add it to the Host workspace store.
+    pub fn add_workspace(&mut self, tx: &mut Tx) {
+        let output = std::process::Command::new("zenity")
+            .args(["--file-selection", "--directory", "--title=Add workspace"])
+            .output();
+        let path = match output {
+            Ok(output) if output.status.success() => {
+                String::from_utf8_lossy(&output.stdout).trim().to_string()
+            }
+            Ok(_) => return,
+            Err(error) => {
+                self.notify(format!("Could not open the file chooser · {error}"), tx);
+                return;
+            }
+        };
+        if path.is_empty() {
+            return;
+        }
+        let Some(home) = crate::history::home() else {
+            self.notify("The Harness home is unavailable", tx);
+            return;
+        };
+        match crate::dsh_state::create_workspace(&home, std::path::Path::new(&path), "") {
+            Ok(workspace) => {
+                self.workspaces = crate::dsh_state::read_workspaces(&home);
+                self.notify(format!("Added workspace {}", workspace.title), tx);
+            }
+            Err(error) => self.notify(format!("Workspace · {error}"), tx),
+        }
+    }
+
     /// Show the active session's review panel.
     pub fn open_review(&mut self) {
         self.view = View::Review;
