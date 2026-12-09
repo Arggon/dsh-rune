@@ -23,6 +23,8 @@ pub enum View {
     Automation,
     /// Composed profile plugins.
     Plugins,
+    /// Host skill inventory.
+    Skills,
     /// File changes announced by the active session.
     Review,
 }
@@ -35,6 +37,7 @@ impl View {
             Self::Workspaces => "Workspaces",
             Self::Automation => "Automation tasks",
             Self::Plugins => "Plugins",
+            Self::Skills => "Skills",
             Self::Review => "Review changes",
         }
     }
@@ -596,6 +599,8 @@ pub struct App {
     pub commands: Vec<crate::host_state::CommandInfo>,
     /// Message feedback for the current session.
     pub feedback: BTreeMap<String, crate::host_state::FeedbackItem>,
+    /// Host skill inventory.
+    pub skills: Option<Vec<crate::host_state::SkillInfo>>,
     plugins_request: Option<u64>,
     connectors_request: Option<u64>,
     bundles_request: Option<u64>,
@@ -623,6 +628,7 @@ pub struct App {
     commands_session: Option<String>,
     feedback_list_request: Option<u64>,
     feedback_action_request: Option<u64>,
+    pub(crate) skills_request: Option<u64>,
     fork_request: Option<u64>,
     fork_child: Option<String>,
     /// Authorization dialog state.
@@ -750,6 +756,7 @@ impl Default for App {
             account_notifications: Vec::new(),
             commands: Vec::new(),
             feedback: BTreeMap::new(),
+            skills: None,
             plugins_request: None,
             connectors_request: None,
             bundles_request: None,
@@ -777,6 +784,7 @@ impl Default for App {
             commands_session: None,
             feedback_list_request: None,
             feedback_action_request: None,
+            skills_request: None,
             fork_request: None,
             fork_child: None,
             connector_auth: None,
@@ -1819,6 +1827,28 @@ impl App {
         if let Some(bridge) = &self.bridge {
             self.feedback_list_request = Some(bridge.feedback_list(&self.session.id));
         }
+    }
+
+    /// Load the Host skill inventory for the active workspace.
+    pub fn request_skills(&mut self) {
+        if self.skills_request.is_some() || self.skills.is_some() {
+            return;
+        }
+        let cwd = if self.session.workspace.is_empty() {
+            self.config.workspace.display().to_string()
+        } else {
+            self.session.workspace.clone()
+        };
+        if let Some(bridge) = &self.bridge {
+            self.skills_request = Some(bridge.skills_list(&cwd));
+        }
+    }
+
+    /// Drop the cached skill inventory and fetch it again.
+    pub fn refresh_skills(&mut self) {
+        self.skills = None;
+        self.skills_request = None;
+        self.request_skills();
     }
 
     /// Rate one assistant message, or remove the rating when it is already active.
@@ -3100,6 +3130,19 @@ impl App {
                     self.queued_request = None;
                     if let Err(error) = result {
                         self.notify(format!("Queued prompt · {error}"), tx);
+                    }
+                    return true;
+                }
+                if Some(id) == self.skills_request {
+                    self.skills_request = None;
+                    match result {
+                        Ok(value) => {
+                            self.skills = Some(crate::host_state::parse_skills(&value));
+                        }
+                        Err(error) => {
+                            self.skills = Some(Vec::new());
+                            self.notify(format!("Skills · {error}"), tx);
+                        }
                     }
                     return true;
                 }

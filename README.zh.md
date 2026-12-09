@@ -59,9 +59,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- | --- | --- |
 | ![带校验的 profile patch 编辑器](docs/profile-editor.png) | ![MCP 连接器表单](docs/connector-form.png) | ![工作区文件编辑器](docs/file-editor.png) |
 
-| 反馈对话框 | 图片附件 | 文件引用 | 排队提示词 |
-| --- | --- | --- | --- |
-| ![回复评分的类别与可选备注](docs/feedback-dialog.png) | ![输入区中的图片附件胶囊](docs/attachment.png) | ![输入 @ 后的工作区文件补全](docs/references.png) | ![带编辑与移除操作的排队提示词](docs/queued.png) |
+| 反馈对话框 | 图片附件 | 文件引用 | 排队提示词 | 技能 |
+| --- | --- | --- | --- | --- |
+| ![回复评分的类别与可选备注](docs/feedback-dialog.png) | ![输入区中的图片附件胶囊](docs/attachment.png) | ![输入 @ 后的工作区文件补全](docs/references.png) | ![带编辑与移除操作的排队提示词](docs/queued.png) | ![Host 技能清单](docs/skills.png) |
 
 ## 已实现
 
@@ -109,6 +109,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   页面覆盖外观、路径、当前路由、来自 `presets/list` 的只读 agent preset 清单、权限状态、
   插件计数、生成的配置表单、账户状态与余额、浏览器登录、本地登出、账户通知，以及启动诊断。
   审批与轮次失败的桌面通知可以开关；General 可以浏览选择工作区目录，或在桌面文件管理器中打开。
+- **技能。** Skills 页面列出 Host 技能注册表，显示名称、路由描述、来源、provider 与
+  model/user 调用标记；发现范围跟随当前工作区。
 - **连接器。** 已配置的 MCP client 条目出现在 Plugins 下，显示服务器名、传输方式、命令或
   URL，以及启用状态；数据来自已组合的 profile。挂载 MCP manager 的运行时通过
   `connectors/list` 与 `connectors/restart` 补充实时连接状态和重启操作。等待 OAuth 的
@@ -225,6 +227,7 @@ node --import tsx/esm apps/cli/src/bin.ts --profile sdk \
 | `Ctrl+Shift+F` | 插件配置表单 |
 | `Ctrl+Shift+T` | Trajectory 标签 |
 | `Ctrl+Shift+K` | 分叉当前会话 |
+| `Ctrl+Shift+L` | 技能清单 |
 | `Ctrl+Shift+S` | Statistics 标签 |
 | `Ctrl+Shift+X` | 终端标签 |
 | `Enter` | 发送 |

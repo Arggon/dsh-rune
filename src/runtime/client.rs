@@ -518,6 +518,13 @@ impl Bridge {
         id
     }
 
+    /// List the Host skill inventory for a working directory.
+    pub fn skills_list(&self, cwd: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "skills/list", json!({ "cwd": cwd }));
+        id
+    }
+
     /// Read message feedback for one session.
     pub fn feedback_list(&self, session_id: &str) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

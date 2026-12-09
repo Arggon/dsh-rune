@@ -14,6 +14,7 @@ pub mod session_tabs;
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
+pub mod skills;
 pub mod statistics;
 pub mod timeline;
 pub mod trajectory;

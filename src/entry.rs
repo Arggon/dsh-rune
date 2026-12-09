@@ -86,6 +86,10 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
             }
             'i' => app.toggle_inspector(),
             'k' => app.fork_session(tx),
+            'l' => {
+                app.view = View::Skills;
+                app.request_skills();
+            }
             'x' => {
                 app.inspector_open = true;
                 app.set_inspector_tab(crate::app::InspectorTab::Terminal);
@@ -330,6 +334,31 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.session = fixtures::chat();
             app.session.queued = Some("Also update the changelog and docs.".into());
             app.queued_id = Some("queued-fixture".into());
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("skills", |app| {
+            app.session = fixtures::chat();
+            app.view = crate::app::View::Skills;
+            app.skills = Some(vec![
+                crate::host_state::SkillInfo {
+                    name: "dsh-doc".into(),
+                    description: "Answer questions and design plugins for DeepSeek Harness.".into(),
+                    when_to_use: Some("The task is about DSH itself.".into()),
+                    source: "filesystem".into(),
+                    provider: "skill-filesystem".into(),
+                    model_invocable: true,
+                    user_invocable: true,
+                },
+                crate::host_state::SkillInfo {
+                    name: "office".into(),
+                    description: "Create, read, edit, and render Office documents and PDFs.".into(),
+                    when_to_use: None,
+                    source: "upstream".into(),
+                    provider: "upstream-skills".into(),
+                    model_invocable: true,
+                    user_invocable: false,
+                },
+            ]);
             app.phase = RuntimePhase::Idle;
         }),
         ("settings-account", |app| {

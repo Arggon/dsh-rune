@@ -62,9 +62,9 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Validated profile patch editor](docs/profile-editor.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
 
-| Feedback dialog | Image attachment | File references | Queued prompt |
-| --- | --- | --- | --- |
-| ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) | ![Workspace file completion after @](docs/references.png) | ![Queued prompt with edit and remove actions](docs/queued.png) |
+| Feedback dialog | Image attachment | File references | Queued prompt | Skills |
+| --- | --- | --- | --- | --- |
+| ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) | ![Workspace file completion after @](docs/references.png) | ![Queued prompt with edit and remove actions](docs/queued.png) | ![Host skill inventory](docs/skills.png) |
 
 ## What works
 
@@ -123,6 +123,8 @@ This is a community client, not an official DeepSeek product. See
   and balances, browser sign-in, local sign-out, account notifications, and launch
   diagnostics. Desktop notifications for approvals and failed turns can be toggled, and
   General can browse for a workspace directory or open it in the desktop file manager.
+- **Skills.** The Host skill registry is listed with name, routing description, source,
+  provider, and model/user invocation flags. Discovery follows the active workspace.
 - **Connectors.** Configured MCP client entries appear under Plugins with server name,
   transport, command or URL, and enabled state, read from the composed profile. A runtime that
   mounts the MCP manager adds the live connection state and a Restart action through
@@ -248,6 +250,7 @@ shown in the transcript with actionable copy; the raw provider detail is not hid
 | `Ctrl+Shift+F` | Plugin configuration forms |
 | `Ctrl+Shift+T` | Trajectory tab |
 | `Ctrl+Shift+K` | Fork the current session |
+| `Ctrl+Shift+L` | Skills inventory |
 | `Ctrl+Shift+S` | Statistics tab |
 | `Ctrl+Shift+X` | Terminal tab |
 | `Enter` | Send |

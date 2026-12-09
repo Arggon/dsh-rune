@@ -6,7 +6,7 @@ use crate::app::{App, SessionTab, View};
 use crate::theme::{PAGE_GUTTER, RADIUS_XL, Theme};
 use crate::ui::{
     automation, composer, dialogs, empty, header, inspector, plugins, review, session_tabs,
-    sidebar, statistics, timeline, trajectory, workspaces,
+    sidebar, skills, statistics, timeline, trajectory, workspaces,
 };
 
 /// Build the root view for `app`.
@@ -30,6 +30,7 @@ fn content_card(app: &App, t: &Theme, show_sidebar: bool, compact: bool) -> El {
         View::Workspaces => workspaces::view(app, t),
         View::Automation => automation::view(app, t),
         View::Plugins => plugins::view(app, t),
+        View::Skills => skills::view(app, t),
         View::Review => review::view(app, t),
     };
     col()

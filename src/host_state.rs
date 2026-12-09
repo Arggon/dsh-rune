@@ -172,6 +172,25 @@ pub struct FeedbackItem {
     pub version: String,
 }
 
+/// One available skill.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillInfo {
+    /// Kebab-case identifier.
+    pub name: String,
+    /// Routing description.
+    pub description: String,
+    /// Extra routing guidance.
+    pub when_to_use: Option<String>,
+    /// Discovery source label.
+    pub source: String,
+    /// Owning provider.
+    pub provider: String,
+    /// Whether model-facing catalogs include it.
+    pub model_invocable: bool,
+    /// Whether user-facing catalogs include it.
+    pub user_invocable: bool,
+}
+
 /// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     let rows = value
@@ -530,6 +549,50 @@ pub fn parse_feedback_item(value: &Value) -> Option<FeedbackItem> {
         rating: item.get("rating")?.as_str()?.to_string(),
         version: item.get("version")?.as_str()?.to_string(),
     })
+}
+
+/// Parse the `skills/list` result.
+pub fn parse_skills(value: &Value) -> Vec<SkillInfo> {
+    value
+        .get("skills")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    Some(SkillInfo {
+                        name: row.get("name")?.as_str()?.to_string(),
+                        description: row
+                            .get("description")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        when_to_use: row
+                            .get("whenToUse")
+                            .and_then(Value::as_str)
+                            .map(str::to_string),
+                        source: row
+                            .get("source")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unknown")
+                            .to_string(),
+                        provider: row
+                            .get("provider")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        model_invocable: row
+                            .get("modelInvocable")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                        user_invocable: row
+                            .get("userInvocable")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

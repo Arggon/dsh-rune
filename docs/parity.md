@@ -109,7 +109,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 83 | Connector catalog and official connectors | Yes | Yes | No | P4 |
 | 84 | Custom connector add/edit/remove | Yes | Yes | Partial | P4 |
 | 85 | Connector accounts | Yes | Yes | No | P4 |
-| 86 | Skill inventory and management | Yes | Yes | No | P5 |
+| 86 | Skill inventory and management | Yes | Yes | Partial | P5 |
 | 87 | Onboarding and welcome notices | Yes | Yes | No | C1 |
 | 88 | In-product update check | No | Yes | No | D1 |
 | 89 | Product telemetry preference | No | Yes | No | C1 |
