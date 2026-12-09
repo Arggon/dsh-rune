@@ -91,8 +91,8 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 66 | Plugin settings forms | Yes | Yes | Partial | C2 |
 | 67 | Provider and model configuration | Yes | Yes | Partial | C3 |
 | 68 | API keys and credentials | Yes | Yes | No | C3 |
-| 69 | DeepSeek account sign-in and sign-out | Yes | Yes | No | C3 |
-| 70 | Plan, usage, and billing links | Yes | Yes | No | C3 |
+| 69 | DeepSeek account sign-in and sign-out | Yes | Yes | Partial | C3 |
+| 70 | Plan, usage, and billing links | Yes | Yes | Partial | C3 |
 | 71 | Account notifications | Yes | Yes | No | C3 |
 | 72 | Permission defaults | Yes | Yes | Partial | C1 |
 | 73 | Agent-loop settings | Yes | Yes | No | C2 |

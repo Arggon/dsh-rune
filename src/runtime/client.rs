@@ -368,6 +368,46 @@ impl Bridge {
         id
     }
 
+    /// Read DeepSeek account status and links.
+    pub fn account_state(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "account/state", json!({}));
+        id
+    }
+
+    /// Read the account profile.
+    pub fn account_profile(&self, locale: &str, offset: i64) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "account/profile",
+            json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
+        );
+        id
+    }
+
+    /// Read account wallet balances.
+    pub fn account_balance(&self, locale: &str, offset: i64) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "account/balance",
+            json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
+        );
+        id
+    }
+
+    /// Remove the local account grant.
+    pub fn account_sign_out(&self, locale: &str, offset: i64) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "account/sign-out",
+            json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
+        );
+        id
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {

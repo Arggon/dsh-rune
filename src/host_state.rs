@@ -91,6 +91,39 @@ pub struct SdkScheduleTask {
     pub updated_at: Option<String>,
 }
 
+/// DeepSeek account status returned by `account/state`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountState {
+    /// `signed-out` or `credential-stored`.
+    pub status: String,
+    /// Billing usage page.
+    pub usage_url: String,
+    /// Top-up page.
+    pub top_up_url: String,
+    /// Latest sign-in attempt phase, when one exists.
+    pub attempt: Option<String>,
+}
+
+/// Account profile fields returned by `account/profile`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountProfile {
+    /// Display name.
+    pub name: Option<String>,
+    /// Masked contact.
+    pub contact: Option<String>,
+    /// Avatar URL.
+    pub avatar: Option<String>,
+}
+
+/// Wallet balances returned by `account/balance`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountBalance {
+    /// Recharge wallet labels.
+    pub wallets: Vec<String>,
+    /// Bonus wallet labels.
+    pub bonus: Vec<String>,
+}
+
 /// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     let rows = value
@@ -287,6 +320,67 @@ pub fn parse_schedule(value: &Value) -> Result<Vec<SdkScheduleTask>, String> {
     Ok(tasks)
 }
 
+/// Parse the `account/state` result.
+pub fn parse_account_state(value: &Value) -> Option<AccountState> {
+    let status = value.get("status")?.as_str()?;
+    let links = value.get("links")?;
+    Some(AccountState {
+        status: status.to_string(),
+        usage_url: links.get("usageUrl")?.as_str()?.to_string(),
+        top_up_url: links.get("topUpUrl")?.as_str()?.to_string(),
+        attempt: value
+            .get("attempt")
+            .and_then(|attempt| attempt.get("phase"))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+    })
+}
+
+/// Parse the `account/profile` result.
+pub fn parse_account_profile(value: &Value) -> Option<AccountProfile> {
+    if value.get("status").and_then(Value::as_str) != Some("ready") {
+        return None;
+    }
+    let value = value.get("value")?;
+    Some(AccountProfile {
+        name: value.get("name").and_then(Value::as_str).map(str::to_string),
+        contact: value
+            .get("contact")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        avatar: value
+            .get("avatarUrl")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+    })
+}
+
+/// Parse the `account/balance` result.
+pub fn parse_account_balance(value: &Value) -> Option<AccountBalance> {
+    fn wallets(value: Option<&Value>) -> Vec<String> {
+        value
+            .and_then(Value::as_array)
+            .map(|rows| {
+                rows.iter()
+                    .filter_map(|row| {
+                        let currency = row.get("currency")?.as_str()?;
+                        let balance = row.get("balance")?.as_str()?;
+                        Some(format!("{currency} {balance}"))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    if value.get("status").and_then(Value::as_str) != Some("ready") {
+        return None;
+    }
+    let wallets_value = value.get("value")?;
+    Some(AccountBalance {
+        wallets: wallets(Some(wallets_value)),
+        bonus: wallets(value.get("bonusWallets")),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,5 +467,27 @@ mod tests {
         assert_eq!(tasks[0].target.as_deref(), Some("session"));
         assert_eq!(tasks[0].updated_at.as_deref(), Some("2025-12-31T00:00:00Z"));
         assert_eq!(tasks[1].status, "ended");
+    }
+
+    #[test]
+    fn parses_account_wire_projection() {
+        let state = json!({"status": "credential-stored",
+            "links": {"usageUrl": "https://x/usage", "topUpUrl": "https://x/top"},
+            "attempt": {"id": "a1", "phase": "waiting-browser"}});
+        let state = parse_account_state(&state).unwrap();
+        assert_eq!(state.status, "credential-stored");
+        assert_eq!(state.attempt.as_deref(), Some("waiting-browser"));
+
+        let profile = json!({"status": "ready", "value": {"id": null, "name": "Ada", "contact": "a***"}});
+        let profile = parse_account_profile(&profile).unwrap();
+        assert_eq!(profile.name.as_deref(), Some("Ada"));
+        assert!(parse_account_profile(&json!({"status": "failed"})).is_none());
+
+        let balance = json!({"status": "ready",
+            "value": [{"currency": "USD", "balance": "1.20"}],
+            "bonusWallets": [{"currency": "USD", "balance": "0.30"}]});
+        let balance = parse_account_balance(&balance).unwrap();
+        assert_eq!(balance.wallets, ["USD 1.20"]);
+        assert_eq!(balance.bonus, ["USD 0.30"]);
     }
 }

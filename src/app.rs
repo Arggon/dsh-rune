@@ -106,6 +106,8 @@ pub enum SettingsTab {
     Plugins,
     /// Host plugin configuration forms.
     Config,
+    /// DeepSeek account state and profile.
+    Account,
     /// Runtime and launch details.
     Runtime,
     /// Profile patch and connectors.
@@ -121,6 +123,7 @@ impl SettingsTab {
             Self::Permissions => "Permissions",
             Self::Plugins => "Plugins",
             Self::Config => "Config",
+            Self::Account => "Account",
             Self::Runtime => "Runtime",
             Self::Profile => "Profile",
         }
@@ -277,6 +280,8 @@ pub enum Overlay {
         /// Session identity.
         id: String,
     },
+    /// Confirm DeepSeek account sign-out.
+    SignOutAccount,
 }
 
 /// Live OAuth attempt shown by the connector authorization dialog.
@@ -532,6 +537,16 @@ pub struct App {
     pub schedule_error: Option<String>,
     /// Whether a schedule action is in flight.
     pub schedule_busy: bool,
+    /// DeepSeek account status.
+    pub account_state: Option<crate::host_state::AccountState>,
+    /// Account profile, when signed in.
+    pub account_profile: Option<crate::host_state::AccountProfile>,
+    /// Account wallet balances, when available.
+    pub account_balance: Option<crate::host_state::AccountBalance>,
+    /// Account read or sign-out error.
+    pub account_error: Option<String>,
+    /// Whether an account request is in flight.
+    pub account_busy: bool,
     plugins_request: Option<u64>,
     connectors_request: Option<u64>,
     bundles_request: Option<u64>,
@@ -548,6 +563,10 @@ pub struct App {
     settings_save_request: Option<u64>,
     schedule_catalog_request: Option<u64>,
     schedule_action_request: Option<u64>,
+    account_state_request: Option<u64>,
+    account_profile_request: Option<u64>,
+    account_balance_request: Option<u64>,
+    account_signout_request: Option<u64>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.
@@ -653,6 +672,11 @@ impl Default for App {
             settings_busy: false,
             schedule_error: None,
             schedule_busy: false,
+            account_state: None,
+            account_profile: None,
+            account_balance: None,
+            account_error: None,
+            account_busy: false,
             plugins_request: None,
             connectors_request: None,
             bundles_request: None,
@@ -669,6 +693,10 @@ impl Default for App {
             settings_save_request: None,
             schedule_catalog_request: None,
             schedule_action_request: None,
+            account_state_request: None,
+            account_profile_request: None,
+            account_balance_request: None,
+            account_signout_request: None,
             connector_auth: None,
             profile_draft: TextEdit::new(""),
             profile_error: None,
@@ -837,6 +865,46 @@ impl App {
         }
         if let Some(bridge) = &self.bridge {
             self.rename_request = Some(bridge.rename_session(&id, &title));
+        }
+    }
+
+    /// Refresh account status, then profile and balances when a grant is stored.
+    pub fn request_account(&mut self) {
+        if !self.phase.is_ready() || self.account_state_request.is_some() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.account_state_request = Some(bridge.account_state());
+            self.account_busy = true;
+            self.account_error = None;
+        }
+    }
+
+    fn request_account_details(&mut self) {
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        if self.account_profile_request.is_none() {
+            self.account_profile_request = Some(bridge.account_profile("en", 0));
+        }
+        if self.account_balance_request.is_none() {
+            self.account_balance_request = Some(bridge.account_balance("en", 0));
+        }
+    }
+
+    /// Remove the local account grant.
+    pub fn sign_out_account(&mut self) {
+        if let Some(bridge) = &self.bridge {
+            self.account_signout_request = Some(bridge.account_sign_out("en", 0));
+            self.account_busy = true;
+        }
+    }
+
+    /// Open an external URL in the desktop browser.
+    pub fn open_url(&mut self, url: &str, tx: &mut Tx) {
+        match std::process::Command::new("xdg-open").arg(url).spawn() {
+            Ok(_) => self.notify("Opened in the browser", tx),
+            Err(error) => self.notify(format!("Could not open the browser · {error}"), tx),
         }
     }
 
@@ -1871,6 +1939,9 @@ impl App {
                 if self.settings_tab == SettingsTab::Config {
                     self.request_settings();
                 }
+                if self.settings_tab == SettingsTab::Account {
+                    self.request_account();
+                }
                 tx.focus("composer", true);
                 tx.instant();
                 true
@@ -2274,6 +2345,73 @@ impl App {
                             self.notify(format!("Renamed session to {title}"), tx);
                         }
                         Err(error) => self.notify(format!("Rename session · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.account_state_request {
+                    self.account_state_request = None;
+                    self.account_busy = false;
+                    match result {
+                        Ok(value) => {
+                            self.account_state = crate::host_state::parse_account_state(&value);
+                            self.account_error = None;
+                            if self
+                                .account_state
+                                .as_ref()
+                                .is_some_and(|state| state.status == "credential-stored")
+                            {
+                                self.request_account_details();
+                            } else {
+                                self.account_profile = None;
+                                self.account_balance = None;
+                            }
+                        }
+                        Err(error) => {
+                            self.account_error = Some(format!("Account status · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.account_profile_request {
+                    self.account_profile_request = None;
+                    match result {
+                        Ok(value) => {
+                            self.account_profile =
+                                crate::host_state::parse_account_profile(&value);
+                        }
+                        Err(error) => {
+                            self.account_error = Some(format!("Account profile · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.account_balance_request {
+                    self.account_balance_request = None;
+                    match result {
+                        Ok(value) => {
+                            self.account_balance =
+                                crate::host_state::parse_account_balance(&value);
+                        }
+                        Err(error) => {
+                            self.account_error = Some(format!("Account balance · {error}"));
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.account_signout_request {
+                    self.account_signout_request = None;
+                    self.account_busy = false;
+                    match result {
+                        Ok(value) => {
+                            self.account_state = crate::host_state::parse_account_state(&value);
+                            self.account_profile = None;
+                            self.account_balance = None;
+                            self.account_error = None;
+                            self.notify("Signed out of DeepSeek account", tx);
+                        }
+                        Err(error) => {
+                            self.account_error = Some(format!("Sign out · {error}"));
+                        }
                     }
                     return true;
                 }

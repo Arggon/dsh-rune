@@ -51,9 +51,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- | --- | --- |
 | ![工作区文件与预览](docs/inspector.png) | ![Git、子代理、任务与后台作业](docs/environment.png) | ![输入区操作菜单](docs/actions.png) |
 
-| 终端 | 设置 | 插件配置 |
-| --- | --- | --- |
-| ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) | ![生成的插件配置表单](docs/settings-config.png) |
+| 终端 | 设置 | 插件配置 | 账户 |
+| --- | --- | --- | --- |
+| ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) | ![生成的插件配置表单](docs/settings-config.png) | ![DeepSeek 账户设置](docs/settings-account.png) |
 
 | Profile patch | 添加连接器 | 文件编辑器 |
 | --- | --- | --- |
@@ -96,8 +96,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   原生命令路径。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
   键盘输入转发给子进程。
-- **设置。** General、Models、Permissions、Plugins 与 Runtime 五页覆盖外观、路径、当前
-  路由、来自 `presets/list` 的只读 agent preset 清单、权限状态、插件计数与启动诊断。
+- **设置。** General、Models、Permissions、Plugins、Config、Account、Runtime 与 Profile
+  页面覆盖外观、路径、当前路由、来自 `presets/list` 的只读 agent preset 清单、权限状态、
+  插件计数、生成的配置表单、账户状态与余额，以及启动诊断。
 - **连接器。** 已配置的 MCP client 条目出现在 Plugins 下，显示服务器名、传输方式、命令或
   URL，以及启用状态；数据来自已组合的 profile。挂载 MCP manager 的运行时通过
   `connectors/list` 与 `connectors/restart` 补充实时连接状态和重启操作。等待 OAuth 的

@@ -22,6 +22,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::Permissions,
         crate::app::SettingsTab::Plugins,
         crate::app::SettingsTab::Config,
+        crate::app::SettingsTab::Account,
         crate::app::SettingsTab::Runtime,
         crate::app::SettingsTab::Profile,
     ] {
@@ -34,6 +35,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::Permissions => settings_permissions(app, t),
         crate::app::SettingsTab::Plugins => settings_plugins(app, t),
         crate::app::SettingsTab::Config => settings_config(app, t),
+        crate::app::SettingsTab::Account => settings_account(app, t),
         crate::app::SettingsTab::Runtime => settings_runtime(app, t),
         crate::app::SettingsTab::Profile => settings_profile(app, t),
     };
@@ -52,7 +54,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
     Dialog::new("settings-dialog", "Settings")
         .open(true)
         .modal(true)
-        .width(620.0)
+        .width(760.0)
         .fit()
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
@@ -87,6 +89,9 @@ fn settings_tab_button(
             app.settings_tab = tab;
             if tab == crate::app::SettingsTab::Config {
                 app.request_settings();
+            }
+            if tab == crate::app::SettingsTab::Account {
+                app.request_account();
             }
         })
         .child(
@@ -567,6 +572,92 @@ fn settings_field_row(
     };
     body = body.child(control);
     body
+}
+
+fn settings_account(app: &App, t: &Theme) -> El {
+    let mut page = col().w_full().gap(10.0);
+    if let Some(error) = &app.account_error {
+        page = page.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
+    }
+    let Some(state) = &app.account_state else {
+        return page.child(
+            text(if app.account_busy {
+                "Reading DeepSeek account…"
+            } else {
+                "Open this page after the runtime is ready."
+            })
+            .font(FONT_SMALL)
+            .color(t.text_faint),
+        );
+    };
+    let (label, color) = match state.status.as_str() {
+        "credential-stored" => ("Signed in", t.success),
+        _ => ("Signed out", t.text_faint),
+    };
+    page = page.child(detail_row(t, "Status", label, false));
+    if let Some(attempt) = &state.attempt {
+        page = page.child(detail_row(t, "Sign-in", attempt, false));
+    }
+    if let Some(profile) = &app.account_profile {
+        if let Some(name) = &profile.name {
+            page = page.child(detail_row(t, "Name", name, false));
+        }
+        if let Some(contact) = &profile.contact {
+            page = page.child(detail_row(t, "Contact", contact, false));
+        }
+    }
+    if let Some(balance) = &app.account_balance {
+        if !balance.wallets.is_empty() {
+            page = page.child(detail_row(t, "Balance", &balance.wallets.join(" · "), false));
+        }
+        if !balance.bonus.is_empty() {
+            page = page.child(detail_row(t, "Bonus", &balance.bonus.join(" · "), false));
+        }
+    }
+    page = page.child(
+        text(format!(
+            "Account state is shared with DSH Web/Desktop. Sign-in itself stays in those clients for now."
+        ))
+        .font(FONT_CAPTION)
+        .color(t.text_faint)
+        .wrap(),
+    );
+    let usage = state.usage_url.clone();
+    let top_up = state.top_up_url.clone();
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(button(t, "Refresh", false, app.account_busy).on_press(|app: &mut App| {
+                app.request_account();
+            }))
+            .child(
+                button(t, "Usage", false, false)
+                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                        app.open_url(&usage, tx);
+                    }),
+            )
+            .child(
+                button(t, "Top up", false, false)
+                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                        app.open_url(&top_up, tx);
+                    }),
+            )
+            .child(if state.status == "credential-stored" {
+                button(t, "Sign out", false, false)
+                    .on_press(|app: &mut App| app.overlay = Overlay::SignOutAccount)
+            } else {
+                el()
+            }),
+    );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(6.0)
+            .child(el().size(6.0, 6.0).radius(3.0).fill(color))
+            .child(text(label).font(FONT_CAPTION).color(color)),
+    );
+    page
 }
 
 fn settings_runtime(app: &App, t: &Theme) -> El {

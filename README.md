@@ -54,9 +54,9 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Workspace files and preview](docs/inspector.png) | ![Git, subagents, tasks, and jobs](docs/environment.png) | ![Composer actions](docs/actions.png) |
 
-| Terminal | Settings | Plugin configuration |
-| --- | --- | --- |
-| ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Generated plugin settings form](docs/settings-config.png) |
+| Terminal | Settings | Plugin configuration | Account |
+| --- | --- | --- | --- |
+| ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Generated plugin settings form](docs/settings-config.png) | ![DeepSeek account settings](docs/settings-account.png) |
 
 | Profile patch | Add connector | File editor |
 | --- | --- | --- |
@@ -105,9 +105,10 @@ This is a community client, not an official DeepSeek product. See
   Plan and Compact run through the native command path.
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
-- **Settings.** General, Models, Permissions, Plugins, and Runtime pages cover appearance,
-  paths, active route, the read-only agent preset roster from `presets/list`, policy state,
-  plugin counts, and launch diagnostics.
+- **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile
+  pages cover appearance, paths, active route, the read-only agent preset roster from
+  `presets/list`, policy state, plugin counts, generated configuration forms, account status
+  and balances, and launch diagnostics.
 - **Connectors.** Configured MCP client entries appear under Plugins with server name,
   transport, command or URL, and enabled state, read from the composed profile. A runtime that
   mounts the MCP manager adds the live connection state and a Restart action through

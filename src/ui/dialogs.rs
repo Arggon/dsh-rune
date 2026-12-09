@@ -32,6 +32,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::FileEditor => file_editor(app, t, layer),
         Overlay::SessionMenu { id, title } => session_menu(app, t, id, title, layer),
         Overlay::RenameSession { id } => rename_session(app, t, id, layer),
+        Overlay::SignOutAccount => sign_out_account(t, layer),
     }
 }
 
@@ -97,6 +98,38 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
         .open(true)
         .modal(true)
         .width(360.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+fn sign_out_account(t: &Theme, layer: &mut Vec<El>) {
+    let body = col().w_full().padding(20.0).gap(8.0).child(
+        text("Remove the local DeepSeek account grant? API keys stay configured.")
+            .font(FONT_SMALL)
+            .color(t.text)
+            .wrap(),
+    );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(button(t, "Sign out", true, false).on_press(|app: &mut App| {
+            app.sign_out_account();
+            app.overlay = Overlay::None;
+        }));
+    Dialog::new("sign-out-account-dialog", "Sign out")
+        .open(true)
+        .modal(true)
+        .width(440.0)
         .fit()
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)

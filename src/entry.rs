@@ -256,6 +256,27 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             };
             app.phase = RuntimePhase::Idle;
         }),
+        ("settings-account", |app| {
+            app.session = fixtures::chat();
+            app.account_state = Some(crate::host_state::AccountState {
+                status: "credential-stored".into(),
+                usage_url: "https://platform.deepseek.com/usage".into(),
+                top_up_url: "https://platform.deepseek.com/top_up".into(),
+                attempt: None,
+            });
+            app.account_profile = Some(crate::host_state::AccountProfile {
+                name: Some("Gonzalo Arganaraz".into()),
+                contact: Some("gon***@example.com".into()),
+                avatar: None,
+            });
+            app.account_balance = Some(crate::host_state::AccountBalance {
+                wallets: vec!["USD 12.40".into()],
+                bonus: vec!["USD 2.00".into()],
+            });
+            app.settings_tab = crate::app::SettingsTab::Account;
+            app.overlay = Overlay::Settings;
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-models", |app| {
             app.session = fixtures::chat();
             app.profile = Some(fixtures::panel_profile());
