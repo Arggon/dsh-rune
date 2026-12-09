@@ -1166,35 +1166,34 @@ impl App {
         }
     }
 
-    /// Boundary seq before the latest turn: the prior turn's closing event, or 0.
-    fn latest_turn_boundary(&self) -> Option<u64> {
-        let last = self.session.turns.last()?;
-        if last.is_running() {
+
+    /// Boundary seq before one turn: the prior turn's closing event, or 0.
+    fn turn_boundary(&self, position: usize) -> Option<u64> {
+        let turn = self.session.turns.get(position)?;
+        if turn.is_running() {
             return None;
         }
         Some(
-            self.session
-                .turns
-                .iter()
-                .rev()
-                .nth(1)
-                .and_then(|turn| turn.end_seq)
+            position
+                .checked_sub(1)
+                .and_then(|previous| self.session.turns.get(previous))
+                .and_then(|previous| previous.end_seq)
                 .unwrap_or(0),
         )
     }
 
-    /// Edit the latest prompt and replay it on a fork of the prior prefix.
-    pub fn edit_last_prompt(&mut self, tx: &mut Tx) {
+    /// Edit one turn's prompt and replay it on a fork of the prior prefix.
+    pub fn edit_prompt_at(&mut self, position: usize, tx: &mut Tx) {
         let Some(text) = self
             .session
             .turns
-            .last()
+            .get(position)
             .and_then(|turn| turn.prompt.clone())
         else {
-            self.notify("The latest turn has no editable prompt", tx);
+            self.notify("This turn has no editable prompt", tx);
             return;
         };
-        let Some(boundary) = self.latest_turn_boundary() else {
+        let Some(boundary) = self.turn_boundary(position) else {
             self.notify("Wait for the current turn to finish", tx);
             return;
         };
@@ -1204,18 +1203,18 @@ impl App {
         tx.focus("prompt-edit", true);
     }
 
-    /// Regenerate the latest completed turn on a fork of the prior prefix.
-    pub fn regenerate_last_turn(&mut self, tx: &mut Tx) {
+    /// Regenerate one completed turn on a fork of the prior prefix.
+    pub fn regenerate_turn_at(&mut self, position: usize, tx: &mut Tx) {
         let Some(text) = self
             .session
             .turns
-            .last()
+            .get(position)
             .and_then(|turn| turn.prompt.clone())
         else {
-            self.notify("The latest turn has no prompt to regenerate", tx);
+            self.notify("This turn has no prompt to regenerate", tx);
             return;
         };
-        let Some(boundary) = self.latest_turn_boundary() else {
+        let Some(boundary) = self.turn_boundary(position) else {
             self.notify("Wait for the current turn to finish", tx);
             return;
         };
