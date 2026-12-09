@@ -495,6 +495,7 @@ pub fn scenes() -> &'static [Scene] {
         ("extensions-skills", |app| {
             app.session = fixtures::chat();
             app.open_extensions(crate::app::ExtensionsTab::Skills);
+            app.skill_query = rune::TextEdit::new("dsh");
             app.skills = Some(vec![
                 crate::host_state::SkillInfo {
                     name: "dsh-doc".into(),

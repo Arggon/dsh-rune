@@ -263,7 +263,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
   General 显示工作区路径、仓库与 Harness home，可在桌面文件管理器中打开工作区，并在
   `~/.local/bin` 安装或修复通过 tsx 运行当前 checkout CLI 的 `dsh` 启动器。
 - **Extensions: Skills。** Extensions 的 Skills 标签列出 Host 技能注册表，显示名称、路由
-  描述、来源、provider 与 model/user 调用标记；发现范围跟随当前工作区。
+  描述、来源、provider 与 model/user 调用标记，并可按这些字段在客户端搜索；发现范围跟随当前工作区。
 - **连接器。** 已配置的 MCP client 条目出现在 Extensions 的 Connectors 标签下，显示服务器名、
   传输方式、命令或 URL，以及启用状态；数据来自已组合的 profile。该标签的 Add connector
   操作（Profile 标签也有）通过 profile patch 添加 MCP 条目。挂载 MCP manager 的运行时通过

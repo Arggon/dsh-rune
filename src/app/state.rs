@@ -356,6 +356,8 @@ pub struct App {
     pub feedback: BTreeMap<String, crate::host_state::FeedbackItem>,
     /// Host skill inventory.
     pub skills: Option<Vec<crate::host_state::SkillInfo>>,
+    /// Skills tab search query.
+    pub skill_query: TextEdit,
     pub(super) plugins_request: Option<u64>,
     pub(super) connectors_request: Option<u64>,
     pub(super) bundles_request: Option<u64>,
@@ -630,6 +632,7 @@ impl Default for App {
             commands: Vec::new(),
             feedback: BTreeMap::new(),
             skills: None,
+            skill_query: TextEdit::new(""),
             plugins_request: None,
             connectors_request: None,
             bundles_request: None,

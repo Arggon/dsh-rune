@@ -292,7 +292,7 @@ This is a community client, not an official DeepSeek product. See
   can install or repair a `dsh` launcher in `~/.local/bin` that runs the checkout's CLI
   through tsx.
 - **Extensions: Skills.** The Skills tab in Extensions lists the Host skill registry with name,
-  routing description, source, provider, and model/user invocation flags. Discovery follows
+  routing description, when-to-use, source, provider, and model/user invocation flags, with client-side search over those fields. Discovery follows
   the active workspace.
 - **Connectors.** Configured MCP client entries appear in the Extensions Connectors tab with
   server name, transport, command or URL, and enabled state, read from the composed profile.
