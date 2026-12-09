@@ -82,6 +82,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Runtime settings with update check and diagnostics](docs/runtime.png) |
 
+| Plugin recommendation |
+| --- |
+| ![Action card recommending a plugin](docs/action-card.png) |
+
 | About DSH Rune |
 | --- |
 | ![About panel with version and runtime paths](docs/about.png) |
@@ -132,7 +136,7 @@ This is a community client, not an official DeepSeek product. See
   in the feedback dialog. Queued prompts can be edited, removed, or steered into the
   running turn.
   The `todo/write` projection renders as a Plan strip above the composer with done count and
-  per-item state. A failed turn exposes Retry, which submits the Host's empty continuation prompt. Every
+  per-item state. `action-card` fences become recommendation cards with an Enable plugin action. A failed turn exposes Retry, which submits the Host's empty continuation prompt. Every
   completed turn exposes Edit prompt and Regenerate: both fork at the prior turn's closing seq
   and replay the edited or original prompt in the child session.
 - **Approvals and questions.** `approval/request` renders one-operation Allow/Reject; the

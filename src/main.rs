@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod action_card;
 mod app;
 mod brand;
 mod connectors;

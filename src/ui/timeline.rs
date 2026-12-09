@@ -5,6 +5,7 @@ use rune_kit::Markdown;
 use rune_theme_opencode::icons;
 
 use crate::app::App;
+use crate::ui::dialogs::button;
 use crate::model::{Item, NoticeLevel, Session, ToolStatus, Turn, TurnStatus};
 use crate::theme::{
     BUBBLE_MAX_W, CONTENT_W, FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_THOUGHT,
@@ -200,6 +201,7 @@ fn assistant_block(
     reasoning: Option<&str>,
     interrupted: bool,
 ) -> El {
+    let (display_prose, cards) = crate::action_card::split_cards(prose);
     let mut block = col().w_full().gap(10.0);
     if let Some(reasoning) = reasoning {
         let open = app.expanded.contains(&format!("{key}-thought"));
@@ -215,14 +217,14 @@ fn assistant_block(
             );
         }
     }
-    if !prose.trim().is_empty() {
+    if !display_prose.trim().is_empty() {
         block = block.child(
             el()
                 .key(format!("{key}-md"))
                 .w_full()
-                .child(Markdown::new(prose.to_string()).selectable(true).wrap_anywhere(true).build(t.kit())),
+                .child(Markdown::new(display_prose.clone()).selectable(true).wrap_anywhere(true).build(t.kit())),
         );
-        let copy = prose.to_string();
+        let copy = display_prose.clone();
         block = block.child(
             row()
                 .w_full()
@@ -251,6 +253,9 @@ fn assistant_block(
                 ),
         );
     }
+    for card in cards {
+        block = block.child(action_card(t, &card));
+    }
     if interrupted {
         block = block.child(
             row()
@@ -260,6 +265,39 @@ fn assistant_block(
         );
     }
     block
+}
+
+
+fn action_card(t: &Theme, card: &crate::action_card::ActionCard) -> El {
+    let mut body = col()
+        .w_full()
+        .padding(12.0)
+        .gap(6.0)
+        .radius(RADIUS_MD)
+        .fill(t.raised)
+        .border(1.0, t.hairline_weak)
+        .child(text(card.title.clone()).font(FONT_UI_MED).color(t.text))
+        .child(
+            text(card.brief.clone())
+                .font(FONT_SMALL)
+                .color(t.text_secondary)
+                .wrap(),
+        );
+    if card.action == "enable_official_plugin"
+        && let Some(name) = card.details.get("name").and_then(serde_json::Value::as_str)
+    {
+        let name = name.to_string();
+        body = body.child(
+            row().w_full().justify_end().child(
+                button(t, "Enable plugin", false, false).on_press_tx(
+                    move |app: &mut App, tx: &mut rune::Tx| {
+                        app.enable_recommended_plugin(&name, tx);
+                    },
+                ),
+            ),
+        );
+    }
+    body
 }
 
 fn feedback_button(app: &App, t: &Theme, key: &str, message_id: &str, rating: &str) -> El {

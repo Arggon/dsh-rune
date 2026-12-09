@@ -2420,6 +2420,20 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
+    /// Enable one plugin recommended by an action card.
+    pub fn enable_recommended_plugin(&mut self, name: &str, tx: &mut Tx) {
+        let known_bundle = self
+            .sdk_bundles
+            .as_ref()
+            .is_some_and(|bundles| bundles.iter().any(|bundle| bundle.name == name));
+        if known_bundle {
+            self.toggle_bundle(name, true);
+            self.notify(format!("Enabling {name}…"), tx);
+        } else {
+            self.change_plugin(crate::dsh_state::PluginAction::Add, name.to_string(), tx);
+        }
+    }
+
     /// Request the Host's redacted settings namespaces.
     pub fn request_settings(&mut self) {
         if !self.phase.is_ready() || self.settings_describe_request.is_some() {

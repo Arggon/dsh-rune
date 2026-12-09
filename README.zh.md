@@ -79,6 +79,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![带更新检查与诊断的 Runtime 设置](docs/runtime.png) |
 
+| 插件推荐 |
+| --- |
+| ![推荐插件的 action card](docs/action-card.png) |
+
 | 关于 DSH Rune |
 | --- |
 | ![显示版本与运行时路径的 About 面板](docs/about.png) |
@@ -126,7 +130,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   压缩、命令、子代理通知，以及轮次失败。已完成回复提供 Copy 与 Helpful / Not helpful
   操作；评分通过 message-feedback 服务写入共享会话日志，并可在反馈对话框中添加类别与备注。
   排队中的提示词可以在开始前编辑、移除，或 steer 到当前轮次。
-  `todo/write` 投影会在输入区上方显示 Plan 条，包含完成计数与每项状态。失败的轮次会显示 Retry，提交 Host 的空续写提示词。每个已完成的轮次都会显示 Edit prompt 与
+  `todo/write` 投影会在输入区上方显示 Plan 条，包含完成计数与每项状态。`action-card` fence
+  会渲染为推荐插件卡片，并提供 Enable plugin 操作。失败的轮次会显示 Retry，提交 Host 的空续写提示词。每个已完成的轮次都会显示 Edit prompt 与
   Regenerate：二者在上一轮结束 seq 处分叉，并在子会话中重放编辑后或原始提示词。
 - **审批与提问。** `approval/request` 显示一次性的 Allow/Reject；`ask_user_question` 工具显示
   结构化选项。未回答的对话框按失败关闭处理。

@@ -446,6 +446,16 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             ];
             app.phase = RuntimePhase::Idle;
         }),
+        ("action-card", |app| {
+            app.session = fixtures::chat();
+            if let Some(turn) = app.session.turns.get_mut(1)
+                && let Some(crate::model::Item::Assistant { text, .. }) =
+                    turn.items.iter_mut().find(|item| matches!(item, crate::model::Item::Assistant { .. }))
+            {
+                text.push_str("\n\n```action-card\n{\"action\":\"enable_official_plugin\",\"title\":\"Linear issues\",\"brief\":\"Browse and triage Linear issues from this session.\",\"details\":{\"name\":\"@acme/dsh-linear\"}}\n```\n");
+            }
+            app.phase = RuntimePhase::Idle;
+        }),
         ("failed-turn", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.first_mut() {
