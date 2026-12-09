@@ -71,6 +71,26 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             session.todos = todos;
             true
         }
+        "action-cards/decision" => {
+            let Some(card_id) = data.get("cardId").and_then(Value::as_str) else {
+                return false;
+            };
+            let phase = data
+                .get("phase")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let error = data
+                .get("data")
+                .and_then(|data| data.get("errorCode"))
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            session.card_decisions.insert(
+                card_id.to_string(),
+                super::session::CardDecision { phase, error },
+            );
+            true
+        }
         "workspace-root/change" | "working-directory/change" => {
             let cwd = data
                 .get("cwd")
@@ -671,5 +691,27 @@ mod tests {
             &event("todo/write", json!({"todos": []}))
         ));
         assert!(session.todos.is_empty());
+    }
+
+    #[test]
+    fn action_card_decisions_are_recorded_by_card_id() {
+        let mut session = Session::new("s", "/work");
+        assert!(apply_event(
+            &mut session,
+            &event(
+                "action-cards/decision",
+                json!({"cardId": "m1", "action": "enable_official_plugin", "phase": "enabled"})
+            )
+        ));
+        assert_eq!(session.card_decisions["m1"].phase, "enabled");
+        assert!(apply_event(
+            &mut session,
+            &event(
+                "action-cards/decision",
+                json!({"cardId": "m2", "action": "enable_official_plugin", "phase": "failed",
+                       "data": {"errorCode": "install-failed"}})
+            )
+        ));
+        assert_eq!(session.card_decisions["m2"].error.as_deref(), Some("install-failed"));
     }
 }

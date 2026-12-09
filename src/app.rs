@@ -479,8 +479,6 @@ impl Default for RuntimeConfig {
 pub struct App {
     /// Active transcript.
     pub session: Session,
-    /// Action-card ids already acted on in this view.
-    pub acted_cards: std::collections::BTreeSet<String>,
     action_card_request: Option<(u64, String, String)>,
     /// Selected review surface.
     pub review_tab: ReviewTab,
@@ -817,7 +815,6 @@ impl Default for App {
         session.workspace = config.workspace.display().to_string();
         Self {
             session,
-            acted_cards: std::collections::BTreeSet::new(),
             action_card_request: None,
             review_tab: ReviewTab::Changes,
             pull_requests: None,
@@ -4441,11 +4438,10 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                     .as_ref()
                     .is_some_and(|(request, _, _)| *request == id)
                 {
-                    let (_, card, verb) = self.action_card_request.take().unwrap_or_default();
+                    let (_, _card, verb) = self.action_card_request.take().unwrap_or_default();
                     match result {
                         Ok(value) => match value.get("status").and_then(Value::as_str) {
                             Some("accepted") | Some("settled") => {
-                                self.acted_cards.insert(card);
                                 if verb == "enable" {
                                     self.request_host_state();
                                 }

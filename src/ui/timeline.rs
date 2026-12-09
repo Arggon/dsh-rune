@@ -253,10 +253,9 @@ fn assistant_block(
                 ),
         );
     }
-    if !app.acted_cards.contains(message_id) {
-        for card in cards {
-            block = block.child(action_card(t, &card, message_id));
-        }
+    for card in cards {
+        let decision = app.session.card_decisions.get(message_id);
+        block = block.child(action_card(t, &card, message_id, decision));
     }
     if interrupted {
         block = block.child(
@@ -270,8 +269,13 @@ fn assistant_block(
 }
 
 
-fn action_card(t: &Theme, card: &crate::action_card::ActionCard, card_id: &str) -> El {
-    let body = col()
+fn action_card(
+    t: &Theme,
+    card: &crate::action_card::ActionCard,
+    card_id: &str,
+    decision: Option<&crate::model::session::CardDecision>,
+) -> El {
+    let mut body = col()
         .w_full()
         .padding(12.0)
         .gap(6.0)
@@ -285,6 +289,24 @@ fn action_card(t: &Theme, card: &crate::action_card::ActionCard, card_id: &str) 
                 .color(t.text_secondary)
                 .wrap(),
         );
+    let settled = decision.is_some_and(|decision| {
+        !matches!(decision.phase.as_str(), "failed" | "unconfirmed")
+    });
+    if let Some(decision) = decision {
+        let mut badge = row().w_full().gap(6.0);
+        badge = badge.child(text(&decision.phase).font(FONT_CAPTION).color(if settled {
+            t.success
+        } else {
+            t.danger
+        }));
+        if let Some(error) = &decision.error {
+            badge = badge.child(text(error).font(FONT_CAPTION).color(t.danger));
+        }
+        body = body.child(badge);
+    }
+    if settled {
+        return body;
+    }
     let mut actions = row().w_full().justify_end().gap(6.0);
     if card.action == "enable_official_plugin" {
         let id = card_id.to_string();

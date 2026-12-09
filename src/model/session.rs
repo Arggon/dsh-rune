@@ -288,6 +288,8 @@ pub struct Session {
     pub review: crate::review::Review,
     /// Latest whole-list todo snapshot.
     pub todos: Vec<TodoItem>,
+    /// Recorded action-card decisions by card id.
+    pub card_decisions: std::collections::BTreeMap<String, CardDecision>,
     /// Turns, steps, tools, and host records derived from the same events.
     pub trajectory: crate::trajectory::Trajectory,
     /// Bounded event log for the inspector.
@@ -304,6 +306,15 @@ pub enum TodoStatus {
     InProgress,
     /// Finished.
     Completed,
+}
+
+/// Recorded outcome of one action card.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CardDecision {
+    /// Host-recorded phase.
+    pub phase: String,
+    /// Optional failure code from the decision data.
+    pub error: Option<String>,
 }
 
 /// One item of the agent's todo list.
