@@ -20,6 +20,9 @@ pub struct SessionState {
     /// Whether desktop notifications are enabled.
     #[serde(default = "enabled")]
     pub notifications: bool,
+    /// Whether attention sounds play with notifications.
+    #[serde(default = "enabled")]
+    pub sounds: bool,
 }
 
 fn enabled() -> bool {
@@ -33,6 +36,7 @@ impl Default for SessionState {
             archived: BTreeSet::new(),
             read_at: BTreeMap::new(),
             notifications: true,
+            sounds: true,
         }
     }
 }

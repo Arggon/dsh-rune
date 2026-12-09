@@ -1022,6 +1022,12 @@ impl App {
         self.session_state.save();
     }
 
+    /// Toggle attention sounds and persist the choice.
+    pub fn toggle_sounds(&mut self) {
+        self.session_state.sounds = !self.session_state.sounds;
+        self.session_state.save();
+    }
+
     fn desktop_notification(&self, summary: &str, body: &str) {
         if !self.session_state.notifications {
             return;
@@ -1029,6 +1035,11 @@ impl App {
         let _ = std::process::Command::new("notify-send")
             .args([summary, body])
             .spawn();
+        if self.session_state.sounds {
+            let _ = std::process::Command::new("canberra-gtk-play")
+                .args(["--id=message-new-instant"])
+                .spawn();
+        }
     }
 
     /// Open the rename dialog for one session.
@@ -1106,6 +1117,17 @@ impl App {
         self.queued_id = None;
         self.overlay = Overlay::None;
         self.notify("Queued prompt removed", tx);
+    }
+
+    /// Ask the Host to steer the running turn toward the queued prompt.
+    pub fn steer_queued(&mut self, tx: &mut Tx) {
+        let Some(item) = self.queued_id.clone() else {
+            return;
+        };
+        if let Some(bridge) = &self.bridge {
+            self.queued_request = Some(bridge.queued_steer(&self.session.id, &item));
+            self.notify("Steering the current turn…", tx);
+        }
     }
 
     /// Refresh account status, then profile and balances when a grant is stored.

@@ -50,7 +50,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 34 | Session log viewer | Yes | Yes | Partial | S1 |
 | 35 | Draft persistence across navigation | Yes | Yes | Partial | S1 |
 | 36 | Desktop and system notifications | Yes | Yes | Partial | S8 |
-| 37 | Sounds and attention settings | Yes | Yes | No | S8 |
+| 37 | Sounds and attention settings | Yes | Yes | Partial | S8 |
 | 38 | UI language switching | Yes | Yes | No | S7 |
 | 39 | Theme: light, dark, system | Yes | Yes | Yes | — |
 | 40 | Custom palette and density | Partial | Partial | No | S7 |

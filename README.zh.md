@@ -85,7 +85,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **实时轮次。** 提示词、排队输入、步骤活动、工具调用与结果、推理、token 用量、重试、上下文
   压缩、命令、子代理通知，以及轮次失败。已完成回复提供 Copy 与 Helpful / Not helpful
   操作；评分通过 message-feedback 服务写入共享会话日志，并可在反馈对话框中添加类别与备注。
-  排队中的提示词可以在开始前编辑或移除。
+  排队中的提示词可以在开始前编辑、移除，或 steer 到当前轮次。
   失败的轮次会显示 Retry，提交 Host 的空续写提示词。
 - **审批与提问。** `approval/request` 显示一次性的 Allow/Reject；`ask_user_question` 工具显示
   结构化选项。未回答的对话框按失败关闭处理。
@@ -125,7 +125,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **设置。** General、Models、Permissions、Plugins、Config、Account、Runtime 与 Profile
   页面覆盖外观、路径、当前路由、来自 `presets/list` 的只读 agent preset 清单、权限状态、
   插件计数、生成的配置表单、账户状态与余额、浏览器登录、本地登出、账户通知，以及启动诊断。
-  审批与轮次失败的桌面通知可以开关；About 显示运行时与构建路径，轮次运行时 Quit 会先确认。
+  审批与轮次失败的桌面通知与提示音可以开关；窗口宽度低于 1,100 点时检查器保持隐藏。
+  About 显示运行时与构建路径，轮次运行时 Quit 会先确认。
   General 可以浏览选择工作区目录，或在桌面文件管理器中打开。
 - **技能。** Skills 页面列出 Host 技能注册表，显示名称、路由描述、来源、provider 与
   model/user 调用标记；发现范围跟随当前工作区。

@@ -12,7 +12,8 @@ use crate::ui::{
 /// Build the root view for `app`.
 pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool) -> El {
     let compact = width < 760.0;
-    let content = content_card(app, t, show_sidebar, compact);
+    let inspector_fits = width >= 1_100.0;
+    let content = content_card(app, t, show_sidebar, compact, inspector_fits);
     let mut page = row().key("app-root").w_full().h_full().fill(t.page).padding(PAGE_GUTTER);
     if show_sidebar {
         page = page.child(sidebar::view(app, t));
@@ -24,9 +25,15 @@ pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool) -> El {
     rune_kit::root(body, layer)
 }
 
-fn content_card(app: &App, t: &Theme, show_sidebar: bool, compact: bool) -> El {
+fn content_card(
+    app: &App,
+    t: &Theme,
+    show_sidebar: bool,
+    compact: bool,
+    inspector_fits: bool,
+) -> El {
     let inner = match app.view {
-        View::Session => session_card(app, t, show_sidebar, compact),
+        View::Session => session_card(app, t, show_sidebar, compact, inspector_fits),
         View::Workspaces => workspaces::view(app, t),
         View::Automation => automation::view(app, t),
         View::Plugins => plugins::view(app, t),
@@ -45,7 +52,13 @@ fn content_card(app: &App, t: &Theme, show_sidebar: bool, compact: bool) -> El {
         .child(inner)
 }
 
-fn session_card(app: &App, t: &Theme, show_sidebar: bool, compact: bool) -> El {
+fn session_card(
+    app: &App,
+    t: &Theme,
+    show_sidebar: bool,
+    compact: bool,
+    inspector_fits: bool,
+) -> El {
     let empty = app.session.turns.is_empty() && app.session.queued.is_none();
     let body = match app.session_tab {
         SessionTab::Chat if empty => empty::view(app, t),
@@ -63,13 +76,13 @@ fn session_card(app: &App, t: &Theme, show_sidebar: bool, compact: bool) -> El {
             app,
             t,
             !show_sidebar,
-            compact || app.inspector_open,
+            compact || (app.inspector_open && inspector_fits),
         ))
         .child(session_tabs::view(app, t))
         .child(body.key("session-body"))
         .child(composer::view(app, t, compact))
         .child(status_bar(app, t));
-    if app.inspector_open && !compact {
+    if app.inspector_open && !compact && inspector_fits {
         row()
             .w_full()
             .h_full()

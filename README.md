@@ -89,7 +89,8 @@ This is a community client, not an official DeepSeek product. See
   token usage, retries, compactions, commands, subagent notices, and turn-end failures.
   Completed replies expose Copy and Helpful / Not helpful actions; ratings are stored in the
   shared session log through the message-feedback service, with a category and optional note
-  in the feedback dialog. Queued prompts can be edited or removed before they start.
+  in the feedback dialog. Queued prompts can be edited, removed, or steered into the
+  running turn.
   A failed turn exposes Retry, which submits the Host's empty continuation prompt.
 - **Approvals and questions.** `approval/request` renders one-operation Allow/Reject; the
   `ask_user_question` tool renders structured options. Unanswered dialogs fail closed.

@@ -156,6 +156,26 @@ fn settings_general(app: &App, t: &Theme) -> El {
                 .on_press(|app: &mut App| app.toggle_notifications()),
             ),
     );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("Notification sounds")
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                button(
+                    t,
+                    if app.session_state.sounds { "On" } else { "Off" },
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App| app.toggle_sounds()),
+            ),
+    );
     page = page
         .child(
             row()

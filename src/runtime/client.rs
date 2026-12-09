@@ -456,6 +456,17 @@ impl Bridge {
         id
     }
 
+    /// Steer the running turn toward one queued prompt.
+    pub fn queued_steer(&self, session_id: &str, item_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "session/queue/steer",
+            json!({ "sessionId": session_id, "itemId": item_id }),
+        );
+        id
+    }
+
     /// Read DeepSeek account status and links.
     pub fn account_state(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
