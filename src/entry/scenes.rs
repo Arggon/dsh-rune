@@ -325,7 +325,7 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::AttachFile;
             app.phase = RuntimePhase::Idle;
         }),
-        ("references", |app| {
+        ("reference-completion", |app| {
             app.session = fixtures::chat();
             app.draft = rune::TextEdit::new("Review @comp");
             app.files = vec![

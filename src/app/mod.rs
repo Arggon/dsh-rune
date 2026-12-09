@@ -135,6 +135,17 @@ mod tests {
     }
 
     #[test]
+    fn completing_a_reference_inserts_a_pill_chip() {
+        let mut app = App::default();
+        let mut tx = rune::Tx::default();
+        app.draft = rune::TextEdit::new("check @src/a");
+        app.complete_reference("src/a.rs", &mut tx);
+        assert_eq!(app.draft.text, "check @src/a.rs ");
+        let pills: Vec<&str> = app.draft.pills().map(|(_, id)| id).collect();
+        assert_eq!(pills, ["src/a.rs"]);
+    }
+
+    #[test]
     fn open_extensions_sets_view_and_tab_together() {
         let mut app = App::default();
         for tab in [

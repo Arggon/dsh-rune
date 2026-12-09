@@ -678,6 +678,10 @@ impl App {
                 *last = format!("@{relative}");
             }
         self.draft = TextEdit::new(format!("{} ", parts.join(" ")));
+        let token = format!("@{relative}");
+        if let Some(start) = self.draft.text.rfind(&token) {
+            self.draft.replace_with_pill(start..start + token.len(), relative.to_string(), &token);
+        }
         tx.focus("composer", true);
     }
 
