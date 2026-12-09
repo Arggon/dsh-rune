@@ -458,9 +458,21 @@ fn environment(app: &App, t: &Theme) -> El {
             .subagents
             .iter()
             .map(|subagent| {
+                let id = subagent.id.clone();
+                let label = subagent.label.clone();
                 row()
+                    .key(format!("subagent-{}", subagent.id))
                     .w_full()
                     .gap(6.0)
+                    .py(2.0)
+                    .radius(4.0)
+                    .hover(t.hover)
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label(format!("Open subagent {label}"))
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press(move |app: &mut App| app.open_session_window(&id))
                     .child(el().size(6.0, 6.0).radius(3.0).fill(t.success))
                     .child(
                         text(subagent.label.clone())

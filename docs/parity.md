@@ -35,7 +35,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 19 | Goal bar and goal controls | Yes | Yes | Partial | S3 |
 | 20 | Todo list and progress | Yes | Yes | Yes | — |
 | 21 | Background jobs panel | Yes | Yes | Partial | S3 |
-| 22 | Subagent catalog and continuation | Yes | Yes | Partial | S3 |
+| 22 | Subagent catalog and continuation | Yes | Yes | Yes | — |
 | 23 | Agent-team task board | Yes | Yes | Partial | S3 |
 | 24 | Workflow-run transcript nodes | Yes | Yes | No | S3 |
 | 25 | Deliverables and changed-file cards | Yes | Yes | Partial | S4 |

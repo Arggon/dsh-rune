@@ -185,7 +185,7 @@ This is a community client, not an official DeepSeek product. See
   workspace path check; dragging its edge resizes the dock; PDFs and Office/HTML documents render
   text previews through pdftotext or LibreOffice and images through Rune's image cache),
   timeline reports and goals, a searchable session event log, and an environment card with git facts,
-  subagents, team tasks, and background jobs.
+  subagents that open their child session in a new window, team tasks, and background jobs.
 - **Copy.** Replies and each fenced code block have their own Copy action.
 - **Drafts.** Unsent composer text is saved per session and restored after switching,
   opening another window, or restarting.
