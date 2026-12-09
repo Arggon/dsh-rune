@@ -158,11 +158,7 @@ pub enum InspectorTab {
     /// Workspace file tree and preview.
     #[default]
     Files,
-    /// Goals and timeline reports.
-    Timeline,
-    /// Raw session event log.
-    Log,
-    /// Git facts, subagents, team tasks, and jobs.
+    /// Git facts, goals, timeline reports, subagents, team tasks, and jobs.
     Environment,
     /// Interactive shell in the session workspace.
     Terminal,
@@ -173,8 +169,6 @@ impl InspectorTab {
     pub fn label(self) -> &'static str {
         match self {
             Self::Files => "Files",
-            Self::Timeline => "Timeline",
-            Self::Log => "Log",
             Self::Environment => "Env",
             Self::Terminal => "Term",
         }

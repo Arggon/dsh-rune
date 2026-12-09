@@ -1,10 +1,9 @@
-//! Right inspector: workspace files, timeline, session log, and environment.
+//! Right inspector: workspace files, environment, and terminal.
 
 pub mod environment;
 pub mod files;
 pub mod shared;
 pub mod terminal;
-pub mod timeline;
 
 use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
@@ -14,7 +13,6 @@ use crate::theme::{FONT_CAPTION, FONT_UI, FONT_UI_MED, Theme};
 use self::environment::environment;
 use self::files::files;
 use self::terminal::terminal;
-use self::timeline::{log, timeline};
 
 /// Fixed inspector width.
 
@@ -56,8 +54,6 @@ pub fn view(app: &App, t: &Theme) -> El {
     );
     let body = match app.inspector_tab {
         InspectorTab::Files => files(app, t),
-        InspectorTab::Timeline => timeline(app, t),
-        InspectorTab::Log => log(app, t),
         InspectorTab::Environment => environment(app, t),
         InspectorTab::Terminal => terminal(app, t),
     };
@@ -82,8 +78,6 @@ fn tabs(app: &App, t: &Theme) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
     for tab in [
         InspectorTab::Files,
-        InspectorTab::Timeline,
-        InspectorTab::Log,
         InspectorTab::Environment,
         InspectorTab::Terminal,
     ] {

@@ -249,11 +249,11 @@ pub(super) fn actions(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .child(action_row(
             t,
             &icons::UNIFIED,
-            "Timeline and inspector",
-            "Open goals, timeline reports, files, and the session log",
+            "Inspector",
+            "Open goals and timeline reports in Environment, plus files and the terminal",
             |app: &mut App, _tx: &mut rune::Tx| {
                 app.inspector_open = true;
-                app.inspector_tab = crate::app::InspectorTab::Timeline;
+                app.inspector_tab = crate::app::InspectorTab::Environment;
                 app.refresh_inspector();
             },
         ))

@@ -4,7 +4,7 @@ use rune::{Cursor, El, col, el, row, text};
 use crate::app::{App};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, Theme};
 
-use super::shared::{list_section, section, detail, scroll_body};
+use super::shared::{list_section, section, detail, scroll_body, ms_label};
 
 pub(super) fn environment(app: &App, t: &Theme) -> El {
     let env = &app.environment;
@@ -28,6 +28,7 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
                 &format!("+{} −{}", env.added, env.removed),
             )),
     );
+    body = body.child(goals(app, t));
     body = body.child(list_section(t, "Subagents", app.session.trajectory.subagents.len(), {
         app.session
             .trajectory
@@ -125,4 +126,95 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
             .collect::<Vec<_>>()
     }));
     scroll_body(t, body)
+}
+
+/// Goals and plugin timeline reports, moved from the old Timeline tab.
+fn goals(app: &App, t: &Theme) -> El {
+    let trajectory = &app.session.trajectory;
+    let mut card = col()
+        .w_full()
+        .padding(10.0)
+        .gap(5.0)
+        .radius(6.0)
+        .border(1.0, t.hairline_weak)
+        .fill(t.raised)
+        .child(section(t, "Goals"));
+    if trajectory.goals.is_empty() && trajectory.timeline.is_empty() {
+        return card.child(
+            text("No goals or timeline reports")
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
+    for goal in &trajectory.goals {
+        card = card.child(
+            col()
+                .key(format!("goal-{}", goal.id))
+                .w_full()
+                .padding(10.0)
+                .gap(4.0)
+                .radius(6.0)
+                .border(1.0, t.hairline_weak)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .center_y()
+                        .child(
+                            text("Goal")
+                                .font(FONT_CAPTION)
+                                .color(t.accent),
+                        )
+                        .child(
+                            text(goal.phase.clone())
+                                .font(FONT_CAPTION)
+                                .color(t.text_faint),
+                        ),
+                )
+                .child(
+                    text(goal.objective.clone())
+                        .font(FONT_SMALL)
+                        .color(t.text_secondary)
+                        .wrap(),
+                ),
+        );
+    }
+    for entry in trajectory.timeline.iter().rev() {
+        let span = ms_label(entry.start_ms, entry.end_ms);
+        let mut report = col()
+            .key(format!("timeline-{}", entry.id))
+            .w_full()
+            .padding(10.0)
+            .gap(4.0)
+            .radius(6.0)
+            .border(1.0, t.hairline_weak)
+            .child(
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .child(
+                        text("Timeline")
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    )
+                    .child(text(span).font(FONT_CAPTION).color(t.text_faint))
+                    .child(el().grow(1.0))
+                    .child(
+                        text(format!("{} tools", entry.tools))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
+            );
+        for line in entry.summary.iter().take(3) {
+            report = report.child(
+                text(line.clone())
+                    .font(FONT_SMALL)
+                    .color(t.text_tertiary)
+                    .wrap(),
+            );
+        }
+        card = card.child(report);
+    }
+    card
 }
