@@ -218,6 +218,14 @@ fn pull_requests(app: &App, t: &Theme) -> El {
                 },
             ),
         );
+        let inline_number = pr.number;
+        header = header.child(
+            button(t, "Inline", false, false).on_press_tx(
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    app.open_pr_inline(inline_number, tx);
+                },
+            ),
+        );
         rows = rows.child(
             col()
                 .w_full()

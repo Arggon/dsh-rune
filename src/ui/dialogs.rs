@@ -43,6 +43,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::MarketDetail => market_detail(app, t, layer),
         Overlay::PullDiff => pull_diff(app, t, layer),
         Overlay::PrReview { number, approve } => pr_review(app, t, layer, *number, *approve),
+        Overlay::PrInline { number } => pr_inline(app, t, layer, *number),
         Overlay::EditQueued { item } => edit_queued(app, t, item, layer),
     }
 }
@@ -307,6 +308,72 @@ fn confirm_quit(t: &Theme, layer: &mut Vec<El>) {
 
 
 
+
+
+fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) {
+    let body = col()
+        .w_full()
+        .padding(20.0)
+        .gap(8.0)
+        .child(
+            text(format!("Line comment for #{number}"))
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(
+                    rune::text_input(&app.pr_inline_path, FONT_CODE)
+                        .key("pr-inline-path")
+                        .grow(1.0)
+                        .h(32.0)
+                        .placeholder("src/stream.ts", t.text_faint),
+                )
+                .child(
+                    rune::text_input(&app.pr_inline_line, FONT_CODE)
+                        .key("pr-inline-line")
+                        .w(80.0)
+                        .h(32.0)
+                        .placeholder("Line", t.text_faint),
+                ),
+        )
+        .child(
+            rune::text_input(&app.pr_inline_body, FONT_UI)
+                .key("pr-inline-body")
+                .w_full()
+                .min_h(100.0)
+                .wrap()
+                .placeholder("Review comment", t.text_faint),
+        );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, "Comment", true, false).on_press_tx(
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    app.submit_pr_inline(number, tx);
+                },
+            ),
+        );
+    Dialog::new("pr-inline-dialog", "Line-level review comment")
+        .open(true)
+        .modal(true)
+        .width(660.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
 
 fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, approve: bool) {
     let body = if approve {

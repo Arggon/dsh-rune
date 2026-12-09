@@ -102,6 +102,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Comment review for one pull request](docs/pr-review.png) |
 
+| Line-level review comment |
+| --- |
+| ![Inline review comment with file and line](docs/pr-inline.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -153,8 +157,9 @@ This is a community client, not an official DeepSeek product. See
   collects them per file and renders added, removed, and context lines. The Pull requests tab
   runs `gh pr list` in the repository, shows draft/review state, opens a PR in the browser,
   loads its unified diff through `gh pr diff`, submits an approve or comment review through
-  `gh pr review`, starts `gh auth login` in a terminal tab for GitHub sign-in, or starts a session
-  asking the agent to review it.
+  `gh pr review`, adds a manual file/line comment through the GitHub review API, starts
+  `gh auth login` in a terminal tab for GitHub sign-in, or starts a session asking the agent to
+  review it.
 - **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The
   trajectory derives turns, steps, tool calls, durations, and token usage from the persisted
   event stream; statistics aggregate wall time, tool time, cache reads, and output speed.

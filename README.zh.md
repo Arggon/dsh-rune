@@ -99,6 +99,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![单个 pull request 的 comment review](docs/pr-review.png) |
 
+| 行内 review comment |
+| --- |
+| ![带文件与行号的行内 review comment](docs/pr-inline.png) |
+
 ## 已实现
 
 - **磁盘上的会话。** 在后台线程解码
@@ -139,7 +143,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **审查。** write、edit 与 apply-patch 结果携带实际应用的 hunks；审查面板按文件收集，并
   渲染新增、删除与上下文行。Pull requests 标签在仓库中运行 `gh pr list`，显示 draft 与
   review 状态，可打开浏览器、用 `gh pr diff` 读取统一 diff、用 `gh pr review` 提交 approve 或
-  comment、在终端标签中运行 `gh auth login` 完成 GitHub 登录，或在新会话中请 agent 审查该 PR。
+  comment、通过 GitHub review API 添加手动的文件/行内评论、在终端标签中运行 `gh auth login`
+  完成 GitHub 登录，或在新会话中请 agent 审查该 PR。
 - **会话视图。** Chat、Trajectory 与 Statistics 是同一会话上的三个标签页。轨迹从持久化
   事件流推导轮次、步骤、工具调用、耗时与 token 用量；统计聚合总时长、工具耗时、缓存读取
   与输出速度。

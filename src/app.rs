@@ -330,6 +330,11 @@ pub enum Overlay {
         /// Whether this is an approval.
         approve: bool,
     },
+    /// Add one line-level review comment to a pull request.
+    PrInline {
+        /// Pull request number.
+        number: u64,
+    },
     /// Edit one queued prompt.
     EditQueued {
         /// Queued message identity.
@@ -495,6 +500,15 @@ pub struct App {
     /// Whether a PR review submission is running.
     pub pr_review_busy: bool,
     pr_review_rx: Option<mpsc::Receiver<Result<(), String>>>,
+    /// Inline review body.
+    pub pr_inline_body: TextEdit,
+    /// Inline review file path.
+    pub pr_inline_path: TextEdit,
+    /// Inline review line number.
+    pub pr_inline_line: TextEdit,
+    /// Whether an inline comment is submitting.
+    pub pr_inline_busy: bool,
+    pr_inline_rx: Option<mpsc::Receiver<Result<(), String>>>,
     /// Session requested by a `dsh://session/...` launch link.
     pending_session: Option<String>,
     /// Sessions opened earlier in this process.
@@ -801,6 +815,11 @@ impl Default for App {
             pr_review_body: TextEdit::new(""),
             pr_review_busy: false,
             pr_review_rx: None,
+            pr_inline_body: TextEdit::new(""),
+            pr_inline_path: TextEdit::new(""),
+            pr_inline_line: TextEdit::new(""),
+            pr_inline_busy: false,
+            pr_inline_rx: None,
             pending_session: None,
             saved: Vec::new(),
             draft: TextEdit::new(""),
@@ -1979,6 +1998,111 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             },
             tx,
         );
+    }
+
+    /// Open the inline review-comment dialog for one pull request.
+    pub fn open_pr_inline(&mut self, number: u64, tx: &mut Tx) {
+        self.pr_inline_body = TextEdit::new("");
+        self.pr_inline_path = TextEdit::new("");
+        self.pr_inline_line = TextEdit::new("");
+        self.overlay = Overlay::PrInline { number };
+        tx.focus("pr-inline-body", true);
+    }
+
+    /// Submit one line-level review comment through the GitHub API.
+    pub fn submit_pr_inline(&mut self, number: u64, tx: &mut Tx) {
+        if self.pr_inline_busy || self.pr_inline_rx.is_some() {
+            return;
+        }
+        let body = self.pr_inline_body.text.trim().to_string();
+        let path = self.pr_inline_path.text.trim().to_string();
+        let line = self.pr_inline_line.text.trim().parse::<u64>();
+        if body.is_empty() || path.is_empty() {
+            self.notify("Enter a file path and comment", tx);
+            return;
+        }
+        let Ok(line) = line else {
+            self.notify("Line must be a positive number", tx);
+            return;
+        };
+        if line == 0 {
+            self.notify("Line must be a positive number", tx);
+            return;
+        }
+        let (tx_channel, rx) = mpsc::channel();
+        self.pr_inline_rx = Some(rx);
+        self.pr_inline_busy = true;
+        self.overlay = Overlay::None;
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        let repo = self.config.repo_root.clone();
+        let _ = std::thread::Builder::new()
+            .name("dsh-pr-inline".into())
+            .spawn(move || {
+                let output = |args: &[&str]| {
+                    std::process::Command::new("gh")
+                        .args(args)
+                        .current_dir(&repo)
+                        .output()
+                };
+                let result = (|| -> Result<(), String> {
+                    let sha = output(&[
+                        "pr",
+                        "view",
+                        &number.to_string(),
+                        "--json",
+                        "headRefOid",
+                        "--jq",
+                        ".headRefOid",
+                    ])
+                    .map_err(|error| format!("cannot run gh: {error}"))?;
+                    if !sha.status.success() {
+                        return Err(String::from_utf8_lossy(&sha.stderr).trim().to_string());
+                    }
+                    let sha = String::from_utf8_lossy(&sha.stdout).trim().to_string();
+                    let repo_name = output(&[
+                        "repo",
+                        "view",
+                        "--json",
+                        "nameWithOwner",
+                        "--jq",
+                        ".nameWithOwner",
+                    ])
+                    .map_err(|error| format!("cannot run gh: {error}"))?;
+                    if !repo_name.status.success() {
+                        return Err(String::from_utf8_lossy(&repo_name.stderr)
+                            .trim()
+                            .to_string());
+                    }
+                    let repo_name = String::from_utf8_lossy(&repo_name.stdout).trim().to_string();
+                    let path_arg = format!("repos/{repo_name}/pulls/{number}/comments");
+                    let line_arg = line.to_string();
+                    let created = output(&[
+                        "api",
+                        &path_arg,
+                        "-f",
+                        &format!("body={body}"),
+                        "-f",
+                        &format!("commit_id={sha}"),
+                        "-f",
+                        &format!("path={path}"),
+                        "-F",
+                        &format!("line={line_arg}"),
+                        "-f",
+                        "side=RIGHT",
+                    ])
+                    .map_err(|error| format!("cannot run gh: {error}"))?;
+                    if created.status.success() {
+                        Ok(())
+                    } else {
+                        Err(String::from_utf8_lossy(&created.stderr).trim().to_string())
+                    }
+                })();
+                let _ = tx_channel.send(result);
+                wake();
+            });
+        self.notify(format!("Adding inline comment to #{number}…"), tx);
     }
 
     /// Open a pull request in the desktop browser.
@@ -3342,6 +3466,20 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                         self.load_pull_requests();
                     }
                     Err(error) => self.notify(format!("PR review · {error}"), tx),
+                }
+                changed = true;
+            }
+        }
+        if let Some(rx) = &self.pr_inline_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.pr_inline_rx = None;
+                self.pr_inline_busy = false;
+                match result {
+                    Ok(()) => {
+                        self.notify("Inline review comment added", tx);
+                        self.load_pull_requests();
+                    }
+                    Err(error) => self.notify(format!("Inline review · {error}"), tx),
                 }
                 changed = true;
             }

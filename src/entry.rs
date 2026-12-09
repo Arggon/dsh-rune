@@ -424,6 +424,19 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.overlay = Overlay::PrReview { number: 412, approve: false };
             app.phase = RuntimePhase::Idle;
         }),
+        ("pr-inline", |app| {
+            app.session = fixtures::chat();
+            app.view = View::Review;
+            app.review_tab = crate::app::ReviewTab::PullRequests;
+            app.pull_requests = Some(fixtures::pull_requests());
+            app.pr_inline_path = rune::TextEdit::new("src/stream.ts");
+            app.pr_inline_line = rune::TextEdit::new("44");
+            app.pr_inline_body = rune::TextEdit::new(
+                "This guard should also cover the cancelled state.",
+            );
+            app.overlay = Overlay::PrInline { number: 412 };
+            app.phase = RuntimePhase::Idle;
+        }),
         ("failed-turn", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.first_mut() {
