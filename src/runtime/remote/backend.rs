@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::super::backend::{Backend, Route};
 use super::events::{DownlinkFrame, next_outcome, parse_downlink, rejected_outcome, result_outcome};
-use super::mapping::{Plan, plan};
+use super::mapping::{Plan, apply_shape, plan_with_origin};
 use super::mux::{MuxHandle, ServerFrame, cancel_frame, new_stream_id, open_frame, parse_server_frame};
 use super::rpc::{UnaryError, agent, post_unary};
 use crate::runtime::protocol::RpcError;
@@ -59,6 +59,7 @@ pub(super) struct RemoteInner {
     capabilities: Mutex<(bool, bool)>,
     pending: Mutex<HashMap<String, Pending>>,
     follows: Mutex<HashMap<String, String>>,
+    watch_waiters: Mutex<HashMap<String, std::sync::mpsc::Sender<Result<Value, String>>>>,
     follow_by_session: Mutex<HashMap<String, String>>,
     pub(super) snapshot_seen: Mutex<HashSet<String>>,
     follow_errors: Mutex<HashMap<String, String>>,
@@ -97,6 +98,7 @@ impl RemoteBackend {
             capabilities: Mutex::new((true, true)),
             pending: Mutex::new(HashMap::new()),
             follows: Mutex::new(HashMap::new()),
+            watch_waiters: Mutex::new(HashMap::new()),
             follow_by_session: Mutex::new(HashMap::new()),
             snapshot_seen: Mutex::new(HashSet::new()),
             follow_errors: Mutex::new(HashMap::new()),
@@ -254,6 +256,10 @@ impl RemoteInner {
     }
 
     fn on_item(self: &Arc<Self>, stream_id: &str, value: Value) {
+        if let Ok(mut waiters) = self.watch_waiters.lock() && let Some(waiter) = waiters.remove(stream_id) {
+            let _ = waiter.send(Ok(value));
+            return;
+        }
         let events_stream = self.events_stream_id.lock().map(|slot| slot.is_some() && slot.as_deref() == Some(stream_id)).unwrap_or(false);
         if events_stream {
             self.on_downlink(value);
@@ -266,6 +272,10 @@ impl RemoteInner {
     }
 
     fn on_stream_error(&self, stream_id: &str, message: String) {
+        if let Ok(mut waiters) = self.watch_waiters.lock() && let Some(waiter) = waiters.remove(stream_id) {
+            let _ = waiter.send(Err(message));
+            return;
+        }
         let events_stream = self.events_stream_id.lock().map(|slot| slot.as_deref() == Some(stream_id)).unwrap_or(false);
         if events_stream {
             if let Ok(mut slot) = self.events_error.lock() {
@@ -281,6 +291,10 @@ impl RemoteInner {
     }
 
     fn on_stream_end(&self, stream_id: &str) {
+        if let Ok(mut waiters) = self.watch_waiters.lock() && let Some(waiter) = waiters.remove(stream_id) {
+            let _ = waiter.send(Err("watch stream ended before its first item".to_owned()));
+            return;
+        }
         let session_id = self.follows.lock().ok().and_then(|mut follows| follows.remove(stream_id));
         if let Some(session_id) = session_id {
             if let Ok(mut by_session) = self.follow_by_session.lock() { by_session.remove(&session_id); }
@@ -395,7 +409,7 @@ impl RemoteInner {
     }
 
     fn dispatch(self: &Arc<Self>, id: u64, method: &str, params: Value) {
-        match plan(method, &params) {
+        match plan_with_origin(method, &params, &self.origin) {
             Plan::Unsupported => self.emit_response(id, Err(unsupported_error(method))),
             Plan::Unary { endpoint, args } => {
                 let this = Arc::clone(self);
@@ -404,6 +418,17 @@ impl RemoteInner {
                     this.emit_response(id, result.map_err(response_error));
                 });
             }
+            Plan::Shaped { endpoint, args, shape } => {
+                let this = Arc::clone(self);
+                spawn_worker("dsh-rune-remote-shaped", move || {
+                    let result = post_unary(&this.agent, &this.origin, &this.cookie_pair, &endpoint, args);
+                    this.emit_response(id, result.map(|value| apply_shape(shape, value)).map_err(response_error));
+                });
+            }
+            Plan::WatchFirst { endpoint, args, shape } => {
+                let this = Arc::clone(self);
+                spawn_worker("dsh-rune-remote-watch", move || this.watch_first_thread(id, endpoint, args, shape));
+            },
             Plan::Prompt { session_id, request_id, agent_preset, request } => {
                 let this = Arc::clone(self);
                 spawn_worker("dsh-rune-remote-prompt", move || {
@@ -437,6 +462,35 @@ impl RemoteInner {
             Plan::Resume { session_id } => {
                 let this = Arc::clone(self);
                 spawn_worker("dsh-rune-remote-resume", move || this.resume_thread(id, session_id));
+            }
+        }
+    }
+
+    fn watch_first_thread(self: &Arc<Self>, id: u64, endpoint: String, args: Value, shape: super::mapping::Shape) {
+        if let Err(message) = self.ensure_mux() {
+            self.emit_response(id, Err(RpcError::local(message)));
+            return;
+        }
+        let stream_id = new_stream_id();
+        let (tx, rx) = std::sync::mpsc::channel::<Result<Value, String>>();
+        if let Ok(mut waiters) = self.watch_waiters.lock() {
+            waiters.insert(stream_id.clone(), tx);
+        }
+        if let Err(error) = self.send_mux(open_frame(&stream_id, &endpoint, args)) {
+            if let Ok(mut waiters) = self.watch_waiters.lock() { waiters.remove(&stream_id); }
+            self.emit_response(id, Err(RpcError::local(error)));
+            return;
+        }
+        match rx.recv_timeout(Duration::from_secs(15)) {
+            Ok(Ok(value)) => {
+                let _ = self.send_mux(cancel_frame(&stream_id));
+                self.emit_response(id, Ok(apply_shape(shape, value)));
+            }
+            Ok(Err(message)) => self.emit_response(id, Err(RpcError::local(message))),
+            Err(_) => {
+                if let Ok(mut waiters) = self.watch_waiters.lock() { waiters.remove(&stream_id); }
+                let _ = self.send_mux(cancel_frame(&stream_id));
+                self.emit_response(id, Err(RpcError::local("watch stream produced no first item")));
             }
         }
     }
