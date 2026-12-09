@@ -539,6 +539,14 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;
         }),
+        ("settings-runtime", |app| {
+            app.session = fixtures::chat();
+            app.settings_tab = crate::app::SettingsTab::Runtime;
+            app.update_check = Some(("0.2.3-alpha.4".into(), "0.2.3-alpha.4".into()));
+            app.overlay = Overlay::Settings;
+            app.phase = RuntimePhase::Ready;
+            app.stderr_tail = String::new();
+        }),
         ("settings-models", |app| {
             app.session = fixtures::chat();
             app.profile = Some(fixtures::panel_profile());

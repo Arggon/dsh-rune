@@ -75,6 +75,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![输入区上方的 todo 进度](docs/todos.png) |
 
+| Runtime 诊断 |
+| --- |
+| ![带更新检查与诊断的 Runtime 设置](docs/runtime.png) |
+
 | 关于 DSH Rune |
 | --- |
 | ![显示版本与运行时路径的 About 面板](docs/about.png) |
@@ -170,7 +174,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   插件计数、生成的配置表单、账户状态与余额、浏览器登录、本地登出、账户通知、带掩码状态的
   已声明 API Key 凭据，以及启动诊断。
   审批与轮次失败的桌面通知与提示音可以开关；窗口宽度低于 1,100 点时检查器保持隐藏。
-  About 显示运行时与构建路径，轮次运行时 Quit 会先确认。
+  About 显示运行时与构建路径，轮次运行时 Quit 会先确认。Runtime 会将 npm registry 版本与
+  当前 checkout 对比，并可复制脱敏诊断报告。
   General 可以浏览选择工作区目录、在桌面文件管理器中打开，并在 `~/.local/bin` 安装或修复
   通过 tsx 运行当前 checkout CLI 的 `dsh` 启动器。
 - **技能。** Skills 页面列出 Host 技能注册表，显示名称、路由描述、来源、provider 与

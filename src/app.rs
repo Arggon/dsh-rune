@@ -511,6 +511,13 @@ pub struct App {
     pr_inline_rx: Option<mpsc::Receiver<Result<(), String>>>,
     /// Session requested by a `dsh://session/...` launch link.
     pending_session: Option<String>,
+    /// Local and registry DSH versions from the last update check.
+    pub update_check: Option<(String, String)>,
+    /// Whether an update check is running.
+    pub update_busy: bool,
+    /// Update-check failure.
+    pub update_error: Option<String>,
+    update_rx: Option<mpsc::Receiver<Result<(String, String), String>>>,
     /// Sessions opened earlier in this process.
     pub saved: Vec<Session>,
     /// Composer buffer.
@@ -825,6 +832,10 @@ impl Default for App {
             pr_inline_busy: false,
             pr_inline_rx: None,
             pending_session: None,
+            update_check: None,
+            update_busy: false,
+            update_error: None,
+            update_rx: None,
             saved: Vec::new(),
             draft: TextEdit::new(""),
             scheme: ColorScheme::Auto,
@@ -1667,6 +1678,51 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             });
     }
 
+
+    /// Compare the checkout's CLI version with the npm registry latest.
+    pub fn check_update(&mut self) {
+        if self.update_busy || self.update_rx.is_some() {
+            return;
+        }
+        let local = std::fs::read_to_string(self.config.repo_root.join("apps/cli/package.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|value| value.get("version").and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let (tx, rx) = mpsc::channel();
+        self.update_rx = Some(rx);
+        self.update_busy = true;
+        self.update_error = None;
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        let _ = std::thread::Builder::new()
+            .name("dsh-update-check".into())
+            .spawn(move || {
+                let output = std::process::Command::new("node")
+                    .args([
+                        "--input-type=module",
+                        "-e",
+                        "const r=await fetch('https://registry.npmjs.org/@deepseek-ai%2Fdsh/latest',{signal:AbortSignal.timeout(8000)});if(!r.ok){console.error('HTTP '+r.status);process.exit(1)}const b=await r.json();console.log(b.version??'')",
+                    ])
+                    .output();
+                let result = match output {
+                    Ok(output) if output.status.success() => {
+                        let latest = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                        if latest.is_empty() {
+                            Err("the registry returned no version".to_string())
+                        } else {
+                            Ok(latest)
+                        }
+                    }
+                    Ok(output) => Err(String::from_utf8_lossy(&output.stderr).trim().to_string()),
+                    Err(error) => Err(format!("cannot run node: {error}")),
+                };
+                let _ = tx.send(result.map(|latest| (local, latest)));
+                wake();
+            });
+    }
+
     /// Install or repair a `dsh` launcher in the user's local bin directory.
     pub fn install_cli_command(&mut self, tx: &mut Tx) {
         let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
@@ -1702,6 +1758,36 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
         }
         self.notify(format!("Installed {}", path.display()), tx);
+    }
+
+    /// Copy a redacted diagnostics report to the clipboard.
+    pub fn copy_diagnostics(&mut self, tx: &mut Tx) {
+        let diagnostics = serde_json::json!({
+            "app": "DSH Rune",
+            "version": env!("CARGO_PKG_VERSION"),
+            "phase": match &self.phase {
+                RuntimePhase::Idle => "idle",
+                RuntimePhase::Starting => "starting",
+                RuntimePhase::Ready => "ready",
+                RuntimePhase::Failed { .. } => "failed",
+            },
+            "provider": self.config.provider,
+            "model": self.config.model,
+            "effort": self.config.effort,
+            "sessionId": self.session.id,
+            "workspace": self.session.workspace,
+            "repository": self.config.repo_root.display().to_string(),
+            "dshHome": crate::history::home().map(|home| home.display().to_string()),
+            "runtimeError": match &self.phase {
+                RuntimePhase::Failed { message } => Some(message.clone()),
+                _ => None,
+            },
+            "stderrTail": self.stderr_tail,
+        });
+        let text = serde_json::to_string_pretty(&diagnostics)
+            .unwrap_or_else(|_| "diagnostics unavailable".into());
+        tx.copy(text);
+        self.notify("Diagnostics copied", tx);
     }
 
     /// Register Rune as the desktop handler for `dsh://` links.
@@ -3473,6 +3559,17 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                     self.panel_busy = false;
                     changed = true;
                 }
+            }
+        }
+        if let Some(rx) = &self.update_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.update_rx = None;
+                self.update_busy = false;
+                match result {
+                    Ok((local, latest)) => self.update_check = Some((local, latest)),
+                    Err(error) => self.update_error = Some(error),
+                }
+                changed = true;
             }
         }
         if let Some(rx) = &self.prs_rx {

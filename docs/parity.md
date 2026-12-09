@@ -111,7 +111,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 85 | Connector accounts | Yes | Yes | No | P4 |
 | 86 | Skill inventory and management | Yes | Yes | Partial | P5 |
 | 87 | Onboarding and welcome notices | Yes | Yes | No | C1 |
-| 88 | In-product update check | No | Yes | No | D1 |
+| 88 | In-product update check | No | Yes | Partial | D1 |
 | 89 | Product telemetry preference | No | Yes | No | C1 |
 
 ## Agents, automation, and review
@@ -145,7 +145,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 109 | Deep links (`dsh://`) | n/a | Yes | Yes | — |
 | 110 | Embedded Platform browser | n/a | Yes | No | D3 |
 | 111 | Microphone access | n/a | Yes | No | D3 |
-| 112 | DevTools and diagnostics | n/a | Yes | No | D2 |
+| 112 | DevTools and diagnostics | n/a | Yes | Partial | D2 |
 | 113 | System tray and OS notifications | n/a | Yes | No | D1 |
 | 114 | Multi-window support | n/a | Partial | Partial | D3 |
 

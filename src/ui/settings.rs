@@ -1021,6 +1021,58 @@ fn settings_runtime(app: &App, t: &Theme) -> El {
     if !app.stderr_tail.is_empty() {
         page = page.child(detail_row(t, "stderr", &app.stderr_tail, true));
     }
+    let update_text = match &app.update_check {
+        Some((local, latest)) if local == latest => {
+            format!("Up to date · {local}")
+        }
+        Some((local, latest)) => format!("Local {local} · registry {latest}"),
+        None => "Version not checked".to_string(),
+    };
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                col()
+                    .gap(1.0)
+                    .grow(1.0)
+                    .child(text("Update check").font(FONT_UI_MED).color(t.text))
+                    .child(
+                        text(update_text)
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
+            )
+            .child(
+                button(
+                    t,
+                    if app.update_busy { "Checking…" } else { "Check" },
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App| app.check_update()),
+            ),
+    );
+    if let Some(error) = &app.update_error {
+        page = page.child(text(error.clone()).font(FONT_CAPTION).color(t.danger));
+    }
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                text("Diagnostics")
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                button(t, "Copy report", false, false)
+                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.copy_diagnostics(tx)),
+            ),
+    );
     page.child(
         text("DSH Rune · a DeepSeek Harness client built on Rune")
             .font(FONT_CAPTION)

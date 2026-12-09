@@ -78,6 +78,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Todo progress above the composer](docs/todos.png) |
 
+| Runtime diagnostics |
+| --- |
+| ![Runtime settings with update check and diagnostics](docs/runtime.png) |
+
 | About DSH Rune |
 | --- |
 | ![About panel with version and runtime paths](docs/about.png) |
