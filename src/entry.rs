@@ -240,6 +240,14 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.overlay = Overlay::FileEditor;
             app.phase = RuntimePhase::Idle;
         }),
+        ("session-menu", |app| {
+            app.session = fixtures::chat();
+            app.overlay = Overlay::SessionMenu {
+                id: app.session.id.clone(),
+                title: app.session.title.clone(),
+            };
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-models", |app| {
             app.session = fixtures::chat();
             app.profile = Some(fixtures::panel_profile());

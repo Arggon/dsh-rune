@@ -265,6 +265,13 @@ pub enum Overlay {
     },
     /// Edit the selected workspace file.
     FileEditor,
+    /// Context actions for one session.
+    SessionMenu {
+        /// Session identity.
+        id: String,
+        /// Display title.
+        title: String,
+    },
 }
 
 /// Live OAuth attempt shown by the connector authorization dialog.
@@ -502,6 +509,8 @@ pub struct App {
     pub settings_namespaces: Option<Vec<crate::settings_form::SettingsNamespace>>,
     /// Sidebar session search query.
     pub session_query: TextEdit,
+    /// Pins, archive marks, and read positions.
+    pub session_state: crate::session_state::SessionState,
     /// Selected namespace index.
     pub settings_selected: usize,
     /// Field drafts keyed by namespace and path.
@@ -625,6 +634,7 @@ impl Default for App {
             sdk_presets: None,
             settings_namespaces: None,
             session_query: TextEdit::new(""),
+            session_state: crate::session_state::SessionState::load(),
             settings_selected: 0,
             settings_edits: BTreeMap::new(),
             settings_error: None,
@@ -765,6 +775,7 @@ impl App {
         let Some(summary) = self.history.get(index) else {
             return;
         };
+        self.session_state.mark_read(&summary.id, summary.modified_at);
         let (Some(tx), Some(wake)) = (self.history_tx.clone(), self.wake.clone()) else {
             return;
         };
@@ -779,6 +790,19 @@ impl App {
                 let _ = tx.send(event);
                 wake();
             });
+    }
+
+    /// Toggle a session pin.
+    pub fn toggle_session_pin(&mut self, id: &str) {
+        self.session_state.toggle_pin(id);
+    }
+
+    /// Toggle a session archive mark; the active session cannot be archived.
+    pub fn toggle_session_archive(&mut self, id: &str) {
+        if id == self.session.id {
+            return;
+        }
+        self.session_state.toggle_archive(id);
     }
 
     /// Refresh workspaces, automation tasks, and the profile inventory on a worker thread.

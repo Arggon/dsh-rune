@@ -18,8 +18,8 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 3 | Multiple session tabs | Yes | Yes | Yes | — |
 | 4 | Session search and filtering | Yes | Yes | Yes | — |
 | 5 | Session rename | Yes | Yes | No | S1 |
-| 6 | Session delete and archive | Yes | Yes | No | S1 |
-| 7 | Session pinning and grouping | Yes | Yes | No | S1 |
+| 6 | Session delete and archive | Yes | Yes | Partial | S1 |
+| 7 | Session pinning and grouping | Yes | Yes | Partial | S1 |
 | 8 | Unread and activity state dots | Yes | Yes | Partial | S1 |
 | 9 | Session export or archive download | Yes | Yes | No | S1 |
 | 10 | Share or public deployment link | Yes | Yes | No | S9 |

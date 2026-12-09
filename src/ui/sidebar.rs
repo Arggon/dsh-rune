@@ -1,6 +1,6 @@
 //! Session rail on the page background.
 
-use rune::{Cursor, El, ScrollSpec, col, row};
+use rune::{Cursor, El, ScrollSpec, col, el, row};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, View};
@@ -15,6 +15,9 @@ pub fn view(app: &App, t: &Theme) -> El {
     rows = rows.child(session_row(app, t, None, true));
     let query = app.session_query.text.trim().to_lowercase();
     for (index, session) in app.saved.iter().enumerate() {
+        if app.session_state.archived.contains(&session.id) {
+            continue;
+        }
         if !matches_query(&query, &session.title, &session.workspace, &session.id) {
             continue;
         }
@@ -27,10 +30,20 @@ pub fn view(app: &App, t: &Theme) -> El {
         .filter(|(_, summary)| {
             summary.id != app.session.id && !app.saved.iter().any(|session| session.id == summary.id)
         })
+        .filter(|(_, summary)| !app.session_state.archived.contains(&summary.id))
         .filter(|(_, summary)| {
             matches_query(&query, &summary.title, &summary.workspace, &summary.id)
         })
         .collect();
+    let (pinned, recent): (Vec<_>, Vec<_>) = recent
+        .into_iter()
+        .partition(|(_, summary)| app.session_state.pinned.contains(&summary.id));
+    if !pinned.is_empty() {
+        rows = rows.child(section_label(t, "Pinned"));
+        for (index, summary) in pinned {
+            rows = rows.child(history_row(app, t, index, summary));
+        }
+    }
     if !recent.is_empty() {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -224,6 +237,12 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
         ),
     };
     let selected = current;
+    let menu_id = match index {
+        Some(index) => app.saved.get(index).map(|session| session.id.clone()),
+        None => Some(app.session.id.clone()),
+    }
+    .unwrap_or_default();
+    let menu_title = title.clone();
     let mut row_el = row()
         .key(match index {
             Some(index) => format!("session-{index}"),
@@ -245,6 +264,12 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
                 app.open_saved(index);
             }
             app.view = View::Session;
+        })
+        .on_secondary_press(move |app: &mut App, _, _| {
+            app.overlay = crate::app::Overlay::SessionMenu {
+                id: menu_id.clone(),
+                title: menu_title.clone(),
+            };
         });
     if selected {
         row_el = row_el.fill(t.selected);
@@ -315,6 +340,11 @@ fn history_row(
     };
     let workspace = workspace_label(&summary.workspace);
     let active = summary.id == app.session.id;
+    let unread = app
+        .session_state
+        .is_unread(&summary.id, summary.modified_at);
+    let menu_id = summary.id.clone();
+    let menu_title = title.clone();
     row()
         .key(format!("history-{index}"))
         .w_full()
@@ -330,6 +360,17 @@ fn history_row(
         .on_press(move |app: &mut App| {
             app.open_history(index);
             app.view = View::Session;
+        })
+        .on_secondary_press(move |app: &mut App, _, _| {
+            app.overlay = crate::app::Overlay::SessionMenu {
+                id: menu_id.clone(),
+                title: menu_title.clone(),
+            };
+        })
+        .child(if unread {
+            el().size(6.0, 6.0).radius(3.0).fill(t.accent)
+        } else {
+            el()
         })
         .child(
             col()

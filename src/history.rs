@@ -60,6 +60,8 @@ pub struct SessionSummary {
     pub workspace: String,
     /// Header `createdAt` in Unix epoch milliseconds, or `0` when absent.
     pub created_at: u64,
+    /// Log modification time in Unix epoch milliseconds, or `0` when unavailable.
+    pub modified_at: u64,
     /// Log file to pass to [`load`].
     pub path: PathBuf,
 }
@@ -220,11 +222,18 @@ fn summarize(dir: &Path) -> Option<SessionSummary> {
     let mut reader = LogReader::open(&path, SCAN_BYTE_BUDGET, SCAN_LINE_BUDGET).ok()?;
     let header = read_header(&mut reader, &path).ok()?;
     let title = probe_title(&mut reader).unwrap_or_default();
+    let modified_at = std::fs::metadata(&path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
     Some(SessionSummary {
         id: header.id,
         title,
         workspace: header.workspace,
         created_at: header.created_at,
+        modified_at,
         path,
     })
 }

@@ -30,7 +30,72 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
             updated_at,
         } => delete_schedule(t, id, title, updated_at.as_deref(), layer),
         Overlay::FileEditor => file_editor(app, t, layer),
+        Overlay::SessionMenu { id, title } => session_menu(app, t, id, title, layer),
     }
+}
+
+fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>) {
+    let pinned = app.session_state.pinned.contains(id);
+    let archived = app.session_state.archived.contains(id);
+    let active = id == app.session.id;
+    let menu_id = id.to_string();
+    let pin_id = id.to_string();
+    let archive_id = id.to_string();
+    let mut body = col().w_full().padding(16.0).gap(8.0);
+    body = body.child(
+        text(title.to_string())
+            .font(FONT_UI_MED)
+            .color(t.text)
+            .single_line()
+            .truncate(),
+    );
+    body = body.child(
+        button(t, if pinned { "Unpin session" } else { "Pin session" }, false, false)
+            .on_press(move |app: &mut App| {
+                app.toggle_session_pin(&pin_id);
+                app.overlay = Overlay::None;
+            }),
+    );
+    if !active {
+        body = body.child(
+            button(
+                t,
+                if archived { "Unarchive session" } else { "Archive session" },
+                false,
+                false,
+            )
+            .on_press(move |app: &mut App| {
+                app.toggle_session_archive(&archive_id);
+                app.overlay = Overlay::None;
+            }),
+        );
+    } else {
+        body = body.child(
+            text("The active session cannot be archived.")
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .child(
+            button(t, "Close", true, false).on_press(move |app: &mut App| {
+                let _ = &menu_id;
+                app.overlay = Overlay::None;
+            }),
+        );
+    Dialog::new("session-menu-dialog", "Session")
+        .open(true)
+        .modal(true)
+        .width(360.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
 }
 
 fn file_editor(app: &App, t: &Theme, layer: &mut Vec<El>) {

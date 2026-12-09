@@ -13,6 +13,7 @@ mod model;
 mod profile_config;
 mod review;
 mod settings_form;
+mod session_state;
 mod runtime;
 mod terminal;
 mod trajectory;
