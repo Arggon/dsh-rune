@@ -98,6 +98,21 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                 .on_press(|app: &mut App| app.toggle_sounds()),
             ),
     );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("Test sound")
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                button(t, "Play test sound", false, false)
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.play_test_sound(tx)),
+            ),
+    );
     page = page
         .child(
             row()

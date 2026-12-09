@@ -12,6 +12,7 @@ mod export;
 mod history;
 mod host_state;
 mod market;
+mod notify;
 mod model;
 mod profile_config;
 mod remote_profile;
@@ -81,6 +82,7 @@ fn close_to_tray(_app: &mut App, _tx: &mut Tx) -> CloseResponse {
 
 fn main() {
     rune::set_app_id("ai.dsh.rune");
+    notify::register_identity();
     let spec = AppSpec::<App> {
         min_size: Some((900.0, 600.0)),
         fonts: rune_theme_opencode::FONTS,

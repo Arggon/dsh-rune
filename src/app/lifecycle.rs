@@ -407,18 +407,26 @@ impl App {
         self.notify("Terminal settings saved for new tabs", tx);
     }
 
-    pub(super) fn desktop_notification(&self, summary: &str, body: &str) {
-        if !self.session_state.notifications {
+    pub(super) fn notify_event(&self, event: crate::notify::NotifyEvent) {
+        let focus = if self.window_focused {
+            crate::notify::WindowFocus::Focused
+        } else {
+            crate::notify::WindowFocus::Unfocused
+        };
+        let Some(pending) = crate::notify::notification_for(event, focus) else {
             return;
+        };
+        if self.session_state.notifications {
+            crate::notify::post(&pending, self.session_state.sounds);
+        } else if self.session_state.sounds {
+            crate::notify::play_sound();
         }
-        let _ = std::process::Command::new("notify-send")
-            .args([summary, body])
-            .spawn();
-        if self.session_state.sounds {
-            let _ = std::process::Command::new("canberra-gtk-play")
-                .args(["--id=message-new-instant"])
-                .spawn();
-        }
+    }
+
+    /// Play the attention sound regardless of the toggles, for the settings test button.
+    pub fn play_test_sound(&mut self, tx: &mut Tx) {
+        crate::notify::play_sound();
+        self.notify("Played test sound", tx);
     }
 
     /// Open the rename dialog for one session.

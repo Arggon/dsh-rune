@@ -69,6 +69,8 @@ pub struct App {
     pub scheme: ColorScheme,
     /// Whether the sidebar is expanded.
     pub sidebar_open: bool,
+    /// Whether the window currently holds keyboard focus.
+    pub window_focused: bool,
     /// Runtime lifecycle.
     pub phase: RuntimePhase,
     /// Transport handle, when a runtime is alive.
@@ -450,6 +452,7 @@ impl Default for App {
             draft: TextEdit::new(""),
             scheme: ColorScheme::Auto,
             sidebar_open: true,
+            window_focused: true,
             phase: RuntimePhase::Idle,
             bridge: None,
             config,

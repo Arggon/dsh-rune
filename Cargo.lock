@@ -1047,6 +1047,7 @@ dependencies = [
  "portable-pty",
  "rune",
  "rune-kit",
+ "rune-notify",
  "rune-theme-opencode",
  "rustls",
  "ruzstd",
@@ -3571,6 +3572,23 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=91e2fb895f8d14243879a495ba23579ce3c38906#91e2fb895f8d14243879a495ba23579ce3c38906"
 
 [[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=91e2fb895f8d14243879a495ba23579ce3c38906#91e2fb895f8d14243879a495ba23579ce3c38906"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "block2 0.6.2",
+ "futures-lite",
+ "jni-sys 0.3.1",
+ "objc2 0.6.5",
+ "windows",
+ "windows-core",
+ "windows-registry",
+ "zbus",
+]
+
+[[package]]
 name = "rune-paint"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=91e2fb895f8d14243879a495ba23579ce3c38906#91e2fb895f8d14243879a495ba23579ce3c38906"
@@ -4076,7 +4094,7 @@ version = "1.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34"
 dependencies = [
- "errno 0.3.15",
+ "errno 0.2.8",
  "libc",
 ]
 

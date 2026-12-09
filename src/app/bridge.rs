@@ -64,15 +64,30 @@ impl App {
                 if event.get("type").and_then(Value::as_str) == Some("assistant/message") {
                     self.request_feedback();
                 }
-                if event.get("type").and_then(Value::as_str) == Some("turn/end")
-                    && event
-                        .get("data")
-                        .and_then(|data| data.get("reason"))
-                        .and_then(|reason| reason.get("kind"))
-                        .and_then(Value::as_str)
-                        == Some("error")
-                {
-                    self.desktop_notification("Turn failed", &self.session.title);
+                match event.get("type").and_then(Value::as_str) {
+                    Some("turn/end") => {
+                        let failed = event
+                            .get("data")
+                            .and_then(|data| data.get("reason"))
+                            .and_then(|reason| reason.get("kind"))
+                            .and_then(Value::as_str)
+                            == Some("error");
+                        self.notify_event(if failed {
+                            crate::notify::NotifyEvent::TurnFailed
+                        } else {
+                            crate::notify::NotifyEvent::TurnComplete
+                        });
+                    }
+                    Some("tool/call")
+                        if event.get("data").and_then(|data| data.get("name")).and_then(Value::as_str) == Some("exit_plan_mode") =>
+                    {
+                        self.notify_event(crate::notify::NotifyEvent::PlanReview);
+                    }
+                    Some("job/settled") => {
+                        let ok = event.get("data").and_then(|data| data.get("status")).and_then(Value::as_str) == Some("completed");
+                        self.notify_event(crate::notify::NotifyEvent::JobSettled { ok });
+                    }
+                    _ => {}
                 }
                 changed
             }
@@ -106,14 +121,7 @@ impl App {
                     call_id,
                     reason,
                 };
-                self.desktop_notification(
-                    "Approval needed",
-                    &format!(
-                        "{} · {}",
-                        request.tool_name,
-                        request.reason.as_deref().unwrap_or("")
-                    ),
-                );
+                self.notify_event(crate::notify::NotifyEvent::ApprovalNeeded);
                 if matches!(self.overlay, Overlay::None) {
                     self.overlay = Overlay::Approval(request);
                 } else {
@@ -128,6 +136,7 @@ impl App {
                 questions,
                 ..
             } => {
+                self.notify_event(crate::notify::NotifyEvent::UserQuestion);
                 let questions = questions.iter().filter_map(parse_question).collect();
                 self.overlay = Overlay::Question(QuestionRequest {
                     rpc: id,
