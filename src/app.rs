@@ -282,6 +282,11 @@ pub enum Overlay {
     },
     /// Confirm DeepSeek account sign-out.
     SignOutAccount,
+    /// Optional details for one message rating.
+    Feedback {
+        /// `positive` or `negative`.
+        rating: String,
+    },
 }
 
 /// Live OAuth attempt shown by the connector authorization dialog.
@@ -491,6 +496,11 @@ pub struct App {
     pub file_editor_error: Option<String>,
     /// Rename dialog draft.
     pub rename_field: TextEdit,
+    /// Feedback note draft.
+    pub feedback_note: TextEdit,
+    /// Selected feedback category.
+    pub feedback_category: Option<String>,
+    pub(crate) feedback_target: Option<(String, String)>,
     rename_target: Option<String>,
     rename_request: Option<u64>,
     /// Selected workspace-relative file path.
@@ -661,6 +671,9 @@ impl Default for App {
             file_editor_root: None,
             file_editor_error: None,
             rename_field: TextEdit::new(""),
+            feedback_note: TextEdit::new(""),
+            feedback_category: None,
+            feedback_target: None,
             rename_target: None,
             rename_request: None,
             selected_file: None,
@@ -1505,21 +1518,59 @@ impl App {
 
     /// Rate one assistant message, or remove the rating when it is already active.
     pub fn rate_message(&mut self, message_id: &str, rating: &str, tx: &mut Tx) {
-        let Some(bridge) = &self.bridge else {
+        if self.bridge.is_none() {
             self.notify("Feedback needs a live runtime", tx);
             return;
-        };
+        }
         let existing = self.feedback.get(message_id);
-        self.feedback_action_request = Some(if existing.is_some_and(|item| item.rating == rating) {
-            bridge.feedback_delete(&self.session.id, message_id, &existing.unwrap().version)
+        if existing.is_some_and(|item| item.rating == rating) {
+            let version = existing.unwrap().version.clone();
+            if let Some(bridge) = &self.bridge {
+                self.feedback_action_request =
+                    Some(bridge.feedback_delete(&self.session.id, message_id, &version));
+            }
+            return;
+        }
+        self.feedback_target = Some((message_id.to_string(), rating.to_string()));
+        self.feedback_note = TextEdit::new("");
+        self.feedback_category = None;
+        self.overlay = Overlay::Feedback {
+            rating: rating.to_string(),
+        };
+        tx.focus("feedback-note", true);
+    }
+
+    /// Save the pending rating, optionally with a note and category.
+    pub fn submit_feedback(&mut self, details: bool) {
+        let Some((message_id, rating)) = self.feedback_target.clone() else {
+            return;
+        };
+        let note = if details {
+            let note = self.feedback_note.text.trim().to_string();
+            (!note.is_empty()).then_some(note)
         } else {
-            bridge.feedback_put(
+            None
+        };
+        let category = if details {
+            self.feedback_category.clone()
+        } else {
+            None
+        };
+        let version = self
+            .feedback
+            .get(&message_id)
+            .map(|item| item.version.clone());
+        if let Some(bridge) = &self.bridge {
+            self.feedback_action_request = Some(bridge.feedback_put(
                 &self.session.id,
-                message_id,
-                rating,
-                existing.map(|item| item.version.as_str()),
-            )
-        });
+                &message_id,
+                &rating,
+                version.as_deref(),
+                note.as_deref(),
+                category.as_deref(),
+            ));
+        }
+        self.overlay = Overlay::None;
     }
 
     /// Apply a provider route and restart the runtime so new sessions use it.

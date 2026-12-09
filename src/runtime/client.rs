@@ -478,17 +478,26 @@ impl Bridge {
         message_id: &str,
         rating: &str,
         version: Option<&str>,
+        note: Option<&str>,
+        category: Option<&str>,
     ) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let mut params = json!({
+            "sessionId": session_id,
+            "messageId": message_id,
+            "rating": rating,
+            "ifVersion": version
+        });
+        if let Some(note) = note {
+            params["note"] = json!(note);
+        }
+        if let Some(category) = category {
+            params["category"] = json!(category);
+        }
         self.send(
             id,
             "feedback/put",
-            json!({
-                "sessionId": session_id,
-                "messageId": message_id,
-                "rating": rating,
-                "ifVersion": version
-            }),
+            params,
         );
         id
     }

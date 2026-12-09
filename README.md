@@ -62,6 +62,10 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Validated profile patch editor](docs/profile-editor.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
 
+| Feedback dialog |
+| --- |
+| ![Category and optional note for a reply rating](docs/feedback-dialog.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -71,7 +75,8 @@ This is a community client, not an official DeepSeek product. See
 - **Live turns.** Prompt, queued input, step activity, tool calls and results, reasoning,
   token usage, retries, compactions, commands, subagent notices, and turn-end failures.
   Completed replies expose Copy and Helpful / Not helpful actions; ratings are stored in the
-  shared session log through the message-feedback service.
+  shared session log through the message-feedback service, with a category and optional note
+  in the feedback dialog.
 - **Approvals and questions.** `approval/request` renders one-operation Allow/Reject; the
   `ask_user_question` tool renders structured options. Unanswered dialogs fail closed.
 - **Model routes.** `deepseek-flash` and `deepseek-v4-pro` are offered; changing the route

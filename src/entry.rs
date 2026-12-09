@@ -278,6 +278,16 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             ];
             app.phase = RuntimePhase::Idle;
         }),
+        ("feedback", |app| {
+            app.session = fixtures::chat();
+            app.feedback_target = Some(("assistant-0".into(), "negative".into()));
+            app.feedback_category = Some("task-result".into());
+            app.feedback_note = rune::TextEdit::new("The regression test misses the timer case.");
+            app.overlay = Overlay::Feedback {
+                rating: "negative".into(),
+            };
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-account", |app| {
             app.session = fixtures::chat();
             app.account_state = Some(crate::host_state::AccountState {

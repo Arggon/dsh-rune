@@ -59,6 +59,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- | --- | --- |
 | ![带校验的 profile patch 编辑器](docs/profile-editor.png) | ![MCP 连接器表单](docs/connector-form.png) | ![工作区文件编辑器](docs/file-editor.png) |
 
+| 反馈对话框 |
+| --- |
+| ![回复评分的类别与可选备注](docs/feedback-dialog.png) |
+
 ## 已实现
 
 - **磁盘上的会话。** 在后台线程解码
@@ -67,7 +71,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   本地归档、未读标记、重命名与右键菜单。
 - **实时轮次。** 提示词、排队输入、步骤活动、工具调用与结果、推理、token 用量、重试、上下文
   压缩、命令、子代理通知，以及轮次失败。已完成回复提供 Copy 与 Helpful / Not helpful
-  操作；评分通过 message-feedback 服务写入共享会话日志。
+  操作；评分通过 message-feedback 服务写入共享会话日志，并可在反馈对话框中添加类别与备注。
 - **审批与提问。** `approval/request` 显示一次性的 Allow/Reject；`ask_user_question` 工具显示
   结构化选项。未回答的对话框按失败关闭处理。
 - **模型路由。** 可选择 `deepseek-flash` 与 `deepseek-v4-pro`；切换路由会重启运行时，并在新

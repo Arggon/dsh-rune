@@ -33,6 +33,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::SessionMenu { id, title } => session_menu(app, t, id, title, layer),
         Overlay::RenameSession { id } => rename_session(app, t, id, layer),
         Overlay::SignOutAccount => sign_out_account(t, layer),
+        Overlay::Feedback { rating } => feedback_dialog(app, t, rating, layer),
     }
 }
 
@@ -98,6 +99,98 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
         .open(true)
         .modal(true)
         .width(360.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+fn feedback_dialog(app: &App, t: &Theme, rating: &str, layer: &mut Vec<El>) {
+    const CATEGORIES: &[(&str, &str)] = &[
+        ("task-result", "Task result"),
+        ("instruction-following", "Instructions"),
+        ("product-interaction", "Interaction"),
+        ("service-stability", "Stability"),
+        ("resource-cost", "Cost"),
+        ("security-privacy-permission", "Security"),
+        ("other", "Other"),
+    ];
+    let note = rune::text_input(&app.feedback_note, FONT_UI)
+        .key("feedback-note")
+        .label("Feedback note")
+        .placeholder("Optional details", t.text_faint)
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(8.0)
+        .w_full()
+        .on_edit(|app: &mut App| &mut app.feedback_note);
+    let label = if rating == "negative" {
+        "What went wrong?"
+    } else {
+        "What worked well?"
+    };
+    let mut body = col()
+        .w_full()
+        .padding(20.0)
+        .gap(10.0)
+        .child(text(label).font(FONT_UI_MED).color(t.text));
+    let mut rows = Vec::new();
+    for chunk in CATEGORIES.chunks(4) {
+        let mut row_el = row().w_full().gap(6.0);
+        for (value, text_label) in chunk {
+            let value = value.to_string();
+            let selected = app.feedback_category.as_deref() == Some(value.as_str());
+            let mut chip = button(t, text_label, selected, false);
+            let value = value.clone();
+            chip = chip.on_press(move |app: &mut App| {
+                app.feedback_category = if app.feedback_category.as_deref() == Some(&value) {
+                    None
+                } else {
+                    Some(value.clone())
+                };
+            });
+            row_el = row_el.child(chip);
+        }
+        rows.push(row_el);
+    }
+    for row_el in rows {
+        body = body.child(row_el);
+    }
+    body = body.child(
+        row()
+            .w_full()
+            .padding(8.0)
+            .radius(RADIUS_MD)
+            .fill(t.code_bg)
+            .border(1.0, t.hairline_weak)
+            .child(note),
+    );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_between()
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .child(
+                    button(t, "Skip details", false, false)
+                        .on_press(|app: &mut App| app.submit_feedback(false)),
+                )
+                .child(
+                    button(t, "Save feedback", true, false)
+                        .on_press(|app: &mut App| app.submit_feedback(true)),
+                ),
+        );
+    Dialog::new("feedback-dialog", "Feedback")
+        .open(true)
+        .modal(true)
+        .width(520.0)
         .fit()
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
