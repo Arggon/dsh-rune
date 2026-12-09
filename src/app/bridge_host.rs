@@ -418,6 +418,25 @@ impl App {
             }
             return Ok(true);
         }
+        if Some(id) == self.schedule_create_request {
+            self.schedule_create_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_schedule_create(&value) {
+                    Ok(task) => {
+                        self.schedule_create_error = None;
+                        self.overlay = Overlay::None;
+                        self.notify(format!("Schedule created · {}", task.title), tx);
+                        self.request_host_state();
+                        self.refresh_panels();
+                    }
+                    Err(error) => self.schedule_create_error = Some(error),
+                },
+                Err(error) => {
+                    self.schedule_create_error = Some(format!("Schedule create · {error}"));
+                }
+            }
+            return Ok(true);
+        }
         if Some(id) == self.schedule_catalog_request {
             self.schedule_catalog_request = None;
             match result {

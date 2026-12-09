@@ -46,4 +46,18 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.overlay = Overlay::AddConnector;
             app.phase = RuntimePhase::Idle;
         }),
+        ("schedule-create", |app| {
+            app.session = fixtures::chat();
+            app.automation = fixtures::panel_tasks();
+            app.schedule_title = rune::TextEdit::new("Morning check");
+            app.schedule_prompt = rune::TextEdit::new("Summarize what changed in this workspace and what needs attention today.");
+            app.schedule_timing_value = rune::TextEdit::new("09:00");
+            app.schedule_zone = rune::TextEdit::new("UTC");
+            app.schedule_weekdays = rune::TextEdit::new("1,2,3,4,5");
+            app.schedule_create_kind = "weekly".to_string();
+            app.schedule_create_target = "new_once".to_string();
+            app.overlay = Overlay::CreateSchedule;
+            app.view = View::Automation;
+            app.phase = RuntimePhase::Idle;
+        }),
 ];

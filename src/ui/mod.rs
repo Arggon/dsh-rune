@@ -11,6 +11,7 @@ pub mod header;
 pub mod inspector;
 pub mod extensions;
 pub mod panel;
+pub mod schedule_create;
 pub mod profile;
 pub mod provisional;
 pub mod review;

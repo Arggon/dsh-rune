@@ -76,6 +76,13 @@ impl Bridge {
         id
     }
 
+    /// Create one Host schedule task from validated params.
+    pub fn schedule_create(&self, params: Value) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "schedule/create", params);
+        id
+    }
+
     /// Request the Host schedule catalog.
     pub fn schedule_catalog(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

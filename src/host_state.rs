@@ -72,7 +72,9 @@ pub struct SdkPreset {
     pub broken: Option<String>,
 }
 
+pub(crate) mod part2;
 pub(crate) mod presets;
+pub use self::part2::parse_schedule_create;
 pub use self::presets::{parse_preset_composition, parse_preset_document, PresetRowEnabled, SdkPresetComposition, SdkPresetDocument};
 
 /// Display label for one preset identity, falling back to the id itself.

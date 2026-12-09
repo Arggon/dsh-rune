@@ -338,6 +338,24 @@ pub struct App {
     pub schedule_error: Option<String>,
     /// Whether a schedule action is in flight.
     pub schedule_busy: bool,
+    /// Task title field for the schedule-create dialog.
+    pub schedule_title: TextEdit,
+    /// Instruction delivered when the created task becomes due.
+    pub schedule_prompt: TextEdit,
+    /// Kind-specific timing value text in the schedule-create dialog.
+    pub schedule_timing_value: TextEdit,
+    /// IANA zone text for clock-based timing kinds.
+    pub schedule_zone: TextEdit,
+    /// Comma-separated ISO weekday text for weekly timing.
+    pub schedule_weekdays: TextEdit,
+    /// Existing-session id text for a session schedule target.
+    pub schedule_session: TextEdit,
+    /// Selected timing kind in the schedule-create dialog.
+    pub schedule_create_kind: String,
+    /// Selected target kind in the schedule-create dialog.
+    pub schedule_create_target: String,
+    /// Dialog validation or Host refusal for the pending creation.
+    pub schedule_create_error: Option<String>,
     /// DeepSeek account status.
     pub account_state: Option<crate::host_state::AccountState>,
     /// Account profile, when signed in.
@@ -390,6 +408,7 @@ pub struct App {
     pub(super) settings_save_request: Option<u64>,
     pub(super) schedule_catalog_request: Option<u64>,
     pub(super) schedule_action_request: Option<u64>,
+    pub(crate) schedule_create_request: Option<u64>,
     pub(super) account_state_request: Option<u64>,
     pub(super) account_profile_request: Option<u64>,
     pub(super) account_balance_request: Option<u64>,
@@ -623,6 +642,15 @@ impl Default for App {
             permission_confirm_danger: false,
             schedule_error: None,
             schedule_busy: false,
+            schedule_title: TextEdit::new(""),
+            schedule_prompt: TextEdit::new(""),
+            schedule_timing_value: TextEdit::new("09:00"),
+            schedule_zone: TextEdit::new("UTC"),
+            schedule_weekdays: TextEdit::new("1,2,3,4,5"),
+            schedule_session: TextEdit::new(""),
+            schedule_create_kind: "daily".to_string(),
+            schedule_create_target: "new_once".to_string(),
+            schedule_create_error: None,
             account_state: None,
             account_profile: None,
             account_balance: None,
@@ -659,6 +687,7 @@ impl Default for App {
             settings_save_request: None,
             schedule_catalog_request: None,
             schedule_action_request: None,
+            schedule_create_request: None,
             account_state_request: None,
             account_profile_request: None,
             account_balance_request: None,

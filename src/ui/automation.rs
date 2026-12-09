@@ -4,21 +4,51 @@ use rune::{Cursor, El, TextEdit, col, el, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
-use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
+use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::panel;
 
-const TEMPLATES: &[(&str, &str)] = &[
+/// Built-in recommendations mirroring the Web task manager tiles:
+/// (title, schedule label, description, new-session prefill prompt).
+const RECOMMENDATIONS: &[(&str, &str, &str, &str)] = &[
     (
-        "Daily standup",
-        "Create a daily automation task at 09:00 in my local time zone that summarizes what changed in this workspace and what needs attention today.",
+        "Daily brief", "Weekdays at 9:00",
+        "Recent changes in the workspace and what needs follow-up, with what to do first today.",
+        "Create an automation task named \"Daily brief\": every weekday at 9:00, review the last 24 hours of changes in the current workspace and list what needs my follow-up and what to do first today; when the workspace is a code repository, also cover new commits, pull requests awaiting my review, and failing CI.",
     ),
     (
-        "Weekly review",
-        "Create an automation task every Friday at 16:00 that reviews this week's commits and open work, then posts a short plan for next week.",
+        "Weekly review", "Fridays at 16:00",
+        "Your work in the workspace this week, with loose ends and what to do first next week.",
+        "Create an automation task named \"Weekly review\": every Friday at 16:00, review what I did in the current workspace this week and list what is still unfinished and what to do first next week; when the workspace is a code repository, look only at my commits this week and the pull requests I opened that were merged this week or are still open. Summarize here only; do not change files in the workspace.",
     ),
     (
-        "Watch tests",
-        "Create an automation task every hour that runs the test suite in this workspace and reports only failures.",
+        "Issue scan", "Weekdays at 10:00",
+        "Sort new issues into bugs, requests, and questions, and flag duplicates and ones that need a reply.",
+        "Create an automation task named \"Issue scan\": every weekday at 10:00, scan new issues in the current workspace repository, sort them into bugs, requests, and questions, and flag duplicates and ones that need my reply. Summarize here only; do not reply on GitHub.",
+    ),
+    (
+        "Plugin compatibility check", "Daily at 10:00",
+        "When a new DSH version ships, check whether installed and self-made plugins need changes.",
+        "Create an automation task named \"Plugin compatibility check\": every day at 10:00, check whether a new DSH version is available; if so, read its upgrade guide, check whether each non-official or self-made plugin I have installed is affected, and list what to change and how.",
+    ),
+    (
+        "Topic and paper tracking", "Daily at 9:00",
+        "Search for news and new arXiv papers on chosen topics and list the key points.",
+        "Create an automation task named \"Topic and paper tracking\": every day at 9:00, search for new articles and arXiv papers on the topics I follow and list a few key points for each. Before creating it, ask me for the topics, keywords, and sources.",
+    ),
+    (
+        "Branch and worktree cleanup", "Fridays at 17:00",
+        "List local branches and worktrees whose pull requests merged or closed, and delete them after confirmation.",
+        "Create an automation task named \"Branch and worktree cleanup\": every Friday at 17:00, list local branches and worktrees in the current workspace whose pull requests are merged or closed, and delete them only after I confirm.",
+    ),
+    (
+        "Weather and travel", "Daily at 7:30",
+        "Weather for today and the next three days, with a note when an umbrella or warmer clothes are needed.",
+        "Create an automation task named \"Weather and travel\": every day at 7:30, tell me the weather in my city for today and the next three days, and call out when I should bring an umbrella, dress warmer, or expect travel disruption. Before creating it, ask me for my city.",
+    ),
+    (
+        "Weekly workout plan", "Sundays at 20:00",
+        "Plan next week's workouts around your goals and training days.",
+        "Create an automation task named \"Weekly workout plan\": every Sunday at 20:00, plan my workouts for next week around my goals and the days I can train, without asking me anything when it runs. Before creating it, ask me about my goals, how many days a week I can train, which days I am free, and where I train.",
     ),
 ];
 
@@ -39,14 +69,19 @@ pub fn view(app: &App, t: &Theme) -> El {
     let actions = vec![
         panel::refresh_action(t),
         panel::primary_action(t, &icons::PLUS, "New task", |app: &mut App| {
-            open_template(app, TEMPLATES[0].1);
+            app.open_schedule_create();
         }),
     ];
     let body = if app.automation.is_empty() {
-        let mut chips = row().gap(8.0).pt(4.0);
-        for (label, prompt) in TEMPLATES {
-            let prompt = (*prompt).to_string();
-            chips = chips.child(template_chip(t, label, prompt));
+        let mut tiles = col().w_full().gap(8.0).pt(4.0);
+        tiles = tiles.child(text("Recommended").font(FONT_UI_MED).color(t.text));
+        for pair in RECOMMENDATIONS.chunks(2) {
+            let mut tile_row = row().w_full().gap(8.0);
+            for (title, schedule, description, prompt) in pair {
+                let prompt = (*prompt).to_string();
+                tile_row = tile_row.child(recommendation_tile(t, title, schedule, description, prompt));
+            }
+            tiles = tiles.child(tile_row);
         }
         col()
             .w_full()
@@ -55,10 +90,10 @@ pub fn view(app: &App, t: &Theme) -> El {
                 t,
                 &icons::OUTLINE_ROTATE_CLOCKWISE,
                 "Nothing scheduled",
-                "Automation tasks are Host-owned reminders and recurring instructions. The agent creates them with the schedule tools; the Host delivers each run as a follow-up message in the target session.",
+                "Automation tasks are Host-owned reminders and recurring instructions. Create one here or pick a recommendation to prefill a new session; the Host delivers each run as a follow-up message in the target session.",
                 Vec::new(),
             ))
-            .child(row().w_full().justify_center().child(chips))
+            .child(tiles)
     } else {
         let mut list = col().w_full().gap(8.0);
         for (index, task) in app.automation.iter().enumerate() {
@@ -195,24 +230,26 @@ fn format_instant(value: &str) -> String {
     without_fraction.replace('T', " ")
 }
 
-fn template_chip(t: &Theme, label: &str, prompt: String) -> El {
-    row()
-        .h(30.0)
-        .px(10.0)
-        .center_y()
-        .gap(6.0)
+fn recommendation_tile(t: &Theme, title: &str, schedule: &str, description: &str, prompt: String) -> El {
+    col()
+        .grow(1.0)
+        .padding(10.0)
+        .gap(3.0)
         .radius(RADIUS_MD)
         .fill(t.raised)
         .border(1.0, t.hairline_weak)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label(label.to_string())
+        .label(title.to_string())
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App| open_template(app, &prompt))
-        .child(rune::icon(&icons::PROMPT, 13.0).color(t.text_faint))
-        .child(text(label.to_string()).font(FONT_UI).color(t.text_secondary))
+        .child(row().gap(6.0).center_y()
+            .child(rune::icon(&icons::PLUS, 13.0).color(t.text_faint))
+            .child(text(title.to_string()).font(FONT_UI_MED).color(t.text)))
+        .child(text(description.to_string()).font(FONT_SMALL).color(t.text_secondary).max_lines(2).wrap())
+        .child(text(schedule.to_string()).font(FONT_CAPTION).color(t.text_faint))
 }
 
 fn open_template(app: &mut App, prompt: &str) {
@@ -220,4 +257,54 @@ fn open_template(app: &mut App, prompt: &str) {
     app.draft = TextEdit::new(prompt);
     app.view = crate::app::View::Session;
     app.overlay = crate::app::Overlay::None;
+}
+
+impl App {
+    /// Open the structured schedule-create dialog with daily defaults.
+    pub fn open_schedule_create(&mut self) {
+        self.schedule_create_kind = "daily".to_string();
+        self.schedule_create_target = "new_once".to_string();
+        self.schedule_timing_value = TextEdit::new("09:00");
+        self.schedule_zone = TextEdit::new("UTC");
+        self.schedule_weekdays = TextEdit::new("1,2,3,4,5");
+        self.schedule_create_error = None;
+        self.overlay = crate::app::Overlay::CreateSchedule;
+        self.view = crate::app::View::Automation;
+    }
+
+    /// Validate the dialog draft and send schedule/create through the bridge.
+    pub fn submit_schedule_create(&mut self) {
+        if self.schedule_create_request.is_some() {
+            return;
+        }
+        let build = || {
+            let timing = crate::ui::schedule_create::build_timing(
+                &self.schedule_create_kind,
+                &self.schedule_timing_value.text,
+                &self.schedule_zone.text,
+                &self.schedule_weekdays.text,
+            )?;
+            let target = crate::ui::schedule_create::build_target(
+                &self.schedule_create_target,
+                &self.schedule_session.text,
+            )?;
+            crate::ui::schedule_create::build_create_params(
+                &self.schedule_title.text,
+                &self.schedule_prompt.text,
+                timing,
+                target,
+            )
+        };
+        match build() {
+            Ok(params) => {
+                let Some(bridge) = &self.bridge else {
+                    self.schedule_create_error = Some("The runtime is not ready yet".to_string());
+                    return;
+                };
+                self.schedule_create_request = Some(bridge.schedule_create(params));
+                self.schedule_busy = true;
+            }
+            Err(error) => self.schedule_create_error = Some(error),
+        }
+    }
 }

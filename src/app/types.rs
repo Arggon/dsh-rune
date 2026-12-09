@@ -443,6 +443,8 @@ pub enum Overlay {
     AddConnector,
     /// Browser authorization progress for one MCP connector.
     ConnectorAuth,
+    /// Structured creation of one scheduled task.
+    CreateSchedule,
     /// Confirm deletion of one scheduled task.
     DeleteSchedule {
         /// Task identity.

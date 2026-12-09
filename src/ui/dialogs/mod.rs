@@ -6,6 +6,7 @@ pub mod general;
 pub mod model_actions;
 pub mod plan;
 pub mod prompt;
+pub mod schedule_create;
 pub mod review;
 pub mod session;
 
@@ -19,6 +20,7 @@ use self::files::{attach_chooser, attach_file, attach_image, file_editor};
 use self::general::{about, confirm_quit, delete_schedule};
 use self::model_actions::{install_plugin, model, preset};
 use self::prompt::{approval, connector_auth, edit_prompt, question};
+use self::schedule_create::schedule_create;
 use self::review::{market_detail, pr_inline, pr_review, pull_diff};
 use self::session::{edit_queued, rename_session, rename_workspace, session_menu};
 
@@ -41,6 +43,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
             title,
             updated_at,
         } => delete_schedule(t, id, title, updated_at.as_deref(), layer),
+        Overlay::CreateSchedule => schedule_create(app, t, layer),
         Overlay::FileEditor => file_editor(app, t, layer),
         Overlay::SessionMenu { id, title } => session_menu(app, t, id, title, layer),
         Overlay::RenameSession { id } => rename_session(app, t, id, layer),
