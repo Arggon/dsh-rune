@@ -18,6 +18,37 @@ pub fn scenes() -> &'static [Scene] {
             app.session = fixtures::chat();
             app.phase = RuntimePhase::Idle;
         }),
+        ("goal-bar", |app| {
+            app.session = fixtures::chat();
+            app.session.trajectory.goals.push(crate::trajectory::GoalRecord {
+                id: "goal-1".into(),
+                objective: "Fix the flaky event-stream reconnect".into(),
+                phase: "active".into(),
+                revision: 2,
+                blocked_reason: None,
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("plan-card", |app| {
+            app.session = fixtures::chat();
+            app.session.plan = true;
+            if let Some(turn) = app.session.turns.last_mut() {
+                turn.items.push(crate::model::Item::Tool {
+                    call_id: "call-plan".into(),
+                    name: "exit_plan_mode".into(),
+                    arguments: r##"{"plan":"# Ship the watchdog\n\n1. Add the silence timer.\n2. Reconnect with backoff."}"##.into(),
+                    status: crate::model::ToolStatus::Ok,
+                    result: Some("Plan submitted".into()),
+                    error: None,
+                });
+            }
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("plan-preview", |app| {
+            app.session = fixtures::chat();
+            app.overlay = Overlay::PlanPreview { title: "Ship the watchdog".into(), markdown: "# Ship the watchdog\n\n1. Add the silence timer.\n2. Reconnect with backoff.\n3. Cover it with a regression test.".into() };
+            app.phase = RuntimePhase::Idle;
+        }),
         ("workflow-run", |app| {
             app.session = fixtures::workflow_run();
             app.phase = RuntimePhase::Idle;

@@ -15,6 +15,7 @@ mod types;
 mod workspace;
 
 pub use state::App;
+pub(crate) use prompt::current_goal;
 #[allow(unused_imports)]
 pub use types::RuntimeConfig;
 pub use types::{
@@ -94,6 +95,27 @@ mod tests {
         assert_eq!(names(&mut app, "/c"), ["compact"]);
         assert_eq!(names(&mut app, "/p"), ["plan", "permission"]);
         assert!(names(&mut app, "/missing").is_empty());
+    }
+
+    #[test]
+    fn edit_current_goal_prefills_the_goal_edit_command() {
+        let mut app = App::default();
+        app.session.trajectory.goals.push(crate::trajectory::GoalRecord { id: "g1".into(), objective: "Ship it".into(), phase: "paused".into(), revision: 1, blocked_reason: None });
+        app.edit_current_goal();
+        assert_eq!(app.draft.text, "/goal edit Ship it");
+        app.session.trajectory.goals[0].phase = "complete".into();
+        app.draft = rune::TextEdit::new("");
+        app.edit_current_goal();
+        assert_eq!(app.draft.text, "");
+    }
+
+    #[test]
+    fn submitted_plan_requires_a_heading_title() {
+        let (title, markdown) = crate::model::submitted_plan(r##"{"plan":"# Ship it\n\nSteps"}"##).expect("plan");
+        assert_eq!(title, "Ship it");
+        assert!(markdown.contains("Steps"));
+        assert!(crate::model::submitted_plan(r##"{"plan":"no heading"}"##).is_none());
+        assert!(crate::model::submitted_plan("not json").is_none());
     }
 
     #[test]

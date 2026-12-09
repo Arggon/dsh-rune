@@ -80,6 +80,7 @@ fn session_card(
         ))
         .child(session_tabs::view(app, t))
         .child(body.key("session-body"))
+        .child(goal_bar(app, t))
         .child(todo_bar(app, t))
         .child(composer::view(app, t, compact));
     if app.inspector_open && !compact && inspector_fits {
@@ -115,6 +116,64 @@ fn session_card(
     }
 }
 
+
+fn goal_bar(app: &App, t: &Theme) -> El {
+    let Some(goal) = crate::app::current_goal(&app.session) else {
+        return el();
+    };
+    let phase = goal.phase.clone();
+    let label = format!("Goal · {}", capitalize(&phase));
+    let resume_command = if phase == "active" { "/goal pause" } else { "/goal resume" };
+    let resume_label = if phase == "active" { "Pause" } else { "Resume" };
+    let mut bar = col()
+        .key("goal-bar")
+        .w_full()
+        .px(18.0)
+        .py(6.0)
+        .gap(3.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(text(label).font(crate::theme::FONT_CAPTION).color(t.accent_text))
+                .child(text(goal.objective.clone()).font(crate::theme::FONT_CAPTION).color(t.text_secondary).single_line().truncate().grow(1.0))
+                .child(goal_button(t, "Edit", |app: &mut App, tx: &mut rune::Tx| { app.edit_current_goal(); tx.focus("composer", true); }))
+                .child(goal_button(t, "Clear", |app: &mut App, tx: &mut rune::Tx| { app.run_slash_command("/goal clear", tx); }))
+                .child(goal_button(t, resume_label, move |app: &mut App, tx: &mut rune::Tx| { app.run_slash_command(resume_command, tx); })),
+        );
+    if let Some(reason) = &goal.blocked_reason {
+        bar = bar.child(text(format!("Blocked: {reason}")).font(crate::theme::FONT_CAPTION).color(t.warning).single_line().truncate());
+    }
+    bar
+}
+
+fn goal_button(t: &Theme, label: &str, on_press: impl Fn(&mut App, &mut rune::Tx) + 'static) -> El {
+    el()
+        .h(22.0)
+        .px(7.0)
+        .center()
+        .radius(5.0)
+        .border(1.0, t.hairline_weak)
+        .fill(t.raised)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .press_on_return()
+        .on_press(on_press)
+        .child(text(label.to_string()).font(crate::theme::FONT_CAPTION).color(t.text_secondary))
+}
+
+fn capitalize(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
 
 fn todo_bar(app: &App, t: &Theme) -> El {
     if app.session.todos.is_empty() {

@@ -40,6 +40,7 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .child(model_chip(app, t))
         .child(preset_chip(app, t))
         .child(permission_chip(app, t))
+        .child(plan_chip(app, t))
         .child(attachment_chip(app, t))
         .child(if compact { el() } else { spacer_hint(t) })
         .child(el().grow(1.0))
@@ -298,6 +299,18 @@ fn preset_chip(app: &App, t: &Theme) -> El {
             .child(rune::icon(&icons::BRAIN, 14.0).color(t.text_faint))
             .child(text(label).font(FONT_UI).color(t.text_secondary))
     }
+}
+
+fn plan_chip(app: &App, t: &Theme) -> El {
+    if !app.session.plan {
+        return el();
+    }
+    chip(t)
+        .key("composer-plan")
+        .role("button")
+        .label("Plan mode on. Click to turn off.")
+        .on_press(|app: &mut App, tx: &mut Tx| app.run_slash_command("/plan off", tx))
+        .child(text("Plan ×").font(FONT_UI).color(t.accent_text))
 }
 
 fn permission_chip(app: &App, t: &Theme) -> El {

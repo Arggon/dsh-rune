@@ -457,6 +457,13 @@ pub enum Overlay {
     MarketDetail,
     /// One pull request's unified diff.
     PullDiff,
+    /// Full text of one submitted plan.
+    PlanPreview {
+        /// Plan heading title.
+        title: String,
+        /// Complete plan Markdown.
+        markdown: String,
+    },
     /// Submit an approve or comment review for one pull request.
     PrReview {
         /// Pull request number.

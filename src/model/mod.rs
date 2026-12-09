@@ -8,5 +8,5 @@ pub mod workflow;
 
 pub use session::{
     ColorScheme, Item, NoticeLevel, RunStatus, Session, TodoStatus, ToolStatus, Turn,
-    TurnStatus, WorkflowMember, WorkflowRun, WorkflowRunStatus,
+    TurnStatus, WorkflowMember, WorkflowRun, WorkflowRunStatus, submitted_plan,
 };

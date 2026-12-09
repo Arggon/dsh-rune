@@ -393,12 +393,18 @@ impl Trajectory {
             if let Some(phase) = text_at(goal, "phase") {
                 record.phase = phase.to_string();
             }
+            if let Some(revision) = number(goal, "revision") {
+                record.revision = revision;
+            }
+            record.blocked_reason = blocked_reason(goal);
             return;
         }
         self.goals.push(GoalRecord {
             id: id.to_string(),
             objective: text(goal, "objective").to_string(),
             phase: text(goal, "phase").to_string(),
+            revision: number(goal, "revision").unwrap_or(0),
+            blocked_reason: blocked_reason(goal),
         });
         cap(&mut self.goals, MAX_GOALS);
     }

@@ -32,8 +32,8 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 15 | Tool call tree and result inspection | Yes | Yes | Partial | S2 |
 | 16 | Approvals | Yes | Yes | Yes | — |
 | 17 | Structured user questions | Yes | Yes | Yes | — |
-| 18 | Plan mode cards and approval | Yes | Yes | Partial | S3 |
-| 19 | Goal bar and goal controls | Yes | Yes | Partial | S3 |
+| 18 | Plan mode cards and approval | Yes | Yes | Yes | S3 |
+| 19 | Goal bar and goal controls | Yes | Yes | Yes | S3 |
 | 20 | Todo list and progress | Yes | Yes | Yes | — |
 | 21 | Background jobs panel | Yes | Yes | Partial | S3 |
 | 22 | Subagent catalog and continuation | Yes | Yes | Yes | — |

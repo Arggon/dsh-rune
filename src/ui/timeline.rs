@@ -44,6 +44,12 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
     for item in &turn.items {
         items = items.child(item_row(app, t, turn, item));
     }
+    for item in &turn.items {
+        if let Item::Tool { name, arguments, .. } = item && name == "exit_plan_mode"
+            && let Some((title, markdown)) = crate::model::submitted_plan(arguments) {
+                items = items.child(plan_card(t, &title, markdown));
+            }
+    }
     if turn.is_running() {
         if let Some(live) = app.session.provisional.live_for_turn(turn.index)
             && let Some(row) = crate::ui::provisional::provisional_row(t, live)
@@ -144,6 +150,30 @@ fn spine_dot(turn: &Turn, t: &Theme) -> Option<El> {
             .radius(3.5)
             .fill(color),
     )
+}
+
+fn plan_card(t: &Theme, title: &str, markdown: String) -> El {
+    let title_owned = title.to_string();
+    row()
+        .key(format!("plan-card-{title}"))
+        .w_full()
+        .h(36.0)
+        .px(10.0)
+        .gap(8.0)
+        .center_y()
+        .radius(RADIUS_MD)
+        .border(1.0, t.hairline_weak)
+        .fill(t.panel)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(format!("Submitted plan: {title}"))
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App| app.open_plan_preview(title_owned.clone(), markdown.clone()))
+        .child(text("Plan").font(FONT_CAPTION).color(t.accent_text))
+        .child(text(title.to_string()).font(FONT_SMALL).color(t.text).single_line().truncate().grow(1.0))
+        .child(text("Preview").font(FONT_CAPTION).color(t.text_faint))
 }
 
 fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {

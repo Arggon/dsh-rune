@@ -374,6 +374,8 @@ fn timeline_goal_subagent_task_and_job_upserts() {
             id: "g1".to_string(),
             objective: "two".to_string(),
             phase: "paused".to_string(),
+            revision: 2,
+            blocked_reason: None,
         }]
     );
     trajectory.push(
@@ -386,6 +388,18 @@ fn timeline_goal_subagent_task_and_job_upserts() {
         "goal/change",
         13,
         &json!({"operation": "create", "goal": {"id": "g2", "objective": "three", "phase": "active", "revision": 1}}),
+    );
+    trajectory.push(
+        "goal/change",
+        13,
+        &json!({"operation": "create", "goal": {"id": "g3", "objective": "blocked one", "phase": "blocked", "revision": 3, "blockedReason": {"code": "missing-credential", "message": "No route credential"}}}),
+    );
+    assert_eq!(trajectory.goals.last().expect("blocked goal").blocked_reason.as_deref(), Some("missing-credential: No route credential"));
+    assert_eq!(trajectory.goals.last().expect("blocked goal").revision, 3);
+    trajectory.push(
+        "goal/change",
+        14,
+        &json!({"operation": "delete", "goal": {"id": "g3"}}),
     );
     trajectory.push(
         "goal/change",

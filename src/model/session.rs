@@ -460,6 +460,19 @@ impl Session {
     }
 }
 
+/// Read a submitted plan from raw exit_plan_mode tool arguments.
+///
+/// Returns the heading title and the complete Markdown, or None when the
+/// arguments are not a JSON object with a text plan whose first heading
+/// line starts with `# `.
+pub fn submitted_plan(arguments: &str) -> Option<(String, String)> {
+    let value: serde_json::Value = serde_json::from_str(arguments).ok()?;
+    let markdown = value.get("plan")?.as_str()?;
+    let title = markdown.trim().lines().find(|line| line.starts_with("# "))?.trim_start_matches("# ").trim();
+    if title.is_empty() { return None; }
+    Some((title.to_string(), markdown.to_string()))
+}
+
 /// Clip `text` to at most `max` characters, appending an ellipsis when shortened.
 pub fn clip(text: &str, max: usize) -> String {
     let mut out = String::with_capacity(text.len().min(max + 1));

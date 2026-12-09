@@ -131,6 +131,10 @@ pub struct GoalRecord {
     pub objective: String,
     /// Durable lifecycle phase (`active`, `paused`, `blocked`, `complete`).
     pub phase: String,
+    /// CAS revision from the goal snapshot; zero when the event carried none.
+    pub revision: u64,
+    /// Blocker explanation (`code: message`), present exactly while blocked.
+    pub blocked_reason: Option<String>,
 }
 
 /// One direct child agent found in the parent catalog.
@@ -201,6 +205,16 @@ pub struct Trajectory {
 /// Read an unsigned integer field; floats, negatives, and strings are ignored.
 fn number(data: &Value, key: &str) -> Option<u64> {
     data.get(key).and_then(Value::as_u64)
+}
+
+/// Blocker explanation from a goal snapshot, formatted as code-colon-message.
+fn blocked_reason(goal: &Value) -> Option<String> {
+    let reason = goal.get("blockedReason")?;
+    let message = text_at(reason, "message")?;
+    match text_at(reason, "code") {
+        Some(code) if !code.is_empty() => Some(format!("{code}: {message}")),
+        _ => Some(message.to_string()),
+    }
 }
 
 /// Read a string field, or the empty string when absent.

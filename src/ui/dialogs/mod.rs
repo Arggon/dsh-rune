@@ -4,6 +4,7 @@ pub mod account;
 pub mod files;
 pub mod general;
 pub mod model_actions;
+pub mod plan;
 pub mod prompt;
 pub mod review;
 pub mod session;
@@ -54,6 +55,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::EditPrompt => edit_prompt(app, t, layer),
         Overlay::MarketDetail => market_detail(app, t, layer),
         Overlay::PullDiff => pull_diff(app, t, layer),
+        Overlay::PlanPreview { title, markdown } => plan::plan_preview(t, title, markdown, layer),
         Overlay::PrReview { number, approve } => pr_review(app, t, layer, *number, *approve),
         Overlay::PrInline { number } => pr_inline(app, t, layer, *number),
         Overlay::EditQueued { item } => edit_queued(app, t, item, layer),

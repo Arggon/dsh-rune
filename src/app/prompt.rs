@@ -329,6 +329,24 @@ impl App {
         tx.scroll_to_bottom("transcript");
     }
 
+    /// Run a slash command through the normal send path.
+    pub fn run_slash_command(&mut self, command: &str, tx: &mut Tx) {
+        self.draft = TextEdit::new(command);
+        self.send(tx);
+    }
+
+    /// Prefill the composer with an edit of the current goal objective.
+    pub fn edit_current_goal(&mut self) {
+        if let Some(goal) = current_goal(&self.session) {
+            self.draft = TextEdit::new(format!("/goal edit {}", goal.objective));
+        }
+    }
+
+    /// Open the full text of one submitted plan.
+    pub fn open_plan_preview(&mut self, title: String, markdown: String) {
+        self.overlay = Overlay::PlanPreview { title, markdown };
+    }
+
     /// Retry the latest failed generation by submitting an empty prompt.
     pub fn retry_turn(&mut self, tx: &mut Tx) {
         if !self.phase.is_ready() || self.bridge.is_none() {
@@ -642,4 +660,9 @@ impl App {
         }
         changed
     }
+}
+
+/// The current non-complete goal, when the trajectory holds one.
+pub(crate) fn current_goal(session: &crate::model::Session) -> Option<&crate::trajectory::GoalRecord> {
+    session.trajectory.goals.iter().rev().find(|goal| goal.phase != "complete")
 }
