@@ -6,6 +6,35 @@ use crate::model::{ColorScheme, RunStatus, Session, fixtures};
 /// Set by the tray "Quit" item; drained by the frame poll.
 static TRAY_QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The main window handle, used to hide to and restore from the tray.
+static WINDOW: std::sync::Mutex<Option<rune::WindowHandle>> = std::sync::Mutex::new(None);
+
+/// Remember the first native window.
+pub fn set_window(handle: rune::WindowHandle) {
+    if let Ok(mut window) = WINDOW.lock() {
+        *window = Some(handle);
+    }
+}
+
+/// Hide the main window without closing it.
+pub fn hide_window() {
+    if let Ok(window) = WINDOW.lock()
+        && let Some(window) = window.as_ref()
+    {
+        window.hide();
+    }
+}
+
+/// Show and focus the main window.
+pub fn show_window() {
+    if let Ok(window) = WINDOW.lock()
+        && let Some(window) = window.as_ref()
+    {
+        window.show();
+        window.focus();
+    }
+}
+
 /// Drain a tray quit request.
 pub fn take_tray_quit() -> bool {
     TRAY_QUIT.swap(false, std::sync::atomic::Ordering::AcqRel)
@@ -31,12 +60,17 @@ pub fn install_tray(wake: rune::Waker) {
         .tooltip("DSH Rune")
         .menu_on_primary_click(true)
         .menu(vec![
+            rune::TrayItem::action("show", "Show window"),
+            rune::TrayItem::action("hide", "Hide to tray"),
             rune::TrayItem::action("new-window", "New window"),
             rune::TrayItem::action("quit", "Quit"),
         ]);
     match rune::Tray::new(spec, move |event| {
-        if let rune::TrayEvent::Menu(id) = event {
-            match id.as_str() {
+        match event {
+            rune::TrayEvent::Activate { .. } => show_window(),
+            rune::TrayEvent::Menu(id) => match id.as_str() {
+                "show" => show_window(),
+                "hide" => hide_window(),
                 "quit" => {
                     TRAY_QUIT.store(true, std::sync::atomic::Ordering::Release);
                 }
@@ -46,7 +80,8 @@ pub fn install_tray(wake: rune::Waker) {
                     }
                 }
                 _ => {}
-            }
+            },
+            _ => {}
         }
         wake();
     }) {

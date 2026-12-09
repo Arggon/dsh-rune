@@ -174,7 +174,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   的实时命令，并补全选中的名称。图片路径会把 PNG、JPEG、WebP 或 GIF 暂存给下一条提示词；
   输入 `@` 会补全工作区相对路径。Attach file 会把非图片文件上传到 Host 并暂存 receipt，
   用于持久化文件块。
-- **系统托盘。** 状态栏图标提供 New window 与 Quit；关闭窗口仍会退出，不会隐藏到托盘。
+- **系统托盘。** 状态栏图标提供 Show window、Hide to tray、New window 与 Quit。关闭主窗口会隐藏而不是退出，激活图标会恢复窗口。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
   键盘输入转发给子进程。可以打开、切换和关闭多个独立的 shell 标签。
   Copy 会把当前屏幕写入剪贴板，Paste 会把剪贴板文本送入当前 shell。

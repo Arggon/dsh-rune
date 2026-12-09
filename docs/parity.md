@@ -137,7 +137,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | # | Feature | Web | Desktop | Rune | Wave |
 | --- | --- | --- | --- | --- | --- |
 | 103 | Native window and quit lifecycle | n/a | Yes | Partial | D1 |
-| 104 | Close-to-tray and tray menu | n/a | Yes | Partial | D1 |
+| 104 | Close-to-tray and tray menu | n/a | Yes | Yes | — |
 | 105 | Quit interruption confirmation | n/a | Yes | Partial | D1 |
 | 106 | About panel | n/a | Yes | Yes | — |
 | 107 | Auto-update install and restart | n/a | Yes | No | D1 |

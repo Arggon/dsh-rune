@@ -24,7 +24,7 @@ mod workspace_files;
 mod theme;
 mod ui;
 
-use rune::{AppSpec, Tx, Waker};
+use rune::{AppSpec, CloseResponse, Tx, Waker, WindowSpec};
 
 use crate::app::App;
 
@@ -58,9 +58,14 @@ fn poll(app: &mut App, time: f64, tx: &mut Tx) -> bool {
     app.poll(time, tx)
 }
 
+fn close_to_tray(_app: &mut App, _tx: &mut Tx) -> CloseResponse {
+    entry::hide_window();
+    CloseResponse::Defer
+}
+
 fn main() {
     rune::set_app_id("ai.dsh.rune");
-    rune::run(AppSpec::<App> {
+    let spec = AppSpec::<App> {
         min_size: Some((900.0, 600.0)),
         fonts: rune_theme_opencode::FONTS,
         families: rune_theme_opencode::FAMILIES,
@@ -69,5 +74,9 @@ fn main() {
         poll: Some(poll),
         on_key: Some(entry::on_key),
         ..AppSpec::new("DSH Rune", (1280.0, 820.0), init, entry::view)
-    });
+    };
+    let window = WindowSpec::new("main", spec)
+        .on_close_request(close_to_tray)
+        .on_created(entry::set_window);
+    rune::run_windows(move |_| [window]);
 }
