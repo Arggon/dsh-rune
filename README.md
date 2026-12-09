@@ -199,7 +199,8 @@ This is a community client, not an official DeepSeek product. See
   remote or Liveshare viewer URLs render in the same pane; set `DSH_WEB_URL` for a non-default
   Host URL. The engine is the on-demand OpenCode Browser Engine sidecar: set
   `OPENCODE_BROWSER_ENGINE_BIN` in a debug build, or compile with
-  `OPENCODE_BROWSER_ENGINE_SOURCE` and `OPENCODE_BROWSER_ENGINE_TRUST`.
+  `OPENCODE_BROWSER_ENGINE_SOURCE` and `OPENCODE_BROWSER_ENGINE_TRUST`; see
+  [browser-engine.md](docs/browser-engine.md) for acquisition, trust, and the Linux sandbox caveat.
 - **Drafts.** Unsent composer text is saved per session and restored after switching,
   opening another window, or restarting.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,

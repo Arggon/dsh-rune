@@ -179,7 +179,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   Usage 与 Top up 链接在面板内打开。**Host UI** 打开配置的 Web 客户端，因此插件页面与远程或
   Liveshare 查看器 URL 会在同一面板内渲染；非默认 Host URL 用 `DSH_WEB_URL` 指定。引擎是按需的
   OpenCode Browser Engine sidecar：调试构建设置 `OPENCODE_BROWSER_ENGINE_BIN`，或使用
-  `OPENCODE_BROWSER_ENGINE_SOURCE` 与 `OPENCODE_BROWSER_ENGINE_TRUST` 编译。
+  `OPENCODE_BROWSER_ENGINE_SOURCE` 与 `OPENCODE_BROWSER_ENGINE_TRUST` 编译；获取、信任规则与
+  Linux 沙箱限制见 [browser-engine.md](docs/browser-engine.md)。
 - **草稿。** 未发送的输入按会话保存，在切换会话、打开另一个窗口或重启后恢复。
 - **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
   Compact、Permission、Attach image、Attach file 与 Settings。Goal 与 Permission 会预填
