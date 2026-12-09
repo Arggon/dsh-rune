@@ -147,6 +147,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Failed plugin install with retry](docs/install-plugin-failed.png) |
 
+| GitHub sign-in needed |
+| --- |
+| ![Pull requests with GitHub sign-in needed badge](docs/review-prs-signin.png) |
+
 | Extensions: Installed (light) | Activity (light) | Activity drill-down (light) | Attach options (light) |
 | --- | --- | --- | --- |
 | ![Installed plugins in the Extensions view in light mode](docs/extensions-installed-light.png) | ![Turns, steps, and per-turn statistics in light mode](docs/activity-light.png) | ![One step and its session-log events in light mode](docs/activity-drilldown-light.png) | ![Attach options in light mode](docs/attach-chooser-light.png) |
@@ -563,7 +567,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   remote mode, and the terminal and workspace panels stay on the local machine. Pairing
   does not survive a host restart; paste a fresh URL and choose Re-pair.
 - Remote environments, forge change requests beyond GitHub through `gh`, and the full Web
-  settings backend are not native yet; see the parity table.
+  settings backend are not native yet; see the parity table. GitHub readiness itself is probed with `gh auth status` for the repository remote host and shown as a typed badge on the Pull requests tab, with hostname-aware sign-in in a terminal; GitLab and forge-provider mounting remain the named remainder.
 - The terminal renders per-cell foreground and background colors from the VT parser
   (`Screen::runs` in `src/terminal.rs`), with bold, dim, and italic attributes. Copy, Paste, and Older/Newer/Live scrollback are
   available; connectors can be added, edited, removed, and enabled or disabled in the profile patch (each row also keeps Restart and Authorize), and OAuth authorization runs

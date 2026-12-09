@@ -143,6 +143,10 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | --- |
 | ![插件安装失败与重试](docs/install-plugin-failed.png) |
 
+| 需要 GitHub 登录 |
+| --- |
+| ![显示 GitHub 需要登录徽标的拉取请求](docs/review-prs-signin.png) |
+
 | Extensions: Installed（浅色） | Activity（浅色） | Activity 钻取（浅色） | 附加选项（浅色） |
 | --- | --- | --- | --- |
 | ![浅色模式下 Extensions 视图中已安装的插件](docs/extensions-installed-light.png) | ![浅色模式下的按轮次统计](docs/activity-light.png) | ![浅色模式下的一步及其会话日志事件](docs/activity-drilldown-light.png) | ![浅色模式下的附加选项](docs/attach-chooser-light.png) |
@@ -501,7 +505,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   `DSH_RUNE_REMOTE_URL` 与 `DSH_RUNE_REMOTE_TOKEN`），会话、提示、审批与多数管理面板均经网关运行。
   预设默认值与组合、连接器 OAuth 授权、按 cwd 的技能列表以及更改会话工作目录在远程模式下
   会回答为不可用，终端与工作区面板仍留在本机。配对在主机重启后失效；粘贴新的 URL 并选择重新配对。
-- 远程环境、GitHub 之外的 forge 变更请求以及完整 Web 设置后端尚未原生实现；参见对齐表。
+- 远程环境、GitHub 之外的 forge 变更请求以及完整 Web 设置后端尚未原生实现；参见对齐表。GitHub 就绪状态本身会针对仓库远程主机用 `gh auth status` 探测，并以类型化徽标显示在 Pull requests 标签页，登录使用主机感知的终端命令；GitLab 与 forge 提供方挂载仍为已命名的剩余项。
 - 终端以单一颜色渲染 VT 解析后的纯文本（光标单元格除外），没有逐格颜色。复制、粘贴与
   Older/Newer/Live 滚动历史可用；连接器可在 profile patch 中添加、编辑、删除与启用/停用（每行同时保留 Restart 与 Authorize），OAuth 授权通过 SDK 运行时
   回环服务器进行。

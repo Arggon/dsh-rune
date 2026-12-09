@@ -198,6 +198,12 @@ impl App {
                 }
                 changed = true;
             }
+        if let Some(rx) = &self.forge_rx
+            && let Ok(readiness) = rx.try_recv() {
+                self.forge_rx = None;
+                self.forge_readiness = Some(readiness);
+                changed = true;
+            }
         if let Some(rx) = &self.pr_diff_rx
             && let Ok(result) = rx.try_recv() {
                 self.pr_diff_rx = None;

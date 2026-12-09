@@ -376,6 +376,20 @@ pub fn scenes() -> &'static [Scene] {
             app.view = View::Review;
             app.review_tab = crate::app::ReviewTab::PullRequests;
             app.pull_requests = Some(fixtures::pull_requests());
+            app.forge_readiness = Some(crate::review::ForgeReadiness::Ready {
+                host: "github.com".into(),
+                user: "arggon".into(),
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("review-prs-signin", |app| {
+            app.session = fixtures::chat();
+            app.view = View::Review;
+            app.review_tab = crate::app::ReviewTab::PullRequests;
+            app.pull_requests = Some(fixtures::pull_requests());
+            app.forge_readiness = Some(crate::review::ForgeReadiness::Unauthenticated {
+                host: "github.com".into(),
+            });
             app.phase = RuntimePhase::Idle;
         }),
         ("pr-diff", |app| {

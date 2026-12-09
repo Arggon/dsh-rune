@@ -176,10 +176,202 @@ fn parse_diff(entry: &Value) -> Option<(&str, Hunk)> {
     Some((path, Hunk { old, new }))
 }
 
+/// Typed GitHub readiness for the pull-request surface, from `gh auth status`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ForgeReadiness {
+    /// `gh` reports a logged-in account on `host`.
+    Ready {
+        /// Forge host the account belongs to.
+        host: String,
+        /// Logged-in account name, empty when the output named none.
+        user: String,
+    },
+    /// `gh` is installed but no account is logged in on `host`.
+    Unauthenticated {
+        /// Forge host awaiting sign-in.
+        host: String,
+    },
+    /// Readiness could not be determined (no remote, no `gh`, other failure).
+    Unavailable {
+        /// Human-readable reason.
+        reason: String,
+    },
+}
+
+impl ForgeReadiness {
+    /// Short badge label for the pull-request header.
+    pub fn badge_label(&self) -> String {
+        match self {
+            ForgeReadiness::Ready { host, user } if !user.is_empty() => {
+                format!("GitHub ready · {user}@{host}")
+            }
+            ForgeReadiness::Ready { host, .. } => format!("GitHub ready · {host}"),
+            ForgeReadiness::Unauthenticated { host } => {
+                format!("GitHub sign-in needed · {host}")
+            }
+            ForgeReadiness::Unavailable { .. } => "GitHub unavailable".to_string(),
+        }
+    }
+
+    /// Forge host named by the ready/unauthenticated states, for sign-in.
+    pub fn host(&self) -> Option<&str> {
+        match self {
+            ForgeReadiness::Ready { host, .. } | ForgeReadiness::Unauthenticated { host } => {
+                Some(host)
+            }
+            ForgeReadiness::Unavailable { .. } => None,
+        }
+    }
+}
+
+/// Extract the forge host from one git remote URL.
+///
+/// Accepts scp-like (`git@host:owner/repo`), `ssh://`, and `https://`
+/// remotes, with optional ports and userinfo. Returns `None` for local
+/// paths and anything without a plausible host.
+pub fn forge_host_from_remote(remote: &str) -> Option<String> {
+    let remote = remote.trim();
+    let host = if let Some(rest) = remote.split_once("://").map(|(_, rest)| rest) {
+        let authority = rest.split('/').next()?;
+        let hostport = authority.rsplit('@').next()?;
+        if let Some(rest) = hostport.strip_prefix('[') {
+            rest.split(']').next()?
+        } else {
+            hostport.split(':').next()?
+        }
+    } else {
+        let (_, rest) = remote.split_once('@')?;
+        rest.split(':').next()?
+    };
+    let host = host.trim().to_ascii_lowercase();
+    let valid = !host.is_empty()
+        && host
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | ':'));
+    valid.then_some(host)
+}
+
+/// Classify one `gh auth status --hostname <host>` invocation.
+///
+/// `gh` prints the logged-in summary to stderr on some versions and stdout
+/// on others, so the account name is read from both streams. A failed run
+/// whose output talks about logging in is unauthenticated; any other
+/// failure is unavailable with the first output line as the reason.
+pub fn parse_gh_auth_status(
+    stdout: &str,
+    stderr: &str,
+    success: bool,
+    host: &str,
+) -> ForgeReadiness {
+    if success {
+        let combined = format!("{stdout}\n{stderr}");
+        let user = combined
+            .lines()
+            .find_map(|line| {
+                let (_, rest) = line.split_once("Logged in to")?;
+                let (_, account) = rest.split_once("account ")?;
+                account
+                    .trim()
+                    .split_whitespace()
+                    .next()
+                    .map(|token| token.trim_matches(|ch| ch == '(' || ch == ')'))
+            })
+            .unwrap_or_default()
+            .to_string();
+        return ForgeReadiness::Ready {
+            host: host.to_string(),
+            user,
+        };
+    }
+    let haystack = stderr.to_ascii_lowercase();
+    if haystack.contains("not logged") || haystack.contains("log in") || haystack.contains("login")
+    {
+        return ForgeReadiness::Unauthenticated {
+            host: host.to_string(),
+        };
+    }
+    let reason = stderr
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("gh auth status failed")
+        .to_string();
+    ForgeReadiness::Unavailable { reason }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn forge_host_parses_remote_url_forms() {
+        assert_eq!(
+            forge_host_from_remote("git@github.com:Arggon/dsh-rune.git").as_deref(),
+            Some("github.com")
+        );
+        assert_eq!(
+            forge_host_from_remote("https://github.com/Arggon/dsh-rune.git").as_deref(),
+            Some("github.com")
+        );
+        assert_eq!(
+            forge_host_from_remote("ssh://git@git.example.com:2222/owner/repo.git").as_deref(),
+            Some("git.example.com")
+        );
+        assert_eq!(
+            forge_host_from_remote("https://user@GitHub.Example.COM/owner/repo").as_deref(),
+            Some("github.example.com")
+        );
+        assert_eq!(forge_host_from_remote("/local/path/repo"), None);
+        assert_eq!(forge_host_from_remote(""), None);
+        assert_eq!(forge_host_from_remote("../relative/path"), None);
+    }
+
+    #[test]
+    fn gh_auth_status_parses_ready_unauthenticated_and_unavailable() {
+        let ready = parse_gh_auth_status(
+            "",
+            "github.com\n  ✓ Logged in to github.com account octocat (keyring)\n  - Active account: true\n",
+            true,
+            "github.com",
+        );
+        assert_eq!(
+            ready,
+            ForgeReadiness::Ready {
+                host: "github.com".into(),
+                user: "octocat".into()
+            }
+        );
+        assert_eq!(ready.badge_label(), "GitHub ready · octocat@github.com");
+        let no_user = parse_gh_auth_status(
+            "Logged in to github.com in /home/u/.config/gh/hosts.yml (default)\n",
+            "",
+            true,
+            "github.com",
+        );
+        assert_eq!(
+            no_user,
+            ForgeReadiness::Ready {
+                host: "github.com".into(),
+                user: String::new()
+            }
+        );
+        let unauthenticated = parse_gh_auth_status(
+            "",
+            "You are not logged into any GitHub hosts. To log in, run: gh auth login --hostname github.com\n",
+            false,
+            "github.com",
+        );
+        assert_eq!(
+            unauthenticated,
+            ForgeReadiness::Unauthenticated {
+                host: "github.com".into()
+            }
+        );
+        assert_eq!(unauthenticated.host(), Some("github.com"));
+        let unavailable = parse_gh_auth_status("", "unknown flag: --hostname\n", false, "github.com");
+        assert!(matches!(unavailable, ForgeReadiness::Unavailable { .. }));
+        assert_eq!(unavailable.badge_label(), "GitHub unavailable");
+    }
 
     /// A meta payload with the given diff entries.
     fn meta(diffs: Value) -> Value {

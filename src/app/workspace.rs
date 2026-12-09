@@ -390,8 +390,16 @@ impl App {
     /// Start the GitHub CLI sign-in flow in a terminal tab.
     pub fn github_sign_in(&mut self, tx: &mut Tx) {
         self.new_terminal();
+        let command = match self
+            .forge_readiness
+            .as_ref()
+            .and_then(crate::review::ForgeReadiness::host)
+        {
+            Some(host) => format!("gh auth login --hostname {host} --web\n"),
+            None => "gh auth login --web\n".to_string(),
+        };
         if let Some(terminal) = self.terminals.last() {
-            let _ = terminal.write(b"gh auth login --web\n");
+            let _ = terminal.write(command.as_bytes());
         }
         self.inspector_open = true;
         self.inspector_tab = InspectorTab::Terminal;

@@ -73,12 +73,14 @@ pub fn view(app: &App, t: &Theme) -> El {
                 if app.pull_requests.is_none() {
                     app.load_pull_requests();
                 }
+                app.load_forge_readiness();
             }),
         )
         .child(
             if app.review_tab == ReviewTab::PullRequests {
                 panel::action(t, &icons::REFRESH, "Refresh PRs", |app: &mut App| {
-                    app.load_pull_requests()
+                    app.load_pull_requests();
+                    app.load_forge_readiness();
                 })
             } else {
                 el()
@@ -88,6 +90,24 @@ pub fn view(app: &App, t: &Theme) -> El {
             if app.review_tab == ReviewTab::PullRequests {
                 button(t, "GitHub sign-in", false, false)
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.github_sign_in(tx))
+            } else {
+                el()
+            },
+        )
+        .child(
+            if app.review_tab == ReviewTab::PullRequests {
+                match &app.forge_readiness {
+                    Some(readiness) => panel::badge(
+                        t,
+                        &readiness.badge_label(),
+                        match readiness {
+                            crate::review::ForgeReadiness::Ready { .. } => t.success,
+                            crate::review::ForgeReadiness::Unauthenticated { .. } => t.warning,
+                            crate::review::ForgeReadiness::Unavailable { .. } => t.danger,
+                        },
+                    ),
+                    None => el(),
+                }
             } else {
                 el()
             },

@@ -31,6 +31,10 @@ pub struct App {
     /// Pull-request load failure.
     pub prs_error: Option<String>,
     pub(super) prs_rx: Option<mpsc::Receiver<Result<Vec<crate::review::PullRequest>, String>>>,
+    /// Typed GitHub readiness from the last `gh auth status` probe.
+    pub forge_readiness: Option<crate::review::ForgeReadiness>,
+    /// In-flight readiness probe result channel.
+    pub(super) forge_rx: Option<mpsc::Receiver<crate::review::ForgeReadiness>>,
     /// Pull request number whose diff is open.
     pub pr_diff_number: Option<u64>,
     /// Unified diff text.
@@ -449,6 +453,8 @@ impl Default for App {
             prs_busy: false,
             prs_error: None,
             prs_rx: None,
+            forge_readiness: None,
+            forge_rx: None,
             pr_diff_number: None,
             pr_diff: None,
             pr_diff_error: None,
