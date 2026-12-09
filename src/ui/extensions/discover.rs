@@ -8,7 +8,6 @@ use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI_MED, RADIUS_MD, 
 use crate::ui::panel;
 use crate::ui::dialogs::button;
 
-/// Header subtitle for the Discover tab.
 pub(super) fn subtitle(app: &App) -> String {
     match &app.market_page {
         Some(page) => format!("{} · {} {}", page.title, page.total, if page.total == 1 { "plugin" } else { "plugins" }),
@@ -17,14 +16,12 @@ pub(super) fn subtitle(app: &App) -> String {
     }
 }
 
-/// Header actions for the Discover tab.
 pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
     vec![panel::action(t, &icons::REFRESH, "Refresh", |app: &mut App| {
         app.request_market_indexes()
     })]
 }
 
-/// Discover tab body.
 pub(super) fn body(app: &App, t: &Theme) -> El {
     let body = match &app.market_indexes {
         None => panel::empty(

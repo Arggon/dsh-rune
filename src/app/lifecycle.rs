@@ -142,9 +142,11 @@ impl App {
 
     /// Open a `dsh://` launch link.
     ///
-    /// Session links open once the history scan reaches them. View links
-    /// (`dsh://extensions/<tab>` and legacy `dsh://plugins`, `dsh://discover`,
-    /// `dsh://skills`) land on the matching Extensions tab.
+    /// Session links open once the history scan reaches them. Any other
+    /// first segment is treated as a view name and routed through
+    /// `open_view_name`, so `dsh://extensions/<tab>`, `dsh://plugins`,
+    /// `dsh://discover`, `dsh://market`, `dsh://skills`, `dsh://connectors`,
+    /// and `dsh://profile` land on the matching Extensions tab.
     pub fn open_deep_link(&mut self, link: &str) {
         if let Some(rest) = link.strip_prefix("dsh://") {
             let mut parts = rest.split('/').filter(|part| !part.is_empty());

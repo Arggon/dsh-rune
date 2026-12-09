@@ -8,7 +8,6 @@ use crate::dsh_state::PluginState;
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, Theme};
 use crate::ui::panel;
 
-/// Header subtitle for the Installed tab.
 pub(super) fn subtitle(app: &App) -> String {
     match app.profile.as_ref() {
         Some(profile) => {
@@ -21,7 +20,6 @@ pub(super) fn subtitle(app: &App) -> String {
     }
 }
 
-/// Header actions for the Installed tab.
 pub(super) fn actions(app: &App, t: &Theme) -> Vec<El> {
     vec![
         panel::refresh_action(t),
@@ -34,7 +32,6 @@ pub(super) fn actions(app: &App, t: &Theme) -> Vec<El> {
     ]
 }
 
-/// Installed tab body.
 pub(super) fn body(app: &App, t: &Theme) -> El {
     let profile = app.profile.as_ref();
     let mut body = col().w_full().gap(6.0);

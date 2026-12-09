@@ -12,7 +12,6 @@ use crate::app::{App, ExtensionsTab};
 use crate::theme::{FONT_UI, FONT_UI_MED, Theme};
 use crate::ui::panel;
 
-/// Extensions page: one header, an internal tab bar, and the selected tab body.
 pub fn view(app: &App, t: &Theme) -> El {
     let (subtitle, actions, body) = match app.extensions_tab {
         ExtensionsTab::Installed => (
@@ -66,7 +65,6 @@ pub fn view(app: &App, t: &Theme) -> El {
         )
 }
 
-/// Internal tab bar for the Extensions page.
 fn tab_bar(app: &App, t: &Theme) -> El {
     let mut bar = row()
         .key("extensions-tabs")

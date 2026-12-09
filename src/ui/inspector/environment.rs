@@ -128,7 +128,7 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
     scroll_body(t, body)
 }
 
-/// Goals and plugin timeline reports, moved from the old Timeline tab.
+/// Goals and plugin timeline reports for this session.
 fn goals(app: &App, t: &Theme) -> El {
     let trajectory = &app.session.trajectory;
     let mut card = col()

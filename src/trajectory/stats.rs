@@ -1,5 +1,5 @@
 
-/// Per-turn aggregates for the statistics view.
+/// Per-turn aggregates consumed by the Activity overview.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TurnStats {
     /// Turn number.
@@ -20,7 +20,7 @@ pub struct TurnStats {
     pub tool_ms: u64,
 }
 
-/// Session-wide aggregates for the statistics view.
+/// Session-wide aggregates consumed by the Activity overview.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Statistics {
     /// One aggregate per recorded turn, in turn order.

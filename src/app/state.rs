@@ -109,7 +109,6 @@ pub struct App {
     pub(super) history_rx: Option<mpsc::Receiver<HistoryEvent>>,
     /// Main surface.
     pub view: View,
-    /// Selected Extensions tab.
     pub extensions_tab: ExtensionsTab,
     /// Host workspaces, newest first.
     pub workspaces: Vec<crate::dsh_state::Workspace>,

@@ -1,4 +1,6 @@
-//! Attachments, plugin and market actions, and diagnostics.
+//! Navigation transitions (settings, extensions, activity, attach, and
+//! view-name routing), attachments, plugin and market actions, and
+//! diagnostics.
 
 use std::collections::BTreeMap;
 use std::sync::mpsc;
@@ -15,14 +17,12 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Open Settings on the given tab.
     pub fn open_settings(&mut self, tab: SettingsTab) {
         self.settings_tab = tab;
         self.settings_pending_ns = None;
         self.overlay = Overlay::Settings;
     }
 
-    /// Open the composer attach choices.
     pub fn open_attach_chooser(&mut self) {
         self.overlay = Overlay::AttachChooser;
     }
@@ -39,7 +39,6 @@ impl App {
         }
     }
 
-    /// Open the Extensions view on the given tab.
     pub fn open_extensions(&mut self, tab: ExtensionsTab) {
         self.view = View::Extensions;
         self.extensions_tab = tab;
@@ -52,7 +51,8 @@ impl App {
 
     /// Open a current or legacy view name.
     ///
-    /// Legacy plugins, discover, and skills names land on the matching
+    /// Legacy `plugin`, `plugins`, `discover`, `market`, `skill`, `skills`,
+    /// `connectors`, `connector`, and `profile` names land on the matching
     /// Extensions tab. Returns false when the name is not a known view.
     pub fn open_view_name(&mut self, name: &str) -> bool {
         let Some((view, tab)) = View::from_legacy_name(name) else {

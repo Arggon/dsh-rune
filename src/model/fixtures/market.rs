@@ -45,7 +45,7 @@ pub fn question() -> QuestionRequest {
     }
 }
 
-/// Sample configured market indexes for the Discover scene.
+/// Sample configured market indexes for the `extensions-discover` scene.
 pub fn market_indexes() -> Vec<crate::market::MarketIndex> {
     vec![crate::market::MarketIndex {
         url: "https://example.com/index.json".into(),
@@ -54,7 +54,7 @@ pub fn market_indexes() -> Vec<crate::market::MarketIndex> {
     }]
 }
 
-/// Sample market search page for the Discover scene.
+/// Sample market search page for the `extensions-discover` scene.
 pub fn market_page() -> crate::market::MarketPage {
     crate::market::MarketPage {
         title: "Community plugins".into(),
@@ -90,7 +90,7 @@ pub fn market_page() -> crate::market::MarketPage {
     }
 }
 
-/// Sample market detail document for the Discover scene.
+/// Sample market detail document for the `extensions-discover-detail` scene.
 pub fn market_detail() -> crate::market::MarketDetail {
     crate::market::MarketDetail {
         name: "@acme/dsh-notion".into(),

@@ -7,7 +7,6 @@ use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::panel;
 
-/// Header subtitle for the Skills tab.
 pub(super) fn subtitle(app: &App) -> String {
     match &app.skills {
         Some(skills) => format!(
@@ -20,14 +19,12 @@ pub(super) fn subtitle(app: &App) -> String {
     }
 }
 
-/// Header actions for the Skills tab.
 pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
     vec![panel::action(t, &icons::REFRESH, "Refresh", |app: &mut App| {
         app.refresh_skills()
     })]
 }
 
-/// Skills tab body.
 pub(super) fn body(app: &App, t: &Theme) -> El {
     let body = match &app.skills {
         None => panel::empty(

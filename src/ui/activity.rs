@@ -14,7 +14,6 @@ use crate::model::session::LogEntry;
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::trajectory::{Statistics, StepRecord, StepStatus, ToolRecord, Trajectory, TurnRecord};
 
-/// Activity body: the overview list, or the selected step drill-down.
 pub fn view(app: &App, t: &Theme) -> El {
     match app.activity_drill_down {
         ActivityDrillDown::Overview => overview(app, t),
@@ -60,7 +59,6 @@ fn overview(app: &App, t: &Theme) -> El {
         .child(body)
 }
 
-/// Find one step by turn and step number.
 pub(crate) fn find_step<'a>(
     trajectory: &'a Trajectory,
     turn: u64,
@@ -75,11 +73,11 @@ pub(crate) fn find_step<'a>(
         .find(|record| record.step == step)
 }
 
-/// Raw log events covering one step, newest first, capped like the old log tab.
+/// Raw log events covering one step, newest first, capped at 300 rows.
 ///
 /// An event covers the step when its time lies between the step start and
 /// end, inclusive. A running step has no end, so later events count. The
-/// query filters kind and summary, case-insensitively, as the old log did.
+/// query filters kind and summary, case-insensitively.
 pub(crate) fn events_for_step<'a>(
     log: &'a [LogEntry],
     step: &StepRecord,
@@ -123,7 +121,6 @@ pub(crate) fn events_outside_steps<'a>(
         .collect()
 }
 
-/// Whether a log entry matches the lowercased, trimmed filter query.
 fn matches_log_query(entry: &LogEntry, query: &str) -> bool {
     query.is_empty()
         || entry.kind.to_lowercase().contains(query)
@@ -424,7 +421,6 @@ fn tool_row(t: &Theme, tool: &ToolRecord) -> El {
         .child(text(duration).font(FONT_CAPTION).color(t.text_faint))
 }
 
-/// A short, human argument summary: the path for file tools, the command for bash.
 fn tool_detail(tool: &ToolRecord) -> String {
     let keys: &[&str] = match tool.name.as_str() {
         "bash" | "shell" | "pwsh" => &["command"],
@@ -741,8 +737,6 @@ mod tests {
             .iter()
             .map(|entry| entry.summary.as_str())
             .collect();
-        // Newest first: the event between the steps, then the one before
-        // the first step. Neither lies inside a step window.
         assert_eq!(summaries, ["between steps", "before the step"]);
         let by_summary: Vec<&str> = events_outside_steps(&trajectory, &log, "BETWEEN")
             .iter()
@@ -754,7 +748,6 @@ mod tests {
             .map(|entry| entry.summary.as_str())
             .collect();
         assert_eq!(by_kind, ["before the step"]);
-        // Covered plus outside partition the whole log.
         let mut reached: Vec<&str> = Vec::new();
         for turn in &trajectory.turns {
             for step in &turn.steps {

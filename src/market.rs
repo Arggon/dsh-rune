@@ -1,4 +1,5 @@
-//! Plugin market indexes and search results projected for the Discover view.
+//! Plugin market indexes and search results projected for the
+//! Extensions view Discover tab.
 
 use serde_json::Value;
 

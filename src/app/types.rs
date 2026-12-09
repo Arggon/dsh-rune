@@ -66,7 +66,6 @@ pub enum ExtensionsTab {
 }
 
 impl ExtensionsTab {
-    /// Tab label.
     pub fn label(self) -> &'static str {
         match self {
             Self::Installed => "Installed",
@@ -93,8 +92,9 @@ impl ExtensionsTab {
 impl View {
     /// Parse a current or legacy top-level view name.
     ///
-    /// Legacy plugins, discover, and skills names map to View::Extensions
-    /// with the matching Extensions tab.
+    /// Legacy `plugin`, `plugins`, `discover`, `market`, `skill`, `skills`,
+    /// `connectors`, `connector`, and `profile` names map to
+    /// `View::Extensions` with the matching Extensions tab.
     pub fn from_legacy_name(name: &str) -> Option<(Self, Option<ExtensionsTab>)> {
         let key = name.trim().to_ascii_lowercase();
         let tab = ExtensionsTab::from_legacy_name(&key);
@@ -143,11 +143,8 @@ pub enum ActivityDrillDown {
     /// Turn list and statistics table.
     #[default]
     Overview,
-    /// One step of one turn.
     Step {
-        /// Turn number.
         turn: u64,
-        /// Step number inside the turn.
         step: u64,
     },
 }
@@ -322,15 +319,13 @@ pub struct RuntimePresentation {
     /// `None` occurs only for a phase-less idle session row; every
     /// presentation built with a phase carries a dot.
     pub dot: Option<rune::Color>,
-    /// Sentence-case status label.
     pub label: &'static str,
 }
 
 /// Map a runtime phase and session status to their shared dot and label.
 ///
 /// `phase` is `None` for per-session rows, which carry a status but no
-/// global runtime phase. Precedence: failed, then running, then starting,
-/// then the phase itself (`Preview` when idle, otherwise `Ready`).
+/// global runtime phase.
 pub fn runtime_presentation(
     phase: Option<&RuntimePhase>,
     status: RunStatus,

@@ -7,7 +7,6 @@ use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, Theme};
 use crate::ui::panel;
 
-/// Header subtitle for the Connectors tab.
 pub(super) fn subtitle(app: &App) -> String {
     format!(
         "{} {} · MCP servers",
@@ -16,7 +15,6 @@ pub(super) fn subtitle(app: &App) -> String {
     )
 }
 
-/// Header actions for the Connectors tab.
 pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
     vec![
         panel::refresh_action(t),
@@ -26,7 +24,6 @@ pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
     ]
 }
 
-/// Connectors tab body.
 pub(super) fn body(app: &App, t: &Theme) -> El {
     let mut body = col().w_full().gap(6.0);
     if app.connectors.is_empty() {

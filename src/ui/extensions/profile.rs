@@ -7,7 +7,6 @@ use crate::theme::{FONT_SMALL, Theme};
 use crate::ui::dialogs::button;
 use crate::ui::settings::shared::detail_row;
 
-/// Header subtitle for the Profile tab.
 pub(super) fn subtitle(app: &App) -> String {
     format!(
         "{} {} · profile sdk",
@@ -20,12 +19,10 @@ pub(super) fn subtitle(app: &App) -> String {
     )
 }
 
-/// Header actions for the Profile tab.
 pub(super) fn actions(_app: &App, _t: &Theme) -> Vec<El> {
     Vec::new()
 }
 
-/// Profile tab body.
 pub(super) fn body(app: &App, t: &Theme) -> El {
     let patch = app
         .profile_files
