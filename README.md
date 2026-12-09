@@ -182,7 +182,7 @@ This is a community client, not an official DeepSeek product. See
 - **Inspector.** A right panel opens workspace files (gitignore-aware, with bounded previews,
   Open in the desktop application, and an Edit action that saves UTF-8 text atomically after a
   workspace path check; dragging its edge resizes the dock; PDFs and Office/HTML documents render
-  text previews through pdftotext or LibreOffice),
+  text previews through pdftotext or LibreOffice and images through Rune's image cache),
   timeline reports and goals, the session event log, and an environment card with git facts,
   subagents, team tasks, and background jobs.
 - **Drafts.** Unsent composer text is saved per session and restored after switching,

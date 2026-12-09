@@ -311,6 +311,40 @@ fn office_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<Preview, 
     result
 }
 
+/// Read an image beneath `root`, refusing paths outside it or files over `max_bytes`.
+pub fn read_image(root: &Path, relative: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
+    let requested = Path::new(relative);
+    if relative.is_empty()
+        || requested.is_absolute()
+        || requested.components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return Err("path escapes the workspace".to_string());
+    }
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|_| "workspace folder is unavailable".to_string())?;
+    let target = canonical_root
+        .join(requested)
+        .canonicalize()
+        .map_err(|_| "file not found".to_string())?;
+    if !target.starts_with(&canonical_root) {
+        return Err("path escapes the workspace".to_string());
+    }
+    let metadata = fs::metadata(&target).map_err(|_| "cannot read this file".to_string())?;
+    if !metadata.is_file() {
+        return Err("not a file".to_string());
+    }
+    if metadata.len() > max_bytes {
+        return Err("image is too large to preview".to_string());
+    }
+    fs::read(&target).map_err(|_| "cannot read this file".to_string())
+}
+
 /// Replace one workspace file with UTF-8 text after checking that the path stays inside the root.
 pub fn write_file(root: &Path, relative: &str, contents: &str) -> Result<(), String> {
     let requested = Path::new(relative);

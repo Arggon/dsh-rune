@@ -36,6 +36,7 @@ fn init() -> App {
 /// snapshot runs never spawn a process.
 fn setup(app: &mut App, waker: Waker) {
     app.wake = Some(waker.clone());
+    app.image_cache = Some(std::sync::Arc::new(rune::ImageCache::new(waker.clone())));
     if !entry::is_headless_run() {
         entry::install_tray(waker);
     }

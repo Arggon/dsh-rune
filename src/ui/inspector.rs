@@ -245,26 +245,40 @@ fn preview(app: &App, t: &Theme) -> El {
             .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.open_file_editor(tx))
             .child(text("Edit").font(FONT_CAPTION).color(t.text_tertiary)),
     );
+    let mut body = col()
+        .key("inspector-preview")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .padding(10.0);
+    if let (Some(bytes), Some(cache)) = (&app.file_image, &app.image_cache) {
+        let cache = cache.clone();
+        let bytes = bytes.clone();
+        body = body.child(
+            el()
+                .w_full()
+                .max_w(app.inspector_width - 20.0)
+                .child(
+                    rune_kit::Markdown::new("![preview](preview.png)".to_string())
+                        .images(move |_| Some(cache.load(bytes.clone())))
+                        .build(t.kit()),
+                ),
+        );
+    } else {
+        body = body.child(
+            text(preview.text.clone())
+                .font(FONT_CODE)
+                .color(t.text_secondary)
+                .wrap(),
+        );
+    }
     col()
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         .child(header)
-        .child(
-            col()
-                .key("inspector-preview")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .padding(10.0)
-                .child(
-                    text(preview.text.clone())
-                        .font(FONT_CODE)
-                        .color(t.text_secondary)
-                        .wrap(),
-                ),
-        )
+        .child(body)
 }
 
 fn timeline(app: &App, t: &Theme) -> El {

@@ -671,6 +671,25 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             });
             app.phase = RuntimePhase::Idle;
         }),
+        ("inspector-image", |app| {
+            app.session = fixtures::trajectory_session();
+            app.inspector_open = true;
+            app.files = fixtures::panel_files();
+            app.environment = fixtures::panel_environment();
+            app.selected_file = Some("docs/action-card.png".into());
+            app.file_preview = Some(crate::app::FilePreview {
+                relative: "docs/action-card.png".into(),
+                text: String::new(),
+                truncated: false,
+            });
+            app.image_cache = Some(std::sync::Arc::new(rune::ImageCache::new(
+                std::sync::Arc::new(|| {}),
+            )));
+            app.file_image = std::fs::read("docs/action-card.png")
+                .ok()
+                .map(|bytes| std::sync::Arc::from(bytes.into_boxed_slice()));
+            app.phase = RuntimePhase::Idle;
+        }),
         ("environment", |app| {
             app.session = fixtures::trajectory_session();
             app.inspector_open = true;

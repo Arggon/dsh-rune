@@ -173,7 +173,7 @@ enum InspectorEvent {
     },
     Preview {
         relative: String,
-        result: Result<crate::workspace_files::Preview, String>,
+        result: Result<(crate::workspace_files::Preview, Option<std::sync::Arc<[u8]>>), String>,
     },
 }
 
@@ -648,6 +648,10 @@ pub struct App {
     pub environment: crate::workspace_files::Environment,
     /// Loaded preview, when a file is selected.
     pub file_preview: Option<FilePreview>,
+    /// Decoded bytes of the selected image preview.
+    pub file_image: Option<std::sync::Arc<[u8]>>,
+    /// Image decoder backed by the window waker.
+    pub image_cache: Option<std::sync::Arc<rune::ImageCache>>,
     /// Workspace file editor buffer.
     pub file_editor: TextEdit,
     /// Workspace-relative path being edited.
@@ -917,6 +921,8 @@ impl Default for App {
             files: Vec::new(),
             environment: crate::workspace_files::Environment::default(),
             file_preview: None,
+            file_image: None,
+            image_cache: None,
             file_editor: TextEdit::new(""),
             file_editor_path: None,
             file_editor_root: None,
@@ -2834,11 +2840,35 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         };
         self.selected_file = Some(relative.to_string());
         self.file_preview = None;
+        self.file_image = None;
         let relative = relative.to_string();
         let _ = std::thread::Builder::new()
             .name("dsh-file-preview".into())
             .spawn(move || {
-                let result = crate::workspace_files::read_preview(&root, &relative, 64 * 1024);
+                let extension = std::path::Path::new(&relative)
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                let image = matches!(
+                    extension.as_str(),
+                    "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "ico" | "avif" | "svg"
+                );
+                let result = if image {
+                    crate::workspace_files::read_image(&root, &relative, 20 * 1024 * 1024).map(
+                        |bytes| {
+                            let preview = crate::workspace_files::Preview {
+                                text: String::new(),
+                                bytes: bytes.len() as u64,
+                                truncated: false,
+                            };
+                            (preview, Some(std::sync::Arc::from(bytes.into_boxed_slice())))
+                        },
+                    )
+                } else {
+                    crate::workspace_files::read_preview(&root, &relative, 64 * 1024)
+                        .map(|preview| (preview, None))
+                };
                 let _ = tx.send(InspectorEvent::Preview { relative, result });
                 wake();
             });
@@ -3744,7 +3774,8 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                     changed = true;
                 }
                 InspectorEvent::Preview { relative, result } => match result {
-                    Ok(preview) => {
+                    Ok((preview, image)) => {
+                        self.file_image = image;
                         self.file_preview = Some(FilePreview {
                             relative,
                             text: preview.text,
