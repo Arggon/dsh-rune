@@ -185,6 +185,8 @@ This is a community client, not an official DeepSeek product. See
   text previews through pdftotext or LibreOffice),
   timeline reports and goals, the session event log, and an environment card with git facts,
   subagents, team tasks, and background jobs.
+- **Drafts.** Unsent composer text is saved per session and restored after switching,
+  opening another window, or restarting.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,
   Goal, Plan, Compact, Permission, Attach image, Attach file, and Settings. Goal and
   permission prefill the composer; Plan and Compact run through the native command path.

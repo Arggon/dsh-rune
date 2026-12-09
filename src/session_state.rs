@@ -35,6 +35,9 @@ pub struct SessionState {
     /// Inspector dock width in points.
     #[serde(default = "default_inspector_width")]
     pub inspector_width: f32,
+    /// Unsent composer drafts by session id.
+    #[serde(default)]
+    pub drafts: std::collections::BTreeMap<String, String>,
 }
 
 fn enabled() -> bool {
@@ -63,6 +66,7 @@ impl Default for SessionState {
             terminal_scrollback: default_scrollback(),
             onboarding_done: false,
             inspector_width: default_inspector_width(),
+            drafts: std::collections::BTreeMap::new(),
         }
     }
 }

@@ -482,6 +482,8 @@ pub struct App {
     action_card_request: Option<(u64, String, String)>,
     /// Width of the inspector dock in points.
     pub inspector_width: f32,
+    draft_owner: String,
+    draft_seen: String,
     /// Selected review surface.
     pub review_tab: ReviewTab,
     /// Pull requests loaded from `gh`.
@@ -820,6 +822,8 @@ impl Default for App {
         Self {
             session,
             inspector_width,
+            draft_owner: String::new(),
+            draft_seen: String::new(),
             action_card_request: None,
             review_tab: ReviewTab::Changes,
             pull_requests: None,
@@ -3469,9 +3473,49 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     }
 
     /// Drain bridge events and land them in state. Returns true when the view changed.
+
+    /// Persist the composer draft per Session and restore it after navigation.
+    fn sync_draft(&mut self) -> bool {
+        let key = self.session.id.clone();
+        let mut changed = false;
+        if self.draft_owner != key {
+            if !self.draft_owner.is_empty() && self.draft.text != self.draft_seen {
+                if self.draft.text.is_empty() {
+                    self.session_state.drafts.remove(&self.draft_owner);
+                } else {
+                    self.session_state
+                        .drafts
+                        .insert(self.draft_owner.clone(), self.draft.text.clone());
+                }
+                self.session_state.save();
+            }
+            self.draft_owner = key.clone();
+            let restored = self.session_state.drafts.get(&key).cloned().unwrap_or_default();
+            if self.draft.text != restored {
+                self.draft = TextEdit::new(restored.clone());
+                changed = true;
+            }
+            self.draft_seen = restored;
+            return changed;
+        }
+        if self.draft.text != self.draft_seen {
+            self.draft_seen = self.draft.text.clone();
+            if self.draft_seen.is_empty() {
+                self.session_state.drafts.remove(&key);
+            } else {
+                self.session_state
+                    .drafts
+                    .insert(key, self.draft_seen.clone());
+            }
+            self.session_state.save();
+            changed = true;
+        }
+        changed
+    }
+
     pub fn poll(&mut self, time: f64, tx: &mut Tx) -> bool {
         self.now = time;
-        let mut changed = false;
+        let mut changed = self.sync_draft();
         if let Some((_, until)) = &self.toast {
             if time >= *until {
                 self.toast = None;
