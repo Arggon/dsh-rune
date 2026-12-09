@@ -2660,6 +2660,20 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
+
+    /// Open the previewed workspace file in the desktop's default application.
+    pub fn open_inspector_file(&mut self, relative: &str, tx: &mut Tx) {
+        let Some(root) = &self.inspector_root else {
+            self.notify("The workspace file tree is not loaded", tx);
+            return;
+        };
+        let path = root.join(relative);
+        match std::process::Command::new("xdg-open").arg(&path).spawn() {
+            Ok(_) => {}
+            Err(error) => self.notify(format!("Could not open the file · {error}"), tx),
+        }
+    }
+
     /// Open the active workspace in the desktop file manager.
     pub fn open_workspace(&mut self, tx: &mut Tx) {
         let path = self.config.workspace.display().to_string();

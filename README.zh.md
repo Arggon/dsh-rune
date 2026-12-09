@@ -162,8 +162,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **会话视图。** Chat、Trajectory 与 Statistics 是同一会话上的三个标签页。轨迹从持久化
   事件流推导轮次、步骤、工具调用、耗时与 token 用量；统计聚合总时长、工具耗时、缓存读取
   与输出速度。
-- **检查器。** 右侧面板可打开工作区文件（遵循 gitignore，并带有有界预览与在路径检查后原子
-  保存 UTF-8 文本的 Edit 操作）、时间线报告与
+- **检查器。** 右侧面板可打开工作区文件（遵循 gitignore，并带有有界预览、在桌面应用中
+  打开，以及在路径检查后原子保存 UTF-8 文本的 Edit 操作）、时间线报告与
   目标、会话事件日志，以及包含 Git 信息、子代理、团队任务和后台作业的环境卡片。
 - **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
   Compact、Permission、Attach image、Attach file 与 Settings。Goal 与 Permission 会预填

@@ -211,6 +211,25 @@ fn preview(app: &App, t: &Theme) -> El {
                 .color(t.warning),
         );
     }
+    let open_relative = preview.relative.clone();
+    header = header.child(
+        row()
+            .h(22.0)
+            .px(7.0)
+            .center()
+            .radius(4.0)
+            .border(1.0, t.hairline_weak)
+            .hover(t.hover)
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label("Open file")
+            .focusable(true)
+            .press_on_return()
+            .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                app.open_inspector_file(&open_relative, tx);
+            })
+            .child(text("Open").font(FONT_CAPTION).color(t.text_tertiary)),
+    );
     header = header.child(
         row()
             .h(22.0)

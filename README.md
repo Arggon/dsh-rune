@@ -179,8 +179,9 @@ This is a community client, not an official DeepSeek product. See
 - **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The
   trajectory derives turns, steps, tool calls, durations, and token usage from the persisted
   event stream; statistics aggregate wall time, tool time, cache reads, and output speed.
-- **Inspector.** A right panel opens workspace files (gitignore-aware, with bounded previews
-  and an Edit action that saves UTF-8 text atomically after a workspace path check),
+- **Inspector.** A right panel opens workspace files (gitignore-aware, with bounded previews,
+  Open in the desktop application, and an Edit action that saves UTF-8 text atomically after a
+  workspace path check),
   timeline reports and goals, the session event log, and an environment card with git facts,
   subagents, team tasks, and background jobs.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,

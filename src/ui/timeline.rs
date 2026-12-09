@@ -308,6 +308,18 @@ fn action_card(
         return body;
     }
     let mut actions = row().w_full().justify_end().gap(6.0);
+    if card.action == "enable_official_plugin"
+        && decision.is_some_and(|decision| decision.phase == "failed")
+    {
+        let id = card_id.to_string();
+        actions = actions.child(
+            button(t, "Approve install", false, false).on_press_tx(
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    app.act_action_card(&id, "approve", tx);
+                },
+            ),
+        );
+    }
     if card.action == "enable_official_plugin" {
         let id = card_id.to_string();
         actions = actions.child(

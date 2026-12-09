@@ -70,8 +70,8 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 49 | File upload and download | Yes | Yes | Partial | W2 |
 | 50 | File drag and drop | Yes | Yes | No | W2 |
 | 51 | File actions and save original | Yes | Yes | No | W2 |
-| 52 | Native directory picker | Yes | Yes | Partial | W3 |
-| 53 | Open file or directory in app | Yes | Yes | Partial | W3 |
+| 52 | Native directory picker | Yes | Yes | Yes | — |
+| 53 | Open file or directory in app | Yes | Yes | Yes | — |
 | 54 | Sidebar terminal | Yes | Yes | Partial | W4 |
 | 55 | Multiple terminal tabs | Yes | Yes | Yes | — |
 | 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Yes | — |
