@@ -17,9 +17,10 @@ pub use state::App;
 #[allow(unused_imports)]
 pub use types::RuntimeConfig;
 pub use types::{
-    ApprovalRequest, ConnectorAuth, ConnectorTransport, ExtensionsTab, FileAttachment, FilePreview,
-    ImageAttachment, InspectorTab, Overlay, Question, QuestionOption, QuestionRequest, ReviewTab,
-    RuntimePhase, RuntimePresentation, SessionTab, SettingsTab, View, runtime_presentation,
+    ActivityDrillDown, ApprovalRequest, ConnectorAuth, ConnectorTransport, ExtensionsTab,
+    FileAttachment, FilePreview, ImageAttachment, InspectorTab, Overlay, Question, QuestionOption,
+    QuestionRequest, ReviewTab, RuntimePhase, RuntimePresentation, SessionTab, SettingsTab, View,
+    runtime_presentation,
 };
 
 #[cfg(test)]
@@ -27,7 +28,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::helpers::base64_encode;
-    use super::{App, ExtensionsTab, Overlay, SettingsTab, View};
+    use super::{ActivityDrillDown, App, ExtensionsTab, Overlay, SessionTab, SettingsTab, View};
 
     #[test]
     fn starting_in_a_workspace_sets_the_session_directory() {
@@ -77,6 +78,22 @@ mod tests {
         assert_eq!(ExtensionsTab::Connectors.label(), "Connectors");
         assert_eq!(ExtensionsTab::Skills.label(), "Skills");
         assert_eq!(ExtensionsTab::Profile.label(), "Profile");
+    }
+
+    #[test]
+    fn activity_drill_down_selects_a_step_and_returns_to_the_overview() {
+        let mut app = App::default();
+        assert_eq!(app.activity_drill_down, ActivityDrillDown::Overview);
+        app.set_activity_drill_down(ActivityDrillDown::Step { turn: 1, step: 2 });
+        assert_eq!(app.session_tab, SessionTab::Activity);
+        assert_eq!(
+            app.activity_drill_down,
+            ActivityDrillDown::Step { turn: 1, step: 2 }
+        );
+        app.set_activity_drill_down(ActivityDrillDown::Overview);
+        assert_eq!(app.activity_drill_down, ActivityDrillDown::Overview);
+        assert_eq!(app.session_tab, SessionTab::Activity);
+        assert_eq!(SessionTab::Activity.label(), "Activity");
     }
 
     #[test]

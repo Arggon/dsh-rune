@@ -248,6 +248,7 @@ impl App {
                         self.pending_file_attachment = None;
                         self.overlay = Overlay::None;
                         self.view = View::Session;
+                        self.set_activity_drill_down(ActivityDrillDown::Overview);
                         self.fork_child = Some(child.clone());
                         self.start_history();
                         if let Some(prompt) = self.fork_prompt.take() {

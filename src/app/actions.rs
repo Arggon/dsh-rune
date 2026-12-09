@@ -22,6 +22,18 @@ impl App {
         self.overlay = Overlay::Settings;
     }
 
+    /// Move the Activity drill-down to the given state.
+    ///
+    /// This is the one transition path for Activity selection. Selecting
+    /// a step also lands on the Activity tab. Returning to the overview
+    /// leaves the tab unchanged.
+    pub fn set_activity_drill_down(&mut self, next: ActivityDrillDown) {
+        self.activity_drill_down = next;
+        if matches!(next, ActivityDrillDown::Step { .. }) {
+            self.session_tab = SessionTab::Activity;
+        }
+    }
+
     /// Open the Extensions view on the given tab.
     pub fn open_extensions(&mut self, tab: ExtensionsTab) {
         self.view = View::Extensions;

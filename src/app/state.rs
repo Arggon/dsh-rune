@@ -178,6 +178,8 @@ pub struct App {
     pub cwd_request: Option<u64>,
     /// Selected session body tab.
     pub session_tab: SessionTab,
+    /// Selected step inside the Activity tab. Mutate only through the activity transition.
+    pub activity_drill_down: ActivityDrillDown,
     /// Whether the right inspector is open.
     pub inspector_open: bool,
     /// Selected inspector tab.
@@ -194,7 +196,7 @@ pub struct App {
     pub browser_tab: Option<u64>,
     /// Browser address field.
     pub browser_url: TextEdit,
-    /// Filter text for the inspector event log.
+    /// Filter text for the Activity drill-down event list.
     pub log_filter: TextEdit,
     /// Decoded bytes of the selected image preview.
     pub file_image: Option<std::sync::Arc<[u8]>>,
@@ -471,6 +473,7 @@ impl Default for App {
             pending_cwd: None,
             cwd_request: None,
             session_tab: SessionTab::Chat,
+            activity_drill_down: ActivityDrillDown::Overview,
             inspector_open: false,
             inspector_tab: InspectorTab::Files,
             files: Vec::new(),

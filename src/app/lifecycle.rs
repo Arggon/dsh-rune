@@ -70,6 +70,7 @@ impl App {
         self.pending_attachment = None;
         self.pending_file_attachment = None;
         self.session_tab = SessionTab::Chat;
+        self.set_activity_drill_down(ActivityDrillDown::Overview);
     }
 
     /// Switch to a session from this process's history.
@@ -85,6 +86,7 @@ impl App {
         self.overlay = Overlay::None;
         self.awaiting_turn = false;
         self.needs_resume = false;
+        self.set_activity_drill_down(ActivityDrillDown::Overview);
     }
 
     /// Start the SDK runtime (called from `setup`, never from the view).

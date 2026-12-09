@@ -1,4 +1,4 @@
-//! Chat, Trajectory, and Statistics tab bar for the session card.
+//! Chat and Activity tab bar for the session card.
 
 use rune::{El, row, text};
 use rune_theme_opencode::icons;
@@ -16,7 +16,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .gap(2.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
-    for tab in [SessionTab::Chat, SessionTab::Trajectory, SessionTab::Statistics] {
+    for tab in [SessionTab::Chat, SessionTab::Activity] {
         bar = bar.child(tab_button(app, t, tab));
     }
     bar.child(rune::el().grow(1.0))

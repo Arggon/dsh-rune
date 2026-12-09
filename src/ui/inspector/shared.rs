@@ -79,10 +79,10 @@ pub(super) fn scroll_body(t: &Theme, child: El) -> El {
 }
 
 pub(super) fn ms_label(start: u64, end: u64) -> String {
-    crate::ui::trajectory::ms_label(end.saturating_sub(start))
+    crate::ui::activity::ms_label(end.saturating_sub(start))
 }
 
-pub(super) fn clock(ms: u64) -> String {
+pub(crate) fn clock(ms: u64) -> String {
     format!(
         "{:02}:{:02}:{:02}",
         (ms / 3_600_000) % 24,

@@ -79,6 +79,7 @@ impl App {
                     self.overlay = Overlay::None;
                     self.view = View::Session;
                     self.session_tab = SessionTab::Chat;
+                    self.set_activity_drill_down(ActivityDrillDown::Overview);
                     self.pending_cwd = None;
                     self.inspector_root = None;
                     self.files.clear();

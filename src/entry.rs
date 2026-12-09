@@ -181,8 +181,8 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         true
     } else if let Some(letter) = command_shift_letter(event) {
         match letter {
-            't' => app.session_tab = crate::app::SessionTab::Trajectory,
-            's' => app.session_tab = crate::app::SessionTab::Statistics,
+            't' => app.session_tab = crate::app::SessionTab::Activity,
+            's' => app.session_tab = crate::app::SessionTab::Activity,
             'c' => app.session_tab = crate::app::SessionTab::Chat,
             'f' => {
                 app.open_settings(crate::app::SettingsTab::Config);

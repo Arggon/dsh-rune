@@ -459,12 +459,12 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
         }),
         ("trajectory", |app| {
             app.session = fixtures::trajectory_session();
-            app.session_tab = crate::app::SessionTab::Trajectory;
+            app.session_tab = crate::app::SessionTab::Activity;
             app.phase = RuntimePhase::Idle;
         }),
         ("statistics", |app| {
             app.session = fixtures::trajectory_session();
-            app.session_tab = crate::app::SessionTab::Statistics;
+            app.session_tab = crate::app::SessionTab::Activity;
             app.phase = RuntimePhase::Idle;
         }),
         ("inspector", |app| {

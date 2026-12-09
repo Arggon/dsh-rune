@@ -5,8 +5,8 @@ use rune::{Cursor, El, Phase, col, el, row, text};
 use crate::app::{App, SessionTab, View, runtime_presentation};
 use crate::theme::{PAGE_GUTTER, RADIUS_XL, Theme};
 use crate::ui::{
-    automation, browser, composer, dialogs, empty, extensions, header, inspector, review,
-    session_tabs, sidebar, statistics, timeline, trajectory, workspaces,
+    activity, automation, browser, composer, dialogs, empty, extensions, header, inspector,
+    review, session_tabs, sidebar, timeline, workspaces,
 };
 
 /// Build the root view for `app`.
@@ -64,8 +64,7 @@ fn session_card(
     let body = match app.session_tab {
         SessionTab::Chat if empty => empty::view(app, t),
         SessionTab::Chat => timeline::view(app, t),
-        SessionTab::Trajectory => trajectory::view(app, t),
-        SessionTab::Statistics => statistics::view(app, t),
+        SessionTab::Activity => activity::view(app, t),
     };
     let main = col()
         .key("session-card")

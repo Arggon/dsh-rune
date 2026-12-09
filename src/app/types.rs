@@ -119,10 +119,8 @@ pub enum SessionTab {
     /// Transcript and composer.
     #[default]
     Chat,
-    /// Turns, steps, and tool calls.
-    Trajectory,
-    /// Per-turn token, time, and speed table.
-    Statistics,
+    /// Turns, steps, tool calls, and per-turn statistics.
+    Activity,
 }
 
 impl SessionTab {
@@ -130,10 +128,28 @@ impl SessionTab {
     pub fn label(self) -> &'static str {
         match self {
             Self::Chat => "Chat",
-            Self::Trajectory => "Trajectory",
-            Self::Statistics => "Statistics",
+            Self::Activity => "Activity",
         }
     }
+}
+
+/// Selected step inside the Activity tab.
+///
+/// `Overview` lists every turn with its statistics. `Step` drills into one
+/// step and shows its tool calls and the raw session-log events covering
+/// it. Change it only through the App activity transition.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ActivityDrillDown {
+    /// Turn list and statistics table.
+    #[default]
+    Overview,
+    /// One step of one turn.
+    Step {
+        /// Turn number.
+        turn: u64,
+        /// Step number inside the turn.
+        step: u64,
+    },
 }
 
 /// Panel selected inside the right inspector.

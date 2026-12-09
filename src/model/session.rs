@@ -40,7 +40,7 @@ pub enum RunStatus {
     Failed,
 }
 
-/// One retained session event, for the inspector's Session log tab.
+/// One retained session event, shown in the Activity step drill-down.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LogEntry {
     /// Event time in milliseconds since the epoch.
@@ -292,7 +292,7 @@ pub struct Session {
     pub card_decisions: std::collections::BTreeMap<String, CardDecision>,
     /// Turns, steps, tools, and host records derived from the same events.
     pub trajectory: crate::trajectory::Trajectory,
-    /// Bounded event log for the inspector.
+    /// Bounded event log shown in the Activity drill-down and filtered there.
     pub log: Vec<LogEntry>,
 }
 
