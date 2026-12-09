@@ -3,6 +3,7 @@
 use std::sync::mpsc;
 
 use rune::{TextEdit, Tx};
+use serde_json::Value;
 
 use super::types::*;
 
@@ -642,6 +643,57 @@ impl App {
             self.settings_save_request = Some(bridge.settings_mutate(&ns, &ops, revision));
             self.settings_busy = true;
             self.settings_error = None;
+        }
+    }
+
+    /// Persist `preset` as the durable default for new sessions.
+    ///
+    /// The danger preset needs a two-step confirmation: the first selection
+    /// only arms `permission_confirm_danger`; selecting it again writes.
+    /// Writes go through the existing revision-fenced `settings/mutate`
+    /// transport against the `permission` namespace.
+    pub fn select_permission_default(&mut self, preset: &str, tx: &mut Tx) {
+        use crate::settings_form::PermissionAction;
+        match crate::settings_form::permission_selection_action(
+            preset,
+            self.permission_confirm_danger,
+        ) {
+            PermissionAction::NeedsConfirm => {
+                self.permission_confirm_danger = true;
+                return;
+            }
+            PermissionAction::Proceed => {}
+        }
+        self.permission_confirm_danger = false;
+        let ops = vec![crate::settings_form::permission_set_op(preset)];
+        self.mutate_permission_default(ops, tx);
+    }
+
+    /// Reset the durable default to the composition base via `unset`.
+    pub fn reset_permission_default(&mut self, tx: &mut Tx) {
+        self.permission_confirm_danger = false;
+        let ops = vec![crate::settings_form::permission_unset_op()];
+        self.mutate_permission_default(ops, tx);
+    }
+
+    fn mutate_permission_default(&mut self, ops: Vec<Value>, tx: &mut Tx) {
+        let Some(namespace) = self
+            .settings_namespaces
+            .as_ref()
+            .and_then(|rows| crate::settings_form::permission_namespace(rows))
+        else {
+            self.settings_error =
+                Some("Permission defaults are not served by this runtime.".into());
+            return;
+        };
+        let ns = namespace.ns.clone();
+        let revision = namespace.revision;
+        if let Some(bridge) = &self.bridge {
+            self.settings_save_request = Some(bridge.settings_mutate(&ns, &ops, revision));
+            self.settings_busy = true;
+            self.settings_error = None;
+        } else {
+            self.notify("The runtime is not ready yet", tx);
         }
     }
 

@@ -63,6 +63,10 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) | ![生成的插件配置表单](docs/settings-config.png) | ![DeepSeek 账户设置](docs/settings-account.png) |
 | ![包含 agent preset 与 subagent 路由的 Models 设置](docs/settings-models.png) | | | |
 
+| 权限默认值 |
+| --- |
+| ![新会话的权限默认值](docs/settings-permissions.png) |
+
 | Extensions: Profile | 添加连接器 | 文件编辑器 |
 | --- | --- | --- |
 | ![Extensions Profile 标签的 patch 与 config 路径](docs/extensions-profile.png) | ![MCP 连接器表单](docs/connector-form.png) | ![工作区文件编辑器](docs/file-editor.png) |
@@ -493,6 +497,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - 终端以单一颜色渲染 VT 解析后的纯文本（光标单元格除外），没有逐格颜色。复制、粘贴与
   Older/Newer/Live 滚动历史可用；连接器可从 profile patch 添加，OAuth 授权通过 SDK 运行时
   回环服务器进行。
+- 权限默认值列出 describe 值中提供的预设（未提供表格时为 shipped 的 read-only、workspace-write 与 danger-full-access，并始终包含当前默认值）。超出所提供表格的部署专用预设目录未单独列出；danger-full-access 始终需要第二次确认点击。
 - Profile 编辑是原始 YAML，只做组合校验：不会逐插件类型检查配置，连接器表单中的环境密钥
   以明文写入 YAML。启用 Conditional 条目只在 loader 接受该 id 时才会覆盖其条件。
 - 实时阶段与 SDK 启停要求运行时实现 host-management 方法。旧 SDK 运行时仍会列出已组合

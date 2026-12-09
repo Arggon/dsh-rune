@@ -322,6 +322,8 @@ pub struct App {
     pub settings_error: Option<String>,
     /// Whether a settings write is in flight.
     pub settings_busy: bool,
+    /// First click on the danger preset armed its confirmation step.
+    pub permission_confirm_danger: bool,
     /// Schedule catalog load error.
     pub schedule_error: Option<String>,
     /// Whether a schedule action is in flight.
@@ -597,6 +599,7 @@ impl Default for App {
             settings_resets: BTreeSet::new(),
             settings_error: None,
             settings_busy: false,
+            permission_confirm_danger: false,
             schedule_error: None,
             schedule_busy: false,
             account_state: None,

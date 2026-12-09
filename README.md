@@ -67,6 +67,10 @@ This is a community client, not an official DeepSeek product. See
 | ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Generated plugin settings form](docs/settings-config.png) | ![DeepSeek account settings](docs/settings-account.png) |
 | ![Models settings with agent presets and subagent routes](docs/settings-models.png) | | | |
 
+| Permission defaults |
+| --- |
+| ![Permission defaults for new sessions](docs/settings-permissions.png) |
+
 | Extensions: Profile | Add connector | File editor |
 | --- | --- | --- |
 | ![Extensions Profile tab with patch and config paths](docs/extensions-profile.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
@@ -556,6 +560,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   (`Screen::runs` in `src/terminal.rs`), with bold, dim, and italic attributes. Copy, Paste, and Older/Newer/Live scrollback are
   available; connectors can be added through the profile patch, and OAuth authorization runs
   through the SDK runtime loopback server.
+- Permission defaults list the presets served in the describe value (the shipped read-only, workspace-write, and danger-full-access when no table is served, plus the current default when a deployment names its own). A deployment-specific preset catalog beyond the served table is not separately listed; danger-full-access always needs a second confirmation click.
 - Profile editing is raw YAML with composition validation only: it does not type-check every
   plugin config, and environment secrets entered in the connector form are stored in plain
   YAML. Enabling a Conditional entry overrides its gate only when the loader accepts the id.

@@ -220,6 +220,13 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;
         }),
+        ("settings-permissions", |app| {
+            app.session = fixtures::chat();
+            app.settings_namespaces = Some(vec![fixtures::permission_namespace()]);
+            app.settings_tab = crate::app::SettingsTab::Permissions;
+            app.overlay = Overlay::Settings;
+            app.phase = RuntimePhase::Idle;
+        }),
         ("file-editor", |app| {
             app.session = fixtures::chat();
             app.inspector_open = true;

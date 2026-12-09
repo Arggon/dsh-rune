@@ -278,6 +278,17 @@ mod tests {
     }
 
     #[test]
+    fn permission_danger_selection_is_two_step() {
+        let mut app = App::default();
+        app.settings_namespaces = Some(vec![crate::model::fixtures::permission_namespace()]);
+        let mut tx = rune::Tx::default();
+        app.select_permission_default("danger-full-access", &mut tx);
+        assert!(app.permission_confirm_danger, "first click only arms confirmation");
+        assert!(app.settings_save_request.is_none(), "nothing written yet");
+        app.select_permission_default("read-only", &mut tx);
+        assert!(!app.permission_confirm_danger, "other preset disarms and proceeds");
+    }
+    #[test]
     fn base64_matches_the_standard_alphabet_and_padding() {
         assert_eq!(base64_encode(b""), "");
         assert_eq!(base64_encode(b"f"), "Zg==");

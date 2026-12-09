@@ -137,6 +137,23 @@ pub fn subagent_namespace() -> crate::settings_form::SettingsNamespace {
     }
 }
 
+/// Sample permission namespace for the Permissions settings scene.
+pub fn permission_namespace() -> crate::settings_form::SettingsNamespace {
+    let presets = json!({
+        "read-only": {"sandbox": "read-only", "approval": "ask"},
+        "workspace-write": {"sandbox": "workspace-write", "approval": "ask"},
+        "danger-full-access": {"sandbox": "danger-full-access", "approval": "never"}
+    });
+    crate::settings_form::SettingsNamespace {
+        ns: crate::settings_form::PERMISSION_NS.into(),
+        revision: 5,
+        value: json!({"defaultPreset": "workspace-write", "presets": presets}),
+        base: json!({"defaultPreset": "read-only", "presets": presets}),
+        user: Some(json!({"defaultPreset": "workspace-write"})),
+        secrets: vec![],
+        schema: json!({}),
+    }
+}
 /// Sample preset document for the composition editor scene.
 pub fn preset_document() -> crate::host_state::SdkPresetDocument {
     crate::host_state::SdkPresetDocument {

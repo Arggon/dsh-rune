@@ -161,6 +161,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 119 | Session lock and multi-client coordination | Yes | Yes | Partial | X2 |
 ## Row notes
 
+- Row 72 is Yes: Settings > Permissions shows the current session state and a durable default for new sessions written through settings/mutate on the permission namespace (defaultPreset, revision-fenced). Options derive from the presets table in the describe value, else the shipped read-only/workspace-write/danger-full-access, always including the current default; a user-overridden default resets to base via unset, and danger-full-access requires a two-step confirmation. When the runtime does not serve the permission namespace the selector hides (the Web whileServed pattern); a custom-preset catalog beyond the served table is the named follow-up in README Limits.
 - Row 66 is Yes: plugin forms carry the composition base and raw user layer from settings/describe; a field is Overridden when the user layer carries its path (presence, not value inequality), and Reset stages an unset that reverts the draft to the base value. Structured array/dict values still edit as JSON text.
 - Row 8 stays Partial: manual unread, the session-menu item, and the unified
   sidebar dot (failed > running > unread) are client-local in `SessionState`;
