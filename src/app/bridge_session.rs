@@ -17,6 +17,18 @@ impl App {
         result: Result<Value, crate::runtime::RpcError>,
         tx: &mut Tx,
     ) -> bool {
+        if Some(id) == self.session_list_request {
+            self.session_list_request = None;
+            self.remote_list_pending = false;
+            match result {
+                Ok(value) => {
+                    self.history = remote_session_summaries(&value);
+                    self.try_open_pending_session();
+                }
+                Err(error) => self.notify(format!("Remote session list · {error}"), tx),
+            }
+            return true;
+        }
         if Some(id) == self.rename_request {
             self.rename_request = None;
             match result {
@@ -408,4 +420,46 @@ impl App {
         }
         false
     }
+}
+
+/// Map a gateway session/list result onto sidebar summaries.
+///
+/// Gateway rows carry sessionId/updatedAt/cwd plus projection hints; title
+/// and createdAt live in projection values when the host computed them.
+/// Remote rows have no local log path: opening one follows the host journal
+/// instead of reading disk.
+fn remote_session_summaries(value: &Value) -> Vec<crate::history::SessionSummary> {
+    let items = value.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+    items
+        .iter()
+        .filter_map(|row| {
+            let id = row
+                .get("sessionId")
+                .or_else(|| row.get("id"))
+                .and_then(Value::as_str)?
+                .to_string();
+            let values = row.get("projections").and_then(|p| p.get("values"));
+            let title = values
+                .and_then(|v| v.get("title"))
+                .and_then(Value::as_str)
+                .or_else(|| row.get("title").and_then(Value::as_str))
+                .unwrap_or_default()
+                .to_string();
+            let created_at = values
+                .and_then(|v| v.get("createdAt"))
+                .and_then(Value::as_u64)
+                .or_else(|| row.get("createdAt").and_then(Value::as_u64))
+                .unwrap_or(0);
+            let modified_at = row.get("updatedAt").and_then(Value::as_u64).unwrap_or(0);
+            let workspace = row.get("cwd").and_then(Value::as_str).unwrap_or_default().to_string();
+            Some(crate::history::SessionSummary {
+                id,
+                title,
+                workspace,
+                created_at,
+                modified_at,
+                path: std::path::PathBuf::new(),
+            })
+        })
+        .collect()
 }

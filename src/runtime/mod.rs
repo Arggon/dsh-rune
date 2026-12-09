@@ -59,6 +59,12 @@ pub use launch::{
 #[allow(unused_imports)]
 pub use protocol::{Frame, FrameError, LineRead, MAX_FRAME_BYTES, RpcError, RpcId, classify};
 
+/// Exchange one launch token for the signed cookie pair (pairing UI path).
+/// The error text never carries the token or the cookie.
+pub(crate) fn remote_connect(origin: &str, token: &str) -> Result<String, String> {
+    remote::connect::exchange(origin, token, remote::connect::Interactions::Answer).map_err(|error| error.to_string())
+}
+
 /// Everything the bridge needs to launch and address one runtime.
 #[derive(Debug, Clone)]
 #[allow(dead_code)]

@@ -17,7 +17,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Failure of the /connect token exchange. No variant carries the token or
 /// the issued cookie.
 #[derive(Debug, thiserror::Error)]
-pub(super) enum ConnectError {
+pub(crate) enum ConnectError {
     /// interactions was neither answer nor none.
     #[error("interactions must be answer or none")]
     InvalidInteractions,
@@ -38,7 +38,7 @@ pub(super) enum ConnectError {
 /// Interaction mode declared to /connect: answer (this client answers
 /// approvals and user questions) or none (passive).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Interactions {
+pub(crate) enum Interactions {
     /// Owner answering client.
     Answer,
     /// Passive client; the host refuses $events streams for it.
@@ -105,7 +105,7 @@ pub(super) fn cookie_pair_from_headers(values: &[String]) -> Result<String, Conn
 /// The pair returned is the whole Cookie header value to send on later
 /// requests. Only a 302 with a usable Set-Cookie succeeds; anything else is
 /// a typed error the caller surfaces as a re-pairing prompt.
-pub(super) fn exchange(
+pub(crate) fn exchange(
     origin: &str,
     token: &str,
     interactions: Interactions,

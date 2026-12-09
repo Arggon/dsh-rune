@@ -14,6 +14,7 @@ mod host_state;
 mod market;
 mod model;
 mod profile_config;
+mod remote_profile;
 mod review;
 mod settings_form;
 mod session_state;

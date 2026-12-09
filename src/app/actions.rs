@@ -337,7 +337,17 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
 
     /// Copy a redacted diagnostics report to the clipboard.
     pub fn copy_diagnostics(&mut self, tx: &mut Tx) {
-        let diagnostics = serde_json::json!({
+        let diagnostics = self.diagnostics_json();
+        let text = serde_json::to_string_pretty(&diagnostics)
+            .unwrap_or_else(|_| "diagnostics unavailable".into());
+        tx.copy(text);
+        self.notify("Diagnostics copied", tx);
+    }
+
+    /// Diagnostics payload: explicit fields only. Remote origins are safe to
+    /// show; cookie pairs and launch tokens are never included.
+    pub(super) fn diagnostics_json(&self) -> serde_json::Value {
+        serde_json::json!({
             "app": "DSH Rune",
             "version": env!("CARGO_PKG_VERSION"),
             "phase": match &self.phase {
@@ -358,11 +368,11 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 _ => None,
             },
             "stderrTail": self.stderr_tail,
-        });
-        let text = serde_json::to_string_pretty(&diagnostics)
-            .unwrap_or_else(|_| "diagnostics unavailable".into());
-        tx.copy(text);
-        self.notify("Diagnostics copied", tx);
+            "connection": match &self.remote_origin {
+                Some(origin) => serde_json::json!({ "mode": "remote", "origin": origin, "profileId": self.remote_profile_id }),
+                None => serde_json::json!({ "mode": "local" }),
+            },
+        })
     }
 
     /// Register Rune as the desktop handler for `dsh://` links.
@@ -529,5 +539,29 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 return;
             }
         self.notify("The runtime is not ready yet", tx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagnostics_include_origin_but_never_cookie_or_token() {
+        let mut app = App::default();
+        app.remote_doc.profiles.push(crate::remote_profile::RemoteProfile {
+            id: "p1".into(),
+            name: "h".into(),
+            origin: "http://127.0.0.1:8787".into(),
+            cookie_pair: "dsh-auth-sentinel=v2.COOKIESENTINEL.signature".into(),
+        });
+        app.remote_doc.active_id = Some("p1".into());
+        app.remote_origin = Some("http://127.0.0.1:8787".into());
+        app.remote_profile_id = Some("p1".into());
+        let text = serde_json::to_string_pretty(&app.diagnostics_json()).unwrap();
+        assert!(text.contains("http://127.0.0.1:8787"), "{text}");
+        assert!(!text.contains("COOKIESENTINEL"), "cookie leaked into diagnostics: {text}");
+        assert!(!text.contains("dsh-auth-sentinel"), "{text}");
+        assert!(!text.to_lowercase().contains("token"), "{text}");
     }
 }

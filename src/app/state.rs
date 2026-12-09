@@ -82,6 +82,26 @@ pub struct App {
     /// Sessions a remote host reported as writer-held; prompting, rename,
     /// and queue actions are disabled for these while reading still works.
     pub held_sessions: Vec<String>,
+    /// Stored remote connection profiles and the active selection.
+    pub remote_doc: crate::remote_profile::ProfileDocument,
+    /// Profile store load error at startup, when any (shown in Runtime).
+    pub remote_doc_error: Option<String>,
+    /// Remote host origin attached this launch, when remote.
+    pub remote_origin: Option<String>,
+    /// Active stored profile id this launch, when remote.
+    pub remote_profile_id: Option<String>,
+    /// Human-readable remote connection status for Settings > Runtime.
+    pub remote_status: Option<String>,
+    /// Whether DSH_RUNE_REMOTE_URL overrides the stored profile this launch.
+    pub remote_env_override: bool,
+    /// Host URL draft for pairing (full printed dsh web URL with token).
+    pub remote_url_draft: TextEdit,
+    /// Background pairing exchange result channel.
+    pub(super) remote_exchange_rx: Option<std::sync::mpsc::Receiver<super::remote::RemoteExchange>>,
+    /// A remote session list is owed once the runtime is ready.
+    pub(super) remote_list_pending: bool,
+    /// In-flight remote session/list request id.
+    pub(super) session_list_request: Option<u64>,
     /// Expanded disclosure rows, keyed by item id.
     pub expanded: BTreeSet<String>,
     /// Transient message and the runtime clock when it should disappear.
@@ -437,6 +457,16 @@ impl Default for App {
             overlay: Overlay::None,
             approval_queue: Vec::new(),
             held_sessions: Vec::new(),
+            remote_doc: crate::remote_profile::load_local().0,
+            remote_doc_error: crate::remote_profile::load_local().1,
+            remote_origin: None,
+            remote_profile_id: None,
+            remote_status: None,
+            remote_env_override: false,
+            remote_url_draft: TextEdit::new(""),
+            remote_exchange_rx: None,
+            remote_list_pending: false,
+            session_list_request: None,
             expanded: BTreeSet::new(),
             toast: None,
             awaiting_turn: false,

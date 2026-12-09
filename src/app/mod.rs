@@ -8,6 +8,7 @@ mod helpers;
 mod lifecycle;
 mod panels;
 mod poll;
+mod remote;
 mod prompt;
 mod state;
 mod types;

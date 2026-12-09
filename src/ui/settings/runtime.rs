@@ -18,6 +18,7 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
         .w_full()
         .gap(6.0)
         .child(detail_row(t, "Phase", phase, false))
+        .child(connection_section(app, t))
         .child(detail_row(t, "Provider", &app.config.provider, true))
         .child(detail_row(t, "Model", &app.config.model, true))
         .child(detail_row(
@@ -100,5 +101,82 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
         text("DSH Rune · a DeepSeek Harness client built on Rune")
             .font(FONT_CAPTION)
             .color(t.text_faint),
+    )
+}
+
+fn connection_section(app: &App, t: &Theme) -> El {
+    let connection = app.remote_status.clone().unwrap_or_else(|| "Local runtime".to_owned());
+    let mut section = col()
+        .w_full()
+        .gap(4.0)
+        .child(text("Remote host").font(FONT_UI_MED).color(t.text))
+        .child(detail_row(t, "Connection", &connection, false));
+    if app.remote_env_override {
+        section = section.child(
+            text("DSH_RUNE_REMOTE_URL overrides the stored profile for this launch.")
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
+    if let Some(error) = &app.remote_doc_error {
+        section = section.child(text(format!("Profile store · {error}")).font(FONT_CAPTION).color(t.danger));
+    }
+    for profile in &app.remote_doc.profiles {
+        let active = app.remote_doc.active_id.as_deref() == Some(profile.id.as_str());
+        let label = if active {
+            format!("{} · {} · active", profile.name, profile.origin)
+        } else {
+            format!("{} · {}", profile.name, profile.origin)
+        };
+        let id = profile.id.clone();
+        let mut profile_row = row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(text(label).font(FONT_SMALL).color(t.text).grow(1.0));
+        if !active {
+            let set_id = id.clone();
+            profile_row = profile_row.child(
+                button(t, "Set active", false, false)
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| app.set_active_remote(&set_id, tx)),
+            );
+        }
+        profile_row = profile_row.child(
+            button(t, "Remove", false, false)
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| app.remove_remote(&id, tx)),
+        );
+        section = section.child(profile_row);
+    }
+    section = section.child(
+        text("Paste the full dsh web URL (with its token) to pair a host. The token is exchanged once and never stored. After a host restart, paste a fresh URL and choose Re-pair.")
+            .font(FONT_CAPTION)
+            .color(t.text_faint)
+            .wrap(),
+    );
+    section = section.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(rune::text_input(&app.remote_url_draft, FONT_SMALL).key("remote-url").grow(1.0))
+            .child(
+                button(t, "Add profile", false, false)
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.add_remote_profile(tx)),
+            ),
+    );
+    section.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                button(t, "Re-pair active", false, false)
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.repair_remote_profile(tx)),
+            )
+            .child(
+                button(t, "Disconnect", false, false)
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.disconnect_remote(tx)),
+            )
+            .child(text("Switching restarts the runtime.").font(FONT_CAPTION).color(t.text_faint).grow(1.0)),
     )
 }

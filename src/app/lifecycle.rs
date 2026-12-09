@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-use rune::{TextEdit, Tx};
+use rune::{TextEdit, Tx, Waker};
 
 use crate::model::{RunStatus, Session};
 use crate::runtime::{Bridge, Options};
@@ -97,6 +97,20 @@ impl App {
             };
             return;
         };
+        self.remote_env_override = std::env::var_os("DSH_RUNE_REMOTE_URL").is_some_and(|value| !value.is_empty());
+        let env_url = std::env::var("DSH_RUNE_REMOTE_URL").ok();
+        let env_token = std::env::var("DSH_RUNE_REMOTE_TOKEN").ok();
+        match crate::remote_profile::select_launch(env_url.as_deref(), env_token.as_deref(), &self.remote_doc) {
+            Err(error) => {
+                self.phase = RuntimePhase::Failed { message: error.to_string() };
+                return;
+            }
+            Ok(Some(plan)) => {
+                self.start_remote(plan, wake);
+                return;
+            }
+            Ok(None) => {}
+        }
         let opts = Options {
             repo_root: self.config.repo_root.clone(),
             provider: self.config.provider.clone(),
@@ -120,8 +134,73 @@ impl App {
         }
     }
 
+
+    /// Attach through a gateway remote plan (env exchange or stored profile).
+    ///
+    /// The env-token exchange runs here on the setup path with the connect
+    /// timeout bounding any stall; stored profiles skip straight to spawn.
+    fn start_remote(&mut self, plan: crate::remote_profile::LaunchPlan, wake: Waker) {
+        let (origin, cookie_pair, profile_id) = match plan {
+            crate::remote_profile::LaunchPlan::Stored { profile_id, origin, cookie_pair } => (origin, cookie_pair, Some(profile_id)),
+            crate::remote_profile::LaunchPlan::Exchange { origin, token } => {
+                match crate::runtime::remote_connect(&origin, &token) {
+                    Ok(cookie_pair) => (origin, cookie_pair, self.remote_doc.active_id.clone()),
+                    Err(message) => {
+                        self.phase = RuntimePhase::Failed {
+                            message: format!(
+                                "Could not pair with {origin}: {message}. Paste a fresh dsh web URL in Settings > Runtime to re-pair."
+                            ),
+                        };
+                        return;
+                    }
+                }
+            }
+        };
+        let opts = Options {
+            repo_root: self.config.repo_root.clone(),
+            provider: self.config.provider.clone(),
+            model: self.config.model.clone(),
+            cwd: self.config.workspace.clone(),
+            reasoning_effort: self.config.effort.clone(),
+            dsh_home: std::env::var_os("DSH_HOME").map(PathBuf::from),
+        };
+        match Bridge::spawn_remote(&origin, &cookie_pair, opts, Box::new(move || wake())) {
+            Ok(bridge) => {
+                let init = bridge.initialize(true, true);
+                self.bridge = Some(bridge);
+                self.init_request = Some(init);
+                self.phase = RuntimePhase::Starting;
+                self.remote_origin = Some(origin.clone());
+                self.remote_profile_id = profile_id;
+                self.remote_status = Some(format!("Remote host {origin}"));
+                self.remote_list_pending = true;
+            }
+            Err(error) => {
+                self.phase = RuntimePhase::Failed { message: error.to_string() };
+            }
+        }
+    }
+
+    /// Ask the remote host for its session list (remote mode only).
+    pub(super) fn request_session_list(&mut self) {
+        if self.session_list_request.is_some() {
+            self.remote_list_pending = false;
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.session_list_request = Some(bridge.session_list());
+            self.remote_list_pending = false;
+        }
+    }
     /// Scan persisted sessions on a worker thread; the sidebar fills in when it lands.
     pub fn start_history(&mut self) {
+        if self.remote_origin.is_some() {
+            self.remote_list_pending = true;
+            if self.phase.is_ready() {
+                self.request_session_list();
+            }
+            return;
+        }
         let Some(home) = crate::history::home() else {
             return;
         };
@@ -196,6 +275,39 @@ impl App {
         };
         self.session_state
             .mark_read(&summary.id, summary.modified_at);
+        if self.remote_origin.is_some() {
+            let summary = summary.clone();
+            let mut session = Session::new(summary.id.clone(), summary.workspace.clone());
+            session.title = summary.title.clone();
+            session.status = RunStatus::Idle;
+            self.session = session;
+            self.overlay = Overlay::None;
+            self.awaiting_turn = false;
+            self.needs_resume = true;
+            self.feedback.clear();
+            self.feedback_list_request = None;
+            self.feedback_action_request = None;
+            self.pending_cwd = None;
+            self.inspector_root = None;
+            self.files.clear();
+            self.file_preview = None;
+            self.selected_file = None;
+            self.terminals.clear();
+            self.terminal_active = 0;
+            self.terminal_screen = None;
+            self.terminal_error = None;
+            self.view = View::Session;
+            self.session_tab = SessionTab::Chat;
+            self.set_activity_drill_down(ActivityDrillDown::Overview);
+            if self.phase.is_ready() {
+                if let Some(bridge) = &self.bridge {
+                    self.resume_request = Some(bridge.resume(&summary.id));
+                }
+            } else {
+                self.resume_on_ready = Some(summary.id.clone());
+            }
+            return;
+        }
         let (Some(tx), Some(wake)) = (self.history_tx.clone(), self.wake.clone()) else {
             return;
         };

@@ -105,6 +105,19 @@ impl App {
                 }
             }
         }
+        let mut exchanges = Vec::new();
+        if let Some(rx) = &self.remote_exchange_rx {
+            while let Ok(outcome) = rx.try_recv() {
+                exchanges.push(outcome);
+            }
+        }
+        if !exchanges.is_empty() {
+            self.remote_exchange_rx = None;
+        }
+        for outcome in exchanges {
+            self.apply_remote_exchange(outcome, tx);
+            changed = true;
+        }
         let mut panels = Vec::new();
         if let Some(rx) = &self.panel_rx {
             while let Ok(event) = rx.try_recv() {
