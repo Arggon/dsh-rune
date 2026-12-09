@@ -42,6 +42,8 @@ mod launch;
 #[allow(dead_code)]
 mod protocol;
 #[allow(dead_code)]
+mod remote;
+#[allow(dead_code)]
 mod transport;
 
 // The re-exports below are this module's public surface. Nothing inside the

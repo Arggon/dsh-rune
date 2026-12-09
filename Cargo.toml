@@ -13,6 +13,7 @@ description = "Native DeepSeek Harness desktop client drawn with Rune"
 browser-pane = { git = "https://github.com/anomalyco/opencode-rune", rev = "2f398732cc3cfcd3ba0f36041172a4a4c030706c", package = "browser-pane", features = ["engine"] }
 ignore = "0.4"
 portable-pty = "0.9"
+rustls = { version = "0.23", features = ["ring"] }
 rune = { git = "https://github.com/anomalyco/rune", rev = "91e2fb895f8d14243879a495ba23579ce3c38906", default-features = false, features = [
     "accessibility",
     "dbus",
@@ -31,6 +32,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 similar = "3"
 thiserror = "2"
+tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+ureq = "3.6"
+uuid = { version = "1", features = ["v4"] }
 vt100 = "0.18"
 
 [profile.dev.package."*"]
