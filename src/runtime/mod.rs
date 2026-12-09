@@ -203,6 +203,8 @@ pub enum Event {
         /// Child's final assistant text, when it produced any.
         last_message: Option<String>,
     },
+    /// The Host schedule task set changed (`schedule.changed`); refetch the catalog.
+    ScheduleChanged,
     /// Response to a bridge request. The `initialize` id is reported as
     /// [`Event::Ready`]/[`Event::StartFailed`] instead.
     Response {

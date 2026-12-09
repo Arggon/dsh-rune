@@ -350,6 +350,7 @@ pub(crate) fn notification_event(method: &str, params: &Value) -> Option<Event> 
             final_response: string_field(params, "finalResponse").unwrap_or_default(),
             finish_reason: string_field(params, "finishReason").unwrap_or_default(),
         }),
+        "schedule.changed" => Some(Event::ScheduleChanged),
         "subagent.started" => Some(Event::SubagentStarted {
             parent_session_id: string_field(params, "parentSessionId")?,
             child_session_id: string_field(params, "childSessionId")?,
@@ -610,6 +611,12 @@ mod tests {
         )
         .expect("event");
         assert!(matches!(event, Event::SubagentFinished { last_message: None, .. }));
+    }
+
+    #[test]
+    fn maps_schedule_changed_notification() {
+        let event = notification_event("schedule.changed", &serde_json::json!({})).expect("event");
+        assert!(matches!(event, Event::ScheduleChanged));
     }
 
     #[test]

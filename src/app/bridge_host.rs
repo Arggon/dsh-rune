@@ -487,6 +487,10 @@ impl App {
                     self.schedule_error = Some(format!("Schedule catalog · {error}"));
                 }
             }
+            if self.schedule_refresh_pending {
+                self.schedule_refresh_pending = false;
+                self.request_host_state();
+            }
             return Ok(true);
         }
         if Some(id) == self.schedule_action_request {

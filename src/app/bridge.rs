@@ -53,6 +53,10 @@ impl App {
                 true
             }
             Event::Session { session_id, event } => {
+                if let Some(text) = schedule_delivery_text(&event) {
+                    self.invalidate_schedule_catalog();
+                    self.notify_event(crate::notify::NotifyEvent::ScheduleDelivered(text));
+                }
                 if session_id != self.session.id {
                     return false;
                 }
@@ -167,6 +171,10 @@ impl App {
                 cleared || self.approval_queue.len() != before
             }
             Event::QueryCompleted { .. } => false,
+            Event::ScheduleChanged => {
+                self.invalidate_schedule_catalog();
+                true
+            }
             Event::SubagentStarted {
                 child_session_id, ..
             } => {
@@ -208,6 +216,19 @@ impl App {
                 true
             }
         }
+    }
+
+    /// Refetch the automation catalog after a Host schedule change; when a
+    /// catalog request is already in flight, refetch again when it lands.
+    pub(super) fn invalidate_schedule_catalog(&mut self) {
+        if !self.phase.is_ready() {
+            return;
+        }
+        if self.schedule_catalog_request.is_some() {
+            self.schedule_refresh_pending = true;
+            return;
+        }
+        self.request_host_state();
     }
 
     pub(super) fn push_notice(&mut self, text: &str, child: Option<&str>) {
@@ -261,6 +282,28 @@ impl App {
     }
 }
 
+/// The delivered prompt text when `event` is a schedule-sourced user
+/// message, else `None`. Schedule deliveries arrive as user messages with
+/// `source.kind == "schedule"` carrying text content blocks.
+pub(super) fn schedule_delivery_text(event: &Value) -> Option<String> {
+    if event.get("type").and_then(Value::as_str) != Some("user/message") {
+        return None;
+    }
+    let data = event.get("data")?;
+    if data.get("source").and_then(|source| source.get("kind")).and_then(Value::as_str) != Some("schedule") {
+        return None;
+    }
+    let text: String = data
+        .get("content")?
+        .as_array()?
+        .iter()
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|block| block.get("text").and_then(Value::as_str))
+        .collect();
+    let text = text.trim().to_string();
+    if text.is_empty() { None } else { Some(text) }
+}
+
 /// Extract the held session id from a writer-held Response error, if any.
 /// Gateway failures carry data.remoteCode=session/writer-held (plus
 /// data.sessionId); follow-stream failures carry the code as message prefix.
@@ -300,6 +343,18 @@ mod tests {
         let held = error("session/writer-held: held elsewhere", None);
         assert_eq!(writer_held_session(&held, "cur"), Some("cur".to_owned()));
         assert_eq!(writer_held_session(&held, ""), None);
+    }
+
+    #[test]
+    fn schedule_delivery_text_extracts_only_schedule_user_messages() {
+        let delivery = json!({"type": "user/message", "data": {"source": {"kind": "schedule"}, "content": [{"type": "text", "text": "Check the inbox"}]}});
+        assert_eq!(schedule_delivery_text(&delivery).as_deref(), Some("Check the inbox"));
+        let human = json!({"type": "user/message", "data": {"source": {"kind": "user"}, "content": [{"type": "text", "text": "hi"}]}});
+        assert_eq!(schedule_delivery_text(&human), None);
+        let other = json!({"type": "assistant/message", "data": {"source": {"kind": "schedule"}}});
+        assert_eq!(schedule_delivery_text(&other), None);
+        let blank = json!({"type": "user/message", "data": {"source": {"kind": "schedule"}, "content": [{"type": "text", "text": "  "}]}});
+        assert_eq!(schedule_delivery_text(&blank), None);
     }
 
     #[test]

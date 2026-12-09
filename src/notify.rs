@@ -12,8 +12,10 @@ pub enum WindowFocus {
 }
 
 /// Events that can request a desktop notification.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotifyEvent {
+    /// A scheduled task delivered its prompt as a user message.
+    ScheduleDelivered(String),
     /// A turn ended without an error.
     TurnComplete,
     /// A turn ended with an error.
@@ -45,7 +47,15 @@ pub struct PendingNotification {
 /// any focus. Informational events (turn complete, user question, job
 /// settled) notify only while unfocused, when nothing on screen explains them.
 pub fn notification_for(event: NotifyEvent, focus: WindowFocus) -> Option<PendingNotification> {
-    let (id, title, body, always) = match event {
+    if let NotifyEvent::ScheduleDelivered(text) = &event {
+        if focus == WindowFocus::Focused {
+            return None;
+        }
+        let clipped: String = text.chars().take(120).collect();
+        let body = if text.chars().count() > 120 { format!("{clipped}…") } else { clipped };
+        return Some(PendingNotification { id: "schedule-delivered", title: "Scheduled task".to_string(), body });
+    }
+    let (id, title, body, always) = match &event {
         NotifyEvent::TurnComplete => ("turn-complete", "Turn complete", "The turn finished.", false),
         NotifyEvent::TurnFailed => ("turn-failed", "Turn failed", "The turn ended with an error.", true),
         NotifyEvent::ApprovalNeeded => ("approval-needed", "Approval needed", "A tool is waiting for your decision.", true),
@@ -53,6 +63,7 @@ pub fn notification_for(event: NotifyEvent, focus: WindowFocus) -> Option<Pendin
         NotifyEvent::PlanReview => ("plan-review", "Plan ready for review", "A plan was submitted.", true),
         NotifyEvent::JobSettled { ok: true } => ("job-settled", "Job finished", "A background job completed.", false),
         NotifyEvent::JobSettled { ok: false } => ("job-failed", "Job failed", "A background job ended with an error.", false),
+        NotifyEvent::ScheduleDelivered(_) => unreachable!("handled above"),
     };
     if !always && focus == WindowFocus::Focused {
         return None;
@@ -117,16 +128,16 @@ mod tests {
     #[test]
     fn informational_events_notify_only_while_unfocused() {
         for event in [NotifyEvent::TurnComplete, NotifyEvent::UserQuestion, NotifyEvent::JobSettled { ok: true }, NotifyEvent::JobSettled { ok: false }] {
-            assert!(notification_for(event, WindowFocus::Unfocused).is_some(), "{event:?}");
-            assert!(notification_for(event, WindowFocus::Focused).is_none(), "{event:?}");
+            assert!(notification_for(event.clone(), WindowFocus::Unfocused).is_some(), "{event:?}");
+            assert!(notification_for(event.clone(), WindowFocus::Focused).is_none(), "{event:?}");
         }
     }
 
     #[test]
     fn action_required_events_notify_at_any_focus() {
         for event in [NotifyEvent::TurnFailed, NotifyEvent::ApprovalNeeded, NotifyEvent::PlanReview] {
-            assert!(notification_for(event, WindowFocus::Focused).is_some(), "{event:?}");
-            assert!(notification_for(event, WindowFocus::Unfocused).is_some(), "{event:?}");
+            assert!(notification_for(event.clone(), WindowFocus::Focused).is_some(), "{event:?}");
+            assert!(notification_for(event.clone(), WindowFocus::Unfocused).is_some(), "{event:?}");
         }
     }
 
@@ -137,6 +148,19 @@ mod tests {
         assert_eq!(failed.title, "Job failed");
         let done = notification_for(NotifyEvent::JobSettled { ok: true }, WindowFocus::Unfocused).expect("job done");
         assert_eq!(done.id, "job-settled");
+    }
+
+    #[test]
+    fn schedule_delivered_notifies_only_while_unfocused_with_clipped_body() {
+        let event = NotifyEvent::ScheduleDelivered("Check the inbox".to_string());
+        assert!(notification_for(event.clone(), WindowFocus::Focused).is_none());
+        let pending = notification_for(event, WindowFocus::Unfocused).expect("schedule delivered");
+        assert_eq!(pending.id, "schedule-delivered");
+        assert_eq!(pending.title, "Scheduled task");
+        assert_eq!(pending.body, "Check the inbox");
+        let long = notification_for(NotifyEvent::ScheduleDelivered("x".repeat(200)), WindowFocus::Unfocused).expect("long");
+        assert_eq!(long.body.chars().count(), 121);
+        assert!(long.body.ends_with('…'));
     }
 
     #[test]
