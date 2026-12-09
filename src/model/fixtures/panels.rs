@@ -1,5 +1,3 @@
-use super::*;
-
 /// Sample Host workspaces for the Workspaces scene.
 pub fn panel_workspaces() -> Vec<crate::dsh_state::Workspace> {
     vec![

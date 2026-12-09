@@ -19,7 +19,7 @@ pub use types::RuntimeConfig;
 pub use types::{
     ActivityDrillDown, ApprovalRequest, ConnectorAuth, ConnectorTransport, ExtensionsTab,
     FileAttachment, FilePreview, ImageAttachment, InspectorTab, Overlay, Question, QuestionOption,
-    QuestionRequest, ReviewTab, RuntimePhase, RuntimePresentation, SessionTab, SettingsTab, View,
+    QuestionRequest, ReviewTab, RuntimePhase, SessionTab, SettingsTab, View,
     runtime_presentation,
 };
 

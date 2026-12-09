@@ -104,7 +104,7 @@ mod apply;
 mod entries;
 mod helpers;
 
-pub use self::apply::{apply, validate};
+pub use self::apply::apply;
 #[cfg(test)]
 use self::apply::apply_with;
 pub use self::entries::*;

@@ -422,13 +422,6 @@ impl App {
         self.overlay = Overlay::None;
     }
 
-    /// Send a native command such as `/compact` through the normal composer path.
-    pub fn run_command(&mut self, command: &str, tx: &mut Tx) {
-        self.draft = TextEdit::new(command);
-        self.overlay = Overlay::None;
-        self.send(tx);
-    }
-
     /// Put a command prefix in the composer and focus it for completion.
     pub fn compose_command(&mut self, command: &str, tx: &mut Tx) {
         self.draft = TextEdit::new(command);

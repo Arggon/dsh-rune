@@ -164,13 +164,6 @@ pub struct Usage {
     pub total: Option<u64>,
 }
 
-impl Usage {
-    /// The count shown in the status bar: provider total when present, else input + output.
-    pub fn tokens(&self) -> u64 {
-        self.total.unwrap_or(self.input + self.output)
-    }
-}
-
 /// The model route a session runs on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Route {

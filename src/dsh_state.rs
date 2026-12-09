@@ -179,11 +179,10 @@ mod profile;
 mod workspaces;
 
 pub use self::automation::read_automation;
-pub use self::profile::{change_plugin, parse_profile_dump, read_plugin_versions, read_profile};
+pub use self::profile::{change_plugin, read_plugin_versions, read_profile};
 pub use self::workspaces::*;
-use self::automation::*;
+#[cfg(test)]
 use self::profile::*;
-use self::workspaces::*;
 
 #[cfg(test)]
 mod tests {

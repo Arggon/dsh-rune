@@ -633,7 +633,7 @@ mod tests {
         assert!(matches!(&turn.items[1], Item::Tool { status: ToolStatus::Ok, .. }));
         assert!(matches!(&turn.items[2], Item::Assistant { text, .. } if text == "Found it."));
         assert_eq!(session.status, RunStatus::Idle);
-        assert_eq!(session.usage.tokens(), 14);
+        assert_eq!(session.usage.input + session.usage.output, 14);
     }
 
     #[test]
