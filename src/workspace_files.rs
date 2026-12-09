@@ -58,6 +58,69 @@ pub fn copy_uploads(root: &Path, sources: &[PathBuf]) -> Result<usize, String> {
     Ok(copied)
 }
 
+/// Join a workspace-relative path onto root without touching the filesystem.
+///
+/// Rejects empty, absolute, and parent-traversing paths so callers can show a
+/// validated absolute path (for example the tree row copy-path action).
+pub fn join_inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
+    let requested = Path::new(relative);
+    if relative.is_empty()
+        || requested.is_absolute()
+        || requested.components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return Err("path escapes the workspace".to_string());
+    }
+    Ok(root.join(requested))
+}
+
+/// File names from sources whose copy target already exists under root.
+///
+/// Returns each conflicting name once, in first-seen order, so the caller can
+/// ask before overwriting.
+pub fn upload_conflicts(root: &Path, sources: &[PathBuf]) -> Vec<String> {
+    let mut conflicts: Vec<String> = Vec::new();
+    for source in sources {
+        let Some(name) = source.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if root.join(name).exists() && !conflicts.iter().any(|seen| seen == name) {
+            conflicts.push(name.to_string());
+        }
+    }
+    conflicts
+}
+
+
+/// Ask before replacing existing workspace files during an upload.
+///
+/// Returns whether the user confirmed; a dialog that cannot open is an
+/// error so the caller can abort instead of overwriting silently.
+pub fn confirm_overwrite(names: &[String]) -> Result<bool, String> {
+    let listed: Vec<String> = names.iter().take(6).cloned().collect();
+    let mut text = format!("Replace {} existing file(s)?\n\n{}", names.len(), listed.join("\n"));
+    if names.len() > listed.len() {
+        text.push_str(&format!("\nand {} more", names.len() - listed.len()));
+    }
+    let output = Command::new("zenity")
+        .args(["--question", "--title=Overwrite files", "--ok-label=Overwrite", "--cancel-label=Cancel"])
+        .arg(format!("--text={text}"))
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("Could not open the overwrite confirmation: {error}"))?;
+    if output.status.success() {
+        return Ok(true);
+    }
+    match output.status.code() {
+        Some(1) => Ok(false),
+        code => Err(format!("Overwrite confirmation failed ({})", code.map(|value| value.to_string()).unwrap_or_else(|| "no status".to_string()))),
+    }
+}
+
 /// How a document preview can be rendered at full fidelity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RenderKind {
@@ -507,6 +570,25 @@ mod tests {
         assert_eq!(render_kind(Path::new("a.docx")), Some(RenderKind::Convert));
         assert_eq!(render_kind(Path::new("a.rs")), None);
         assert_eq!(file_url(Path::new("/work/my docs/a b.pdf")), "file:///work/my%20docs/a%20b.pdf");
+    }
+
+    #[test]
+    fn join_inside_validates_copy_path_targets() {
+        let root = Path::new("/work");
+        assert_eq!(join_inside(root, "docs/report.pdf").expect("join"), Path::new("/work/docs/report.pdf"));
+        assert!(join_inside(root, "../escape.pdf").is_err());
+        assert!(join_inside(root, "/etc/passwd").is_err());
+        assert!(join_inside(root, "").is_err());
+    }
+
+    #[test]
+    fn upload_conflicts_lists_existing_targets_once() {
+        let root = TempDir::new("conflict-root");
+        let outside = TempDir::new("conflict-src");
+        root.write("report.md", b"old");
+        let source = outside.write("report.md", b"new");
+        let fresh = outside.write("fresh.md", b"fresh");
+        assert_eq!(upload_conflicts(root.path(), &[source.clone(), fresh, source]), vec!["report.md".to_string()]);
     }
 
     #[test]

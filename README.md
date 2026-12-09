@@ -314,7 +314,7 @@ Parity counts: 86 Yes / 25 Partial / 9 No across 120 rows.
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
 | Chat, Activity | Native tabs over the same events; Activity aggregates per-turn statistics and drills into a step's tool calls and covering session-log events | Markdown rendering of provisional text |
-| Workspace files | Inspector tree, bounded previews, atomic text editing, and `@` file references | Drag and drop and richer file actions |
+| Workspace files | Inspector tree, bounded previews, atomic text editing, `@` file references, tree-row file actions, and workspace upload with overwrite confirmation | — |
 | Goals (under Environment) | Active goal and plugin timeline reports in the inspector Environment tab | Full timeline tree and controls |
 | Session log (in Activity) | Covering events in the step drill-down plus an outside-steps section in the overview; bounded, newest-first, searchable | Export from the log view |
 | Environment | Branch, worktree, diff counts, goals, subagents, tasks, jobs | Remote environments |
@@ -564,7 +564,9 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   YAML, validates it before writing, saves it as a `preset-<id>` profile-patch override
   through dump validation with rollback, and restarts the runtime to surface the refreshed
   roster, including any new broken diagnostic.
-- File drag and drop is not supported. Images and files attach from a path: images inline
+- File drag and drop is supported: dropping on the composer stages images inline and
+  other files for upload, and dropping on the inspector file tree copies files into the
+  workspace root after an overwrite confirmation. Images also attach from a path: images inline
   into the next prompt and files upload to the Host for a durable file block. The embedded
   browser pane needs its Chromium engine sidecar configured; see
   [browser-engine.md](docs/browser-engine.md). The workspace editor, PTY, and file preview

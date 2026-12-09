@@ -123,6 +123,26 @@ impl App {
         }
     }
 
+    /// Copy one workspace image file to the clipboard.
+    pub fn copy_inspector_image(&mut self, relative: &str, tx: &mut Tx) {
+        let Some(root) = self.inspector_root.clone() else {
+            self.notify("The workspace file tree is not loaded", tx);
+            return;
+        };
+        let Some(cache) = self.image_cache.clone() else {
+            self.notify("Image preview is not ready", tx);
+            return;
+        };
+        match crate::workspace_files::read_image(&root, relative, 20 * 1024 * 1024) {
+            Ok(bytes) => {
+                let image = cache.load(bytes);
+                tx.copy_image(&image);
+                self.notify("Copied image", tx);
+            }
+            Err(error) => self.notify(error, tx),
+        }
+    }
+
     /// Stage files dropped on the composer: images inline, other files queued for upload.
     pub fn accept_dropped_paths(&mut self, paths: &[std::path::PathBuf], tx: &mut Tx) {
         let dropped = classify_dropped_paths(paths);

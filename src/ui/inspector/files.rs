@@ -59,11 +59,15 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
             if selected && !dir {
                 let open_relative = relative.clone();
                 let save_relative = relative.clone();
-                let copy_absolute = app.inspector_root.as_ref().map(|root| root.join(&relative).display().to_string()).unwrap_or_else(|| relative.clone());
+                let copy_absolute = app.inspector_root.as_ref().and_then(|root| crate::workspace_files::join_inside(root, &relative).ok()).map(|path| path.display().to_string()).unwrap_or_else(|| relative.clone());
                 row_el = row_el
                     .child(file_action(t, "Open", &format!("file-open-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.open_inspector_file(&open_relative.clone(), tx)))
-                    .child(file_action(t, "Save", &format!("file-save-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.save_inspector_file_as(&save_relative.clone(), tx)))
+                    .child(file_action(t, "Save original", &format!("file-save-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.save_inspector_file_as(&save_relative.clone(), tx)))
                     .child(file_action(t, "Copy path", &format!("file-copy-path-{index}"), move |app: &mut App, tx: &mut rune::Tx| { tx.copy(copy_absolute.clone()); app.notify("Copied path", tx); }));
+                if is_image_relative(&relative) {
+                    let image_relative = relative.clone();
+                    row_el = row_el.child(file_action(t, "Copy image", &format!("file-copy-image-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.copy_inspector_image(&image_relative.clone(), tx)));
+                }
             }
             if !dir {
                 row_el = row_el
@@ -107,6 +111,13 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
         )
         .child(el().h(1.0).w_full().fill(t.hairline_weak))
         .child(preview(app, t))
+}
+
+
+/// Whether a workspace-relative path names a raster image the clipboard can take.
+fn is_image_relative(relative: &str) -> bool {
+    let extension = std::path::Path::new(relative).extension().and_then(|extension| extension.to_str()).unwrap_or_default().to_ascii_lowercase();
+    matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "avif")
 }
 
 fn file_action(t: &Theme, label: &str, key: &str, on_press: impl Fn(&mut App, &mut rune::Tx) + 'static) -> El {

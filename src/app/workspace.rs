@@ -164,6 +164,20 @@ impl App {
         if sources.is_empty() {
             return;
         }
+        let conflicts = crate::workspace_files::upload_conflicts(&root, &sources);
+        if !conflicts.is_empty() {
+            match crate::workspace_files::confirm_overwrite(&conflicts) {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.notify("Upload cancelled", tx);
+                    return;
+                }
+                Err(error) => {
+                    self.notify(error, tx);
+                    return;
+                }
+            }
+        }
         if self.inspector_rx.is_none() {
             let (tx_channel, rx) = mpsc::channel();
             self.inspector_tx = Some(tx_channel);

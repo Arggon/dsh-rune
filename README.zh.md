@@ -275,7 +275,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |
 | Chat、Activity | 基于同一事件流的原生标签页；Activity 聚合按轮次统计，并钻取一步的工具调用与覆盖它的会话日志事件 | 临时文本的 Markdown 渲染 |
-| 工作区文件 | 检查器文件树、有界预览、原子文本编辑与 `@` 文件引用 | 拖放与更丰富的文件操作 |
+| 工作区文件 | 检查器文件树、有界预览、原子文本编辑、`@` 文件引用、文件树行文件操作，以及带覆盖确认的工作区上传 | — |
 | Goals（位于 Environment 下） | 检查器 Environment 标签中的当前目标与插件时间线报告 | 完整时间线树与操作 |
 | 会话日志（位于 Activity） | 步骤钻取中覆盖它的事件，加上概览的步骤外区域；有界、从新到旧、可搜索 | 在日志视图中导出 |
 | 环境 | 分支、工作树、差异计数、目标、子代理、任务、作业 | 远程环境 |
@@ -495,7 +495,8 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   standard、PTC、minimal 与 Cordis 声明通过额外 patch 传入。Extensions > Profile 以 YAML 编辑某个 preset 的整个
   `plugins` 列表，写入前先校验，以 `preset-<id>` profile patch 覆盖的形式经 dump 校验（失败回滚）保存，
   并重启运行时以刷新名册，包括新的 broken 诊断。
-- 不支持文件拖放。图片与文件通过路径附加：图片内联到下一条提示词，文件上传到 Host 并生成
+- 支持文件拖放：拖到输入区会内联暂存图片并排队上传其他文件，拖到检查器文件树会复制到
+  工作区根目录（覆盖时先确认）。图片也可通过路径附加：图片内联到下一条提示词，文件上传到 Host 并生成
   持久化文件块。内嵌浏览器面板需要配置其 Chromium 引擎 sidecar，见
   [browser-engine.md](docs/browser-engine.md)。工作区编辑器、PTY 与文件预览以文本为主，PDF 与
   Office 文档预览为提取文本。
