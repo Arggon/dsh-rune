@@ -107,7 +107,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 80 | Plugin market discovery | Yes | Yes | Yes | — |
 | 81 | Plugin recommendations | Yes | Yes | Yes | P2 |
 | 82 | Plugin-built pages and custom UI | Yes | Yes | Partial | P3 |
-| 83 | Connector catalog and official connectors | Yes | Yes | No | P4 |
+| 83 | Connector catalog and official connectors | Yes | Yes | Yes | P4 |
 | 84 | Custom connector add/edit/remove | Yes | Yes | Yes | P4 |
 | 85 | Connector accounts | Yes | Yes | Yes | — |
 | 86 | Skill inventory and management | Yes | Yes | Partial | P5 |
@@ -161,6 +161,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 119 | Session lock and multi-client coordination | Yes | Yes | Partial | X2 |
 ## Row notes
 
+- Row 83 is Yes: Extensions > Connectors lists the official connector catalog (connectors/catalog over the embedded official-bundles catalog: localized title and description per entry) below configured servers; Install runs plugins/install and installed entries show Installed, after which the normal connector rows and Authorize path apply. The catalog is generated at build time, so its freshness follows the serving build (recorded drift risk in the SDK method doc).
 - Row 81 is Yes: plugin-recommendation cards render from action-cards/describe catalog text (cached per card; available/installable/refused), installable connectors offer Connect through plugins/install, installed connectors link to Extensions, and failed builds list their pending install scripts with Approve. Personalized-page cards (row 82) send create/cancel/undo/restore with the {slot, customLocation} payload through action-cards/act. Row 82 stays Partial under this definition: Rune can trigger personalized pages, which render in the Host UI browser pane, but native in-Rune rendering of plugin-built page slots is impossible for a headless native surface and is the named remainder.
 - Row 96 is Yes: Automation's New task opens a structured create dialog (timing discriminated controls for at/after/every/daily/weekly/cron/rrule, zone and weekday fields for clock kinds, target current-session/new-once/fresh) submitting schedule/create, and the empty catalog shows the Web task manager's eight recommendation tiles with the same new-session prefill prompts. Creation options such as an agent preset for new sessions use the Host defaults (the dialog carries no preset field).
 - Row 86 stays Partial: the Skills tab inventories Host skills with client-side search over name, description, when-to-use, source, and provider. Recorded definition decision: management has no Web/UI referent (no host enable/disable exists), so the closable content is inventory plus detail plus search; the detail body via skills/get is deferred to the Part 2 SDK slice and is the named remainder.
