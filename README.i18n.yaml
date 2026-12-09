@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write apps/rune/README.md
 /:
-  en: 95a9ce5114ded216
-  zh: e57c87e3ae9eb5be
+  en: 86002fe539e491cc
+  zh: b4b43a6901ec6d0a
 /dsh-rune:
   en: fb7ab4a14e954b19
   zh: b2fa24643bbbf730
 /dsh-rune/summary:
-  en: e1e51901d43e80fe
-  zh: 955f2a5982720049
+  en: cb36acb7737e2b60
+  zh: b49ef2d1c0cd6214
 /dsh-rune/screenshots:
-  en: 4af936d62a92de1c
-  zh: e9fe46af36584260
+  en: a566a1def5e6f190
+  zh: ac649657990655c8
 /dsh-rune/what-works:
-  en: 530288a037f5f9ac
-  zh: a636c125226ad73a
+  en: 64c3bd2e41af989c
+  zh: 6c380eac4db31d6e
 /dsh-rune/panels:
-  en: 136eb6674871c25c
-  zh: ea9f701249107eef
+  en: fcc259ab30903de4
+  zh: 9a8a55d938646add
 /dsh-rune/web-parity:
-  en: 4a1f957914f410ba
-  zh: 8759be06e768e249
+  en: 9ba37d72f4c5bf1b
+  zh: 795f233a0dca1e9a
 /dsh-rune/run-it:
   en: 0c1655d0bce7001c
   zh: c7192e3bf718b267
@@ -30,17 +30,17 @@
   en: 6f090425920d7dfa
   zh: d2b5c4c8e7d4805f
 /dsh-rune/keys:
-  en: 5d9cb9bffde09ec4
-  zh: 2d16f03b9f8e77ee
+  en: b315dfef3b8f0f34
+  zh: d8dd0b88e2c3502d
 /dsh-rune/headless-scenes:
-  en: 46b034e0fa0a2052
-  zh: a72aa765cea6af74
+  en: 9348a61ec999e618
+  zh: e26cf99a8c702f97
 /dsh-rune/how-it-is-built:
-  en: b8f53bcf759ebac8
-  zh: 61e899d07ad0998d
+  en: 768f8ce70391f339
+  zh: b59c062db6cf42a0
 /dsh-rune/tests:
-  en: 2c36b15cbbd65313
-  zh: 7e94890c39e1e260
+  en: 019b4c4fc26423f5
+  zh: eb42903b0c82c3ad
 /dsh-rune/updating-rune:
   en: 749b544cef30e1e3
   zh: 584534e53dc87cdd

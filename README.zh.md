@@ -1,5 +1,5 @@
 ---
-description: "DSH Rune 是 DeepSeek Harness 的原生桌面客户端，使用 Rune 绘制：会话、工作区、自动化任务、插件、代码审查、供应商、审批与文件变更。"
+description: "DSH Rune 是 DeepSeek Harness 的原生桌面客户端，使用 Rune 绘制：会话、工作区、自动化任务、扩展、代码审查、供应商、审批与文件变更。"
 ---
 
 # DSH Rune
@@ -19,8 +19,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 客户端通过 stdio 上的换行分隔 JSON-RPC 驱动 `sdk` profile，并直接读取 `$DSH_HOME` 中持久化的
 会话日志，因此已有的 Harness 会话无需导入即可出现在侧栏。
 
-同一侧栏现在也能打开 Host 的工作区、自动化任务和已组合的插件，会话头部可以打开本轮所有
-文件变更的审查。全部使用同一套导航模型：打开面板时会话保持存活。
+同一侧栏现在也能打开 Host 的工作区、自动化任务和扩展（已安装插件、发现、连接器、技能与
+Profile），会话头部可以打开本轮所有文件变更的审查。全部使用同一套导航模型：打开面板时会话保持存活。
 
 这是社区客户端，不是 DeepSeek 官方产品。请参阅
 [DeepSeek Harness 品牌使用规范](../../BRAND_GUIDELINES.zh.md)。
@@ -36,33 +36,33 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- | --- | --- |
 | ![空状态](docs/empty.png) | ![结构化提问](docs/question.png) | ![窄窗口](docs/narrow.png) |
 
-| 工作区 | 自动化任务 | 插件 |
+| 工作区 | 自动化任务 | Extensions |
 | --- | --- | --- |
-| ![工作区注册表](docs/workspaces.png) | ![自动化任务](docs/automation.png) | ![已组合的插件](docs/plugins.png) |
+| ![工作区注册表](docs/workspaces.png) | ![自动化任务](docs/automation.png) | ![Extensions 视图中已安装的插件](docs/extensions-installed.png) |
 
 | 审查变更 | 供应商路由 | 连接器授权 |
 | --- | --- | --- |
 | ![带行级差异的审查面板](docs/changes.png) | ![供应商与模型选择器](docs/providers.png) | ![连接器授权对话框](docs/connector-auth.png) |
 
-| 轨迹 | 统计 |
+| Activity | Activity 钻取 |
 | --- | --- |
-| ![轮次、步骤与工具调用](docs/trajectory.png) | ![按轮次的时间与 token 统计](docs/statistics.png) |
+| ![轮次、步骤、工具调用与按轮次统计](docs/activity.png) | ![一步的工具调用及其会话日志事件](docs/activity-drilldown.png) |
 
-| 检查器 | 环境 | 操作 |
+| 检查器 | 环境 | 附加选项 |
 | --- | --- | --- |
-| ![工作区文件与预览](docs/inspector.png) | ![Git、子代理、任务与后台作业](docs/environment.png) | ![输入区操作菜单](docs/actions.png) |
+| ![工作区文件与预览](docs/inspector.png) | ![Git、目标、子代理、任务与后台作业](docs/environment.png) | ![附加图片、文件或工作区引用](docs/attach-chooser.png) |
 
 | 终端 | 设置 | 插件配置 | 账户 |
 | --- | --- | --- | --- |
 | ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) | ![生成的插件配置表单](docs/settings-config.png) | ![DeepSeek 账户设置](docs/settings-account.png) |
 
-| Profile patch | 添加连接器 | 文件编辑器 |
+| Extensions: Profile | 添加连接器 | 文件编辑器 |
 | --- | --- | --- |
-| ![带校验的 profile patch 编辑器](docs/profile-editor.png) | ![MCP 连接器表单](docs/connector-form.png) | ![工作区文件编辑器](docs/file-editor.png) |
+| ![Extensions Profile 标签的 patch 与 config 路径](docs/extensions-profile.png) | ![MCP 连接器表单](docs/connector-form.png) | ![工作区文件编辑器](docs/file-editor.png) |
 
-| 反馈对话框 | 图片附件 | 文件引用 | 排队提示词 | 技能 |
+| 反馈对话框 | 图片附件 | 文件引用 | 排队提示词 |
 | --- | --- | --- | --- | --- |
-| ![回复评分的类别与可选备注](docs/feedback-dialog.png) | ![输入区中的图片附件胶囊](docs/attachment.png) | ![输入 @ 后的工作区文件补全](docs/references.png) | ![带编辑与移除操作的排队提示词](docs/queued.png) | ![Host 技能清单](docs/skills.png) |
+| ![回复评分的类别与可选备注](docs/feedback-dialog.png) | ![输入区中的图片附件胶囊](docs/attachment.png) | ![输入 @ 后的工作区文件补全](docs/references.png) | ![带编辑与移除操作的排队提示词](docs/queued.png) |
 
 | 已上传文件附件 |
 | --- |
@@ -96,13 +96,21 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![Config 页列出 API Key 是否存在及掩码值](docs/credentials.png) |
 
-| Discover |
+| Extensions: Discover |
 | --- |
-| ![插件市场索引与搜索结果](docs/discover.png) |
+| ![Extensions 中的插件市场索引与搜索结果](docs/extensions-discover.png) |
 
 | 市场详情 |
 | --- |
 | ![插件条目长描述](docs/market-detail.png) |
+
+| Extensions: Connectors | Extensions: Skills |
+| --- | --- |
+| ![Extensions 中已配置的 MCP 连接器](docs/extensions-connectors.png) | ![Extensions 中的 Host 技能清单](docs/extensions-skills.png) |
+
+| Extensions: Installed（浅色） | Activity（浅色） | Activity 钻取（浅色） | 附加选项（浅色） |
+| --- | --- | --- | --- |
+| ![浅色模式下 Extensions 视图中已安装的插件](docs/extensions-installed-light.png) | ![浅色模式下的按轮次统计](docs/activity-light.png) | ![浅色模式下的一步及其会话日志事件](docs/activity-drilldown-light.png) | ![浅色模式下的附加选项](docs/attach-chooser-light.png) |
 
 | Pull Requests |
 | --- |
@@ -129,7 +137,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   右键菜单；菜单可在独立的
   Rune 窗口中打开已保存会话。
 - **深链接。** 使用 `dsh-rune --session <id>` 或 `dsh-rune dsh://session/<id>` 启动；历史扫描
-  完成后会直接打开该持久化会话。General 会通过 `.desktop` 条目与 `xdg-mime` 将 Rune 注册为
+  完成后会直接打开该持久化会话。`dsh://extensions/<tab>` 打开对应的 Extensions 标签
+  （installed、discover、connectors、skills、profile）；旧名称 `dsh://plugins`、
+  `dsh://discover`、`dsh://skills`、`dsh://connectors` 与 `dsh://profile` 也会落到对应标签。
+  General 会通过 `.desktop` 条目与 `xdg-mime` 将 Rune 注册为
   桌面 `x-scheme-handler/dsh`。会话右键菜单可复制该链接，用于本地分享。
   可在最近完成的轮次处分叉会话。
 - **实时轮次。** 提示词、排队输入、步骤活动、工具调用与结果、推理、token 用量、重试、上下文
@@ -146,35 +157,38 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   各自的推理强度。
 - **工作区。** Host 的项目目录会连同会话数量和默认标记一起列出。**Add workspace** 使用
   原生目录选择器并将目录追加到 Host 存储；每一行都可以重命名或移除。在其中启动会话会在首次
-  发送前设置该会话的工作目录。
+  发送前设置该会话的工作目录。会话头部与侧栏底部的工作区标签可打开 Workspaces。
 - **自动化任务。** Host 的定时任务存储会按时显示状态、重复类型、下次运行时间和投递目标。
   Pause/Resume、Run now 与 Delete 通过 `schedule/edit` 和 `schedule/run` 调用 Host
   scheduler，并显示冲突码。新建任务与推荐模板会打开一个已预填 schedule 工具指令的会话。
-- **插件。** 已组合 `sdk` profile 的每个条目按 bundle 分组并显示生效状态与已安装版本。Check updates
-  会查询各包的 npm registry 最新版本，不同时显示 Registry 标记。运行时挂载
+- **Extensions。** Installed 标签按 bundle 分组列出已组合 `sdk` profile 的每个条目，并显示
+  生效状态与已安装版本，每行还有 Configure 操作可打开生成的设置表单。manager 报告 bundle
+  时，Installed 会在 Bundles 分组下列出版本、描述与选择状态，并通过
+  `plugins/set-bundle-enabled` 执行 Select/Deselect；核心 base 与 sdk-app bundle 受保护。
+  Check updates 会查询各包的 npm registry 最新版本，不同时显示 Registry 标记。运行时挂载
   plugin manager 时，安装与移除使用 `plugins/install` / `plugins/remove`，Enable/Disable
   使用 `plugins/set-enabled`，`plugins/list` 补充实时 fiber 阶段与只读标记。没有该
   manager 时，安装器回退到后台线程中的官方 `dsh plugin --profile sdk` 命令。
-- **Discover。** 插件市场通过 `market/list-indexes` 列出已配置的 JSON 或 Git 索引源，使用
+- **Extensions: Discover。** Discover 标签通过 `market/list-indexes` 列出插件市场已配置的 JSON 或 Git 索引源，使用
   `market/set-indexes` 添加索引，并通过 `market/search` 搜索选中的索引。结果显示标题、包名、
   默认版本、安装状态与描述；Install 会把条目的默认 spec 交给 `plugins/install`。
-- **Bundles。** manager 报告 bundle 时，Plugins 会在 Bundles 分组下列出版本、描述与选择状态，
-  并通过 `plugins/set-bundle-enabled` 执行 Select/Deselect。核心 base 与 sdk-app bundle 受保护。
 - **审查。** write、edit 与 apply-patch 结果携带实际应用的 hunks；审查面板按文件收集，并
   渲染新增、删除与上下文行。Pull requests 标签在仓库中运行 `gh pr list`，显示 draft 与
   review 状态，可打开浏览器、用 `gh pr diff` 读取统一 diff、用 `gh pr review` 提交 approve 或
   comment、点击新增 diff 行并预填行内评论后通过 GitHub review API 提交、在终端标签中运行 `gh auth login`
   完成 GitHub 登录，或在新会话中请 agent 审查该 PR。
-- **首次引导。** 首启卡片介绍主要快捷键与 Discover，点击 **Got it** 后由 session state 记住。
-- **会话视图。** Chat、Trajectory 与 Statistics 是同一会话上的三个标签页。轨迹从持久化
-  事件流推导轮次、步骤、工具调用、耗时与 token 用量；统计聚合总时长、工具耗时、缓存读取
-  与输出速度。
+- **首次引导。** 首启卡片介绍主要快捷键与 Extensions（已安装插件、连接器与技能），点击 **Got it** 后由 session state 记住。
+- **会话视图。** Chat 与 Activity 是同一会话上的两个标签页。Activity 从持久化事件流推导
+  轮次、步骤、工具调用、耗时与 token 用量，并按轮次聚合总时长、工具耗时、缓存读取与
+  输出速度。选中一步可钻取到该步的工具调用与结果，以及覆盖它的会话日志事件（带筛选
+  字段）；不属于任何步骤的事件列在概览的步骤外区域。
 - **检查器。** 右侧面板可打开工作区文件（遵循 gitignore，并带有有界预览、在桌面应用中
   打开、通过原生保存对话框写入副本的 Save、在路径检查后原子保存 UTF-8 文本的 Edit 操作、
   可拖动调整宽度的边缘，以及通过
   pdftotext 或 LibreOffice 生成的 PDF/Office/HTML 文本预览，以及由 Rune 图片缓存渲染的
-  图片预览）、时间线报告与
-  目标、可搜索的会话事件日志，以及包含 Git 信息、子代理（点击会在新窗口打开子会话）、团队任务和后台作业的环境卡片。
+  图片预览），以及一个包含 Git 信息、Goals 分区（当前目标与插件时间线报告）、子代理
+  （点击会在新窗口打开子会话）、团队任务和后台作业的 Environment 标签。会话日志位于
+  Activity 中（见会话视图）。
 - **复制。** 回复与每个围栏代码块都有独立 Copy 操作。
 - **浏览器。** 内嵌 Chromium 面板可打开任意 HTTP(S) URL，带标签栏、地址栏、后退/前进/刷新和页面输入。
   Usage 与 Top up 链接在面板内打开。**Host UI** 打开配置的 Web 客户端，因此插件页面与远程或
@@ -183,51 +197,55 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   `OPENCODE_BROWSER_ENGINE_SOURCE` 与 `OPENCODE_BROWSER_ENGINE_TRUST` 编译；获取、信任规则与
   Linux 沙箱限制见 [browser-engine.md](docs/browser-engine.md)。
 - **草稿。** 未发送的输入按会话保存，在切换会话、打开另一个窗口或重启后恢复。
-- **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
-  Compact、Permission、Attach image、Attach file 与 Settings。Goal 与 Permission 会预填
-  输入区；Plan 与 Compact 走原生命令路径。输入 `/` 会通过 `commands/list` 列出当前会话
-  的实时命令，并补全选中的名称。图片路径会把 PNG、JPEG、WebP 或 GIF 暂存给下一条提示词；
+- **附加。** 输入区的加号与 `Ctrl+K` 打开仅含附加选项的选择器：Attach image、Attach file
+  与 Workspace reference。输入区的模型胶囊打开模型选择器，权限胶囊打开
+  Settings → Permissions。输入 `/` 会通过 `commands/list` 列出当前会话的实时命令，并补全
+  选中的名称；`/goal`、`/plan`、`/compact` 与 `/permission` 在运行时列出它们时走该
+  斜杠命令路径。图片路径会把 PNG、JPEG、WebP 或 GIF 暂存给下一条提示词；
   输入 `@` 会补全工作区相对路径。Attach file 会把非图片文件上传到 Host 并暂存 receipt，
   用于持久化文件块。
-- **系统托盘。** 状态栏图标提供 Show window、Hide to tray、New window 与 Quit。关闭主窗口会隐藏而不是退出，激活图标会恢复窗口。
+- **系统托盘。** 系统托盘图标提供 Show window、Hide to tray、New window 与 Quit。关闭主窗口会隐藏而不是退出，激活图标会恢复窗口。
   有回合运行时退出会先请求确认。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
   键盘输入转发给子进程。可以打开、切换和关闭多个独立的 shell 标签。
   Copy 会把当前屏幕写入剪贴板，Paste 会把剪贴板文本送入当前 shell。
   Older/Newer/Live 可在保留的回滚缓冲中移动。General 可为新标签设置 shell 路径与保留行数。
-- **设置。** General、Models、Permissions、Plugins、Config、Account、Runtime 与 Profile
-  页面覆盖外观（配色方案与四种强调色）、路径、当前路由、Config 中可实时切换的
-  product-analytics `enabled` 偏好、来自 `presets/list` 的只读 agent preset 清单、权限状态、
-  插件计数、生成的配置表单、账户状态与余额、浏览器登录、本地登出、可操作与忽略的账户通知、
-  带掩码状态的已声明 API Key 凭据，以及启动诊断。
+- **设置。** General、Models、Permissions、Config、Account 与 Runtime 页面覆盖外观
+  （配色方案与四种强调色）、路径、当前路由、Config 中可实时切换的 product-analytics
+  `enabled` 偏好、来自 `presets/list` 的只读 agent preset 清单、权限状态、生成的配置表单、
+  账户状态与余额、浏览器登录、本地登出、可操作与忽略的账户通知、带掩码状态的已声明
+  API Key 凭据，以及启动诊断。没有独立的 Plugins 或 Profile 设置页：插件管理与 Profile
+  编辑位于 Extensions。
   审批与轮次失败的桌面通知与提示音可以开关；窗口宽度低于 1,100 点时检查器保持隐藏。
   About 显示运行时与构建路径，轮次运行时 Quit 会先确认。Runtime 会将 npm registry 版本与
   当前 checkout 对比，并可复制脱敏诊断报告。
-  General 可以浏览选择工作区目录、在桌面文件管理器中打开，并在 `~/.local/bin` 安装或修复
-  通过 tsx 运行当前 checkout CLI 的 `dsh` 启动器。
-- **技能。** Skills 页面列出 Host 技能注册表，显示名称、路由描述、来源、provider 与
-  model/user 调用标记；发现范围跟随当前工作区。
-- **连接器。** 已配置的 MCP client 条目出现在 Plugins 下，显示服务器名、传输方式、命令或
-  URL，以及启用状态；数据来自已组合的 profile。挂载 MCP manager 的运行时通过
+  General 显示工作区路径、仓库与 Harness home，可在桌面文件管理器中打开工作区，并在
+  `~/.local/bin` 安装或修复通过 tsx 运行当前 checkout CLI 的 `dsh` 启动器。
+- **Extensions: Skills。** Extensions 的 Skills 标签列出 Host 技能注册表，显示名称、路由
+  描述、来源、provider 与 model/user 调用标记；发现范围跟随当前工作区。
+- **连接器。** 已配置的 MCP client 条目出现在 Extensions 的 Connectors 标签下，显示服务器名、
+  传输方式、命令或 URL，以及启用状态；数据来自已组合的 profile。该标签的 Add connector
+  操作（Profile 标签也有）通过 profile patch 添加 MCP 条目。挂载 MCP manager 的运行时通过
   `connectors/list` 与 `connectors/restart` 补充实时连接状态和重启操作。等待 OAuth 的
   连接器提供 Authorize，通过 `connectors/authorize` 启动并显示浏览器 URL；运行时挂载
   回环 host web server 接收回调。Cancel attempt 与本地 Sign out 使用对应的 SDK 方法。
-- **Profile 配置。** Settings → Profile 打开原始 `cordis.patch.yml` 编辑器、添加 MCP 连接器，
-  并通过 id 覆盖启用/禁用插件。保存会保留 `.bak`、运行
+- **Profile 配置。** Extensions 的 Profile 标签显示 patch 与 config 路径，可打开原始
+  `cordis.patch.yml` 编辑器（Edit patch）、添加 MCP 连接器（Add connector，Connectors
+  标签也有），并在 patch 中通过 id 覆盖启用/禁用插件。保存会保留 `.bak`、运行
   `dsh --profile sdk --dump-config`，只有校验通过才重启运行时。
 - **设计系统。** 页面上一张内嵌内容卡片、256 点会话栏、696 点时间线列、720 点输入区，以及
   Session Spine：每个轮次一条发丝线，运行中显示强调色圆点，失败显示危险色圆点。
 
 ## 面板
 
-侧栏在会话与四个 Host 面板之间切换；会话保留自己的运行时，返回时会正常恢复。面板在后台
+侧栏在会话与 Host 面板之间切换；会话保留自己的运行时，返回时会正常恢复。面板在后台
 线程读取数据；没有任何视图直接访问管道或存储。
 
 | 面板 | 数据源 | 操作 |
 | --- | --- | --- |
 | 工作区 | `$DSH_HOME/storages/workspace.json` | 在某个工作区启动会话 |
 | 自动化任务 | `$DSH_HOME/storages/schedule.json` | 刷新；通过 Host scheduler 暂停、恢复、立即运行与删除；让 agent 创建任务 |
-| 插件 | `dsh --profile sdk --dump-config` | 安装或移除软件包 |
+| Extensions | `dsh --profile sdk --dump-config` 与 Host 的 `plugins/*`、`connectors/*`、`market/*` 及技能 API | 安装或移除软件包；浏览发现、连接器、技能与 profile patch |
 | 审查 | write/edit 结果的 `meta.diffs` | 浏览文件与 hunks；请求审查 |
 | 供应商 | Profile 的适配器条目 | 应用路由与推理强度 |
 
@@ -243,17 +261,17 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |
-| Chat、Trajectory、Statistics | 基于同一事件流的原生标签页 | SDK 暴露增量后支持 token 流式输出 |
+| Chat、Activity | 基于同一事件流的原生标签页；Activity 聚合按轮次统计，并钻取一步的工具调用与覆盖它的会话日志事件 | SDK 暴露增量后支持 token 流式输出 |
 | 工作区文件 | 检查器文件树、有界预览、原子文本编辑与 `@` 文件引用 | 拖放与更丰富的文件操作 |
-| 时间线 | 目标与插件时间线报告 | 完整时间线树与操作 |
-| 会话日志 | 有界、从新到旧、可搜索的事件列表 | 在日志视图中导出 |
-| 环境 | 分支、工作树、差异计数、子代理、任务、作业 | 远程环境 |
-| 操作 | Model、Plan、Compact、Goal、Permission、Settings | 快捷键自定义 |
+| Goals（位于 Environment 下） | 检查器 Environment 标签中的当前目标与插件时间线报告 | 完整时间线树与操作 |
+| 会话日志（位于 Activity） | 步骤钻取中覆盖它的事件，加上概览的步骤外区域；有界、从新到旧、可搜索 | 在日志视图中导出 |
+| 环境 | 分支、工作树、差异计数、目标、子代理、任务、作业 | 远程环境 |
+| 附加选项与斜杠命令 | 通过加号或 `Ctrl+K` 附加图片、文件或工作区引用；模型与权限胶囊；通过斜杠菜单使用 `/goal`、`/plan`、`/compact` 与 `/permission` | 快捷键自定义 |
 | 终端 | 检查器内的交互式 PTY，支持复制、粘贴与滚动历史 | 逐格颜色 |
 | 连接器与 MCP | 已配置清单、添加表单、profile patch 安装、Host 连接器 API 与 OAuth 授权 | 连接器目录与官方连接器 |
-| 插件配置 | 基于 `settings/describe` 与 `settings/mutate` 生成表单，并保留原始 patch 编辑 | 结构化数组/字典编辑器与字段重置 |
+| 插件配置 | 基于 `settings/describe` 与 `settings/mutate` 生成表单（Installed 行的 Configure），并在 Extensions Profile 中保留原始 patch 编辑 | 结构化数组/字典编辑器与字段重置 |
 | GitHub 代码审查 | 本地 hunks 与审查面板 | 通过 forge 提供方读取变更请求 |
-| 设置 | 常规、模型、权限、插件、配置表单、账户、运行时、Profile | 远程连接 |
+| 设置 | General、Models、Permissions、Config、Account、Runtime（Profile 编辑位于 Extensions Profile） | 远程连接 |
 
 Web GUI 通过 Host 的 Typert 网关与 WebSocket API 通信，并挂载数十个客户端包；SDK profile
 只暴露 agent 循环、会话日志与 Host 的一小部分。完全对齐意味着采用该 Host 协议，或逐面
@@ -312,24 +330,24 @@ node --import tsx/esm apps/cli/src/bin.ts --profile sdk \
 | --- | --- |
 | `Ctrl+N` | 新建会话 |
 | `Ctrl+B` | 显示/隐藏会话栏 |
-| `Ctrl+,` | 设置 |
+| `Ctrl+,` | 设置（General）|
 | `Ctrl+1` | 会话 |
 | `Ctrl+2` | 工作区 |
 | `Ctrl+3` | 自动化任务 |
-| `Ctrl+4` | 插件 |
-| `Ctrl+6` | Discover |
+| `Ctrl+4` | Extensions |
+| `Ctrl+6` | Extensions（Discover）|
 | `Ctrl+5` | 审查变更 |
 | `Ctrl+I` | 显示/隐藏检查器 |
-| `Ctrl+K` | 操作菜单 |
+| `Ctrl+K` | 附加选项 |
 | `Ctrl+Shift+C` | Chat 标签 |
 | `Ctrl+Shift+A` | 账户设置 |
 | `Ctrl+Shift+F` | 插件配置表单 |
-| `Ctrl+Shift+T` | Trajectory 标签 |
+| `Ctrl+Shift+T` | Activity 标签 |
 | `Ctrl+Shift+K` | 分叉当前会话 |
-| `Ctrl+Shift+L` | 技能清单 |
-| `Ctrl+Shift+U` | 检查插件更新 |
+| `Ctrl+Shift+L` | Extensions（Skills）|
+| `Ctrl+Shift+U` | Extensions 与插件更新检查 |
 | `Ctrl+Q` | 退出；轮次运行时先确认 |
-| `Ctrl+Shift+S` | Statistics 标签 |
+| `Ctrl+Shift+S` | Activity 标签 |
 | `Ctrl+Shift+X` | 终端标签 |
 | `Enter` | 发送 |
 | `Shift+Enter` | 换行 |
@@ -348,7 +366,10 @@ cargo run -- --scene working --tree tree.json
 ```
 
 运行 `cargo run -- --list-scenes` 查看当前场景列表。场景覆盖对话状态、面板、对话框、设置、
-审查、终端、附件与 pull requests。
+审查、终端、附件与 pull requests。统一后的界面有各自的场景：Extensions 标签为
+`extensions-installed`、`extensions-discover`、`extensions-connectors`、
+`extensions-skills` 与 `extensions-profile`；Activity 标签及其步骤钻取为 `activity` 与
+`activity-drilldown`；附加对话框为 `attach-chooser`。
 
 渲染快照需要 GPU。无头主机可使用 Vulkan 软件驱动；在渲染器能够回退时，也可以用 `--tree`
 检查元素树。
@@ -357,8 +378,9 @@ cargo run -- --scene working --tree tree.json
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/main.rs` | `AppSpec`、setup、poll、按键、场景 |
-| `src/app.rs` | 应用状态、运行时生命周期、桥接事件、覆盖层 |
+| `src/main.rs` | `AppSpec`、setup、poll |
+| `src/entry.rs` 与 `src/entry/scenes.rs` | 无头入口、按键、深链接、夹具场景 |
+| `src/app/` | 应用状态、运行时生命周期、桥接事件、覆盖层、导航辅助 |
 | `src/runtime/` | 启动发现、stdio JSON-RPC 传输、审批、关闭 |
 | `src/history.rs` | 有界的 zstd/JSONL 会话发现与重放 |
 | `src/dsh_state.rs` | Host 工作区、定时任务、插件与供应商读取器 |
@@ -373,13 +395,13 @@ cargo run -- --scene working --tree tree.json
 | `src/model/` | 会话、轮次、条目模型；事件归约器；夹具 |
 | `src/theme.rs` | 设计 token、字号、尺寸、弹簧 |
 | `src/brand.rs` | 鲸鱼标志与 `DSH | Rune` 字标 |
-| `src/ui/` | 外壳、侧栏、标签页、时间线、检查器、输入区、对话框、设置、Profile、面板 |
+| `src/ui/` | 外壳、侧栏、会话标签、Activity、检查器（Files、带 Goals 的 Environment、Terminal）、Extensions（Installed、Discover、Connectors、Skills、Profile）、输入区、对话框、设置、面板 |
 
 桥接层把所有 I/O 放在工作线程：reader、writer、stderr 环形缓冲、timer 与 reaper。UI 在
 `poll` 中排空类型化事件，从不阻塞管道。审批与提问在用户决定后由 UI 线程回答，因此 reader
 在轮次等待期间仍可继续流式读取。
 
-800 行文件上限由 `scripts/check_line_cap.py` 检查（见测试）。带阶段的行为使用显式枚举与
+800 行文件上限由 `scripts/check_line_cap.py` 检查（见测试），且当前全部文件均在上限内。带阶段的行为使用显式枚举与
 单一转换路径；运行时、轮次、
 覆盖层与会话加载状态都遵循该规则。视图中没有文件或网络 I/O。
 
@@ -403,7 +425,7 @@ python3 apps/rune/scripts/check_line_cap.py
 
 单元测试覆盖启动解析、帧分帧与分类、事件归约器、审批与提问结构，以及会话日志解码（包括
 多帧 zstd 与损坏尾部）、工作区与定时任务存储、profile dump 解析、软件包校验与审查 hunk
-渲染、轨迹聚合、统计与工作区扫描。默认忽略的 `runtime::client` 冒烟测试会在存在完整检出时
+渲染、轨迹聚合、Activity 统计与钻取覆盖、工作区扫描。默认忽略的 `runtime::client` 冒烟测试会在存在完整检出时
 启动真实运行时。终端测试覆盖解析快照、真实 PTY printf 往返、resize、dirty 状态与幂等关闭；
 连接器解析使用真实 dump 夹具；profile patch 构建器覆盖 id 覆盖、连接器条目、重复拒绝、
 备份/恢复与真实 CLI 校验往返；SDK host 记录在进入视图前完成解析与边界处理。

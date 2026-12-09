@@ -1,5 +1,5 @@
 ---
-description: "DSH Rune is a native desktop client for DeepSeek Harness drawn with Rune: sessions, workspaces, automation tasks, plugins, code review, providers, approvals, and file changes."
+description: "DSH Rune is a native desktop client for DeepSeek Harness drawn with Rune: sessions, workspaces, automation tasks, extensions, code review, providers, approvals, and file changes."
 ---
 
 # DSH Rune
@@ -21,8 +21,9 @@ The client drives the `sdk` profile over newline-delimited JSON-RPC on stdio. It
 persisted session logs directly from `$DSH_HOME`, so existing Harness sessions appear in the
 sidebar without an import step.
 
-The same rail now opens the Host's workspaces, automation tasks, and composed plugins, and the
-session header opens a review of every file a turn changed. All of it uses one navigation
+The same rail now opens the Host's workspaces, automation tasks, and extensions (installed
+plugins, discovery, connectors, skills, and profile), and the session header opens a review of
+every file a turn changed. All of it uses one navigation
 model: the session stays alive while a panel is open.
 
 This is a community client, not an official DeepSeek product. See
@@ -39,33 +40,33 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Empty state](docs/empty.png) | ![Structured question](docs/question.png) | ![Narrow window](docs/narrow.png) |
 
-| Workspaces | Automation tasks | Plugins |
+| Workspaces | Automation tasks | Extensions |
 | --- | --- | --- |
-| ![Workspace registry](docs/workspaces.png) | ![Automation tasks](docs/automation.png) | ![Composed plugins](docs/plugins.png) |
+| ![Workspace registry](docs/workspaces.png) | ![Automation tasks](docs/automation.png) | ![Installed plugins in the Extensions view](docs/extensions-installed.png) |
 
 | Review changes | Provider routes | Connector authorization |
 | --- | --- | --- |
 | ![Review pane with a line diff](docs/changes.png) | ![Provider and model picker](docs/providers.png) | ![Connector authorization dialog](docs/connector-auth.png) |
 
-| Trajectory | Statistics |
+| Activity | Activity drill-down |
 | --- | --- |
-| ![Turns, steps, and tool calls](docs/trajectory.png) | ![Per-turn time and token statistics](docs/statistics.png) |
+| ![Turns, steps, tool calls, and per-turn statistics](docs/activity.png) | ![One step with tool calls and its session-log events](docs/activity-drilldown.png) |
 
-| Inspector | Environment | Actions |
+| Inspector | Environment | Attach options |
 | --- | --- | --- |
-| ![Workspace files and preview](docs/inspector.png) | ![Git, subagents, tasks, and jobs](docs/environment.png) | ![Composer actions](docs/actions.png) |
+| ![Workspace files and preview](docs/inspector.png) | ![Git, goals, subagents, tasks, and jobs](docs/environment.png) | ![Attach image, file, or workspace reference](docs/attach-chooser.png) |
 
 | Terminal | Settings | Plugin configuration | Account |
 | --- | --- | --- | --- |
 | ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Generated plugin settings form](docs/settings-config.png) | ![DeepSeek account settings](docs/settings-account.png) |
 
-| Profile patch | Add connector | File editor |
+| Extensions: Profile | Add connector | File editor |
 | --- | --- | --- |
-| ![Validated profile patch editor](docs/profile-editor.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
+| ![Extensions Profile tab with patch and config paths](docs/extensions-profile.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
 
-| Feedback dialog | Image attachment | File references | Queued prompt | Skills |
+| Feedback dialog | Image attachment | File references | Queued prompt |
 | --- | --- | --- | --- | --- |
-| ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) | ![Workspace file completion after @](docs/references.png) | ![Queued prompt with edit and remove actions](docs/queued.png) | ![Host skill inventory](docs/skills.png) |
+| ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) | ![Workspace file completion after @](docs/references.png) | ![Queued prompt with edit and remove actions](docs/queued.png) |
 
 | Uploaded file attachment |
 | --- |
@@ -99,13 +100,21 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Config page listing API-key presence and masked values](docs/credentials.png) |
 
-| Discover |
+| Extensions: Discover |
 | --- |
-| ![Plugin market indexes and search results](docs/discover.png) |
+| ![Plugin market indexes and search results in Extensions](docs/extensions-discover.png) |
 
 | Market detail |
 | --- |
 | ![Market entry long description](docs/market-detail.png) |
+
+| Extensions: Connectors | Extensions: Skills |
+| --- | --- |
+| ![Configured MCP connectors in Extensions](docs/extensions-connectors.png) | ![Host skill inventory in Extensions](docs/extensions-skills.png) |
+
+| Extensions: Installed (light) | Activity (light) | Activity drill-down (light) | Attach options (light) |
+| --- | --- | --- | --- |
+| ![Installed plugins in the Extensions view in light mode](docs/extensions-installed-light.png) | ![Turns, steps, and per-turn statistics in light mode](docs/activity-light.png) | ![One step and its session-log events in light mode](docs/activity-drilldown-light.png) | ![Attach options in light mode](docs/attach-chooser-light.png) |
 
 | Pull requests |
 | --- |
@@ -133,7 +142,10 @@ This is a community client, not an official DeepSeek product. See
   turn, and a right-click menu that can
   open a saved session in a separate Rune window.
 - **Deep links.** Launch with `dsh-rune --session <id>` or `dsh-rune dsh://session/<id>`;
-  once the history scan finishes, that persisted session opens directly. General registers Rune as
+  once the history scan finishes, that persisted session opens directly.
+  `dsh://extensions/<tab>` opens that Extensions tab (installed, discover, connectors, skills,
+  or profile); the legacy names `dsh://plugins`, `dsh://discover`, `dsh://skills`,
+  `dsh://connectors`, and `dsh://profile` land on the matching tab. General registers Rune as
   the desktop `x-scheme-handler/dsh` through a `.desktop` entry and `xdg-mime`.
 - **Live turns.** Prompt, queued input, step activity, tool calls and results, reasoning,
   token usage, retries, compactions, commands, subagent notices, and turn-end failures.
@@ -153,22 +165,23 @@ This is a community client, not an official DeepSeek product. See
 - **Workspaces.** The Host's project directories are listed with their session counts and
   default marker. **Add workspace** picks a directory with the native chooser and appends it
   to the Host store; each row can rename or remove it. Starting a session in one sets the
-  session working directory before the first prompt.
+  session working directory before the first prompt. The workspace label in the session header
+  and in the sidebar footer opens Workspaces.
 - **Automation tasks.** The Host schedule store is listed with status, repeat kind, next run,
   and delivery target. Pause/Resume, Run now, and Delete use `schedule/edit` and
   `schedule/run` through the Host scheduler, with conflict codes surfaced. New tasks and
   their recommended templates start a session with a ready-to-send instruction for the
   schedule tools.
-- **Plugins.** Every entry in the composed `sdk` profile is grouped by bundle with its
-  effective state and installed package version. Check updates queries each package's npm registry
+- **Extensions.** The Installed tab lists every entry in the composed `sdk` profile grouped by bundle with its
+  effective state and installed package version, and each row's Configure action opens its
+  generated settings form. When the manager reports bundles, Installed groups them under Bundles with
+  version, description, selection state, and Select/Deselect through
+  `plugins/set-bundle-enabled`; core base and SDK-app bundles are protected. Check updates queries each package's npm registry
   latest version and shows a Registry badge when it differs. When the runtime mounts the plugin manager, install and remove use
   `plugins/install` / `plugins/remove`, Enable/Disable uses `plugins/set-enabled`, and
   `plugins/list` adds the live fiber phase and read-only mark. Without the manager the
   installer falls back to the official `dsh plugin --profile sdk` command on a worker thread.
-- **Bundles.** When the manager reports bundles, Plugins groups them under Bundles with
-  version, description, selection state, and Select/Deselect through
-  `plugins/set-bundle-enabled`. Core base and SDK-app bundles are protected.
-- **Discover.** The plugin market lists configured JSON or Git index sources through
+- **Extensions: Discover.** The Discover tab lists the plugin market's configured JSON or Git index sources through
   `market/list-indexes`, adds or removes sources with `market/set-indexes`, and searches the selected index
   through `market/search`; Details reads the entry's long description through
   `market/read-detail` and renders its Markdown. Category chips filter the search. Results show title, package, default version, installation status,
@@ -181,18 +194,21 @@ This is a community client, not an official DeepSeek product. See
   through the GitHub review API, starts
   `gh auth login` in a terminal tab for GitHub sign-in, or starts a session asking the agent to
   review it.
-- **Onboarding.** A first-run card covers the main shortcuts and Discover, and stays dismissed
-  in session state after **Got it**.
-- **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The
-  trajectory derives turns, steps, tool calls, durations, and token usage from the persisted
-  event stream; statistics aggregate wall time, tool time, cache reads, and output speed.
+- **Onboarding.** A first-run card covers the main shortcuts and Extensions (installed plugins,
+  connectors, and skills), and stays dismissed in session state after **Got it**.
+- **Session views.** Chat and Activity are tabs over the same session. Activity derives turns,
+  steps, tool calls, durations, and token usage from the persisted event stream and aggregates
+  wall time, tool time, cache reads, and output speed per turn. Selecting a step drills down to
+  its tool calls and results plus the session-log events covering it, with a filter field; events
+  no step covers are listed in an outside-steps section in the overview.
 - **Inspector.** A right panel opens workspace files (gitignore-aware, with bounded previews,
   Open in the desktop application, and an Edit action that saves UTF-8 text atomically after a
   workspace path check; Save writes a copy through the native save dialog; dragging its edge
   resizes the dock; PDFs and Office/HTML documents render
-  text previews through pdftotext or LibreOffice and images through Rune's image cache),
-  timeline reports and goals, a searchable session event log, and an environment card with git facts,
-  subagents that open their child session in a new window, team tasks, and background jobs.
+  text previews through pdftotext or LibreOffice and images through Rune's image cache), and an
+  Environment tab with git facts, a Goals section holding the active goal and plugin timeline
+  reports, subagents that open their child session in a new window, team tasks, and background
+  jobs. The session log lives in Activity (see Session views).
 - **Copy.** Replies and each fenced code block have their own Copy action.
 - **Browser.** The embedded Chromium pane opens arbitrary HTTP(S) URLs with a tab bar, address
   field, back/forward/reload, and Copy-free page input. Usage and top-up links open here instead
@@ -204,14 +220,15 @@ This is a community client, not an official DeepSeek product. See
   [browser-engine.md](docs/browser-engine.md) for acquisition, trust, and the Linux sandbox caveat.
 - **Drafts.** Unsent composer text is saved per session and restored after switching,
   opening another window, or restarting.
-- **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,
-  Goal, Plan, Compact, Permission, Attach image, Attach file, and Settings. Goal and
-  permission prefill the composer; Plan and Compact run through the native command path.
-  Typing `/` lists the session's live commands from `commands/list` and completes the
-  selected name. Image paths stage a PNG, JPEG, WebP, or GIF for the next prompt; typing `@`
+- **Attach.** The composer's plus button and `Ctrl+K` open an attach-only chooser: Attach
+  image, Attach file, and Workspace reference. The model chip in the composer opens the model
+  picker, and the permission chip opens Settings → Permissions. Typing `/` lists the session's
+  live commands from `commands/list` and completes the selected name; `/goal`, `/plan`,
+  `/compact`, and `/permission` run through that slash-command path when the runtime lists
+  them. Image paths stage a PNG, JPEG, WebP, or GIF for the next prompt; typing `@`
   completes workspace-relative file paths. Attach file uploads a non-image file to the Host
   and stages its receipt for a durable file block.
-- **System tray.** A status-notifier icon exposes Show window, Hide to tray, New window, and Quit.
+- **System tray.** A tray icon exposes Show window, Hide to tray, New window, and Quit.
   Closing the main window hides it instead of exiting, and activating the icon restores it.
   Quitting while a turn is active asks for confirmation first.
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
@@ -220,34 +237,40 @@ This is a community client, not an official DeepSeek product. See
   visible screen to the clipboard and Paste forwards clipboard text into the active shell.
   Older/Newer/Live move through the retained scrollback. General sets the shell path and
   retained line count for new tabs.
-- **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile
-  pages cover appearance, paths, active route, the read-only agent preset roster from
-  `presets/list`, policy state, plugin counts, generated configuration forms, account status
-  and balances, browser sign-in, local sign-out, account notifications with actions and dismiss,
-  declared API-key
-  credentials with masked presence, and launch diagnostics. Desktop notifications for approvals and failed turns can be toggled, and
-  General can browse for a workspace directory, open it in the desktop file manager, and
-  install or repair a `dsh` launcher in `~/.local/bin` that runs the checkout's CLI through
-  tsx.
-- **Skills.** The Host skill registry is listed with name, routing description, source,
-  provider, and model/user invocation flags. Discovery follows the active workspace.
-- **Connectors.** Configured MCP client entries appear under Plugins with server name,
-  transport, command or URL, and enabled state, read from the composed profile. A runtime that
+- **Settings.** General, Models, Permissions, Config, Account, and Runtime pages cover
+  appearance, paths, the active route, the read-only agent preset roster from `presets/list`,
+  policy state, generated configuration forms, account status and balances, browser sign-in,
+  local sign-out, account notifications with actions and dismiss, declared API-key credentials
+  with masked presence, and launch diagnostics. There are no separate Plugins or Profile
+  settings pages: plugin management and profile editing live in Extensions. Desktop
+  notifications for approvals and failed turns can be toggled. General shows the workspace
+  path, repository, and Harness home, opens the workspace in the desktop file manager, and
+  can install or repair a `dsh` launcher in `~/.local/bin` that runs the checkout's CLI
+  through tsx.
+- **Extensions: Skills.** The Skills tab in Extensions lists the Host skill registry with name,
+  routing description, source, provider, and model/user invocation flags. Discovery follows
+  the active workspace.
+- **Connectors.** Configured MCP client entries appear in the Extensions Connectors tab with
+  server name, transport, command or URL, and enabled state, read from the composed profile.
+  The tab's Add connector action (also available on the Profile tab) adds MCP entries through
+  the profile patch. A runtime that
   mounts the MCP manager adds the live connection state and a Restart action through
   `connectors/list` and `connectors/restart`. A connector waiting for OAuth offers
   Authorize, which starts `connectors/authorize` and shows the browser URL; the runtime mounts
   a loopback host web server for the callback. Cancel attempt and local Sign out use the
   matching SDK methods.
-- **Profile configuration.** Settings → Profile opens the raw `cordis.patch.yml` editor, adds
-  MCP connectors, and toggles plugins with id-targeted overrides. Saves keep a `.bak`, run
-  `dsh --profile sdk --dump-config`, and restart the runtime only when validation passes.
+- **Profile configuration.** The Extensions Profile tab shows the patch and config paths,
+  opens the raw `cordis.patch.yml` editor (Edit patch), adds MCP connectors (Add connector,
+  also on the Connectors tab), and toggles plugins with id-targeted overrides in the patch.
+  Saves keep a `.bak`, run `dsh --profile sdk --dump-config`, and restart the runtime only
+  when validation passes.
 - **Design system.** One inset content card on a page, a 256-point session rail, a 696-point
   transcript column, a 720-point composer dock, and the Session Spine: a hairline per turn
   with a status dot (accent while running, danger on failure).
 
 ## Panels
 
-The rail switches between the session and four Host panels; the session keeps its runtime and
+The rail switches between the session and the Host panels; the session keeps its runtime and
 resumes normally when it comes back. Panels read on a worker thread; no panel touches a pipe or
 a store from the view.
 
@@ -255,7 +278,7 @@ a store from the view.
 | --- | --- | --- |
 | Workspaces | `$DSH_HOME/storages/workspace.json` | Start a session in a workspace |
 | Automation tasks | `$DSH_HOME/storages/schedule.json` | Refresh; Pause, Resume, Run now, and Delete through the Host scheduler; create a task with the agent |
-| Plugins | `dsh --profile sdk --dump-config` | Install or remove a package |
+| Extensions | `dsh --profile sdk --dump-config` and Host `plugins/*`, `connectors/*`, `market/*`, and skill APIs | Install or remove a package; browse discovery, connectors, skills, and the profile patch |
 | Review | Write/edit result `meta.diffs` | Browse files and hunks; ask for a review |
 | Providers | Profile adapter entries | Apply a route and reasoning effort |
 
@@ -274,17 +297,17 @@ Parity counts: 71 Yes / 34 Partial / 15 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
-| Chat, Trajectory, Statistics | Native tabs over the same events | Token streaming when the SDK exposes deltas |
+| Chat, Activity | Native tabs over the same events; Activity aggregates per-turn statistics and drills into a step's tool calls and covering session-log events | Token streaming when the SDK exposes deltas |
 | Workspace files | Inspector tree, bounded previews, atomic text editing, and `@` file references | Drag and drop and richer file actions |
-| Timeline | Goals and plugin timeline reports | Full timeline tree and controls |
-| Session log | Bounded, newest-first, searchable event list | Export from the log view |
-| Environment | Branch, worktree, diff counts, subagents, tasks, jobs | Remote environments |
-| Actions | Model, Plan, Compact, Goal, Permission, Settings | Keyboard shortcut customization |
+| Goals (under Environment) | Active goal and plugin timeline reports in the inspector Environment tab | Full timeline tree and controls |
+| Session log (in Activity) | Covering events in the step drill-down plus an outside-steps section in the overview; bounded, newest-first, searchable | Export from the log view |
+| Environment | Branch, worktree, diff counts, goals, subagents, tasks, jobs | Remote environments |
+| Attach options and slash commands | Attach image, file, or workspace reference from the plus button or `Ctrl+K`; model and permission chips; `/goal`, `/plan`, `/compact`, and `/permission` through the slash menu | Keyboard shortcut customization |
 | Terminal | Interactive PTY in the inspector with copy, paste, and scrollback | Per-cell colors |
 | Connectors and MCP | Configured inventory, add form, profile patch install, Host connector API, and OAuth authorization | Connector catalog and official connectors |
-| Plugin configuration | Generated forms over `settings/describe` and `settings/mutate`, plus raw patch editing | Structured array/dict editors and field reset |
+| Plugin configuration | Generated forms over `settings/describe` and `settings/mutate` (Configure on Installed rows), plus raw patch editing in Extensions Profile | Structured array/dict editors and field reset |
 | GitHub code review | Local hunks and review pane | Change requests through a forge provider |
-| Settings | General, models, permissions, plugins, configuration forms, account, runtime, profile | Remote connection |
+| Settings | General, Models, Permissions, Config, Account, Runtime (profile editing under Extensions Profile) | Remote connection |
 
 The Web GUI talks to the Host's Typert gateway and WebSocket API and mounts dozens of client
 packages; the SDK profile exposes the agent loop, session logs, and a smaller image of the
@@ -347,24 +370,24 @@ shown in the transcript with actionable copy; the raw provider detail is not hid
 | --- | --- |
 | `Ctrl+N` | New session |
 | `Ctrl+B` | Toggle the session rail |
-| `Ctrl+,` | Settings |
+| `Ctrl+,` | Settings (General) |
 | `Ctrl+1` | Session |
 | `Ctrl+2` | Workspaces |
 | `Ctrl+3` | Automation tasks |
-| `Ctrl+4` | Plugins |
-| `Ctrl+6` | Discover |
+| `Ctrl+4` | Extensions |
+| `Ctrl+6` | Extensions (Discover) |
 | `Ctrl+5` | Review changes |
 | `Ctrl+I` | Toggle the inspector |
-| `Ctrl+K` | Actions menu |
+| `Ctrl+K` | Attach options |
 | `Ctrl+Shift+C` | Chat tab |
 | `Ctrl+Shift+A` | Account settings |
 | `Ctrl+Shift+F` | Plugin configuration forms |
-| `Ctrl+Shift+T` | Trajectory tab |
+| `Ctrl+Shift+T` | Activity tab |
 | `Ctrl+Shift+K` | Fork the current session |
-| `Ctrl+Shift+L` | Skills inventory |
-| `Ctrl+Shift+U` | Check plugin updates |
+| `Ctrl+Shift+L` | Extensions (Skills) |
+| `Ctrl+Shift+U` | Extensions and plugin update check |
 | `Ctrl+Q` | Quit; confirms while a turn runs |
-| `Ctrl+Shift+S` | Statistics tab |
+| `Ctrl+Shift+S` | Activity tab |
 | `Ctrl+Shift+X` | Terminal tab |
 | `Enter` | Send |
 | `Shift+Enter` | New line |
@@ -383,7 +406,11 @@ cargo run -- --scene working --tree tree.json
 ```
 
 Run `cargo run -- --list-scenes` for the current scene list. The scenes cover chat states,
-panels, dialogs, settings, review, the terminal, attachments, and pull requests.
+panels, dialogs, settings, review, the terminal, attachments, and pull requests. The unified
+surfaces have their own scenes: `extensions-installed`, `extensions-discover`,
+`extensions-connectors`, `extensions-skills`, and `extensions-profile` for the Extensions
+tabs, `activity` and `activity-drilldown` for the Activity tab and its step drill-down, and
+`attach-chooser` for the attach dialog.
 
 `cargo run` needs a GPU for snapshots. On a headless host use a Vulkan software driver, or
 inspect the element tree with `--tree` where the renderer can fall back.
@@ -392,8 +419,9 @@ inspect the element tree with `--tree` where the renderer can fall back.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/main.rs` | `AppSpec`, setup, poll, keys, scenes |
-| `src/app.rs` | App state, runtime lifecycle, bridge events, overlays |
+| `src/main.rs` | `AppSpec`, setup, poll |
+| `src/entry.rs` and `src/entry/scenes.rs` | Headless entry, keys, deep links, fixture scenes |
+| `src/app/` | App state, runtime lifecycle, bridge events, overlays, navigation helpers |
 | `src/runtime/` | Launch discovery, stdio JSON-RPC transport, approvals, shutdown |
 | `src/history.rs` | Bounded zstd/JSONL session discovery and replay |
 | `src/dsh_state.rs` | Host workspace, schedule, plugin, and provider readers |
@@ -408,14 +436,15 @@ inspect the element tree with `--tree` where the renderer can fall back.
 | `src/model/` | Session, turn, and item model; event reducer; fixtures |
 | `src/theme.rs` | Design tokens, type scale, metrics, springs |
 | `src/brand.rs` | Whale mark and `DSH | Rune` wordmark |
-| `src/ui/` | Shell, sidebar, tabs, timeline, inspector, composer, dialogs, settings, profile, panels |
+| `src/ui/` | Shell, sidebar, session tabs, Activity, inspector (Files, Environment with Goals, Terminal), Extensions (Installed, Discover, Connectors, Skills, Profile), composer, dialogs, settings, panels |
 
 The bridge keeps all I/O on worker threads: a reader, a writer, a stderr ring, a timer, and a
 reaper. The UI drains typed events in `poll` and never blocks on a pipe. Approvals and
 questions are answered from the UI thread after the dialog decision, so the reader keeps
 streaming while a turn waits.
 
-The 800-line file cap is checked by `scripts/check_line_cap.py` (see Tests). Behaviour with
+The 800-line file cap is checked by `scripts/check_line_cap.py` (see Tests) and currently
+passes with every file at or under the cap. Behaviour with
 phases is an explicit enum plus one transition path; the runtime, turn, overlay, and
 session-loading states follow that rule.
 There is no file or network I/O in a view.
@@ -441,7 +470,7 @@ and No counts differ from the counts stated in this README. `check_line_cap.py` 
 Unit tests cover launch resolution, frame framing and classification, the event reducer,
 approval and question shapes, session-log decoding (including multi-frame zstd and corrupt
 tails), workspace and schedule stores, profile dump parsing, package validation, and review
-hunk rendering, trajectory aggregation, statistics, and workspace scanning. The ignored
+hunk rendering, trajectory aggregation, Activity statistics and drill-down coverage, and workspace scanning. The ignored
 `runtime::client` smoke test boots a real runtime when a complete checkout is present. The
 terminal suite covers parser snapshots, a real PTY printf round trip, resize, dirty state, and
 idempotent close; connector parsing is tested against real dump fixtures; profile patch
