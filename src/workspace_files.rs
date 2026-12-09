@@ -207,12 +207,20 @@ pub fn read_preview(root: &Path, relative: &str, max_bytes: usize) -> Result<Pre
     if !metadata.is_file() {
         return Err("not a file".to_string());
     }
-    if canonical_target
+    let extension = canonical_target
         .extension()
         .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
-    {
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if extension == "pdf" {
         return pdf_preview(&canonical_target, metadata.len(), max_bytes);
+    }
+    if matches!(
+        extension.as_str(),
+        "doc" | "docx" | "odt" | "rtf" | "xls" | "xlsx" | "ods" | "ppt" | "pptx" | "odp"
+            | "html" | "htm"
+    ) {
+        return office_preview(&canonical_target, metadata.len(), max_bytes);
     }
     let read_limit = max_bytes.saturating_add(1).max(BINARY_SNIFF_BYTES) as u64;
     let file = File::open(&canonical_target).map_err(|_| "cannot read this file".to_string())?;
@@ -257,6 +265,50 @@ fn pdf_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<Preview, Str
         bytes,
         truncated,
     })
+}
+
+
+/// Convert an Office or HTML document to text with LibreOffice for a bounded preview.
+fn office_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<Preview, String> {
+    let dir = std::env::temp_dir().join(format!(
+        "dsh-rune-preview-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default()
+    ));
+    fs::create_dir_all(&dir).map_err(|_| "cannot prepare the preview".to_string())?;
+    let output = Command::new("libreoffice")
+        .args(["--headless", "--convert-to", "txt:Text", "--outdir"])
+        .arg(&dir)
+        .arg(path)
+        .stdin(Stdio::null())
+        .output();
+    let result = (|| -> Result<Preview, String> {
+        let output = output.map_err(|_| "LibreOffice is not available".to_string())?;
+        if !output.status.success() {
+            return Err("cannot read this document".to_string());
+        }
+        let converted = fs::read_dir(&dir)
+            .map_err(|_| "cannot read the preview".to_string())?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .find(|candidate| candidate.extension().is_some_and(|ext| ext == "txt"))
+            .ok_or_else(|| "LibreOffice produced no text".to_string())?;
+        let mut text = fs::read(&converted).map_err(|_| "cannot read the preview".to_string())?;
+        let truncated = text.len() > max_bytes;
+        text.truncate(max_bytes);
+        Ok(Preview {
+            text: String::from_utf8_lossy(&text)
+                .trim_start_matches('\u{feff}')
+                .to_string(),
+            bytes,
+            truncated,
+        })
+    })();
+    let _ = fs::remove_dir_all(&dir);
+    result
 }
 
 /// Replace one workspace file with UTF-8 text after checking that the path stays inside the root.
