@@ -453,6 +453,7 @@ There is no file or network I/O in a view.
 
 ```sh
 cargo test
+cargo clippy --all-targets -- -D warnings
 ```
 
 Two stdlib-only checkers live in `scripts/` and resolve paths from their own location, so

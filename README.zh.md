@@ -409,6 +409,7 @@ cargo run -- --scene working --tree tree.json
 
 ```sh
 cargo test
+cargo clippy --all-targets -- -D warnings
 ```
 
 两个仅依赖标准库的检查器位于 `scripts/`，路径按脚本自身位置解析，从仓库根目录或
