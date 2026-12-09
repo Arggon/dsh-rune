@@ -46,7 +46,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .justify_between()
         .child(
             button(t, "Reconnect runtime", false, false)
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.restart_runtime(tx)),
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.restart_runtime(tx)),
         )
         .child(
             button(t, "Close", true, false).on_press(|app: &mut App| app.overlay = Overlay::None),
@@ -204,13 +204,13 @@ fn settings_general(app: &App, t: &Theme) -> El {
                 )
                 .child(
                     button(t, "Browse…", false, false)
-                        .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                        .on_press(|app: &mut App, tx: &mut rune::Tx| {
                             app.browse_workspace(tx);
                         }),
                 )
                 .child(
                     button(t, "Open", false, false)
-                        .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                        .on_press(|app: &mut App, tx: &mut rune::Tx| {
                             app.open_workspace(tx);
                         }),
                 ),
@@ -292,7 +292,7 @@ fn settings_general(app: &App, t: &Theme) -> El {
             )
             .child(
                 button(t, "Save", false, false)
-                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| {
                         app.save_terminal_settings(tx);
                     }),
             ),
@@ -329,7 +329,7 @@ fn settings_general(app: &App, t: &Theme) -> El {
                     false,
                     false,
                 )
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.install_cli_command(tx)),
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.install_cli_command(tx)),
             ),
     );
     let handler_path = std::env::var_os("HOME")
@@ -364,7 +364,7 @@ fn settings_general(app: &App, t: &Theme) -> El {
                     false,
                     false,
                 )
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.register_deep_links(tx)),
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.register_deep_links(tx)),
             ),
     );
     page = page.child(
@@ -540,7 +540,7 @@ fn settings_permissions(app: &App, t: &Theme) -> El {
         )
         .child(
             button(t, "Prefill /permission", false, false)
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.compose_command("/permission ", tx)),
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.compose_command("/permission ", tx)),
         )
 }
 
@@ -646,7 +646,7 @@ fn settings_config(app: &App, t: &Theme) -> El {
                 )
                 .child(
                     button(t, if configured { "Replace" } else { "Set" }, false, false)
-                        .on_press_tx({
+                        .on_press({
                             let reference = reference.clone();
                             move |app: &mut App, tx: &mut rune::Tx| {
                                 app.open_credential(&reference, tx);
@@ -657,7 +657,7 @@ fn settings_config(app: &App, t: &Theme) -> El {
                 let reference = reference.clone();
                 line = line.child(
                     button(t, "Remove", false, false)
-                        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                             app.remove_credential(&reference, tx);
                         }),
                 );
@@ -743,7 +743,7 @@ fn settings_config(app: &App, t: &Theme) -> El {
             .child(
                 button(t, "Save changes", true, app.settings_busy)
                     .disabled(app.settings_busy)
-                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| {
                         app.save_settings(tx);
                     }),
             ),
@@ -907,7 +907,7 @@ fn settings_account(app: &App, t: &Theme) -> El {
     if let Some(url) = &state.attempt_url {
         let url = url.clone();
         actions = actions
-            .child(button(t, "Open sign-in page", true, false).on_press_tx(
+            .child(button(t, "Open sign-in page", true, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.open_url(&url, tx);
                 },
@@ -927,14 +927,14 @@ fn settings_account(app: &App, t: &Theme) -> El {
         actions = actions
             .child(
                 button(t, "Usage", false, false)
-                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
-                        app.open_url(&usage, tx);
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                        app.open_browser_url(&usage, tx);
                     }),
             )
             .child(
                 button(t, "Top up", false, false)
-                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
-                        app.open_url(&top_up, tx);
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                        app.open_browser_url(&top_up, tx);
                     }),
             )
             .child(
@@ -973,7 +973,7 @@ fn settings_account(app: &App, t: &Theme) -> El {
                 let primary = action.target != "dismiss";
                 row_actions = row_actions.child(
                     button(t, &action.label, primary, false)
-                        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                             app.act_account_notification(&id, &target, tx);
                         }),
                 );
@@ -1085,7 +1085,7 @@ fn settings_runtime(app: &App, t: &Theme) -> El {
             )
             .child(
                 button(t, "Copy report", false, false)
-                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.copy_diagnostics(tx)),
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.copy_diagnostics(tx)),
             ),
     );
     page.child(
@@ -1161,7 +1161,7 @@ fn accent_button(t: &Theme, current: u8, index: u8, color: rune::Color) -> El {
         .label(format!("Accent {index}"))
         .focusable(true)
         .press_on_return()
-        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| app.set_accent(index, tx))
+        .on_press(move |app: &mut App, tx: &mut rune::Tx| app.set_accent(index, tx))
 }
 
 fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
@@ -1185,7 +1185,7 @@ fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
         .label(scheme.label())
         .focusable(true)
         .press_on_return()
-        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             app.scheme = scheme;
             tx.set_color_scheme(match scheme {
                 ColorScheme::Auto => rune::ColorScheme::System,

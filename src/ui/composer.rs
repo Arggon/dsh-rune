@@ -86,7 +86,7 @@ fn command_menu(app: &App, t: &Theme) -> Option<El> {
                 .label(format!("/{}{}", command.name, hint))
                 .focusable(true)
                 .press_on_return()
-                .on_press_tx(move |app: &mut App, tx: &mut Tx| {
+                .on_press(move |app: &mut App, tx: &mut Tx| {
                     app.complete_command(&name, tx);
                 })
                 .child(
@@ -137,7 +137,7 @@ fn reference_menu(app: &App, t: &Theme) -> Option<El> {
                 .label(label.clone())
                 .focusable(true)
                 .press_on_return()
-                .on_press_tx(move |app: &mut App, tx: &mut Tx| {
+                .on_press(move |app: &mut App, tx: &mut Tx| {
                     app.complete_reference(&relative, tx);
                 })
                 .child(text(label).font(FONT_UI_MED).color(t.text))
@@ -202,7 +202,7 @@ fn attachment_chip(app: &App, t: &Theme) -> El {
                 .label("Remove attachment")
                 .focusable(true)
                 .press_on_return()
-                .on_press_tx(|app: &mut App, tx: &mut Tx| app.clear_attachment(tx))
+                .on_press(|app: &mut App, tx: &mut Tx| app.clear_attachment(tx))
                 .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
         )
 }
@@ -300,7 +300,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
             .role("button")
             .label("Stop the turn")
             .focusable(true).press_on_return()
-            .on_press_tx(|app: &mut App, tx: &mut Tx| app.stop(tx))
+            .on_press(|app: &mut App, tx: &mut Tx| app.stop(tx))
             .child(rune::icon(&icons::STOP, 12.0).color(t.on_accent));
     }
     let empty = app.draft.text.trim().is_empty();
@@ -317,7 +317,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
         .label("Send message")
         .focusable(true).press_on_return()
         .disabled(!ready)
-        .on_press_tx(|app: &mut App, tx: &mut Tx| app.send(tx))
+        .on_press(|app: &mut App, tx: &mut Tx| app.send(tx))
         .child(
             rune::icon(&icons::ARROW_UP, 16.0)
                 .color(if ready { t.on_accent } else { t.text_faint }),
@@ -366,7 +366,7 @@ fn failure_banner(t: &Theme, message: &str) -> El {
                 .role("button")
                 .label("Reconnect")
                 .focusable(true).press_on_return()
-                .on_press_tx(|app: &mut App, tx: &mut Tx| app.restart_runtime(tx))
+                .on_press(|app: &mut App, tx: &mut Tx| app.restart_runtime(tx))
                 .child(text("Reconnect").font(FONT_UI_MED).color(t.danger)),
         )
 }

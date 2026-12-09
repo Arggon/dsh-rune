@@ -224,7 +224,7 @@ fn preview(app: &App, t: &Theme) -> El {
             .label("Open file")
             .focusable(true)
             .press_on_return()
-            .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+            .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 app.open_inspector_file(&open_relative, tx);
             })
             .child(text("Open").font(FONT_CAPTION).color(t.text_tertiary)),
@@ -243,7 +243,7 @@ fn preview(app: &App, t: &Theme) -> El {
             .label("Save a copy")
             .focusable(true)
             .press_on_return()
-            .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+            .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 app.save_inspector_file_as(&save_relative, tx);
             })
             .child(text("Save").font(FONT_CAPTION).color(t.text_tertiary)),
@@ -261,7 +261,7 @@ fn preview(app: &App, t: &Theme) -> El {
             .label("Edit file")
             .focusable(true)
             .press_on_return()
-            .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.open_file_editor(tx))
+            .on_press(|app: &mut App, tx: &mut rune::Tx| app.open_file_editor(tx))
             .child(text("Edit").font(FONT_CAPTION).color(t.text_tertiary)),
     );
     let mut body = col()
@@ -765,7 +765,7 @@ fn terminal(app: &App, t: &Theme) -> El {
                         .cursor(Cursor::Pointer)
                         .role("button")
                         .label("Copy terminal screen")
-                        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                             tx.copy(copy_text.clone());
                             app.notify("Copied terminal screen", tx);
                         })
@@ -781,7 +781,7 @@ fn terminal(app: &App, t: &Theme) -> El {
                         .cursor(Cursor::Pointer)
                         .role("button")
                         .label("Paste into terminal")
-                        .on_press_tx(|_app: &mut App, tx: &mut rune::Tx| {
+                        .on_press(|_app: &mut App, tx: &mut rune::Tx| {
                             tx.read_clipboard(|app: &mut App, content: &rune::ClipboardContent, _tx: &mut rune::Tx| {
                                 if let Some(terminal) = app.active_terminal() {
                                     let _ = terminal.write(content.text().as_bytes());

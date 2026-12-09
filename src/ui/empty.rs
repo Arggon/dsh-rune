@@ -35,7 +35,7 @@ pub fn view(app: &App, t: &Theme) -> El {
                 .role("button")
                 .label(prompt)
                 .focusable(true).press_on_return()
-                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     app.draft = TextEdit::new(copy.clone());
                     tx.focus("composer", true);
                 })

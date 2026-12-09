@@ -66,7 +66,7 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
             .truncate(),
     );
     body = body.child(
-        button(t, "Rename session", false, false).on_press_tx(
+        button(t, "Rename session", false, false).on_press(
             move |app: &mut App, tx: &mut rune::Tx| {
                 app.open_rename_session(&rename_id, &rename_title, tx);
             },
@@ -81,7 +81,7 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
     );
     let link_id = id.to_string();
     body = body.child(
-        button(t, "Copy session link", false, false).on_press_tx(
+        button(t, "Copy session link", false, false).on_press(
             move |app: &mut App, tx: &mut rune::Tx| {
                 tx.copy(format!("dsh://session/{link_id}"));
                 app.notify("Copied session link", tx);
@@ -91,7 +91,7 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
     );
     if active {
         body = body.child(
-            button(t, "Fork session", false, false).on_press_tx(
+            button(t, "Fork session", false, false).on_press(
                 |app: &mut App, tx: &mut rune::Tx| {
                     app.fork_session(tx);
                     app.overlay = Overlay::None;
@@ -99,7 +99,7 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
             ),
         );
         body = body.child(
-            button(t, "Export session", false, false).on_press_tx(
+            button(t, "Export session", false, false).on_press(
                 |app: &mut App, tx: &mut rune::Tx| {
                     app.export_session(tx);
                     app.overlay = Overlay::None;
@@ -107,7 +107,7 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
             ),
         );
         body = body.child(
-            button(t, "Export archive", false, false).on_press_tx(
+            button(t, "Export archive", false, false).on_press(
                 |app: &mut App, tx: &mut rune::Tx| {
                     app.export_session_archive(tx);
                     app.overlay = Overlay::None;
@@ -195,7 +195,7 @@ fn edit_queued(app: &App, t: &Theme, _item: &str, layer: &mut Vec<El>) {
         .padding(12.0)
         .justify_between()
         .child(
-            button(t, "Remove", false, false).on_press_tx(
+            button(t, "Remove", false, false).on_press(
                 |app: &mut App, tx: &mut rune::Tx| app.remove_queued(tx),
             ),
         )
@@ -207,7 +207,7 @@ fn edit_queued(app: &App, t: &Theme, _item: &str, layer: &mut Vec<El>) {
                         .on_press(|app: &mut App| app.overlay = Overlay::None),
                 )
                 .child(
-                    button(t, "Save", true, false).on_press_tx(
+                    button(t, "Save", true, false).on_press(
                         |app: &mut App, tx: &mut rune::Tx| app.save_queued_edit(tx),
                     ),
                 ),
@@ -300,7 +300,7 @@ fn confirm_quit(t: &Theme, layer: &mut Vec<El>) {
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Quit", true, false).on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+            button(t, "Quit", true, false).on_press(|app: &mut App, tx: &mut rune::Tx| {
                 app.allow_quit = true;
                 tx.quit();
             }),
@@ -370,7 +370,7 @@ fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) {
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Comment", true, false).on_press_tx(
+            button(t, "Comment", true, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.submit_pr_inline(number, tx);
                 },
@@ -426,7 +426,7 @@ fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, approve: bo
         )
         .child(
             button(t, if approve { "Approve" } else { "Comment" }, true, false)
-                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     app.submit_pr_review(number, approve, tx);
                 }),
         );
@@ -490,7 +490,7 @@ fn pull_diff(app: &App, t: &Theme, layer: &mut Vec<El>) {
                     .cursor(Cursor::Pointer)
                     .role("button")
                     .label("Comment on this line")
-                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                         app.open_pr_inline_at(number, &path, line_number, tx);
                     });
             }
@@ -591,7 +591,7 @@ fn edit_prompt(app: &App, t: &Theme, layer: &mut Vec<El>) {
         )
         .child(
             button(t, "Send on a fork", true, false)
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.submit_prompt_edit(tx)),
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.submit_prompt_edit(tx)),
         );
     Dialog::new("edit-prompt-dialog", "Edit latest prompt")
         .open(true)
@@ -638,7 +638,7 @@ fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &str) {
         )
         .child(
             button(t, "Save", true, false)
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.save_credential(tx)),
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.save_credential(tx)),
         );
     Dialog::new("credential-dialog", &format!("Set {reference}"))
         .open(true)
@@ -695,7 +695,7 @@ fn attach_file(app: &App, t: &Theme, layer: &mut Vec<El>) {
         )
         .child(
             button(t, "Upload", true, false)
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.attach_file(tx)),
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.attach_file(tx)),
         );
     Dialog::new("attach-file-dialog", "Attach file")
         .open(true)
@@ -752,7 +752,7 @@ fn attach_image(app: &App, t: &Theme, layer: &mut Vec<El>) {
         )
         .child(
             button(t, "Attach", true, false)
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.attach_image(tx)),
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.attach_image(tx)),
         );
     Dialog::new("attach-image-dialog", "Attach image")
         .open(true)
@@ -920,7 +920,7 @@ fn rename_workspace(app: &App, t: &Theme, _id: &str, layer: &mut Vec<El>) {
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Rename", true, false).on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+            button(t, "Rename", true, false).on_press(|app: &mut App, tx: &mut rune::Tx| {
                 app.save_workspace_rename(tx);
             }),
         );
@@ -976,7 +976,7 @@ fn rename_session(app: &App, t: &Theme, _id: &str, layer: &mut Vec<El>) {
         )
         .child(
             button(t, "Rename", true, false)
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                .on_press(|app: &mut App, tx: &mut rune::Tx| {
                     app.save_rename_session(tx);
                 }),
         );
@@ -1037,7 +1037,7 @@ fn file_editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Save", true, false).on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+            button(t, "Save", true, false).on_press(|app: &mut App, tx: &mut rune::Tx| {
                 app.save_file_editor(tx);
             }),
         );
@@ -1138,7 +1138,7 @@ fn connector_auth(app: &App, t: &Theme, layer: &mut Vec<El>) {
     if auth.url.is_some() {
         footer = footer.child(
             button(t, "Open browser", true, false)
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                .on_press(|app: &mut App, tx: &mut rune::Tx| {
                     app.open_connector_auth_url(tx);
                 }),
         );
@@ -1428,7 +1428,7 @@ fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
                     .label(label.clone())
                     .focusable(true)
                     .press_on_return()
-                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                         app.apply_route(provider.clone(), model_for_click.clone(), effort.clone(), tx);
                     })
                     .child(
@@ -1473,7 +1473,7 @@ fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
                         .label(format!("Reasoning {effort}"))
                         .focusable(true)
                         .press_on_return()
-                        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                             let provider = app.config.provider.clone();
                             let model = app.config.model.clone();
                             app.apply_route(provider, model, Some(value.clone()), tx);
@@ -1565,7 +1565,7 @@ fn install_plugin(
         .child(
             button(t, if add { "Install" } else { "Remove" }, true, package.is_empty())
                 .disabled(package.is_empty())
-                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     let package = app.plugin_field.text.trim().to_string();
                     app.change_plugin(action, package, tx);
                 }),
@@ -1718,7 +1718,7 @@ fn action_row(
         .label(label.to_string())
         .focusable(true)
         .press_on_return()
-        .on_press_tx(action)
+        .on_press(action)
         .child(
             row()
                 .size(26.0, 26.0)

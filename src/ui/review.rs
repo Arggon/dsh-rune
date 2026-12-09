@@ -87,7 +87,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .child(
             if app.review_tab == ReviewTab::PullRequests {
                 button(t, "GitHub sign-in", false, false)
-                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.github_sign_in(tx))
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.github_sign_in(tx))
             } else {
                 el()
             },
@@ -198,13 +198,13 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         );
         let diff_number = pr.number;
         header = header.child(
-            button(t, "Diff", false, false).on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+            button(t, "Diff", false, false).on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 app.open_pull_diff(diff_number, tx);
             }),
         );
         let approve_number = pr.number;
         header = header.child(
-            button(t, "Approve", false, false).on_press_tx(
+            button(t, "Approve", false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.open_pr_review(approve_number, true, tx);
                 },
@@ -212,7 +212,7 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         );
         let comment_number = pr.number;
         header = header.child(
-            button(t, "Comment", false, false).on_press_tx(
+            button(t, "Comment", false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.open_pr_review(comment_number, false, tx);
                 },
@@ -220,7 +220,7 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         );
         let inline_number = pr.number;
         header = header.child(
-            button(t, "Inline", false, false).on_press_tx(
+            button(t, "Inline", false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.open_pr_inline(inline_number, tx);
                 },

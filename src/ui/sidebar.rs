@@ -154,6 +154,14 @@ pub fn view(app: &App, t: &Theme) -> El {
             &icons::GRADUATION_CAP,
             "Skills",
             app.skills.as_ref().map(Vec::len),
+        ))
+        .child(nav_row(
+            app,
+            t,
+            View::Browser,
+            &icons::WINDOW_ANALYTICS,
+            "Browser",
+            app.browser.as_ref().map(|browser| browser.tabs().len()),
         ));
 
     let footer = col()
@@ -208,13 +216,16 @@ fn nav_row(
         .label(label.to_string())
         .focusable(true)
         .press_on_return()
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             app.view = view;
             if view == View::Skills {
                 app.request_skills();
             }
             if view == View::Discover {
                 app.request_market_indexes();
+            }
+            if view == View::Browser {
+                app.open_browser(tx);
             }
         });
     if active {

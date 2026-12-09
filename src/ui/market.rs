@@ -103,7 +103,7 @@ fn index_rows(app: &App, t: &Theme, indexes: &[crate::market::MarketIndex]) -> E
             let remove_url = index.url.clone();
             row_el = row_el.child(
                 button(t, "Remove", false, false)
-                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                         app.remove_market_index(&remove_url, tx);
                     }),
             );
@@ -136,7 +136,7 @@ fn add_index_row(app: &App, t: &Theme) -> El {
         .child(input)
         .child(
             button(t, "Add index", false, false)
-                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.add_market_index(tx)),
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.add_market_index(tx)),
         )
 }
 
@@ -212,7 +212,7 @@ fn entry_row(t: &Theme, entry: &crate::market::MarketEntry) -> El {
         let detail_version = version.clone();
         header = header.child(
             button(t, "Details", false, false)
-                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     app.open_market_detail(&detail_name, &detail_version, tx);
                 }),
         );
@@ -223,7 +223,7 @@ fn entry_row(t: &Theme, entry: &crate::market::MarketEntry) -> El {
             let spec = spec.clone();
             header = header.child(
                 button(t, "Install", false, false)
-                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                         app.install_market_entry(&spec, tx);
                     }),
             );

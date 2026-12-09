@@ -43,6 +43,9 @@ fn setup(app: &mut App, waker: Waker) {
     if !entry::is_headless_run() {
         app.start_runtime();
         app.start_history();
+        if let Some(url) = std::env::var_os("DSH_RUNE_BROWSER_URL") {
+            app.open_browser_at(&url.to_string_lossy());
+        }
         if let Some(link) = entry::launch_link() {
             app.open_deep_link(&link);
         }

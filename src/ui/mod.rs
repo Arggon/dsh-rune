@@ -1,6 +1,7 @@
 //! Views for the DSH Rune shell.
 
 pub mod automation;
+pub mod browser;
 pub mod composer;
 pub mod dialogs;
 pub mod empty;

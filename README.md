@@ -86,6 +86,10 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- |
 | ![Action card recommending a plugin](docs/action-card.png) | ![Markdown table, highlighted code, and Copy code](docs/markdown.png) |
 
+| Embedded browser |
+| --- |
+| ![Embedded Chromium pane showing Example Domain](docs/browser.png) |
+
 | About DSH Rune |
 | --- |
 | ![About panel with version and runtime paths](docs/about.png) |
@@ -189,6 +193,13 @@ This is a community client, not an official DeepSeek product. See
   timeline reports and goals, a searchable session event log, and an environment card with git facts,
   subagents that open their child session in a new window, team tasks, and background jobs.
 - **Copy.** Replies and each fenced code block have their own Copy action.
+- **Browser.** The embedded Chromium pane opens arbitrary HTTP(S) URLs with a tab bar, address
+  field, back/forward/reload, and Copy-free page input. Usage and top-up links open here instead
+  of the system browser. **Host UI** opens the configured Web client, so plugin-built pages and
+  remote or Liveshare viewer URLs render in the same pane; set `DSH_WEB_URL` for a non-default
+  Host URL. The engine is the on-demand OpenCode Browser Engine sidecar: set
+  `OPENCODE_BROWSER_ENGINE_BIN` in a debug build, or compile with
+  `OPENCODE_BROWSER_ENGINE_SOURCE` and `OPENCODE_BROWSER_ENGINE_TRUST`.
 - **Drafts.** Unsent composer text is saved per session and restored after switching,
   opening another window, or restarting.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,

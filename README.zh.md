@@ -83,6 +83,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- | --- |
 | ![推荐插件的 action card](docs/action-card.png) | ![Markdown 表格、高亮代码与 Copy code](docs/markdown.png) |
 
+| 内嵌浏览器 |
+| --- |
+| ![显示 Example Domain 的内嵌 Chromium 面板](docs/browser.png) |
+
 | 关于 DSH Rune |
 | --- |
 | ![显示版本与运行时路径的 About 面板](docs/about.png) |
@@ -171,6 +175,11 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   图片预览）、时间线报告与
   目标、可搜索的会话事件日志，以及包含 Git 信息、子代理（点击会在新窗口打开子会话）、团队任务和后台作业的环境卡片。
 - **复制。** 回复与每个围栏代码块都有独立 Copy 操作。
+- **浏览器。** 内嵌 Chromium 面板可打开任意 HTTP(S) URL，带标签栏、地址栏、后退/前进/刷新和页面输入。
+  Usage 与 Top up 链接在面板内打开。**Host UI** 打开配置的 Web 客户端，因此插件页面与远程或
+  Liveshare 查看器 URL 会在同一面板内渲染；非默认 Host URL 用 `DSH_WEB_URL` 指定。引擎是按需的
+  OpenCode Browser Engine sidecar：调试构建设置 `OPENCODE_BROWSER_ENGINE_BIN`，或使用
+  `OPENCODE_BROWSER_ENGINE_SOURCE` 与 `OPENCODE_BROWSER_ENGINE_TRUST` 编译。
 - **草稿。** 未发送的输入按会话保存，在切换会话、打开另一个窗口或重启后恢复。
 - **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
   Compact、Permission、Attach image、Attach file 与 Settings。Goal 与 Permission 会预填

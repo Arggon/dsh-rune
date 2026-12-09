@@ -100,7 +100,7 @@ pub fn action_tx(
         .label(label.to_string())
         .focusable(true)
         .press_on_return()
-        .on_press_tx(on_press)
+        .on_press(on_press)
         .child(rune::icon(icon, 14.0).color(t.text_tertiary))
         .child(text(label.to_string()).font(FONT_UI).color(t.text_secondary))
 }

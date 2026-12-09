@@ -23,7 +23,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 7 | Session pinning and grouping | Yes | Yes | Yes | — |
 | 8 | Unread and activity state dots | Yes | Yes | Partial | S1 |
 | 9 | Session export or archive download | Yes | Yes | Yes | — |
-| 10 | Share or public deployment link | Yes | Yes | No | S9 |
+| 10 | Share or public deployment link | Yes | Yes | Partial | S9 |
 | 11 | Live prompt streaming | Yes | Yes | Partial | S2 |
 | 12 | Markdown, tables, and syntax highlighting | Yes | Yes | Yes | S2 |
 | 13 | Code block copy and message copy | Yes | Yes | Yes | S2 |
@@ -80,7 +80,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 59 | Floating session panel | Yes | Yes | Yes | W5 |
 | 60 | Split and dock layout customization | Yes | Yes | No | W5 |
 | 61 | Embedded document preview sidebar | Yes | Yes | Yes | W2 |
-| 62 | Browser tabs | Yes | Yes | No | W6 |
+| 62 | Browser tabs | Yes | Yes | Yes | W6 |
 | 63 | Left-session tree grouping | Yes | Yes | Yes | S1 |
 | 64 | Keyboard shortcut customization | Yes | Yes | No | W7 |
 
@@ -105,7 +105,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 79 | Plugin versions and update checks | Yes | Yes | Yes | — |
 | 80 | Plugin market discovery | Yes | Yes | Yes | — |
 | 81 | Plugin recommendations | Yes | Yes | Partial | P2 |
-| 82 | Plugin-built pages and custom UI | Yes | Yes | No | P3 |
+| 82 | Plugin-built pages and custom UI | Yes | Yes | Partial | P3 |
 | 83 | Connector catalog and official connectors | Yes | Yes | No | P4 |
 | 84 | Custom connector add/edit/remove | Yes | Yes | Partial | P4 |
 | 85 | Connector accounts | Yes | Yes | Yes | — |
@@ -143,7 +143,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 107 | Auto-update install and restart | n/a | Yes | No | D1 |
 | 108 | CLI command install and repair | n/a | Yes | Yes | D2 |
 | 109 | Deep links (`dsh://`) | n/a | Yes | Yes | — |
-| 110 | Embedded Platform browser | n/a | Yes | No | D3 |
+| 110 | Embedded Platform browser | n/a | Yes | Yes | D3 |
 | 111 | Microphone access | n/a | Yes | No | D3 |
 | 112 | DevTools and diagnostics | n/a | Yes | Partial | D2 |
 | 113 | System tray and OS notifications | n/a | Yes | Yes | — |
@@ -154,7 +154,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | # | Feature | Web | Desktop | Rune | Wave |
 | --- | --- | --- | --- | --- | --- |
 | 115 | Product analytics | Yes | Yes | No | X1 |
-| 116 | Remote connection and access | Yes | Yes | No | X1 |
+| 116 | Remote connection and access | Yes | Yes | Partial | X1 |
 | 117 | Accessibility and focus semantics | Yes | Yes | Partial | X2 |
 | 118 | Full keyboard navigation | Yes | Yes | Partial | X2 |
 | 119 | Session lock and multi-client coordination | Yes | Yes | Partial | X2 |

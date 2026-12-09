@@ -63,7 +63,7 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
                     .label("Retry failed generation")
                     .focusable(true)
                     .press_on_return()
-                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.retry_turn(tx))
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.retry_turn(tx))
                     .child(text("Retry").font(FONT_CAPTION).color(t.text_secondary)),
             ),
         );
@@ -83,7 +83,7 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
                 .label("Edit this prompt")
                 .focusable(true)
                 .press_on_return()
-                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     app.edit_prompt_at(position, tx);
                 })
                 .child(text("Edit prompt").font(FONT_CAPTION).color(t.text_secondary)),
@@ -102,7 +102,7 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
                 .label("Regenerate this turn")
                 .focusable(true)
                 .press_on_return()
-                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     app.regenerate_turn_at(position, tx);
                 })
                 .child(text("Regenerate").font(FONT_CAPTION).color(t.text_secondary)),
@@ -245,7 +245,7 @@ fn assistant_block(
                         .label("Copy reply")
                         .focusable(true)
                         .press_on_return()
-                        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                             tx.copy(copy.clone());
                             app.notify("Copied reply", tx);
                         })
@@ -298,7 +298,7 @@ fn code_copy_frames(prose: String, t: &Theme) -> El {
                                 .label("Copy code")
                                 .focusable(true)
                                 .press_on_return()
-                                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                                     tx.copy(source.clone());
                                     app.notify("Copied code", tx);
                                 })
@@ -354,7 +354,7 @@ fn action_card(
     {
         let id = card_id.to_string();
         actions = actions.child(
-            button(t, "Approve install", false, false).on_press_tx(
+            button(t, "Approve install", false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.act_action_card(&id, "approve", tx);
                 },
@@ -364,7 +364,7 @@ fn action_card(
     if card.action == "enable_official_plugin" {
         let id = card_id.to_string();
         actions = actions.child(
-            button(t, "Enable plugin", false, false).on_press_tx(
+            button(t, "Enable plugin", false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.act_action_card(&id, "enable", tx);
                 },
@@ -373,7 +373,7 @@ fn action_card(
     }
     let id = card_id.to_string();
     actions = actions.child(
-        button(t, "Dismiss", false, false).on_press_tx(
+        button(t, "Dismiss", false, false).on_press(
             move |app: &mut App, tx: &mut rune::Tx| {
                 app.act_action_card(&id, "dismiss", tx);
             },
@@ -406,7 +406,7 @@ fn feedback_button(app: &App, t: &Theme, key: &str, message_id: &str, rating: &s
         .label(label)
         .focusable(true)
         .press_on_return()
-        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             app.rate_message(&id, &rating, tx);
         })
         .child(
@@ -432,7 +432,7 @@ fn thought_row(t: &Theme, key: &str, turn: &Turn, open: bool) -> El {
         .role("button")
         .label(if open { "Hide reasoning" } else { "Show reasoning" })
         .focusable(true).press_on_return()
-        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             app.toggle(toggle.clone());
             tx.instant();
         })
@@ -482,7 +482,7 @@ fn tool_card(
         .role("button")
         .label(format!("{name} {status_label}"))
         .focusable(true).press_on_return()
-        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             app.toggle(toggle_id.clone());
             tx.instant();
         })
@@ -608,7 +608,7 @@ fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     .label("Edit queued prompt")
                     .focusable(true)
                     .press_on_return()
-                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.open_edit_queued(tx))
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.open_edit_queued(tx))
                     .child(text("Edit").font(FONT_CAPTION).color(t.text_faint)),
             )
             .child(
@@ -623,7 +623,7 @@ fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     .label("Steer the running turn")
                     .focusable(true)
                     .press_on_return()
-                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.steer_queued(tx))
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.steer_queued(tx))
                     .child(text("Steer").font(FONT_CAPTION).color(t.text_faint)),
             )
             .child(
@@ -638,7 +638,7 @@ fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     .label("Remove queued prompt")
                     .focusable(true)
                     .press_on_return()
-                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.remove_queued(tx))
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.remove_queued(tx))
                     .child(text("Remove").font(FONT_CAPTION).color(t.text_faint)),
             );
     }

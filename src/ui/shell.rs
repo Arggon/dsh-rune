@@ -5,15 +5,15 @@ use rune::{Cursor, El, Phase, col, el, row, text};
 use crate::app::{App, SessionTab, View};
 use crate::theme::{PAGE_GUTTER, RADIUS_XL, Theme};
 use crate::ui::{
-    automation, composer, dialogs, empty, header, inspector, plugins, review, session_tabs,
+    automation, browser, composer, dialogs, empty, header, inspector, plugins, review, session_tabs,
     sidebar, skills, statistics, timeline, trajectory, workspaces,
 };
 
 /// Build the root view for `app`.
-pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool) -> El {
+pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) -> El {
     let compact = width < 760.0;
     let inspector_fits = width >= 1_100.0;
-    let content = content_card(app, t, show_sidebar, compact, inspector_fits);
+    let content = content_card(app, t, show_sidebar, compact, inspector_fits, scale);
     let mut page = row().key("app-root").w_full().h_full().fill(t.page).padding(PAGE_GUTTER);
     if show_sidebar {
         page = page.child(sidebar::view(app, t));
@@ -31,6 +31,7 @@ fn content_card(
     show_sidebar: bool,
     compact: bool,
     inspector_fits: bool,
+    scale: f32,
 ) -> El {
     let inner = match app.view {
         View::Session => session_card(app, t, show_sidebar, compact, inspector_fits),
@@ -40,6 +41,7 @@ fn content_card(
         View::Discover => super::market::view(app, t),
         View::Skills => skills::view(app, t),
         View::Review => review::view(app, t),
+        View::Browser => browser::view(app, t, scale),
     };
     col()
         .key("content-card")
