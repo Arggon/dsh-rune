@@ -397,6 +397,17 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.overlay = Overlay::PullDiff;
             app.phase = RuntimePhase::Idle;
         }),
+        ("pr-review", |app| {
+            app.session = fixtures::chat();
+            app.view = View::Review;
+            app.review_tab = crate::app::ReviewTab::PullRequests;
+            app.pull_requests = Some(fixtures::pull_requests());
+            app.pr_review_body = rune::TextEdit::new(
+                "The reconnect guard looks correct; please add a cancellation test.",
+            );
+            app.overlay = Overlay::PrReview { number: 412, approve: false };
+            app.phase = RuntimePhase::Idle;
+        }),
         ("failed-turn", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.first_mut() {

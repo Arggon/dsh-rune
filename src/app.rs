@@ -323,6 +323,13 @@ pub enum Overlay {
     MarketDetail,
     /// One pull request's unified diff.
     PullDiff,
+    /// Submit an approve or comment review for one pull request.
+    PrReview {
+        /// Pull request number.
+        number: u64,
+        /// Whether this is an approval.
+        approve: bool,
+    },
     /// Edit one queued prompt.
     EditQueued {
         /// Queued message identity.
@@ -483,6 +490,11 @@ pub struct App {
     /// Diff-load error.
     pub pr_diff_error: Option<String>,
     pr_diff_rx: Option<mpsc::Receiver<Result<String, String>>>,
+    /// Comment draft for a PR review.
+    pub pr_review_body: TextEdit,
+    /// Whether a PR review submission is running.
+    pub pr_review_busy: bool,
+    pr_review_rx: Option<mpsc::Receiver<Result<(), String>>>,
     /// Sessions opened earlier in this process.
     pub saved: Vec<Session>,
     /// Composer buffer.
@@ -784,6 +796,9 @@ impl Default for App {
             pr_diff: None,
             pr_diff_error: None,
             pr_diff_rx: None,
+            pr_review_body: TextEdit::new(""),
+            pr_review_busy: false,
+            pr_review_rx: None,
             saved: Vec::new(),
             draft: TextEdit::new(""),
             scheme: ColorScheme::Auto,
@@ -1820,6 +1835,64 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 wake();
             });
         self.notify(format!("Loading diff for #{number}…"), tx);
+    }
+
+    /// Open the approve or comment review dialog for one pull request.
+    pub fn open_pr_review(&mut self, number: u64, approve: bool, tx: &mut Tx) {
+        self.pr_review_body = TextEdit::new("");
+        self.overlay = Overlay::PrReview { number, approve };
+        if !approve {
+            tx.focus("pr-review-body", true);
+        }
+    }
+
+    /// Submit the pending PR review with `gh pr review`.
+    pub fn submit_pr_review(&mut self, number: u64, approve: bool, tx: &mut Tx) {
+        if self.pr_review_busy || self.pr_review_rx.is_some() {
+            return;
+        }
+        let body = self.pr_review_body.text.trim().to_string();
+        if !approve && body.is_empty() {
+            self.notify("Enter a review comment", tx);
+            return;
+        }
+        let (tx_channel, rx) = mpsc::channel();
+        self.pr_review_rx = Some(rx);
+        self.pr_review_busy = true;
+        self.overlay = Overlay::None;
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        let repo = self.config.repo_root.clone();
+        let _ = std::thread::Builder::new()
+            .name("dsh-pr-review".into())
+            .spawn(move || {
+                let mut command = std::process::Command::new("gh");
+                command.args(["pr", "review", &number.to_string()]);
+                if approve {
+                    command.arg("--approve");
+                } else {
+                    command.args(["--comment", "--body", &body]);
+                }
+                let result = match command.current_dir(&repo).output() {
+                    Ok(output) if output.status.success() => Ok(()),
+                    Ok(output) => {
+                        let stderr = String::from_utf8_lossy(&output.stderr);
+                        Err(stderr.trim().to_string())
+                    }
+                    Err(error) => Err(format!("cannot run gh: {error}")),
+                };
+                let _ = tx_channel.send(result);
+                wake();
+            });
+        self.notify(
+            if approve {
+                format!("Approving #{number}…")
+            } else {
+                format!("Commenting on #{number}…")
+            },
+            tx,
+        );
     }
 
     /// Open a pull request in the desktop browser.
@@ -3168,6 +3241,20 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                         self.pr_diff_error = Some(error);
                         self.overlay = Overlay::None;
                     }
+                }
+                changed = true;
+            }
+        }
+        if let Some(rx) = &self.pr_review_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.pr_review_rx = None;
+                self.pr_review_busy = false;
+                match result {
+                    Ok(()) => {
+                        self.notify("Pull-request review submitted", tx);
+                        self.load_pull_requests();
+                    }
+                    Err(error) => self.notify(format!("PR review · {error}"), tx),
                 }
                 changed = true;
             }

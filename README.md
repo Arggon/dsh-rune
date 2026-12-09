@@ -98,6 +98,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Unified diff for one pull request](docs/pull-diff.png) |
 
+| Pull request review |
+| --- |
+| ![Comment review for one pull request](docs/pr-review.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -144,8 +148,9 @@ This is a community client, not an official DeepSeek product. See
 - **Review.** Write, edit, and apply-patch results carry their applied hunks; the review pane
   collects them per file and renders added, removed, and context lines. The Pull requests tab
   runs `gh pr list` in the repository, shows draft/review state, opens a PR in the browser,
-  loads its unified diff through `gh pr diff`, starts `gh auth login` in a terminal tab for
-  GitHub sign-in, or starts a session asking the agent to review it.
+  loads its unified diff through `gh pr diff`, submits an approve or comment review through
+  `gh pr review`, starts `gh auth login` in a terminal tab for GitHub sign-in, or starts a session
+  asking the agent to review it.
 - **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The
   trajectory derives turns, steps, tool calls, durations, and token usage from the persisted
   event stream; statistics aggregate wall time, tool time, cache reads, and output speed.

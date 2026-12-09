@@ -42,6 +42,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::EditPrompt => edit_prompt(app, t, layer),
         Overlay::MarketDetail => market_detail(app, t, layer),
         Overlay::PullDiff => pull_diff(app, t, layer),
+        Overlay::PrReview { number, approve } => pr_review(app, t, layer, *number, *approve),
         Overlay::EditQueued { item } => edit_queued(app, t, item, layer),
     }
 }
@@ -298,6 +299,68 @@ fn confirm_quit(t: &Theme, layer: &mut Vec<El>) {
 
 
 
+
+
+fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, approve: bool) {
+    let body = if approve {
+        col().w_full().padding(20.0).child(
+            text(format!("Approve pull request #{number}?"))
+                .font(FONT_SMALL)
+                .color(t.text)
+                .wrap(),
+        )
+    } else {
+        col()
+            .w_full()
+            .padding(20.0)
+            .gap(8.0)
+            .child(
+                text(format!("Review comment for #{number}"))
+                    .font(FONT_SMALL)
+                    .color(t.text_faint),
+            )
+            .child(
+                rune::text_input(&app.pr_review_body, FONT_UI)
+                    .key("pr-review-body")
+                    .w_full()
+                    .min_h(120.0)
+                    .wrap()
+                    .placeholder("Leave a review comment", t.text_faint),
+            )
+    };
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, if approve { "Approve" } else { "Comment" }, true, false)
+                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.submit_pr_review(number, approve, tx);
+                }),
+        );
+    Dialog::new(
+        "pr-review-dialog",
+        if approve {
+            "Approve pull request"
+        } else {
+            "Comment on pull request"
+        },
+    )
+    .open(true)
+    .modal(true)
+    .width(560.0)
+    .fit()
+    .close_button(false)
+    .on_close(|app: &mut App| app.overlay = Overlay::None)
+    .child(body)
+    .footer(footer)
+    .build(t.kit(), layer);
+}
 
 fn pull_diff(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let number = app.pr_diff_number.unwrap_or_default();
