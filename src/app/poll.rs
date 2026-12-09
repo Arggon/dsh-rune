@@ -43,6 +43,9 @@ impl App {
         for event in events {
             changed |= self.handle_bridge(event, tx);
         }
+        if changed {
+            self.request_card_details();
+        }
         let mut history = Vec::new();
         if let Some(rx) = &self.history_rx {
             while let Ok(event) = rx.try_recv() {

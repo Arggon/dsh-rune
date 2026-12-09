@@ -527,7 +527,7 @@ impl App {
             self.notify("The runtime is not ready yet", tx);
             return;
         };
-        let request = bridge.action_card_act(&self.session.id, card_id, verb);
+        let request = bridge.action_card_act(&self.session.id, card_id, verb, None);
         self.action_card_request = Some((request, card_id.to_string(), verb.to_string()));
         self.notify(
             if verb == "enable" {

@@ -16,6 +16,7 @@ pub struct App {
     /// Active transcript.
     pub session: Session,
     pub(super) action_card_request: Option<(u64, String, String)>,
+    pub(super) card_describe_requests: std::collections::BTreeMap<u64, String>,
     /// Width of the inspector dock in points.
     pub inspector_width: f32,
     /// Set once the user confirms quitting with active work.
@@ -372,6 +373,12 @@ pub struct App {
     pub commands: Vec<crate::host_state::CommandInfo>,
     /// Message feedback for the current session.
     pub feedback: BTreeMap<String, crate::host_state::FeedbackItem>,
+    /// Catalog details cached per plugin-recommendation card id.
+    pub card_details: std::collections::BTreeMap<String, crate::host_state::RecommendationDetails>,
+    /// Slot chosen on a personalized-page card, keyed by card id.
+    pub page_card_slots: std::collections::BTreeMap<String, String>,
+    /// Shared custom-placement text for the personalized-page card being composed.
+    pub page_custom_location: TextEdit,
     /// Host skill inventory.
     pub skills: Option<Vec<crate::host_state::SkillInfo>>,
     /// Skills tab search query.
@@ -469,6 +476,7 @@ impl Default for App {
             draft_owner: String::new(),
             draft_seen: String::new(),
             action_card_request: None,
+            card_describe_requests: std::collections::BTreeMap::new(),
             review_tab: ReviewTab::Changes,
             pull_requests: None,
             prs_busy: false,
@@ -659,6 +667,9 @@ impl Default for App {
             account_notifications: Vec::new(),
             commands: Vec::new(),
             feedback: BTreeMap::new(),
+            card_details: std::collections::BTreeMap::new(),
+            page_card_slots: std::collections::BTreeMap::new(),
+            page_custom_location: TextEdit::new(""),
             skills: None,
             skill_query: TextEdit::new(""),
             plugins_request: None,

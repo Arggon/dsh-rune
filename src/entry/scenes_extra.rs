@@ -60,4 +60,40 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.view = View::Automation;
             app.phase = RuntimePhase::Idle;
         }),
+        ("action-card-catalog", |app| {
+            app.session = fixtures::chat();
+            if let Some(turn) = app.session.turns.last_mut() {
+                turn.items.push(crate::model::Item::Assistant {
+                    id: "assistant-card-1".into(),
+                    text: "A connector worth enabling:\n\n```action-card\n{\"action\":\"enable_official_plugin\",\"title\":\"Linear issues\",\"brief\":\"Browse and triage Linear issues from this session.\",\"details\":{\"name\":\"@deepseek-ai/dsh-linear\"}}\n```".into(),
+                    reasoning: None, interrupted: false, at_ms: 1,
+                });
+                turn.items.push(crate::model::Item::Assistant {
+                    id: "assistant-card-2".into(),
+                    text: "```action-card\n{\"action\":\"enable_official_plugin\",\"title\":\"Feishu\",\"brief\":\"Use Feishu documents in conversations.\",\"details\":{\"name\":\"@deepseek-ai/dsh-feishu\"}}\n```".into(),
+                    reasoning: None, interrupted: false, at_ms: 2,
+                });
+                turn.items.push(crate::model::Item::Assistant {
+                    id: "assistant-card-3".into(),
+                    text: "```action-card\n{\"action\":\"create_personalized_page\",\"title\":\"Counter\",\"brief\":\"Keep count of open pull requests.\",\"details\":{\"slot\":\"page\"}}\n```".into(),
+                    reasoning: None, interrupted: false, at_ms: 3,
+                });
+            }
+            app.card_details.insert("assistant-card-1".into(), crate::host_state::RecommendationDetails::Available {
+                title: "Linear".into(),
+                description: "Browse and triage Linear issues from this session.".into(),
+                enabled: false, connector: true,
+            });
+            app.card_details.insert("assistant-card-2".into(), crate::host_state::RecommendationDetails::Installable {
+                title: "Feishu".into(),
+                description: "Use Feishu documents, messages, and other authorized features in conversations.".into(),
+            });
+            app.session.card_decisions.insert("assistant-card-1".into(), crate::model::session::CardDecision {
+                phase: "failed".into(),
+                error: Some("build-blocked".into()),
+                pending_builds: vec!["esbuild".into(), "unrs-resolver".into()],
+                ..Default::default()
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
 ];

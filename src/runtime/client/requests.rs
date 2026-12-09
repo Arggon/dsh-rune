@@ -61,16 +61,30 @@ impl Bridge {
         id
     }
 
-    /// Act on one action card.
-    pub fn action_card_act(&self, session_id: &str, card_id: &str, verb: &str) -> u64 {
+    /// Act on one action card, optionally carrying the card-kind payload.
+    pub fn action_card_act(&self, session_id: &str, card_id: &str, verb: &str, payload: Option<Value>) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let mut params = json!({
+            "sessionId": session_id,
+            "cardId": card_id,
+            "verb": verb,
+        });
+        if let Some(payload) = payload {
+            params["payload"] = payload;
+        }
+        self.send(id, "action-cards/act", params);
+        id
+    }
+
+    /// Read catalog details for one plugin-recommendation card.
+    pub fn action_card_describe(&self, session_id: &str, card_id: &str) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         self.send(
             id,
-            "action-cards/act",
+            "action-cards/describe",
             json!({
                 "sessionId": session_id,
                 "cardId": card_id,
-                "verb": verb,
             }),
         );
         id

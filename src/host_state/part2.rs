@@ -27,6 +27,68 @@ pub fn parse_schedule_create(value: &Value) -> Result<SdkScheduleTask, String> {
     schedule_row(task).ok_or_else(|| "schedule/create task has no id".to_string())
 }
 
+/// One localized-text value projected to a display string (en, else any).
+pub(crate) fn localized_text(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Object(map)) => map
+            .get("en")
+            .and_then(Value::as_str)
+            .or_else(|| map.values().find_map(Value::as_str))
+            .unwrap_or_default()
+            .to_string(),
+        _ => String::new(),
+    }
+}
+
+/// Catalog details for one plugin-recommendation card (`action-cards/describe`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RecommendationDetails {
+    /// An eligible catalog plugin or an installed official connector.
+    Available {
+        /// Catalog title.
+        title: String,
+        /// Catalog description.
+        description: String,
+        /// Whether the plugin is currently selected.
+        enabled: bool,
+        /// Whether this is an official connector.
+        connector: bool,
+    },
+    /// An official connector the profile does not hold yet.
+    Installable {
+        /// Connector catalog title.
+        title: String,
+        /// Connector catalog description.
+        description: String,
+    },
+    /// No catalog text is available for this card.
+    Refused {
+        /// Coded refusal reason from the Host.
+        reason: String,
+    },
+}
+
+/// Parse the `action-cards/describe` result.
+pub fn parse_recommendation_details(value: &Value) -> Result<RecommendationDetails, String> {
+    match value.get("status").and_then(Value::as_str) {
+        Some("available") => Ok(RecommendationDetails::Available {
+            title: localized_text(value.get("title")),
+            description: localized_text(value.get("description")),
+            enabled: value.get("enabled").and_then(Value::as_bool).unwrap_or(false),
+            connector: value.get("connector").and_then(Value::as_bool).unwrap_or(false),
+        }),
+        Some("installable") => Ok(RecommendationDetails::Installable {
+            title: localized_text(value.get("title")),
+            description: localized_text(value.get("description")),
+        }),
+        Some("refused") => Ok(RecommendationDetails::Refused {
+            reason: value.get("reason").and_then(Value::as_str).unwrap_or("unavailable").to_string(),
+        }),
+        other => Err(format!("action-cards/describe returned unknown status {other:?}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +103,25 @@ mod tests {
         assert_eq!(task.kind, "daily");
         assert_eq!(task.target.as_deref(), Some("new_once"));
         assert!(parse_schedule_create(&json!({})).is_err());
+    }
+
+    #[test]
+    fn parses_recommendation_details_statuses() {
+        let available = json!({"status": "available", "title": {"en": "Linear", "zh": "X"}, "description": "Issues", "enabled": true, "connector": true});
+        assert_eq!(
+            parse_recommendation_details(&available).unwrap(),
+            RecommendationDetails::Available { title: "Linear".into(), description: "Issues".into(), enabled: true, connector: true }
+        );
+        let installable = json!({"status": "installable", "title": "Feishu", "description": {"zh": "Docs"}});
+        assert_eq!(
+            parse_recommendation_details(&installable).unwrap(),
+            RecommendationDetails::Installable { title: "Feishu".into(), description: "Docs".into() }
+        );
+        let refused = json!({"status": "refused", "reason": "unavailable"});
+        assert_eq!(
+            parse_recommendation_details(&refused).unwrap(),
+            RecommendationDetails::Refused { reason: "unavailable".into() }
+        );
+        assert!(parse_recommendation_details(&json!({"status": "weird"})).is_err());
     }
 }

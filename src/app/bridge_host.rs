@@ -418,6 +418,19 @@ impl App {
             }
             return Ok(true);
         }
+        if let Some(card_id) = self.card_describe_requests.remove(&id) {
+            let details = match result {
+                Ok(value) => crate::host_state::parse_recommendation_details(&value)
+                    .unwrap_or(crate::host_state::RecommendationDetails::Refused {
+                        reason: "unavailable".to_string(),
+                    }),
+                Err(_) => crate::host_state::RecommendationDetails::Refused {
+                    reason: "unavailable".to_string(),
+                },
+            };
+            self.card_details.insert(card_id, details);
+            return Ok(true);
+        }
         if Some(id) == self.schedule_create_request {
             self.schedule_create_request = None;
             match result {
@@ -492,5 +505,53 @@ impl App {
             return Ok(true);
         }
         Err(result)
+    }
+}
+
+impl App {
+    /// Act on one action card carrying a card-kind payload (personalized pages).
+    pub fn act_action_card_payload(&mut self, card_id: &str, verb: &str, payload: Option<Value>, tx: &mut Tx) {
+        if self.action_card_request.is_some() {
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
+            self.notify("The runtime is not ready yet", tx);
+            return;
+        };
+        let request = bridge.action_card_act(&self.session.id, card_id, verb, payload);
+        self.action_card_request = Some((request, card_id.to_string(), verb.to_string()));
+        self.notify("Sending card action…", tx);
+    }
+
+    /// Request catalog details for every visible plugin card not yet cached.
+    pub fn request_card_details(&mut self) {
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        if self.session.id.is_empty() {
+            return;
+        }
+        let mut wanted: Vec<String> = Vec::new();
+        for turn in &self.session.turns {
+            for item in &turn.items {
+                let crate::model::Item::Assistant { id, text, .. } = item else {
+                    continue;
+                };
+                for card in crate::action_card::split_cards(text).1 {
+                    if card.action == "enable_official_plugin"
+                        && !self.card_details.contains_key(id)
+                        && !self.card_describe_requests.values().any(|pending| pending == id)
+                        && !wanted.contains(id)
+                    {
+                        wanted.push(id.clone());
+                    }
+                }
+            }
+        }
+        let session_id = self.session.id.clone();
+        for card_id in wanted {
+            let request = bridge.action_card_describe(&session_id, &card_id);
+            self.card_describe_requests.insert(request, card_id);
+        }
     }
 }

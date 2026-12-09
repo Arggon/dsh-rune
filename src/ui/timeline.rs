@@ -5,11 +5,10 @@ use rune_kit::Markdown;
 use rune_theme_opencode::icons;
 
 use crate::app::App;
-use crate::ui::dialogs::button;
 use crate::model::{Item, NoticeLevel, Session, Turn, TurnStatus};
 use crate::theme::{
     BUBBLE_MAX_W, CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_THOUGHT,
-    FONT_UI, FONT_UI_MED, PIPELINE_GUTTER, RADIUS_MD, RADIUS_XL, RHYTHM_L, RHYTHM_M, Theme,
+    FONT_UI, PIPELINE_GUTTER, RADIUS_MD, RADIUS_XL, RHYTHM_L, RHYTHM_M, Theme,
 };
 
 /// The scrollable transcript column.
@@ -365,7 +364,7 @@ fn assistant_block(
     }
     for card in cards {
         let decision = app.session.card_decisions.get(message_id);
-        block = block.child(action_card(t, &card, message_id, decision));
+        block = block.child(crate::ui::action_card::render(app, t, &card, message_id, decision));
     }
     if interrupted {
         block = block.child(
@@ -418,78 +417,6 @@ fn code_copy_frames(prose: String, t: &Theme) -> El {
                 .child(card)
         })
         .build(t.kit())
-}
-
-fn action_card(
-    t: &Theme,
-    card: &crate::action_card::ActionCard,
-    card_id: &str,
-    decision: Option<&crate::model::session::CardDecision>,
-) -> El {
-    let mut body = col()
-        .w_full()
-        .padding(12.0)
-        .gap(6.0)
-        .radius(RADIUS_MD)
-        .fill(t.raised)
-        .border(1.0, t.hairline_weak)
-        .child(text(card.title.clone()).font(FONT_UI_MED).color(t.text))
-        .child(
-            text(card.brief.clone())
-                .font(FONT_SMALL)
-                .color(t.text_secondary)
-                .wrap(),
-        );
-    let settled = decision.is_some_and(|decision| {
-        !matches!(decision.phase.as_str(), "failed" | "unconfirmed")
-    });
-    if let Some(decision) = decision {
-        let mut badge = row().w_full().gap(6.0);
-        badge = badge.child(text(&decision.phase).font(FONT_CAPTION).color(if settled {
-            t.success
-        } else {
-            t.danger
-        }));
-        if let Some(error) = &decision.error {
-            badge = badge.child(text(error).font(FONT_CAPTION).color(t.danger));
-        }
-        body = body.child(badge);
-    }
-    if settled {
-        return body;
-    }
-    let mut actions = row().w_full().justify_end().gap(6.0);
-    if card.action == "enable_official_plugin"
-        && decision.is_some_and(|decision| decision.phase == "failed")
-    {
-        let id = card_id.to_string();
-        actions = actions.child(
-            button(t, "Approve install", false, false).on_press(
-                move |app: &mut App, tx: &mut rune::Tx| {
-                    app.act_action_card(&id, "approve", tx);
-                },
-            ),
-        );
-    }
-    if card.action == "enable_official_plugin" {
-        let id = card_id.to_string();
-        actions = actions.child(
-            button(t, "Enable plugin", false, false).on_press(
-                move |app: &mut App, tx: &mut rune::Tx| {
-                    app.act_action_card(&id, "enable", tx);
-                },
-            ),
-        );
-    }
-    let id = card_id.to_string();
-    actions = actions.child(
-        button(t, "Dismiss", false, false).on_press(
-            move |app: &mut App, tx: &mut rune::Tx| {
-                app.act_action_card(&id, "dismiss", tx);
-            },
-        ),
-    );
-    body.child(actions)
 }
 
 fn feedback_button(app: &App, t: &Theme, key: &str, message_id: &str, rating: &str) -> El {

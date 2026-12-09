@@ -83,20 +83,7 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             let Some(card_id) = data.get("cardId").and_then(Value::as_str) else {
                 return false;
             };
-            let phase = data
-                .get("phase")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
-            let error = data
-                .get("data")
-                .and_then(|data| data.get("errorCode"))
-                .and_then(Value::as_str)
-                .map(str::to_string);
-            session.card_decisions.insert(
-                card_id.to_string(),
-                super::session::CardDecision { phase, error },
-            );
+            session.card_decisions.insert(card_id.to_string(), super::session::CardDecision::from_event(data));
             true
         }
         "workspace-root/change" | "working-directory/change" => {

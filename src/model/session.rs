@@ -391,6 +391,39 @@ pub struct CardDecision {
     pub phase: String,
     /// Optional failure code from the decision data.
     pub error: Option<String>,
+    /// Install scripts awaiting approval, recorded by a failed plugin install.
+    pub pending_builds: Vec<String>,
+    /// Placement slot recorded by a personalized-page decision.
+    pub slot: Option<String>,
+    /// Custom placement text recorded by a personalized-page decision.
+    pub custom_location: Option<String>,
+    /// Reserved bundle name recorded by a personalized-page decision.
+    pub bundle_name: Option<String>,
+}
+
+impl CardDecision {
+    /// Fold one decision event payload into the recorded outcome fields.
+    pub fn from_event(data: &serde_json::Value) -> Self {
+        let field = |key: &str| {
+            data.get("data")
+                .and_then(|data| data.get(key))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+        };
+        Self {
+            phase: data.get("phase").and_then(serde_json::Value::as_str).unwrap_or_default().to_string(),
+            error: field("errorCode"),
+            pending_builds: data
+                .get("data")
+                .and_then(|data| data.get("pendingBuilds"))
+                .and_then(serde_json::Value::as_array)
+                .map(|builds| builds.iter().filter_map(serde_json::Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default(),
+            slot: field("slot"),
+            custom_location: field("customLocation"),
+            bundle_name: field("bundleName"),
+        }
+    }
 }
 
 /// One item of the agent's todo list.
