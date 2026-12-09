@@ -351,15 +351,15 @@ impl ProfileStore {
 
 
     /// Load the document; a missing file is an empty document. On unix a
-    /// file or parent directory with group/other bits is refused.
+    /// file with group/other bits is refused. The shared rune/ parent is
+    /// tightened to 0700 on save but not policed on load: session-state
+    /// already lives there under older permissions, and the cookie file's
+    /// own mode is the secret boundary.
     ///
     /// # Errors
     /// ProfileError for loose permissions, corrupt JSON, or io failures.
     pub fn load(&self) -> Result<ProfileDocument, ProfileError> {
         check_permissions(&self.path)?;
-        if let Some(parent) = self.path.parent() {
-            check_permissions(parent)?;
-        }
         match std::fs::read(&self.path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes).into_owned();

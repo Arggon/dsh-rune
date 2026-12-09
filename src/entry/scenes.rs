@@ -438,6 +438,17 @@ pub fn scenes() -> &'static [Scene] {
             app.session = fixtures::chat();
             app.settings_tab = crate::app::SettingsTab::Runtime;
             app.update_check = Some(("0.2.3-alpha.4".into(), "0.2.3-alpha.4".into()));
+            app.remote_doc.profiles.push(crate::remote_profile::RemoteProfile {
+                id: "scene-profile".into(),
+                name: "127.0.0.1:8787".into(),
+                origin: "http://127.0.0.1:8787".into(),
+                cookie_pair: "dsh-auth-scene=v2.redacted.redacted".into(),
+            });
+            app.remote_doc.active_id = Some("scene-profile".into());
+            app.remote_origin = Some("http://127.0.0.1:8787".into());
+            app.remote_profile_id = Some("scene-profile".into());
+            app.remote_status = Some("Remote host http://127.0.0.1:8787".into());
+            app.remote_doc_error = None;
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Ready;
             app.stderr_tail = String::new();

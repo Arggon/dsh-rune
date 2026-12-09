@@ -158,6 +158,7 @@ fn connection_section(app: &App, t: &Theme) -> El {
             .w_full()
             .gap(8.0)
             .center_y()
+            .child(text("Host URL").font(FONT_SMALL).color(t.text_secondary))
             .child(rune::text_input(&app.remote_url_draft, FONT_SMALL).key("remote-url").grow(1.0))
             .child(
                 button(t, "Add profile", false, false)

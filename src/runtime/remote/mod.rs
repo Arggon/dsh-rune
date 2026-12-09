@@ -9,6 +9,8 @@
 
 pub(super) mod backend;
 pub(super) mod connect;
+#[cfg(test)]
+mod fixture_tests;
 pub(super) mod events;
 pub(super) mod follow;
 pub(super) mod mapping;
