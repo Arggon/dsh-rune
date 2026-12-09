@@ -42,3 +42,9 @@ code alone. Each needs a product decision before its status can move.
 | 66 Plugin settings forms | Yes | Scalar, enum, boolean, number, nested dict, and JSON-text array/object fields exist (`settings_form.rs`). Structured array/dict editors and per-field reset do not, and the row does not name them. |
 | 72 Permission defaults | Yes | The Permissions page shows current permission, sandbox, and plan state and prefills `/permission` in the composer. Whether that command sets a durable default is a Host behavior question. |
 | 115 Product analytics | No | Row 89 (preference) is Yes: the SDK patch mounts the telemetry exporter and the client analytics service, and Config shows the live switch. Whether Rune-originated analytics events exist beyond Host-side reporting is not settled by the patch alone. |
+
+## Locked decisions (owner decisions, do not relitigate)
+
+- Secondary model-selector entry points stay: Settings > Models ("Change model...") and the Providers panel apply-route flow remain available for changing the route outside a session.
+- The composer chip is the only session-chrome model selector. This is accepted as the design; secondary selectors are not session chrome and their existence is not a parity defect.
+- Ctrl+K stays mapped to the attach chooser. It is not remapped to the deleted Actions dialog.
