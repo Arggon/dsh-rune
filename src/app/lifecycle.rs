@@ -138,8 +138,28 @@ impl App {
             });
     }
 
-    /// Open a `dsh://session/<id>` launch link once the history scan reaches it.
+    /// Open a `dsh://` launch link.
+    ///
+    /// Session links open once the history scan reaches them. View links
+    /// (`dsh://extensions/<tab>` and legacy `dsh://plugins`, `dsh://discover`,
+    /// `dsh://skills`) land on the matching Extensions tab.
     pub fn open_deep_link(&mut self, link: &str) {
+        if let Some(rest) = link.strip_prefix("dsh://") {
+            let mut parts = rest.split('/').filter(|part| !part.is_empty());
+            if let Some(first) = parts.next()
+                && first != "session"
+                && first != "sessions"
+            {
+                let name = if first == "extensions" || first == "extension" {
+                    parts.next().unwrap_or(first)
+                } else {
+                    first
+                };
+                if self.open_view_name(name) {
+                    return;
+                }
+            }
+        }
         let id = link
             .strip_prefix("dsh://session/")
             .or_else(|| link.strip_prefix("dsh://sessions/"))

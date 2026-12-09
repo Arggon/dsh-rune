@@ -1,4 +1,4 @@
-//! Host skill inventory: discoverable skills for the active workspace.
+//! Skills tab: Host skill inventory for the active workspace.
 
 use rune::{El, col, row, text};
 use rune_theme_opencode::icons;
@@ -7,12 +7,9 @@ use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::panel;
 
-/// Panel body.
-pub fn view(app: &App, t: &Theme) -> El {
-    let actions = vec![panel::action(t, &icons::REFRESH, "Refresh", |app: &mut App| {
-        app.refresh_skills()
-    })];
-    let subtitle = match &app.skills {
+/// Header subtitle for the Skills tab.
+pub(super) fn subtitle(app: &App) -> String {
+    match &app.skills {
         Some(skills) => format!(
             "{} {} · merged from Host providers",
             skills.len(),
@@ -20,7 +17,18 @@ pub fn view(app: &App, t: &Theme) -> El {
         ),
         None if app.skills_request.is_some() => "Reading the Host skill registry…".to_string(),
         None => "Skill inventory not loaded".to_string(),
-    };
+    }
+}
+
+/// Header actions for the Skills tab.
+pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
+    vec![panel::action(t, &icons::REFRESH, "Refresh", |app: &mut App| {
+        app.refresh_skills()
+    })]
+}
+
+/// Skills tab body.
+pub(super) fn body(app: &App, t: &Theme) -> El {
     let body = match &app.skills {
         None => panel::empty(
             t,
@@ -48,7 +56,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             list
         }
     };
-    panel::page(t, "Skills", &subtitle, actions, body)
+    body
 }
 
 fn skill_row(t: &Theme, skill: &crate::host_state::SkillInfo) -> El {

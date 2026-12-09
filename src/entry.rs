@@ -131,16 +131,17 @@ pub fn view(app: &App, cx: &mut rune::Cx<App>) -> rune::El {
     crate::ui::shell::view(app, &theme, width, show_sidebar, cx.env().scale)
 }
 
-/// Session link from the process arguments.
+/// Deep link from the process arguments.
 ///
-/// Accepts `dsh://session/<id>`, `dsh://sessions/<id>`, and `--session <id>`.
+/// Accepts `dsh://session/<id>`, `dsh://sessions/<id>`, other `dsh://` view
+/// links, and `--session <id>`.
 pub fn launch_link() -> Option<String> {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--session" {
             return args.next().filter(|id| !id.is_empty());
         }
-        if arg.starts_with("dsh://session/") || arg.starts_with("dsh://sessions/") {
+        if arg.starts_with("dsh://") {
             return Some(arg);
         }
     }
@@ -194,11 +195,10 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
             'i' => app.toggle_inspector(),
             'k' => app.fork_session(tx),
             'l' => {
-                app.view = View::Skills;
-                app.request_skills();
+                app.open_extensions(crate::app::ExtensionsTab::Skills);
             }
             'u' => {
-                app.view = View::Plugins;
+                app.open_extensions(crate::app::ExtensionsTab::Installed);
                 app.check_plugin_updates();
             }
             'x' => {
@@ -213,10 +213,9 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
             '1' => app.view = View::Session,
             '2' => app.view = View::Workspaces,
             '3' => app.view = View::Automation,
-            '4' => app.view = View::Plugins,
+            '4' => app.open_extensions(crate::app::ExtensionsTab::Installed),
             '6' => {
-                app.view = View::Discover;
-                app.request_market_indexes();
+                app.open_extensions(crate::app::ExtensionsTab::Discover);
             }
             '5' => app.view = View::Review,
             _ => return false,

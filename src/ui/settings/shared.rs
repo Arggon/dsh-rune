@@ -3,7 +3,7 @@
 use crate::theme::{FONT_CODE, FONT_SMALL, FONT_UI, Theme};
 use rune::{El, row, text};
 
-pub(super) fn detail_row(t: &Theme, label: &str, value: &str, mono: bool) -> El {
+pub(crate) fn detail_row(t: &Theme, label: &str, value: &str, mono: bool) -> El {
     row()
         .key(format!("detail-row-{label}"))
         .w_full()

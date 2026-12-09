@@ -1,4 +1,4 @@
-//! Plugin market: configured indexes and their search results.
+//! Discover tab: plugin market indexes and their search results.
 
 use rune::{Cursor, El, col, row, text};
 use rune_theme_opencode::icons;
@@ -8,16 +8,24 @@ use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI_MED, RADIUS_MD, 
 use crate::ui::panel;
 use crate::ui::dialogs::button;
 
-/// Panel body.
-pub fn view(app: &App, t: &Theme) -> El {
-    let actions = vec![panel::action(t, &icons::REFRESH, "Refresh", |app: &mut App| {
-        app.request_market_indexes()
-    })];
-    let subtitle = match &app.market_page {
+/// Header subtitle for the Discover tab.
+pub(super) fn subtitle(app: &App) -> String {
+    match &app.market_page {
         Some(page) => format!("{} · {} {}", page.title, page.total, if page.total == 1 { "plugin" } else { "plugins" }),
         None if app.market_busy => "Reading market indexes…".to_string(),
         None => "Configure an index to browse plugins".to_string(),
-    };
+    }
+}
+
+/// Header actions for the Discover tab.
+pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
+    vec![panel::action(t, &icons::REFRESH, "Refresh", |app: &mut App| {
+        app.request_market_indexes()
+    })]
+}
+
+/// Discover tab body.
+pub(super) fn body(app: &App, t: &Theme) -> El {
     let body = match &app.market_indexes {
         None => panel::empty(
             t,
@@ -67,7 +75,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             page
         }
     };
-    panel::page(t, "Discover", &subtitle, actions, body)
+    body
 }
 
 fn index_rows(app: &App, t: &Theme, indexes: &[crate::market::MarketIndex]) -> El {

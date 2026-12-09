@@ -133,26 +133,10 @@ pub fn view(app: &App, t: &Theme) -> El {
         .child(nav_row(
             app,
             t,
-            View::Plugins,
+            View::Extensions,
             &icons::EXTENSIONS,
-            "Plugins",
+            "Extensions",
             app.profile.as_ref().map(|profile| profile.plugins.len()),
-        ))
-        .child(nav_row(
-            app,
-            t,
-            View::Discover,
-            &icons::GLOBE,
-            "Discover",
-            app.market_page.as_ref().map(|page| page.total),
-        ))
-        .child(nav_row(
-            app,
-            t,
-            View::Skills,
-            &icons::GRADUATION_CAP,
-            "Skills",
-            app.skills.as_ref().map(Vec::len),
         ))
         .child(nav_row(
             app,
@@ -216,15 +200,13 @@ fn nav_row(
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-            app.view = view;
-            if view == View::Skills {
-                app.request_skills();
-            }
-            if view == View::Discover {
-                app.request_market_indexes();
-            }
-            if view == View::Browser {
+            if view == View::Extensions {
+                let tab = app.extensions_tab;
+                app.open_extensions(tab);
+            } else if view == View::Browser {
                 app.open_browser(tx);
+            } else {
+                app.view = view;
             }
         });
     if active {

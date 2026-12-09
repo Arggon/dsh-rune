@@ -72,7 +72,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.sdk_plugins = Some(fixtures::sdk_plugins());
             app.sdk_connectors = Some(fixtures::sdk_connectors());
             app.sdk_bundles = Some(fixtures::sdk_bundles());
-            app.view = View::Plugins;
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
             app.phase = RuntimePhase::Idle;
         }),
         ("connector-auth", |app| {
@@ -87,7 +87,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
                 error: None,
             });
             app.overlay = Overlay::ConnectorAuth;
-            app.view = View::Plugins;
+            app.open_extensions(crate::app::ExtensionsTab::Connectors);
             app.phase = RuntimePhase::Idle;
         }),
         ("settings-config", |app| {
@@ -219,7 +219,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
         }),
         ("discover", |app| {
             app.session = fixtures::chat();
-            app.view = View::Discover;
+            app.open_extensions(crate::app::ExtensionsTab::Discover);
             app.market_indexes = Some(fixtures::market_indexes());
             app.market_page = Some(fixtures::market_page());
             app.market_selected = Some("https://example.com/index.json".into());
@@ -227,7 +227,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
         }),
         ("discover-detail", |app| {
             app.session = fixtures::chat();
-            app.view = View::Discover;
+            app.open_extensions(crate::app::ExtensionsTab::Discover);
             app.market_indexes = Some(fixtures::market_indexes());
             app.market_page = Some(fixtures::market_page());
             app.market_detail = Some(fixtures::market_detail());
@@ -343,7 +343,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
         }),
         ("skills", |app| {
             app.session = fixtures::chat();
-            app.view = crate::app::View::Skills;
+            app.open_extensions(crate::app::ExtensionsTab::Skills);
             app.skills = Some(vec![
                 crate::host_state::SkillInfo {
                     name: "dsh-doc".into(),
@@ -451,7 +451,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
         }),
         ("install-plugin", |app| {
             app.profile = Some(fixtures::panel_profile());
-            app.view = View::Plugins;
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
             app.plugin_field = rune::TextEdit::new("@acme/dsh-tools");
             app.overlay = Overlay::InstallPlugin {
                 action: crate::dsh_state::PluginAction::Add,

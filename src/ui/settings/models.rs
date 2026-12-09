@@ -69,7 +69,7 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
         }
     } else {
         page = page.child(
-            text("The composed profile is not loaded. Refresh the Plugins panel.")
+            text("The composed profile is not loaded. Refresh the Extensions panel.")
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         );

@@ -22,7 +22,7 @@ impl App {
                     Ok(plugins) => self.sdk_plugins = Some(plugins),
                     Err(error) => self.notify(error, tx),
                 },
-                Err(error) => self.notify(format!("Plugins inventory · {error}"), tx),
+                Err(error) => self.notify(format!("Extensions inventory · {error}"), tx),
             }
             return Ok(true);
         }
@@ -299,6 +299,13 @@ impl App {
                     Ok(rows) => {
                         self.settings_namespaces = Some(rows);
                         self.settings_selected = 0;
+                        if let Some(pending) = self.settings_pending_ns.take() {
+                            if let Some(index) = self.settings_namespaces.as_ref().and_then(|rows| {
+                                rows.iter().position(|row| row.ns == pending)
+                            }) {
+                                self.settings_selected = index;
+                            }
+                        }
                         self.seed_settings_edits();
                         self.settings_error = None;
                         self.request_credentials();

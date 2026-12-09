@@ -17,7 +17,7 @@ pub use state::App;
 #[allow(unused_imports)]
 pub use types::RuntimeConfig;
 pub use types::{
-    ApprovalRequest, ConnectorAuth, ConnectorTransport, FileAttachment, FilePreview,
+    ApprovalRequest, ConnectorAuth, ConnectorTransport, ExtensionsTab, FileAttachment, FilePreview,
     ImageAttachment, InspectorTab, Overlay, Question, QuestionOption, QuestionRequest, ReviewTab,
     RuntimePhase, RuntimePresentation, SessionTab, SettingsTab, View, runtime_presentation,
 };

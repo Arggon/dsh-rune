@@ -80,7 +80,7 @@ pub fn view(app: &App, t: &Theme) -> El {
                         .color(t.text),
                 )
                 .child(
-                    text("Ctrl+K opens commands, Ctrl+Enter sends, right-click a session for actions, and Discover browses plugin indexes.")
+                    text("Ctrl+K opens commands, Ctrl+Enter sends, right-click a session for actions, and Extensions browses installed plugins, connectors, and skills.")
                         .font(FONT_CAPTION)
                         .color(t.text_secondary)
                         .wrap(),

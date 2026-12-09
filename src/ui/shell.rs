@@ -5,8 +5,8 @@ use rune::{Cursor, El, Phase, col, el, row, text};
 use crate::app::{App, SessionTab, View, runtime_presentation};
 use crate::theme::{PAGE_GUTTER, RADIUS_XL, Theme};
 use crate::ui::{
-    automation, browser, composer, dialogs, empty, header, inspector, plugins, review, session_tabs,
-    sidebar, skills, statistics, timeline, trajectory, workspaces,
+    automation, browser, composer, dialogs, empty, extensions, header, inspector, review,
+    session_tabs, sidebar, statistics, timeline, trajectory, workspaces,
 };
 
 /// Build the root view for `app`.
@@ -37,9 +37,7 @@ fn content_card(
         View::Session => session_card(app, t, show_sidebar, compact, inspector_fits),
         View::Workspaces => workspaces::view(app, t),
         View::Automation => automation::view(app, t),
-        View::Plugins => plugins::view(app, t),
-        View::Discover => super::market::view(app, t),
-        View::Skills => skills::view(app, t),
+        View::Extensions => extensions::view(app, t),
         View::Review => review::view(app, t),
         View::Browser => browser::view(app, t, scale),
     };

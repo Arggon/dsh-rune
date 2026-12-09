@@ -326,9 +326,9 @@ pub(super) fn actions(app: &App, t: &Theme, layer: &mut Vec<El>) {
             t,
             &icons::EXTENSIONS,
             "Connectors",
-            "Open the configured MCP connectors in Plugins",
+            "Open the configured MCP connectors in Extensions",
             |app: &mut App, _tx: &mut rune::Tx| {
-                app.view = crate::app::View::Plugins;
+                app.open_extensions(crate::app::ExtensionsTab::Connectors);
                 app.overlay = Overlay::None;
             },
         ));

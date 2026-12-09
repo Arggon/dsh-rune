@@ -109,6 +109,8 @@ pub struct App {
     pub(super) history_rx: Option<mpsc::Receiver<HistoryEvent>>,
     /// Main surface.
     pub view: View,
+    /// Selected Extensions tab.
+    pub extensions_tab: ExtensionsTab,
     /// Host workspaces, newest first.
     pub workspaces: Vec<crate::dsh_state::Workspace>,
     /// Host automation tasks.
@@ -253,6 +255,8 @@ pub struct App {
     pub profile_files: Option<crate::connectors::ProfileFiles>,
     /// Selected Settings page.
     pub settings_tab: SettingsTab,
+    /// Settings namespace to select once the next describe result lands.
+    pub(super) settings_pending_ns: Option<String>,
     /// Live PTY sessions.
     pub terminals: Vec<crate::terminal::TerminalSession>,
     /// Active terminal tab.
@@ -426,6 +430,7 @@ impl Default for App {
             history_tx: None,
             history_rx: None,
             view: View::Session,
+            extensions_tab: ExtensionsTab::Installed,
             workspaces: Vec::new(),
             automation: Vec::new(),
             profile: None,
@@ -510,6 +515,7 @@ impl Default for App {
             connectors: Vec::new(),
             profile_files: None,
             settings_tab: SettingsTab::General,
+            settings_pending_ns: None,
             terminals: Vec::new(),
             terminal_active: 0,
             terminal_screen: None,

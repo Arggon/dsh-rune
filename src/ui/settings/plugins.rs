@@ -38,7 +38,7 @@ pub(super) fn settings_plugins(app: &App, t: &Theme) -> El {
     }
     page.child(
         button(t, "Manage plugins", false, false).on_press(|app: &mut App| {
-            app.view = crate::app::View::Plugins;
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
             app.overlay = Overlay::None;
         }),
     )

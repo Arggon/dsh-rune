@@ -1,0 +1,112 @@
+//! Extensions: installed plugins, market discovery, connectors, skills, and profile.
+
+pub mod connectors;
+pub mod discover;
+pub mod installed;
+pub mod profile;
+pub mod skills;
+
+use rune::{Cursor, El, ScrollSpec, col, el, row, text};
+
+use crate::app::{App, ExtensionsTab};
+use crate::theme::{FONT_UI, FONT_UI_MED, Theme};
+use crate::ui::panel;
+
+/// Extensions page: one header, an internal tab bar, and the selected tab body.
+pub fn view(app: &App, t: &Theme) -> El {
+    let (subtitle, actions, body) = match app.extensions_tab {
+        ExtensionsTab::Installed => (
+            installed::subtitle(app),
+            installed::actions(app, t),
+            installed::body(app, t),
+        ),
+        ExtensionsTab::Discover => (
+            discover::subtitle(app),
+            discover::actions(app, t),
+            discover::body(app, t),
+        ),
+        ExtensionsTab::Connectors => (
+            connectors::subtitle(app),
+            connectors::actions(app, t),
+            connectors::body(app, t),
+        ),
+        ExtensionsTab::Skills => (
+            skills::subtitle(app),
+            skills::actions(app, t),
+            skills::body(app, t),
+        ),
+        ExtensionsTab::Profile => (
+            profile::subtitle(app),
+            profile::actions(app, t),
+            profile::body(app, t),
+        ),
+    };
+    col()
+        .key("extensions")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(panel::header(t, "Extensions", &subtitle, actions))
+        .child(tab_bar(app, t))
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .scroll_edge_fade(16.0)
+                .child(
+                    col()
+                        .w_full()
+                        .max_w(920.0)
+                        .self_center()
+                        .padding(24.0)
+                        .child(body),
+                ),
+        )
+}
+
+/// Internal tab bar for the Extensions page.
+fn tab_bar(app: &App, t: &Theme) -> El {
+    let mut bar = row()
+        .key("extensions-tabs")
+        .w_full()
+        .h(36.0)
+        .px(16.0)
+        .gap(2.0)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
+    for tab in [
+        ExtensionsTab::Installed,
+        ExtensionsTab::Discover,
+        ExtensionsTab::Connectors,
+        ExtensionsTab::Skills,
+        ExtensionsTab::Profile,
+    ] {
+        bar = bar.child(tab_button(app, t, tab));
+    }
+    bar.child(el().grow(1.0))
+}
+
+fn tab_button(app: &App, t: &Theme, tab: ExtensionsTab) -> El {
+    let selected = app.extensions_tab == tab;
+    el()
+        .key(format!("extensions-tab-{}", tab.label()))
+        .h(26.0)
+        .px(9.0)
+        .center()
+        .radius(5.0)
+        .fill(if selected { t.selected } else { rune::Color::TRANSPARENT })
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("tab")
+        .label(tab.label())
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App| app.open_extensions(tab))
+        .child(
+            text(tab.label())
+                .font(if selected { FONT_UI_MED } else { FONT_UI })
+                .color(if selected { t.text } else { t.text_tertiary }),
+        )
+}

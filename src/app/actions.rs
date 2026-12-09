@@ -18,7 +18,51 @@ impl App {
     /// Open Settings on the given tab.
     pub fn open_settings(&mut self, tab: SettingsTab) {
         self.settings_tab = tab;
+        self.settings_pending_ns = None;
         self.overlay = Overlay::Settings;
+    }
+
+    /// Open the Extensions view on the given tab.
+    pub fn open_extensions(&mut self, tab: ExtensionsTab) {
+        self.view = View::Extensions;
+        self.extensions_tab = tab;
+        match tab {
+            ExtensionsTab::Skills => self.request_skills(),
+            ExtensionsTab::Discover => self.request_market_indexes(),
+            _ => {}
+        }
+    }
+
+    /// Open a current or legacy view name.
+    ///
+    /// Legacy plugins, discover, and skills names land on the matching
+    /// Extensions tab. Returns false when the name is not a known view.
+    pub fn open_view_name(&mut self, name: &str) -> bool {
+        let Some((view, tab)) = View::from_legacy_name(name) else {
+            return false;
+        };
+        match view {
+            View::Extensions => {
+                let tab = tab.unwrap_or(self.extensions_tab);
+                self.open_extensions(tab);
+            }
+            _ => self.view = view,
+        }
+        true
+    }
+
+    /// Open the generated configuration form for one plugin.
+    pub fn open_plugin_config(&mut self, id: &str, package: &str) {
+        let matched = self.settings_namespaces.as_ref().and_then(|rows| {
+            rows.iter()
+                .position(|row| row.ns == id || row.ns == package)
+        });
+        self.open_settings(SettingsTab::Config);
+        if let Some(index) = matched {
+            self.select_settings(index);
+        }
+        self.settings_pending_ns = Some(id.to_string());
+        self.request_settings();
     }
 
     /// Read one image path into a staged attachment.

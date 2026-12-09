@@ -27,12 +27,8 @@ pub enum View {
     Workspaces,
     /// Host automation (schedule) tasks.
     Automation,
-    /// Composed profile plugins.
-    Plugins,
-    /// Configured plugin market indexes and search.
-    Discover,
-    /// Host skill inventory.
-    Skills,
+    /// Installed plugins, market discovery, connectors, skills, and profile.
+    Extensions,
     /// File changes announced by the active session.
     Review,
     /// Embedded Chromium browser.
@@ -46,12 +42,74 @@ impl View {
             Self::Session => "Session",
             Self::Workspaces => "Workspaces",
             Self::Automation => "Automation tasks",
-            Self::Plugins => "Plugins",
-            Self::Discover => "Discover",
-            Self::Skills => "Skills",
+            Self::Extensions => "Extensions",
             Self::Review => "Review changes",
             Self::Browser => "Browser",
         }
+    }
+}
+
+/// Internal tab of the Extensions view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ExtensionsTab {
+    /// Composed plugins and bundles.
+    #[default]
+    Installed,
+    /// Configured plugin market indexes and search.
+    Discover,
+    /// Configured MCP connectors.
+    Connectors,
+    /// Host skill inventory.
+    Skills,
+    /// Profile patch and connector forms.
+    Profile,
+}
+
+impl ExtensionsTab {
+    /// Tab label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Installed => "Installed",
+            Self::Discover => "Discover",
+            Self::Connectors => "Connectors",
+            Self::Skills => "Skills",
+            Self::Profile => "Profile",
+        }
+    }
+
+    /// Parse a current or legacy Extensions tab name.
+    pub fn from_legacy_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "installed" | "plugins" | "plugin" => Some(Self::Installed),
+            "discover" | "market" => Some(Self::Discover),
+            "connectors" | "connector" | "mcp" => Some(Self::Connectors),
+            "skills" | "skill" => Some(Self::Skills),
+            "profile" => Some(Self::Profile),
+            _ => None,
+        }
+    }
+}
+
+impl View {
+    /// Parse a current or legacy top-level view name.
+    ///
+    /// Legacy plugins, discover, and skills names map to View::Extensions
+    /// with the matching Extensions tab.
+    pub fn from_legacy_name(name: &str) -> Option<(Self, Option<ExtensionsTab>)> {
+        let key = name.trim().to_ascii_lowercase();
+        let tab = ExtensionsTab::from_legacy_name(&key);
+        let view = match key.as_str() {
+            "session" | "sessions" => Self::Session,
+            "workspaces" | "workspace" => Self::Workspaces,
+            "automation" => Self::Automation,
+            "review" => Self::Review,
+            "browser" => Self::Browser,
+            "extensions" | "extension" => Self::Extensions,
+            "plugins" | "plugin" | "discover" | "market" | "skills" | "skill" | "connectors"
+            | "connector" | "profile" => Self::Extensions,
+            _ => return None,
+        };
+        Some((view, if view == Self::Extensions { tab } else { None }))
     }
 }
 
