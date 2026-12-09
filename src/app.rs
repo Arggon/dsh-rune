@@ -1222,6 +1222,12 @@ impl App {
         self.session_state.save();
     }
 
+    /// Dismiss the first-run onboarding card.
+    pub fn dismiss_onboarding(&mut self) {
+        self.session_state.onboarding_done = true;
+        self.session_state.save();
+    }
+
     /// Toggle attention sounds and persist the choice.
     pub fn toggle_sounds(&mut self) {
         self.session_state.sounds = !self.session_state.sounds;

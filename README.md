@@ -170,6 +170,8 @@ This is a community client, not an official DeepSeek product. See
   through the GitHub review API, starts
   `gh auth login` in a terminal tab for GitHub sign-in, or starts a session asking the agent to
   review it.
+- **Onboarding.** A first-run card covers the main shortcuts and Discover, and stays dismissed
+  in session state after **Got it**.
 - **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The
   trajectory derives turns, steps, tool calls, durations, and token usage from the persisted
   event stream; statistics aggregate wall time, tool time, cache reads, and output speed.

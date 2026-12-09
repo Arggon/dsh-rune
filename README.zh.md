@@ -153,6 +153,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   review 状态，可打开浏览器、用 `gh pr diff` 读取统一 diff、用 `gh pr review` 提交 approve 或
   comment、点击新增 diff 行并预填行内评论后通过 GitHub review API 提交、在终端标签中运行 `gh auth login`
   完成 GitHub 登录，或在新会话中请 agent 审查该 PR。
+- **首次引导。** 首启卡片介绍主要快捷键与 Discover，点击 **Got it** 后由 session state 记住。
 - **会话视图。** Chat、Trajectory 与 Statistics 是同一会话上的三个标签页。轨迹从持久化
   事件流推导轮次、步骤、工具调用、耗时与 token 用量；统计聚合总时长、工具耗时、缓存读取
   与输出速度。

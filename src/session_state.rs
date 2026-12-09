@@ -29,6 +29,9 @@ pub struct SessionState {
     /// Retained scrollback lines for new terminals.
     #[serde(default = "default_scrollback")]
     pub terminal_scrollback: usize,
+    /// Whether the first-run onboarding card was dismissed.
+    #[serde(default)]
+    pub onboarding_done: bool,
 }
 
 fn enabled() -> bool {
@@ -50,6 +53,7 @@ impl Default for SessionState {
             sounds: true,
             terminal_shell: String::new(),
             terminal_scrollback: default_scrollback(),
+            onboarding_done: false,
         }
     }
 }

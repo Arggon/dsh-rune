@@ -4,6 +4,7 @@ use rune::{Cursor, El, TextEdit, col, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
+use crate::ui::dialogs::button;
 use crate::theme::{
     FONT_CAPTION, FONT_DISPLAY, FONT_SMALL, FONT_UI, RADIUS_MD, RHYTHM_M, Theme,
 };
@@ -56,14 +57,43 @@ pub fn view(app: &App, t: &Theme) -> El {
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
-    col()
+    let mut page = col()
         .key("empty-state")
         .w_full()
         .h_full()
         .grow(1.0)
         .min_h(0.0)
         .center()
-        .gap(RHYTHM_M)
+        .gap(RHYTHM_M);
+    if !app.session_state.onboarding_done {
+        page = page.child(
+            col()
+                .max_w(520.0)
+                .gap(6.0)
+                .padding(12.0)
+                .radius(RADIUS_MD)
+                .fill(t.raised)
+                .border(1.0, t.hairline_weak)
+                .child(
+                    text("Welcome to DSH Rune")
+                        .font(FONT_UI)
+                        .color(t.text),
+                )
+                .child(
+                    text("Ctrl+K opens commands, Ctrl+Enter sends, right-click a session for actions, and Discover browses plugin indexes.")
+                        .font(FONT_CAPTION)
+                        .color(t.text_secondary)
+                        .wrap(),
+                )
+                .child(
+                    row().justify_end().child(
+                        button(t, "Got it", false, false)
+                            .on_press(|app: &mut App| app.dismiss_onboarding()),
+                    ),
+                ),
+        );
+    }
+    page
         .child(crate::brand::whale(t.text, 42.0))
         .child(text("DSH Rune").font(FONT_DISPLAY).color(t.text))
         .child(
