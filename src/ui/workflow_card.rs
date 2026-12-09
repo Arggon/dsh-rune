@@ -1,7 +1,8 @@
 //! Workflow run card for the transcript.
 
-use rune::{El, col, row, text};
+use rune::{Cursor, El, col, row, text};
 
+use crate::app::App;
 use crate::model::{WorkflowRun, WorkflowRunStatus};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_LG, Theme};
 
@@ -70,12 +71,25 @@ fn member_row(t: &Theme, member: &crate::model::WorkflowMember) -> El {
         WorkflowRunStatus::Failed => t.danger,
         WorkflowRunStatus::Cancelled | WorkflowRunStatus::Interrupted => t.warning,
     };
-    row()
+    let mut member_el = row()
         .w_full()
         .gap(8.0)
         .center_y()
         .child(text(format!("#{}", member.seq)).font(FONT_CAPTION).color(t.text_faint))
         .child(text(member.label.clone()).font(FONT_SMALL).color(t.text).single_line().truncate().grow(1.0))
         .child(text(member.child_id.clone()).font(FONT_CAPTION).color(t.text_faint).single_line())
-        .child(text(member.status.label()).font(FONT_CAPTION).color(color))
+        .child(text(member.status.label()).font(FONT_CAPTION).color(color));
+    if !member.child_id.is_empty() {
+        let child_id = member.child_id.clone();
+        member_el = member_el
+            .radius(4.0)
+            .hover(t.hover)
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label(format!("Open child session {child_id}"))
+            .focusable(true)
+            .press_on_return()
+            .on_press(move |app: &mut App| app.open_session_window(&child_id));
+    }
+    member_el
 }

@@ -76,6 +76,14 @@ pub fn scenes() -> &'static [Scene] {
         ("deliverables", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.last_mut() {
+                turn.items.push(crate::model::Item::Tool {
+                    call_id: "call-deliverables".into(),
+                    name: "edit".into(),
+                    arguments: r##"{"file_path":"apps/rune/src/event-stream.ts","old_string":"const timer = 30_000;","new_string":"const timer = 25_000; // silence watchdog"}"##.into(),
+                    status: crate::model::ToolStatus::Ok,
+                    result: Some("Updated 1 file".into()),
+                    error: None,
+                });
                 turn.changed_files = vec!["apps/rune/src/event-stream.ts".into(), "apps/rune/src/watchdog.ts".into(), "apps/rune/tests/reconnect.ts".into(), "apps/rune/docs/report.md".into(), "apps/rune/src/sidebar.ts".into()];
                 turn.presented_files = vec!["apps/rune/docs/report.md".into()];
             }

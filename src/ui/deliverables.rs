@@ -12,17 +12,21 @@ const SHOWN: usize = 4;
 struct Entry {
     path: String,
     presented: bool,
+    added: usize,
+    removed: usize,
 }
 
 /// Render the deliverables card for a finished turn, when it produced files.
 pub fn view(app: &App, t: &Theme, turn: &Turn) -> Option<El> {
     let mut entries: Vec<Entry> = Vec::new();
     for path in &turn.changed_files {
-        entries.push(Entry { path: path.clone(), presented: turn.presented_files.contains(path) });
+        let (added, removed) = turn_diff_counts(turn, path);
+        entries.push(Entry { path: path.clone(), presented: turn.presented_files.contains(path), added, removed });
     }
     for path in &turn.presented_files {
         if !entries.iter().any(|entry| entry.path == *path) {
-            entries.push(Entry { path: path.clone(), presented: true });
+            let (added, removed) = turn_diff_counts(turn, path);
+            entries.push(Entry { path: path.clone(), presented: true, added, removed });
         }
     }
     if entries.is_empty() {
@@ -68,7 +72,7 @@ pub fn view(app: &App, t: &Theme, turn: &Turn) -> Option<El> {
 
 fn file_row(t: &Theme, entry: &Entry) -> El {
     let path = entry.path.clone();
-    row()
+    let mut row_el = row()
         .key(format!("deliverable-{path}"))
         .w_full()
         .h(26.0)
@@ -85,7 +89,32 @@ fn file_row(t: &Theme, entry: &Entry) -> El {
         .on_press(move |app: &mut App| app.open_review_file(&path))
         .child(text(basename(&entry.path)).font(FONT_SMALL).color(t.text_secondary).single_line().truncate())
         .child(text(entry.path.clone()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().grow(1.0))
-        .child(text(if entry.presented { "Presented" } else { "" }).font(FONT_CAPTION).color(t.accent_text).single_line())
+        .child(text(if entry.presented { "Presented" } else { "" }).font(FONT_CAPTION).color(t.accent_text).single_line());
+    if entry.added + entry.removed > 0 {
+        row_el = row_el
+            .child(text(format!("+{}", entry.added)).font(FONT_CAPTION).color(t.success).single_line())
+            .child(text(format!("-{}", entry.removed)).font(FONT_CAPTION).color(t.danger).single_line());
+    }
+    row_el
+}
+
+/// Lines added and removed for one path by this turn's own tool arguments.
+fn turn_diff_counts(turn: &Turn, path: &str) -> (usize, usize) {
+    let mut added = 0;
+    let mut removed = 0;
+    for item in &turn.items {
+        if let crate::model::Item::Tool { name, arguments, .. } = item
+            && crate::ui::tool_card::tool_path(arguments).as_deref() == Some(path) {
+            for (kind, _) in crate::ui::tool_card::diff_lines(name, arguments) {
+                match kind {
+                    crate::ui::tool_card::DiffKind::Added => added += 1,
+                    crate::ui::tool_card::DiffKind::Removed => removed += 1,
+                    crate::ui::tool_card::DiffKind::Context => {}
+                }
+            }
+        }
+    }
+    (added, removed)
 }
 
 fn basename(path: &str) -> String {
@@ -95,6 +124,23 @@ fn basename(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turn_diff_counts_sum_tool_arguments_for_one_path() {
+        use crate::model::{Item, Session, ToolStatus};
+        let mut session = Session::new("s", "/work");
+        let turn = session.turn_mut(1, 100);
+        turn.items.push(Item::Tool {
+            call_id: "c1".to_string(),
+            name: "edit".to_string(),
+            arguments: r#"{"file_path":"src/a.rs","old_string":"x\ny","new_string":"z"}"#.to_string(),
+            status: ToolStatus::Ok,
+            result: None,
+            error: None,
+        });
+        assert_eq!(turn_diff_counts(turn, "src/a.rs"), (1, 2));
+        assert_eq!(turn_diff_counts(turn, "src/b.rs"), (0, 0));
+    }
 
     #[test]
     fn basename_takes_the_last_component() {
