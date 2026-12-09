@@ -1,0 +1,387 @@
+//! Long-lived session state for the transcript.
+
+use std::fmt;
+
+/// Appearance preference; `Auto` follows the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorScheme {
+    /// Follow the system appearance.
+    #[default]
+    Auto,
+    /// Force the light palette.
+    Light,
+    /// Force the dark palette.
+    Dark,
+}
+
+impl ColorScheme {
+    /// Sentence-case label for settings and menus.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::Light => "Light",
+            Self::Dark => "Dark",
+        }
+    }
+}
+
+/// Whole-agent activity for one session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RunStatus {
+    /// No turn is executing.
+    #[default]
+    Idle,
+    /// The runtime is starting or reconnecting.
+    Starting,
+    /// A turn is executing (or queued input is waiting to run).
+    Running,
+    /// The runtime died; the session is readable but cannot continue until restart.
+    Failed,
+}
+
+/// One retained session event, for the inspector's Session log tab.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LogEntry {
+    /// Event time in milliseconds since the epoch.
+    pub time: u64,
+    /// Event discriminator, such as `tool/result`.
+    pub kind: String,
+    /// One-line, bounded description.
+    pub summary: String,
+}
+
+/// The terminal state of one turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum TurnStatus {
+    /// The turn opened and is still executing.
+    #[default]
+    Running,
+    /// The model finished the turn normally.
+    Completed,
+    /// The turn failed; carries the visible reason.
+    Error(String),
+    /// The user or a parent agent stopped the turn.
+    Aborted(String),
+    /// The turn was cut off by process loss and repaired on resume.
+    Interrupted,
+    /// The turn stopped at the output-token cap.
+    MaxTokens,
+    /// The turn stopped because a dependency rejected it.
+    Blocked(String),
+}
+
+impl TurnStatus {
+    /// Whether the turn is still open.
+    pub fn is_running(&self) -> bool {
+        matches!(self, Self::Running)
+    }
+}
+
+/// Whether an assistant tool invocation is still executing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToolStatus {
+    /// The model requested the call and no result has arrived.
+    #[default]
+    Running,
+    /// The tool returned without `isError`.
+    Ok,
+    /// The tool returned `isError` or an error identity.
+    Error,
+}
+
+/// Notice severity for inline timeline rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeLevel {
+    /// Neutral context: command output, compactions, queue notices.
+    Info,
+    /// Recoverable warning: retries, degraded features.
+    Warning,
+    /// Failure: turn errors, disconnects, rejected operations.
+    Error,
+}
+
+/// One renderable row inside a turn.
+#[derive(Clone, Debug)]
+pub enum Item {
+    /// A human prompt (chat bubble).
+    User {
+        /// Durable message id.
+        id: String,
+        /// Prompt text.
+        text: String,
+    },
+    /// One committed assistant message (one step).
+    Assistant {
+        /// Visible prose.
+        text: String,
+        /// Reasoning content, when the route returned any.
+        reasoning: Option<String>,
+        /// The turn was cancelled after this prefix was delivered.
+        interrupted: bool,
+        /// Event time in milliseconds (used for relative labels).
+        at_ms: u64,
+    },
+    /// One tool invocation and its result.
+    Tool {
+        /// Provider-issued correlation id.
+        call_id: String,
+        /// Tool name as called.
+        name: String,
+        /// Raw JSON arguments, exactly as the model produced them.
+        arguments: String,
+        /// Execution state.
+        status: ToolStatus,
+        /// Result text, capped by the reducer.
+        result: Option<String>,
+        /// Failure reason when the tool failed.
+        error: Option<String>,
+    },
+    /// A system row: errors, retries, commands, compaction.
+    Notice {
+        /// Severity.
+        level: NoticeLevel,
+        /// One-line account.
+        text: String,
+    },
+    /// A model attempt that committed no message.
+    Attempt {
+        /// Short account for the disclosure.
+        text: String,
+    },
+}
+
+/// Token counts for one assistant step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Usage {
+    /// Uncached input tokens.
+    pub input: u64,
+    /// Output tokens.
+    pub output: u64,
+    /// Provider-reported total, when present.
+    pub total: Option<u64>,
+}
+
+impl Usage {
+    /// The count shown in the status bar: provider total when present, else input + output.
+    pub fn tokens(&self) -> u64 {
+        self.total.unwrap_or(self.input + self.output)
+    }
+}
+
+/// The model route a session runs on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Route {
+    /// Provider id, such as `deepseek-official`.
+    pub provider: String,
+    /// Model id, such as `deepseek-flash`.
+    pub model: String,
+    /// Adapter-owned reasoning effort, when selected.
+    pub effort: Option<String>,
+}
+
+impl Route {
+    /// Short model label for chips and menus.
+    pub fn label(&self) -> String {
+        model_label(&self.model)
+    }
+}
+
+/// Turn a model id into a sentence-case label: `deepseek-flash` → `DeepSeek Flash`.
+pub fn model_label(model: &str) -> String {
+    if model.is_empty() {
+        return "Model".to_string();
+    }
+    model
+        .split(['-', '_'])
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            if part.eq_ignore_ascii_case("deepseek") {
+                return "DeepSeek".to_string();
+            }
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) => {
+                    let mut word = String::with_capacity(part.len());
+                    word.extend(first.to_uppercase());
+                    word.push_str(chars.as_str());
+                    word
+                }
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// One turn of the session: a user prompt and everything the agent did in response.
+#[derive(Clone, Debug, Default)]
+pub struct Turn {
+    /// Turn number from the session log.
+    pub index: u32,
+    /// Current step (one model call plus its tools).
+    pub step: u32,
+    /// Terminal state, or `Running` while the turn executes.
+    pub status: TurnStatus,
+    /// Event time when the turn opened, in milliseconds.
+    pub started_at: u64,
+    /// Event time when the turn closed, in milliseconds.
+    pub ended_at: Option<u64>,
+    /// Renderable rows in commit order.
+    pub items: Vec<Item>,
+}
+
+impl Turn {
+    /// Whether the turn is still open.
+    pub fn is_running(&self) -> bool {
+        self.status.is_running()
+    }
+
+    /// Reasoning duration for the latest assistant message, when both ends are known.
+    pub fn thought_secs(&self) -> Option<f64> {
+        let at = self.items.iter().rev().find_map(|item| match item {
+            Item::Assistant { at_ms, .. } => Some(*at_ms),
+            _ => None,
+        })?;
+        (at > self.started_at).then(|| (at - self.started_at) as f64 / 1000.0)
+    }
+}
+
+/// One in-memory session and its transcript.
+#[derive(Clone, Debug, Default)]
+pub struct Session {
+    /// Durable session id (the SDK mints it client-side).
+    pub id: String,
+    /// Durable or derived title.
+    pub title: String,
+    /// Absolute workspace directory recorded on the session header.
+    pub workspace: String,
+    /// Turns in log order.
+    pub turns: Vec<Turn>,
+    /// Whole-agent status.
+    pub status: RunStatus,
+    /// Resolved model route, when the runtime reported one.
+    pub route: Option<Route>,
+    /// Permission preset name, when known.
+    pub permission: Option<String>,
+    /// Sandbox mode, when known.
+    pub sandbox: Option<String>,
+    /// Whether plan mode is active.
+    pub plan: bool,
+    /// Highest committed event sequence observed.
+    pub seq: u64,
+    /// Accumulated usage across steps.
+    pub usage: Usage,
+    /// Prompt text queued while a turn runs.
+    pub queued: Option<String>,
+    /// Number of known event types the reducer skipped.
+    pub unsupported: u32,
+    /// Event time of the latest append, milliseconds.
+    pub updated_at: u64,
+    /// File changes announced by write/edit tool results, for the Review panel.
+    pub review: crate::review::Review,
+    /// Turns, steps, tools, and host records derived from the same events.
+    pub trajectory: crate::trajectory::Trajectory,
+    /// Bounded event log for the inspector.
+    pub log: Vec<LogEntry>,
+}
+
+impl Session {
+    /// Append one event to the bounded inspector log.
+    pub fn push_log(&mut self, entry: LogEntry) {
+        const MAX_LOG: usize = 2_000;
+        if self.log.len() >= MAX_LOG {
+            self.log.remove(0);
+        }
+        self.log.push(entry);
+    }
+}
+
+impl Session {
+    /// Create an empty live session with a durable id and workspace.
+    #[allow(dead_code)]
+    pub fn new(id: impl Into<String>, workspace: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            workspace: workspace.into(),
+            status: RunStatus::Starting,
+            ..Self::default()
+        }
+    }
+
+    /// Open a turn, or reuse the one already opened for `index`.
+    pub fn turn_mut(&mut self, index: u32, at_ms: u64) -> &mut Turn {
+        if let Some(pos) = self.turns.iter().position(|turn| turn.index == index) {
+            return &mut self.turns[pos];
+        }
+        self.turns.push(Turn {
+            index,
+            started_at: at_ms,
+            status: TurnStatus::Running,
+            ..Turn::default()
+        });
+        let last = self.turns.len() - 1;
+        &mut self.turns[last]
+    }
+
+    /// Whether any turn is still open.
+    pub fn has_running_turn(&self) -> bool {
+        self.turns.iter().any(Turn::is_running)
+    }
+
+    /// Derive a title from the first human prompt when no title event arrives.
+    pub fn ensure_title(&mut self) {
+        if !self.title.trim().is_empty() {
+            return;
+        }
+        let text = self.turns.iter().flat_map(|turn| &turn.items).find_map(|item| match item {
+            Item::User { text, .. } => Some(text.as_str()),
+            _ => None,
+        });
+        if let Some(text) = text {
+            let line = text.lines().find(|line| !line.trim().is_empty()).unwrap_or(text);
+            self.title = clip(line.trim(), 56);
+        }
+    }
+
+    /// Human-readable workspace label: the last two path components.
+    pub fn workspace_label(&self) -> String {
+        let parts: Vec<&str> = self
+            .workspace
+            .trim_end_matches('/')
+            .rsplit('/')
+            .filter(|part| !part.is_empty())
+            .take(2)
+            .collect();
+        match parts.as_slice() {
+            [a, b] => format!("{b}/{a}"),
+            [a] => (*a).to_string(),
+            _ => "No workspace".to_string(),
+        }
+    }
+}
+
+/// Clip `text` to at most `max` characters, appending an ellipsis when shortened.
+pub fn clip(text: &str, max: usize) -> String {
+    let mut out = String::with_capacity(text.len().min(max + 1));
+    for (count, ch) in text.chars().enumerate() {
+        if count >= max {
+            out.push('…');
+            return out;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+impl fmt::Display for RunStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let label = match self {
+            Self::Idle => "idle",
+            Self::Starting => "starting",
+            Self::Running => "working",
+            Self::Failed => "offline",
+        };
+        f.write_str(label)
+    }
+}

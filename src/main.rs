@@ -1,0 +1,57 @@
+//! DSH Rune: a native DeepSeek Harness desktop client drawn with Rune.
+
+#![forbid(unsafe_code)]
+
+mod app;
+mod brand;
+mod connectors;
+mod dsh_state;
+mod entry;
+mod history;
+mod host_state;
+mod model;
+mod profile_config;
+mod review;
+mod runtime;
+mod terminal;
+mod trajectory;
+mod workspace_files;
+mod theme;
+mod ui;
+
+use rune::{AppSpec, Tx, Waker};
+
+use crate::app::App;
+
+fn init() -> App {
+    App::default()
+}
+
+/// The first-frame setup: install the waker and start the SDK runtime. Headless
+/// snapshot runs never spawn a process.
+fn setup(app: &mut App, waker: Waker) {
+    app.wake = Some(waker);
+    if !entry::is_headless_run() {
+        app.start_runtime();
+        app.start_history();
+        app.refresh_panels();
+    }
+}
+
+fn poll(app: &mut App, time: f64, tx: &mut Tx) -> bool {
+    app.poll(time, tx)
+}
+
+fn main() {
+    rune::set_app_id("ai.dsh.rune");
+    rune::run(AppSpec::<App> {
+        min_size: Some((900.0, 600.0)),
+        fonts: rune_theme_opencode::FONTS,
+        families: rune_theme_opencode::FAMILIES,
+        scenes: entry::scenes(),
+        setup: Some(setup),
+        poll: Some(poll),
+        on_key: Some(entry::on_key),
+        ..AppSpec::new("DSH Rune", (1280.0, 820.0), init, entry::view)
+    });
+}

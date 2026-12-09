@@ -1,0 +1,211 @@
+//! Composer dock: prompt field, route chips, send/stop.
+
+use rune::{Cursor, El, Tx, col, el, row, text};
+use rune_theme_opencode::icons;
+
+use crate::app::{App, Overlay, RuntimePhase};
+use crate::model::RunStatus;
+use crate::theme::{
+    COMPOSER_MAX_H, DOCK_W, FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, RADIUS_XL,
+    Theme,
+};
+
+/// The bottom dock. It stays a sibling below the transcript so it never covers rows.
+pub fn view(app: &App, t: &Theme, compact: bool) -> El {
+    let mut dock = col().w_full().px(12.0).pt(6.0).pb(10.0).gap(8.0).items_center();
+    if let Some((message, _)) = &app.toast {
+        dock = dock.child(toast(t, message));
+    }
+    if let RuntimePhase::Failed { message } = &app.phase {
+        dock = dock.child(failure_banner(t, message));
+    }
+    let editor = rune::text_input(&app.draft, crate::theme::FONT_PROMPT)
+        .key("composer")
+        .label("Message")
+        .placeholder("Ask anything…", t.text_faint)
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(0.0)
+        .autofocus()
+        .w_full()
+        .on_edit(|app: &mut App| &mut app.draft)
+        .on_submit(|app: &mut App, tx: &mut Tx| app.send(tx));
+    let field = rune::auto_grow(editor, 1, 7).max_h(COMPOSER_MAX_H - 48.0);
+    let bar = row()
+        .w_full()
+        .center_y()
+        .gap(6.0)
+        .child(add_button(t))
+        .child(model_chip(app, t))
+        .child(permission_chip(app, t))
+        .child(if compact { el() } else { spacer_hint(t) })
+        .child(el().grow(1.0))
+        .child(send_or_stop(app, t));
+    dock.child(
+        col()
+            .w_full()
+            .max_w(DOCK_W)
+            .padding(12.0)
+            .pb(8.0)
+            .gap(6.0)
+            .fill(t.raised)
+            .radius(RADIUS_XL)
+            .border(1.0, t.hairline_weak)
+            .child(el().w_full().child(field))
+            .child(bar),
+    )
+}
+
+fn add_button(t: &Theme) -> El {
+    el()
+        .key("composer-actions")
+        .size(24.0, 24.0)
+        .center()
+        .radius(6.0)
+        .border(1.0, t.hairline_weak)
+        .fill(t.panel)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label("Actions")
+        .focusable(true)
+        .press_on_return()
+        .on_press(|app: &mut App| app.overlay = Overlay::Actions)
+        .child(rune::icon(&icons::PLUS, 13.0).color(t.text_tertiary))
+}
+
+fn model_chip(app: &App, t: &Theme) -> El {
+    let label = app
+        .session
+        .route
+        .as_ref()
+        .map(|route| route.label())
+        .unwrap_or_else(|| crate::model::session::model_label(&app.config.model));
+    chip(t)
+        .key("composer-model")
+        .role("button")
+        .label("Choose model")
+        .on_press(|app: &mut App| app.overlay = Overlay::Model)
+        .child(rune::icon(&icons::MODELS, 14.0).color(t.text_faint))
+        .child(text(label).font(FONT_UI).color(t.text_secondary))
+        .child(rune::icon(&icons::CHEVRON_DOWN, 11.0).color(t.text_faint))
+}
+
+fn permission_chip(app: &App, t: &Theme) -> El {
+    let label = app
+        .session
+        .permission
+        .clone()
+        .or_else(|| app.session.sandbox.clone())
+        .unwrap_or_else(|| "ask".to_string());
+    chip(t)
+        .key("composer-permission")
+        .role("button")
+        .label("Permission mode")
+        .on_press(|app: &mut App| app.overlay = Overlay::Settings)
+        .child(rune::icon(&icons::SHIELD, 14.0).color(t.text_faint))
+        .child(text(label).font(FONT_UI).color(t.text_secondary))
+}
+
+fn chip(t: &Theme) -> El {
+    row()
+        .h(26.0)
+        .px(8.0)
+        .center_y()
+        .gap(6.0)
+        .radius(RADIUS_MD)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .focusable(true).press_on_return()
+}
+
+fn spacer_hint(t: &Theme) -> El {
+    text("↵ send · ⇧↵ new line")
+        .font(FONT_CAPTION)
+        .color(t.text_faint)
+        .single_line()
+}
+
+fn send_or_stop(app: &App, t: &Theme) -> El {
+    if app.session.status == RunStatus::Running {
+        return el()
+            .key("stop")
+            .size(28.0, 28.0)
+            .center()
+            .radius(6.0)
+            .fill(t.danger)
+            .hover(t.danger.alpha(0.85))
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label("Stop the turn")
+            .focusable(true).press_on_return()
+            .on_press_tx(|app: &mut App, tx: &mut Tx| app.stop(tx))
+            .child(rune::icon(&icons::STOP, 12.0).color(t.on_accent));
+    }
+    let empty = app.draft.text.trim().is_empty();
+    let ready = app.phase.is_ready() && !empty;
+    el()
+        .key("send")
+        .size(28.0, 28.0)
+        .center()
+        .radius(6.0)
+        .fill(if ready { t.accent } else { t.selected })
+        .hover(if ready { t.accent_hover } else { t.selected })
+        .cursor(if ready { Cursor::Pointer } else { Cursor::Default })
+        .role("button")
+        .label("Send message")
+        .focusable(true).press_on_return()
+        .disabled(!ready)
+        .on_press_tx(|app: &mut App, tx: &mut Tx| app.send(tx))
+        .child(
+            rune::icon(&icons::ARROW_UP, 16.0)
+                .color(if ready { t.on_accent } else { t.text_faint }),
+        )
+}
+
+fn toast(t: &Theme, message: &str) -> El {
+    row()
+        .max_w(DOCK_W)
+        .padding(8.0)
+        .px(12.0)
+        .radius(RADIUS_MD)
+        .fill(t.selected)
+        .border(1.0, t.hairline_weak)
+        .child(text(message.to_string()).font(FONT_SMALL).color(t.text_secondary).single_line().truncate())
+}
+
+fn failure_banner(t: &Theme, message: &str) -> El {
+    row()
+        .w_full()
+        .max_w(DOCK_W)
+        .padding(10.0)
+        .gap(8.0)
+        .center_y()
+        .radius(RADIUS_MD)
+        .fill(t.danger_bg)
+        .border(1.0, t.danger.alpha(0.25))
+        .child(rune::icon(&icons::CIRCLE_EXCLAMATION, 14.0).color(t.danger))
+        .child(
+            text(format!("Runtime offline · {message}"))
+                .font(FONT_SMALL)
+                .color(t.danger)
+                .grow(1.0)
+                .min_w(0.0)
+                .single_line()
+                .truncate(),
+        )
+        .child(
+            el()
+                .h(24.0)
+                .px(8.0)
+                .center()
+                .radius(6.0)
+                .fill(t.panel)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Reconnect")
+                .focusable(true).press_on_return()
+                .on_press_tx(|app: &mut App, tx: &mut Tx| app.restart_runtime(tx))
+                .child(text("Reconnect").font(FONT_UI_MED).color(t.danger)),
+        )
+}

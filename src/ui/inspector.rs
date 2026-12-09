@@ -1,0 +1,777 @@
+//! Right inspector: workspace files, timeline, session log, and environment.
+
+use rune::{Cursor, El, PhysicalInput, PhysicalKeyCode, ScrollSpec, TextStyle, col, el, row, text};
+use rune_theme_opencode::icons;
+
+use crate::app::{App, InspectorTab};
+use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};
+
+/// Fixed inspector width.
+const WIDTH: f32 = 348.0;
+
+/// The inspector column inside the session card.
+pub fn view(app: &App, t: &Theme) -> El {
+    let mut header = row()
+        .w_full()
+        .h(44.0)
+        .px(12.0)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
+        .child(
+            text("Inspector")
+                .font(FONT_UI_MED)
+                .color(t.text)
+                .grow(1.0),
+        );
+    if app.inspector_busy {
+        header = header.child(
+            text("reading…")
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
+    header = header.child(
+        rune::el()
+            .key("inspector-close")
+            .size(24.0, 24.0)
+            .center()
+            .radius(5.0)
+            .hover(t.hover)
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label("Close inspector")
+            .focusable(true)
+            .press_on_return()
+            .on_press(|app: &mut App| app.inspector_open = false)
+            .child(rune::icon(&icons::CLOSE, 13.0).color(t.text_faint)),
+    );
+    let body = match app.inspector_tab {
+        InspectorTab::Files => files(app, t),
+        InspectorTab::Timeline => timeline(app, t),
+        InspectorTab::Log => log(app, t),
+        InspectorTab::Environment => environment(app, t),
+        InspectorTab::Terminal => terminal(app, t),
+    };
+    col()
+        .key("inspector")
+        .w(WIDTH)
+        .h_full()
+        .min_h(0.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak)
+        .child(header)
+        .child(tabs(app, t))
+        .child(body)
+}
+
+fn tabs(app: &App, t: &Theme) -> El {
+    let mut bar = row()
+        .w_full()
+        .h(32.0)
+        .px(6.0)
+        .gap(2.0)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
+    for tab in [
+        InspectorTab::Files,
+        InspectorTab::Timeline,
+        InspectorTab::Log,
+        InspectorTab::Environment,
+        InspectorTab::Terminal,
+    ] {
+        let selected = app.inspector_tab == tab;
+        bar = bar.child(
+            el()
+                .key(format!("inspector-tab-{}", tab.label()))
+                .h(24.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .fill(if selected { t.selected } else { rune::Color::TRANSPARENT })
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("tab")
+                .label(tab.label())
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App| app.set_inspector_tab(tab))
+                .child(
+                    text(tab.label())
+                        .font(if selected { FONT_UI_MED } else { FONT_UI })
+                        .color(if selected { t.text } else { t.text_tertiary }),
+                ),
+        );
+    }
+    bar
+}
+
+fn files(app: &App, t: &Theme) -> El {
+    let mut tree = col().w_full().gap(1.0).padding(6.0);
+    if app.files.is_empty() {
+        tree = tree.child(empty_hint(
+            t,
+            if app.inspector_busy {
+                "Scanning the workspace…"
+            } else {
+                "No files found"
+            },
+        ));
+    } else {
+        for (index, file) in app.files.iter().enumerate() {
+            let selected = app.selected_file.as_deref() == Some(file.relative.as_str());
+            let relative = file.relative.clone();
+            let name = file.name.clone();
+            let dir = file.dir;
+            let mut row_el = row()
+                .key(format!("file-{index}"))
+                .w_full()
+                .min_w(0.0)
+                .h(22.0)
+                .pl(6.0 + file.depth as f32 * 10.0)
+                .pr(4.0)
+                .gap(5.0)
+                .center_y()
+                .radius(4.0)
+                .fill(if selected {
+                    t.selected
+                } else {
+                    rune::Color::TRANSPARENT
+                })
+                .hover(t.hover)
+                .child(
+                    rune::icon(
+                        if dir { &icons::FOLDER } else { &icons::FILE_DOCUMENT },
+                        12.0,
+                    )
+                    .color(if dir { t.text_tertiary } else { t.text_faint }),
+                )
+                .child(
+                    text(name)
+                        .font(FONT_UI)
+                        .color(if selected { t.text } else { t.text_secondary })
+                        .single_line()
+                        .truncate()
+                        .min_w(0.0)
+                        .grow(1.0),
+                );
+            if !dir {
+                row_el = row_el
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label(format!("Preview {}", relative))
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press(move |app: &mut App| app.open_file(&relative));
+            }
+            tree = tree.child(row_el);
+        }
+    }
+    col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(
+            col()
+                .key("inspector-tree")
+                .w_full()
+                .h(240.0)
+                .scroll(ScrollSpec::default())
+                .child(tree),
+        )
+        .child(el().h(1.0).w_full().fill(t.hairline_weak))
+        .child(preview(app, t))
+}
+
+fn preview(app: &App, t: &Theme) -> El {
+    let Some(preview) = &app.file_preview else {
+        return col()
+            .w_full()
+            .grow(1.0)
+            .padding(16.0)
+            .child(empty_hint(t, "Select a file to preview"));
+    };
+    let mut header = row()
+        .w_full()
+        .px(10.0)
+        .py(6.0)
+        .gap(6.0)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
+        .child(
+            text(preview.relative.clone())
+                .font(FONT_CODE)
+                .color(t.text_tertiary)
+                .grow(1.0)
+                .single_line()
+                .truncate(),
+        );
+    if preview.truncated {
+        header = header.child(
+            text("truncated")
+                .font(FONT_CAPTION)
+                .color(t.warning),
+        );
+    }
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(header)
+        .child(
+            col()
+                .key("inspector-preview")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .padding(10.0)
+                .child(
+                    text(preview.text.clone())
+                        .font(FONT_CODE)
+                        .color(t.text_secondary)
+                        .wrap(),
+                ),
+        )
+}
+
+fn timeline(app: &App, t: &Theme) -> El {
+    let trajectory = &app.session.trajectory;
+    if trajectory.goals.is_empty() && trajectory.timeline.is_empty() {
+        return scroll_body(
+            t,
+            col().w_full().padding(16.0).child(empty_hint(t, "No goals or timeline reports")),
+        );
+    }
+    let mut body = col().w_full().padding(10.0).gap(8.0);
+    for goal in &trajectory.goals {
+        body = body.child(
+            col()
+                .key(format!("goal-{}", goal.id))
+                .w_full()
+                .padding(10.0)
+                .gap(4.0)
+                .radius(6.0)
+                .border(1.0, t.hairline_weak)
+                .fill(t.raised)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .center_y()
+                        .child(
+                            text("Goal")
+                                .font(FONT_CAPTION)
+                                .color(t.accent),
+                        )
+                        .child(
+                            text(goal.phase.clone())
+                                .font(FONT_CAPTION)
+                                .color(t.text_faint),
+                        ),
+                )
+                .child(
+                    text(goal.objective.clone())
+                        .font(FONT_SMALL)
+                        .color(t.text_secondary)
+                        .wrap(),
+                ),
+        );
+    }
+    for entry in trajectory.timeline.iter().rev() {
+        let span = ms_label(entry.start_ms, entry.end_ms);
+        let mut report = col()
+            .key(format!("timeline-{}", entry.id))
+            .w_full()
+            .padding(10.0)
+            .gap(4.0)
+            .radius(6.0)
+            .border(1.0, t.hairline_weak)
+            .child(
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .child(
+                        text("Timeline")
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    )
+                    .child(text(span).font(FONT_CAPTION).color(t.text_faint))
+                    .child(el().grow(1.0))
+                    .child(
+                        text(format!("{} tools", entry.tools))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
+            );
+        for line in entry.summary.iter().take(3) {
+            report = report.child(
+                text(line.clone())
+                    .font(FONT_SMALL)
+                    .color(t.text_tertiary)
+                    .wrap(),
+            );
+        }
+        body = body.child(report);
+    }
+    scroll_body(t, body)
+}
+
+fn log(app: &App, t: &Theme) -> El {
+    if app.session.log.is_empty() {
+        return scroll_body(t, col().w_full().padding(16.0).child(empty_hint(t, "No events yet")));
+    }
+    let mut body = col().w_full().gap(1.0).padding(6.0);
+    for (index, entry) in app.session.log.iter().rev().take(300).enumerate() {
+        body = body.child(
+            row()
+                .key(format!("log-{index}"))
+                .w_full()
+                .py(3.0)
+                .px(4.0)
+                .gap(6.0)
+                .child(
+                    text(clock(entry.time))
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                )
+                .child(
+                    text(entry.kind.clone())
+                        .font(FONT_CODE)
+                        .color(t.text_tertiary)
+                        .single_line()
+                        .truncate(),
+                )
+                .child(
+                    text(entry.summary.clone())
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .single_line()
+                        .truncate()
+                        .grow(1.0),
+                ),
+        );
+    }
+    scroll_body(t, body)
+}
+
+fn environment(app: &App, t: &Theme) -> El {
+    let env = &app.environment;
+    let mut body = col().w_full().padding(10.0).gap(10.0);
+    body = body.child(
+        col()
+            .w_full()
+            .padding(10.0)
+            .gap(5.0)
+            .radius(6.0)
+            .border(1.0, t.hairline_weak)
+            .fill(t.raised)
+            .child(section(t, "Workspace"))
+            .child(detail(t, "Worktree", &env.worktree))
+            .child(detail(t, "Branch", &env.branch))
+            .child(detail(t, "Directory", &app.session.workspace))
+            .child(detail(t, "Changes", &env.changes.to_string()))
+            .child(detail(
+                t,
+                "Diff",
+                &format!("+{} −{}", env.added, env.removed),
+            )),
+    );
+    body = body.child(list_section(t, "Subagents", app.session.trajectory.subagents.len(), {
+        app.session
+            .trajectory
+            .subagents
+            .iter()
+            .map(|subagent| {
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .child(el().size(6.0, 6.0).radius(3.0).fill(t.success))
+                    .child(
+                        text(subagent.label.clone())
+                            .font(FONT_SMALL)
+                            .color(t.text_secondary)
+                            .single_line()
+                            .truncate()
+                            .grow(1.0),
+                    )
+                    .child(
+                        text(subagent.name.clone())
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    )
+            })
+            .collect::<Vec<_>>()
+    }));
+    body = body.child(list_section(t, "Team tasks", app.session.trajectory.tasks.len(), {
+        app.session
+            .trajectory
+            .tasks
+            .iter()
+            .map(|task| {
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .child(el().size(6.0, 6.0).radius(3.0).fill(t.accent))
+                    .child(
+                        text(task.subject.clone())
+                            .font(FONT_SMALL)
+                            .color(t.text_secondary)
+                            .single_line()
+                            .truncate()
+                            .grow(1.0),
+                    )
+                    .child(
+                        text(task.status.clone())
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    )
+            })
+            .collect::<Vec<_>>()
+    }));
+    body = body.child(list_section(t, "Background jobs", app.session.trajectory.jobs.len(), {
+        app.session
+            .trajectory
+            .jobs
+            .iter()
+            .rev()
+            .take(20)
+            .map(|job| {
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .child(el().size(6.0, 6.0).radius(3.0).fill(if job.ok {
+                        t.success
+                    } else {
+                        t.text_faint
+                    }))
+                    .child(
+                        text(job.label.clone())
+                            .font(FONT_SMALL)
+                            .color(t.text_secondary)
+                            .single_line()
+                            .truncate()
+                            .grow(1.0),
+                    )
+                    .child(
+                        text(job.kind.clone())
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    )
+            })
+            .collect::<Vec<_>>()
+    }));
+    scroll_body(t, body)
+}
+
+fn terminal(app: &App, t: &Theme) -> El {
+    if let Some(error) = &app.terminal_error {
+        return scroll_body(
+            t,
+            col()
+                .w_full()
+                .padding(16.0)
+                .gap(8.0)
+                .child(empty_hint(t, "The shell could not start"))
+                .child(
+                    text(error.clone())
+                        .font(FONT_SMALL)
+                        .color(t.danger)
+                        .wrap(),
+                )
+                .child(
+                    rune::el()
+                        .on_press(|app: &mut App| {
+                            app.terminal_error = None;
+                            app.ensure_terminal();
+                        })
+                        .child(
+                            text("Try again")
+                                .font(FONT_UI)
+                                .color(t.accent),
+                        ),
+                ),
+        );
+    }
+    let screen = app
+        .terminal_screen
+        .clone()
+        .or_else(|| app.terminal.as_ref().map(|terminal| terminal.screen()));
+    let Some(screen) = screen else {
+        return scroll_body(
+            t,
+            col()
+                .w_full()
+                .padding(16.0)
+                .gap(8.0)
+                .child(empty_hint(t, "No shell running"))
+                .child(
+                    rune::el()
+                        .h(28.0)
+                        .px(10.0)
+                        .center()
+                        .radius(6.0)
+                        .fill(t.accent)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label("Start terminal")
+                        .on_press(|app: &mut App| app.ensure_terminal())
+                        .child(
+                            text("Start terminal")
+                                .font(FONT_UI_MED)
+                                .color(t.on_accent),
+                        ),
+                ),
+        );
+    };
+    let font = TextStyle::new(10.5, 420.0).lh(13.0).mono();
+    let mut grid = col().w_full().gap(0.0).padding(6.0);
+    for (row_index, line) in screen.lines.iter().enumerate() {
+        let cursor = screen
+            .cursor
+            .filter(|(row, _)| *row as usize == row_index)
+            .map(|(_, col)| col as usize);
+        grid = grid.child(terminal_line(t, font, line, cursor));
+    }
+    let cwd = if app.session.workspace.is_empty() {
+        app.config.workspace.display().to_string()
+    } else {
+        app.session.workspace.clone()
+    };
+    col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(
+            row()
+                .w_full()
+                .h(30.0)
+                .px(10.0)
+                .gap(6.0)
+                .center_y()
+                .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
+                .child(
+                    text(cwd)
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .single_line()
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(
+                    text("PTY 48×28")
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                ),
+        )
+        .child(
+            col()
+                .key("terminal-screen")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .fill(t.code_bg)
+                .focusable(true)
+                .on_physical_input(
+                    |app: &mut App, input: &rune::PhysicalInput, _tx: &mut rune::Tx| {
+                        if app.terminal.is_none() {
+                            return false;
+                        }
+                        if let Some(bytes) = terminal_bytes(input) {
+                            if let Some(terminal) = &app.terminal {
+                                let _ = terminal.write(&bytes);
+                            }
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                )
+                .scroll(ScrollSpec::default())
+                .child(grid),
+        )
+        .child(
+            row()
+                .w_full()
+                .h(24.0)
+                .px(8.0)
+                .center_y()
+                .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak)
+                .child(
+                    text("Click the screen to focus · keys go to the shell")
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                ),
+        )
+}
+
+fn terminal_line(
+    t: &Theme,
+    font: TextStyle,
+    line: &str,
+    cursor: Option<usize>,
+) -> El {
+    let mut chars: Vec<char> = line.chars().collect();
+    let col = cursor.unwrap_or(usize::MAX);
+    if col != usize::MAX {
+        while chars.len() <= col {
+            chars.push(' ');
+        }
+    }
+    let mut row_el = row().w_full().h(13.0).min_w(0.0);
+    if col == usize::MAX || col >= chars.len() {
+        return row_el.child(
+            text(chars.into_iter().collect::<String>())
+                .font(font)
+                .color(t.text_secondary)
+                .single_line(),
+        );
+    }
+    let before: String = chars[..col].iter().collect();
+    let at = chars[col];
+    let after: String = chars[col + 1..].iter().collect();
+    row_el = row_el.child(
+        text(before)
+            .font(font)
+            .color(t.text_secondary)
+            .single_line(),
+    );
+    row_el = row_el.child(
+        rune::el()
+            .fill(t.accent)
+            .child(text(at.to_string()).font(font).color(t.on_accent)),
+    );
+    row_el.child(
+        text(after)
+            .font(font)
+            .color(t.text_secondary)
+            .single_line(),
+    )
+}
+
+fn terminal_bytes(input: &PhysicalInput) -> Option<Vec<u8>> {
+    let PhysicalInput::Key {
+        key,
+        mods,
+        pressed: true,
+        text,
+        ..
+    } = input
+    else {
+        return None;
+    };
+    if mods.cmd {
+        match key {
+            PhysicalKeyCode::KeyC => return Some(vec![0x03]),
+            PhysicalKeyCode::KeyD => return Some(vec![0x04]),
+            PhysicalKeyCode::KeyL => return Some(vec![0x0c]),
+            _ => {}
+        }
+    }
+    match key {
+        PhysicalKeyCode::Enter => return Some(b"\r".to_vec()),
+        PhysicalKeyCode::Backspace => return Some(vec![0x7f]),
+        PhysicalKeyCode::Tab => return Some(b"\t".to_vec()),
+        PhysicalKeyCode::Escape => return Some(vec![0x1b]),
+        PhysicalKeyCode::ArrowUp => return Some(b"\x1b[A".to_vec()),
+        PhysicalKeyCode::ArrowDown => return Some(b"\x1b[B".to_vec()),
+        PhysicalKeyCode::ArrowRight => return Some(b"\x1b[C".to_vec()),
+        PhysicalKeyCode::ArrowLeft => return Some(b"\x1b[D".to_vec()),
+        PhysicalKeyCode::Home => return Some(b"\x1b[H".to_vec()),
+        PhysicalKeyCode::End => return Some(b"\x1b[F".to_vec()),
+        PhysicalKeyCode::Delete => return Some(b"\x1b[3~".to_vec()),
+        PhysicalKeyCode::PageUp => return Some(b"\x1b[5~".to_vec()),
+        PhysicalKeyCode::PageDown => return Some(b"\x1b[6~".to_vec()),
+        _ => {}
+    }
+    text.as_ref()
+        .filter(|text| !text.is_empty())
+        .map(|text| text.as_bytes().to_vec())
+}
+
+fn list_section(t: &Theme, title: &str, count: usize, rows: Vec<El>) -> El {
+    let mut column = col()
+        .w_full()
+        .padding(10.0)
+        .gap(5.0)
+        .radius(6.0)
+        .border(1.0, t.hairline_weak)
+        .child(
+            row()
+                .w_full()
+                .child(section(t, title))
+                .child(el().grow(1.0))
+                .child(
+                    text(count.to_string())
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                ),
+        );
+    if rows.is_empty() {
+        column = column.child(
+            text("None in this session")
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
+    for row_el in rows {
+        column = column.child(row_el);
+    }
+    column
+}
+
+fn section(t: &Theme, label: &str) -> El {
+    text(label.to_string()).font(FONT_CAPTION).color(t.text_faint)
+}
+
+fn detail(t: &Theme, label: &str, value: &str) -> El {
+    row()
+        .w_full()
+        .gap(8.0)
+        .child(
+            text(label.to_string())
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .w(64.0),
+        )
+        .child(
+            text(value.to_string())
+                .font(FONT_CODE)
+                .color(t.text_secondary)
+                .single_line()
+                .truncate()
+                .grow(1.0),
+        )
+}
+
+fn empty_hint(t: &Theme, message: &str) -> El {
+    col().w_full().pt(24.0).center().child(
+        text(message.to_string())
+            .font(FONT_SMALL)
+            .color(t.text_faint)
+            .align(rune::Align::Center),
+    )
+}
+
+fn scroll_body(t: &Theme, child: El) -> El {
+    let _ = t;
+    col()
+        .key("inspector-scroll")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(child)
+}
+
+fn ms_label(start: u64, end: u64) -> String {
+    crate::ui::trajectory::ms_label(end.saturating_sub(start))
+}
+
+fn clock(ms: u64) -> String {
+    format!(
+        "{:02}:{:02}:{:02}",
+        (ms / 3_600_000) % 24,
+        (ms / 60_000) % 60,
+        (ms / 1_000) % 60
+    )
+}

@@ -1,0 +1,292 @@
+//! Application entry points shared by the window host and headless tooling.
+
+use crate::app::{App, Overlay, RuntimePhase, View};
+use crate::model::{fixtures, ColorScheme, RunStatus, Session};
+
+/// Generate a client-side session id in the reference client's format.
+pub(crate) fn mint_session_id() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    format!("session-{nanos:032x}")
+}
+
+/// Whether this process was started by Rune's headless tooling.
+pub fn is_headless_run() -> bool {
+    const FLAGS: &[&str] = &[
+        "--snap",
+        "--tree",
+        "--scene",
+        "--list-scenes",
+        "--script",
+        "--trace",
+        "--strip",
+        "--html",
+        "--video",
+        "--list-windows",
+    ];
+    std::env::args().any(|arg| FLAGS.iter().any(|flag| arg == *flag))
+}
+
+/// The window view: page, sidebar, content card, and modal layer.
+pub fn view(app: &App, cx: &mut rune::Cx<App>) -> rune::El {
+    let theme = app.theme(cx.system_dark());
+    let width = cx
+        .layout_size("app-root")
+        .map(|size| size[0])
+        .unwrap_or(1280.0);
+    let show_sidebar = app.sidebar_open && width >= 940.0;
+    crate::ui::shell::view(app, &theme, width, show_sidebar)
+}
+
+/// Keyboard commands that are not owned by a focused control.
+pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    if event.is_command('n') {
+        app.new_session();
+        tx.instant();
+        true
+    } else if event.is_command('b') {
+        app.sidebar_open = !app.sidebar_open;
+        true
+    } else if event.is_command(',') {
+        app.overlay = Overlay::Settings;
+        true
+    } else if event.is_command('i') {
+        app.toggle_inspector();
+        true
+    } else if event.is_command('k') {
+        app.overlay = Overlay::Actions;
+        true
+    } else if let Some(letter) = command_shift_letter(event) {
+        match letter {
+            't' => app.session_tab = crate::app::SessionTab::Trajectory,
+            's' => app.session_tab = crate::app::SessionTab::Statistics,
+            'c' => app.session_tab = crate::app::SessionTab::Chat,
+            'i' => app.toggle_inspector(),
+            'x' => {
+                app.inspector_open = true;
+                app.set_inspector_tab(crate::app::InspectorTab::Terminal);
+            }
+            _ => return false,
+        }
+        true
+    } else if let Some(digit) = command_digit(event) {
+        match digit {
+            '1' => app.view = View::Session,
+            '2' => app.view = View::Workspaces,
+            '3' => app.view = View::Automation,
+            '4' => app.view = View::Plugins,
+            '5' => app.view = View::Review,
+            _ => return false,
+        }
+        true
+    } else {
+        false
+    }
+}
+
+/// Match Ctrl+Shift+letter through either the command key or its text form.
+fn command_shift_letter(event: &rune::KeyEvent) -> Option<char> {
+    if !event.mods.cmd || !event.mods.shift {
+        return None;
+    }
+    let letter = match &event.key {
+        rune::Key::Command(letter) => *letter,
+        rune::Key::Text(text) if text.len() == 1 => text.chars().next()?,
+        _ => return None,
+    };
+    letter.is_ascii_alphabetic().then(|| letter.to_ascii_lowercase())
+}
+
+/// Match Ctrl+1..5 whether the platform reports a command key or its text.
+fn command_digit(event: &rune::KeyEvent) -> Option<char> {
+    if !event.mods.cmd {
+        return None;
+    }
+    match &event.key {
+        rune::Key::Command(digit) if digit.is_ascii_digit() => Some(*digit),
+        rune::Key::Text(text) if text.len() == 1 => {
+            let digit = text.chars().next()?;
+            digit.is_ascii_digit().then_some(digit)
+        }
+        _ => None,
+    }
+}
+
+/// Export the fixture scenes for `AppSpec::scenes`.
+pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
+    &[
+        ("empty", |app| {
+            app.session = Session::default();
+            app.session.workspace = app.config.workspace.display().to_string();
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("chat", |app| {
+            app.session = fixtures::chat();
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("working", |app| {
+            app.session = fixtures::working();
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("review", |app| {
+            app.session = fixtures::review();
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("approval", |app| {
+            app.session = fixtures::chat();
+            app.phase = RuntimePhase::Idle;
+            app.overlay = Overlay::Approval(fixtures::approval());
+        }),
+        ("question", |app| {
+            app.session = fixtures::chat();
+            app.phase = RuntimePhase::Idle;
+            app.overlay = Overlay::Question(fixtures::question());
+        }),
+        ("models", |app| {
+            app.session = fixtures::chat();
+            app.phase = RuntimePhase::Idle;
+            app.overlay = Overlay::Model;
+        }),
+        ("settings", |app| {
+            app.session = fixtures::chat();
+            app.phase = RuntimePhase::Idle;
+            app.overlay = Overlay::Settings;
+        }),
+        ("offline", |app| {
+            app.session = fixtures::chat();
+            app.phase = RuntimePhase::Failed {
+                message: "The runtime exited · spawn failed: node not found on PATH".into(),
+            };
+            app.session.status = RunStatus::Failed;
+        }),
+        ("light", |app| {
+            app.session = fixtures::chat();
+            app.scheme = ColorScheme::Light;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("workspaces", |app| {
+            app.workspaces = fixtures::panel_workspaces();
+            app.view = View::Workspaces;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("automation", |app| {
+            app.automation = fixtures::panel_tasks();
+            app.view = View::Automation;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("plugins", |app| {
+            app.profile = Some(fixtures::panel_profile());
+            app.connectors = fixtures::panel_connectors();
+            app.sdk_plugins = Some(fixtures::sdk_plugins());
+            app.sdk_connectors = Some(fixtures::sdk_connectors());
+            app.view = View::Plugins;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("settings-models", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.connectors = fixtures::panel_connectors();
+            app.settings_tab = crate::app::SettingsTab::Models;
+            app.overlay = Overlay::Settings;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("settings-profile", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.connectors = fixtures::panel_connectors();
+            app.profile_files = Some(fixtures::panel_profile_files());
+            app.settings_tab = crate::app::SettingsTab::Profile;
+            app.overlay = Overlay::Settings;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("changes", |app| {
+            app.session = fixtures::review_session();
+            app.view = View::Review;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("providers", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.overlay = Overlay::Model;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("install-plugin", |app| {
+            app.profile = Some(fixtures::panel_profile());
+            app.view = View::Plugins;
+            app.plugin_field = rune::TextEdit::new("@acme/dsh-tools");
+            app.overlay = Overlay::InstallPlugin {
+                action: crate::dsh_state::PluginAction::Add,
+            };
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("trajectory", |app| {
+            app.session = fixtures::trajectory_session();
+            app.session_tab = crate::app::SessionTab::Trajectory;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("statistics", |app| {
+            app.session = fixtures::trajectory_session();
+            app.session_tab = crate::app::SessionTab::Statistics;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("inspector", |app| {
+            app.session = fixtures::trajectory_session();
+            app.inspector_open = true;
+            app.files = fixtures::panel_files();
+            app.environment = fixtures::panel_environment();
+            app.selected_file = Some("apps/rune/src/ui/timeline.rs".into());
+            let preview = fixtures::panel_preview();
+            app.file_preview = Some(crate::app::FilePreview {
+                relative: "apps/rune/src/ui/timeline.rs".into(),
+                text: preview.text,
+                truncated: preview.truncated,
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("environment", |app| {
+            app.session = fixtures::trajectory_session();
+            app.inspector_open = true;
+            app.inspector_tab = crate::app::InspectorTab::Environment;
+            app.environment = fixtures::panel_environment();
+            app.files = fixtures::panel_files();
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("actions", |app| {
+            app.session = fixtures::chat();
+            app.overlay = Overlay::Actions;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("terminal", |app| {
+            app.session = fixtures::trajectory_session();
+            app.inspector_open = true;
+            app.inspector_tab = crate::app::InspectorTab::Terminal;
+            app.terminal_screen = Some(fixtures::panel_terminal());
+            app.environment = fixtures::panel_environment();
+            app.files = fixtures::panel_files();
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("profile-editor", |app| {
+            app.session = fixtures::chat();
+            app.profile_files = Some(fixtures::panel_profile_files());
+            app.profile_draft = rune::TextEdit::new(
+                "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n- id: agent-default-model\n  name: \"@deepseek-ai/dsh-agent-default-model\"\n  config:\n    provider: deepseek-official\n    model: deepseek-v4-pro\n    reasoningEffort: high\n- id: office-kit\n  name: \"@deepseek-ai/dsh-office-kit\"\n  disabled: true\n",
+            );
+            app.overlay = Overlay::ProfileEditor;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("connector-form", |app| {
+            app.session = fixtures::chat();
+            app.profile_files = Some(fixtures::panel_profile_files());
+            app.connector_server = rune::TextEdit::new("github");
+            app.connector_command = rune::TextEdit::new("npx");
+            app.connector_args =
+                rune::TextEdit::new("-y @modelcontextprotocol/server-github");
+            app.connector_env = rune::TextEdit::new("GITHUB_TOKEN=ghp_…");
+            app.overlay = Overlay::AddConnector;
+            app.phase = RuntimePhase::Idle;
+        }),
+    ]
+}

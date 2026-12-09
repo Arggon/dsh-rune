@@ -1,0 +1,51 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "dsh-rune"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+description = "Native DeepSeek Harness desktop client drawn with Rune"
+
+[dependencies]
+ignore = "0.4"
+portable-pty = "0.9"
+rune = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4", default-features = false, features = [
+    "accessibility",
+    "dbus",
+    "embedded-fonts",
+    "png",
+    "svg",
+    "tooling",
+    "wayland-csd-frame",
+    "wayland-csd-title",
+    "x11",
+] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4", features = ["markdown", "syntax"] }
+rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }
+ruzstd = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+similar = "3"
+thiserror = "2"
+vt100 = "0.18"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 3
+
+[profile.release]
+codegen-units = 16
+
+[patch.crates-io]
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4" }

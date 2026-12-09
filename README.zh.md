@@ -1,0 +1,307 @@
+---
+description: "DSH Rune 是 DeepSeek Harness 的原生桌面客户端，使用 Rune 绘制：会话、工作区、自动化任务、插件、代码审查、供应商、审批与文件变更。"
+---
+
+# DSH Rune
+
+[English](README.md) | 中文
+
+![深色主题下一轮已完成的对话](docs/chat-dark.png)
+
+## 概述
+
+DSH Rune 是 DeepSeek Harness 的原生桌面客户端，使用 anomalyco 的 GPU UI 框架 Rune 绘制：
+没有 Electron，没有 Chromium，只有一个 Rust 二进制。设计沿用 anomalyco 的 OpenCode 设计语言
+（Inter、IBM Plex Mono、细发丝线、弹簧动画），并融入 DeepSeek Harness 的身份：鲸鱼标志、
+DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
+
+客户端通过 stdio 上的换行分隔 JSON-RPC 驱动 `sdk` profile，并直接读取 `$DSH_HOME` 中持久化的
+会话日志，因此已有的 Harness 会话无需导入即可出现在侧栏。
+
+同一侧栏现在也能打开 Host 的工作区、自动化任务和已组合的插件，会话头部可以打开本轮所有
+文件变更的审查。全部使用同一套导航模型：打开面板时会话保持存活。
+
+这是社区客户端，不是 DeepSeek 官方产品。请参阅
+[DeepSeek Harness 品牌使用规范](../../BRAND_GUIDELINES.zh.md)。
+
+## 截图
+
+| 深色 | 浅色 |
+| --- | --- |
+| ![已完成的对话](docs/chat-dark.png) | ![浅色模式下的对话](docs/chat-light.png) |
+| ![带运行中工具的工作状态](docs/working.png) | ![审批对话框](docs/approval.png) |
+
+| 空状态 | 提问 | 窄窗口 |
+| --- | --- | --- |
+| ![空状态](docs/empty.png) | ![结构化提问](docs/question.png) | ![窄窗口](docs/narrow.png) |
+
+| 工作区 | 自动化任务 | 插件 |
+| --- | --- | --- |
+| ![工作区注册表](docs/workspaces.png) | ![自动化任务](docs/automation.png) | ![已组合的插件](docs/plugins.png) |
+
+| 审查变更 | 供应商路由 |
+| --- | --- |
+| ![带行级差异的审查面板](docs/changes.png) | ![供应商与模型选择器](docs/providers.png) |
+
+| 轨迹 | 统计 |
+| --- | --- |
+| ![轮次、步骤与工具调用](docs/trajectory.png) | ![按轮次的时间与 token 统计](docs/statistics.png) |
+
+| 检查器 | 环境 | 操作 |
+| --- | --- | --- |
+| ![工作区文件与预览](docs/inspector.png) | ![Git、子代理、任务与后台作业](docs/environment.png) | ![输入区操作菜单](docs/actions.png) |
+
+| 终端 | 设置 |
+| --- | --- |
+| ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) |
+
+| Profile patch | 添加连接器 |
+| --- | --- |
+| ![带校验的 profile patch 编辑器](docs/profile-editor.png) | ![MCP 连接器表单](docs/connector-form.png) |
+
+## 已实现
+
+- **磁盘上的会话。** 在后台线程解码
+  `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd`（支持多帧 zstd），并通过与实时
+  运行时相同的事件归约器重放。打开已有会话后发送消息会先执行 resume。
+- **实时轮次。** 提示词、排队输入、步骤活动、工具调用与结果、推理、token 用量、重试、上下文
+  压缩、命令、子代理通知，以及轮次失败。
+- **审批与提问。** `approval/request` 显示一次性的 Allow/Reject；`ask_user_question` 工具显示
+  结构化选项。未回答的对话框按失败关闭处理。
+- **模型路由。** 可选择 `deepseek-flash` 与 `deepseek-v4-pro`；切换路由会重启运行时，并在新
+  路由上恢复当前会话。选择器读取已组合的 profile，因此所有已启用的供应商都会出现，并带有
+  各自的推理强度。
+- **工作区。** Host 的项目目录会连同会话数量和默认标记一起列出。在其中启动会话会在首次
+  发送前设置该会话的工作目录。
+- **自动化任务。** Host 的定时任务存储会按时显示状态、重复类型、下次运行时间和投递目标。
+  新建任务与推荐模板会打开一个已预填 schedule 工具指令的会话。
+- **插件。** 已组合 `sdk` profile 的每个条目按 bundle 分组并显示生效状态。运行时挂载
+  plugin manager 时，安装与移除使用 `plugins/install` / `plugins/remove`，Enable/Disable
+  使用 `plugins/set-enabled`，`plugins/list` 补充实时 fiber 阶段与只读标记。没有该
+  manager 时，安装器回退到后台线程中的官方 `dsh plugin --profile sdk` 命令。
+- **审查。** write、edit 与 apply-patch 结果携带实际应用的 hunks；审查面板按文件收集，并
+  渲染新增、删除与上下文行。
+- **会话视图。** Chat、Trajectory 与 Statistics 是同一会话上的三个标签页。轨迹从持久化
+  事件流推导轮次、步骤、工具调用、耗时与 token 用量；统计聚合总时长、工具耗时、缓存读取
+  与输出速度。
+- **检查器。** 右侧面板可打开工作区文件（遵循 gitignore，并带有有界预览）、时间线报告与
+  目标、会话事件日志，以及包含 Git 信息、子代理、团队任务和后台作业的环境卡片。
+- **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
+  Compact、Permission 与 Settings。Goal 与 Permission 会预填输入区；Plan 与 Compact 走
+  原生命令路径。
+- **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
+  键盘输入转发给子进程。
+- **设置。** General、Models、Permissions、Plugins 与 Runtime 五页覆盖外观、路径、当前
+  路由、权限状态、插件计数与启动诊断。
+- **连接器。** 已配置的 MCP client 条目出现在 Plugins 下，显示服务器名、传输方式、命令或
+  URL，以及启用状态；数据来自已组合的 profile。挂载 MCP manager 的运行时通过
+  `connectors/list` 与 `connectors/restart` 补充实时连接状态和重启操作。
+- **Profile 配置。** Settings → Profile 打开原始 `cordis.patch.yml` 编辑器、添加 MCP 连接器，
+  并通过 id 覆盖启用/禁用插件。保存会保留 `.bak`、运行
+  `dsh --profile sdk --dump-config`，只有校验通过才重启运行时。
+- **设计系统。** 页面上一张内嵌内容卡片、256 点会话栏、696 点时间线列、720 点输入区，以及
+  Session Spine：每个轮次一条发丝线，运行中显示强调色圆点，失败显示危险色圆点。
+
+## 面板
+
+侧栏在会话与四个 Host 面板之间切换；会话保留自己的运行时，返回时会正常恢复。面板在后台
+线程读取数据；没有任何视图直接访问管道或存储。
+
+| 面板 | 数据源 | 操作 |
+| --- | --- | --- |
+| 工作区 | `$DSH_HOME/storages/workspace.json` | 在某个工作区启动会话 |
+| 自动化任务 | `$DSH_HOME/storages/schedule.json` | 刷新；让 agent 创建任务 |
+| 插件 | `dsh --profile sdk --dump-config` | 安装或移除软件包 |
+| 审查 | write/edit 结果的 `meta.diffs` | 浏览文件与 hunks；请求审查 |
+| 供应商 | Profile 的适配器条目 | 应用路由与推理强度 |
+
+自动化任务归 Host 所有：面板读取持久化存储，并把创建链接到 schedule 工具，而不是绕过 Host
+直接写存储。插件变更由 profile 中的 `pnpm` 应用，并需要客户端随后执行的运行时重启。
+
+## Web 对齐
+
+这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
+部分与仍待完成的部分。
+
+| 界面 | DSH Rune 现状 | 下一步 |
+| --- | --- | --- |
+| Chat、Trajectory、Statistics | 基于同一事件流的原生标签页 | SDK 暴露增量后支持 token 流式输出 |
+| 工作区文件 | 检查器文件树与有界预览 | 编辑、上传、文件引用 |
+| 时间线 | 目标与插件时间线报告 | 完整时间线树与操作 |
+| 会话日志 | 有界、从新到旧的事件列表 | 过滤与导出 |
+| 环境 | 分支、工作树、差异计数、子代理、任务、作业 | 连接器账户与远程环境 |
+| 操作 | Model、Plan、Compact、Goal、Permission、Settings | 会话导出归档 |
+| 终端 | 检查器内的交互式 PTY | 颜色、复制粘贴、滚动历史 |
+| 连接器与 MCP | 已配置清单、添加表单、profile patch 安装 | Host 连接器 API、OAuth |
+| 插件配置 | 启用/禁用覆盖与原始 patch 编辑 | 结构化的每插件表单 |
+| GitHub 代码审查 | 本地 hunks 与审查面板 | 通过 forge 提供方读取变更请求 |
+| 设置 | 常规、模型、权限、插件、运行时、Profile | 账户、远程连接 |
+
+Web GUI 通过 Host 的 Typert 网关与 WebSocket API 通信，并挂载数十个客户端包；SDK profile
+只暴露 agent 循环、会话日志与 Host 的一小部分。完全对齐意味着采用该 Host 协议，或逐面
+原生实现。这一轮补齐了终端与设置，并加入带校验的 profile 编辑，因此无需手写 YAML 就能修改
+插件状态与连接器条目。OAuth 连接器授权与结构化插件表单仍是下一批依赖 Host 的工作。
+
+## 运行
+
+要求：
+
+- Rust 1.99 或更新版本（crate 使用 edition 2024）。
+- 一个已安装 `node_modules` 的 DeepSeek Harness 检出（`sdk` profile 通过 `tsx` 从 TypeScript
+  源码启动）。
+- 支持 Vulkan 的 GPU，以及 Wayland 或 X11 会话。Rune 使用 wgpu 渲染，不需要系统 WebView。
+
+```sh
+cd apps/rune
+cargo run
+```
+
+首次构建会编译 Rune 及其 GPU 依赖。Rune 固定在 `dev` 修订上；所有 Rune 依赖和
+`[patch.crates-io]` 条目必须保持同一修订（当前为
+`9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4`）。
+
+应用按以下顺序查找运行时检出：`DSH_RUNE_REPO`、`DSH_INSTALL_DIR` 的父目录、从工作目录向上
+查找、当前目录。实际启动命令为：
+
+```text
+node --import tsx/esm apps/cli/src/bin.ts --profile sdk \
+  --patch apps/cli/src/sdk-source.cordis.patch.yml
+```
+
+子进程工作目录为检出根目录，并设置 `TSX_TSCONFIG_PATH`。这里刻意不使用 `pnpm`：它的横幅会
+污染 JSON-RPC 流。
+
+## 配置
+
+| 变量 | 默认值 | 含义 |
+| --- | --- | --- |
+| `DSH_RUNE_REPO` | 自动检测 | 包含 `apps/cli` 与 `node_modules` 的 Harness 检出 |
+| `DSH_RUNE_WORKSPACE` | 当前目录 | 传给 `initialize` 的会话工作目录 |
+| `DSH_RUNE_PROVIDER` | `deepseek-official` | 运行时挂载的供应商路由 |
+| `DSH_RUNE_MODEL` | `deepseek-flash` | 新会话使用的模型 id |
+| `DSH_RUNE_EFFORT` | 供应商默认 | 推理强度：`off`、`low`、`high` 或 `max` |
+| `DSH_HOME` | `~/.dsh` | 凭据、profile 和会话日志所在的 Harness 主目录 |
+| `DSH_RUNE_NODE` | 自动检测 | 不在 `PATH` 上时使用的 Node 可执行文件 |
+
+`deepseek-official` 需要运行时环境中的 DeepSeek API key。已登录 DeepSeek 的机器可使用
+`DSH_RUNE_PROVIDER=deepseek-account` 走账号授权。模型错误会以可操作的文案显示在时间线中，
+原始供应商信息不会被隐藏。
+
+## 快捷键
+
+| 按键 | 操作 |
+| --- | --- |
+| `Ctrl+N` | 新建会话 |
+| `Ctrl+B` | 显示/隐藏会话栏 |
+| `Ctrl+,` | 设置 |
+| `Ctrl+1` | 会话 |
+| `Ctrl+2` | 工作区 |
+| `Ctrl+3` | 自动化任务 |
+| `Ctrl+4` | 插件 |
+| `Ctrl+5` | 审查变更 |
+| `Ctrl+I` | 显示/隐藏检查器 |
+| `Ctrl+K` | 操作菜单 |
+| `Ctrl+Shift+C` | Chat 标签 |
+| `Ctrl+Shift+T` | Trajectory 标签 |
+| `Ctrl+Shift+S` | Statistics 标签 |
+| `Ctrl+Shift+X` | 终端标签 |
+| `Enter` | 发送 |
+| `Shift+Enter` | 换行 |
+| `Escape` | 关闭当前对话框（审批按 cancelled 回答） |
+
+## 无头场景
+
+Debug 构建包含 Rune 的 agent 工具。每个场景都是真实应用状态，因此快照可以覆盖布局、字体、
+焦点和无障碍，而不需要显示服务器。
+
+```sh
+cargo run -- --list-scenes
+cargo run -- --scene review --snap out.png --size 1280x820 --scale 2 --theme dark --settle
+cargo run -- --scene approval --snap approval.png --size 1280x820
+cargo run -- --scene working --tree tree.json
+```
+
+场景：`empty`、`chat`、`review`、`changes`、`working`、`approval`、`question`、`models`、
+`settings`、`settings-models`、`settings-profile`、`offline`、`light`、`workspaces`、
+`automation`、`plugins`、`providers`、`trajectory`、`statistics`、`inspector`、`environment`、
+`actions`、`terminal`、`profile-editor`、`connector-form`。
+
+渲染快照需要 GPU。无头主机可使用 Vulkan 软件驱动；在渲染器能够回退时，也可以用 `--tree`
+检查元素树。
+
+## 实现结构
+
+| 路径 | 职责 |
+| --- | --- |
+| `src/main.rs` | `AppSpec`、setup、poll、按键、场景 |
+| `src/app.rs` | 应用状态、运行时生命周期、桥接事件、覆盖层 |
+| `src/runtime/` | 启动发现、stdio JSON-RPC 传输、审批、关闭 |
+| `src/history.rs` | 有界的 zstd/JSONL 会话发现与重放 |
+| `src/dsh_state.rs` | Host 工作区、定时任务、插件与供应商读取器 |
+| `src/review.rs` | 工具差异收窄与统一行级差异 |
+| `src/trajectory.rs` | 由事件推导的轮次、步骤、工具、统计与 Host 记录 |
+| `src/workspace_files.rs` | 遵循 gitignore 的文件树、预览与 Git 信息 |
+| `src/terminal.rs` | PTY 会话、屏幕快照与输入 |
+| `src/connectors.rs` | MCP 连接器清单与 profile 路径 |
+| `src/host_state.rs` | SDK `plugins/*` 与 `connectors/*` 投影 |
+| `src/profile_config.rs` | 带校验的 profile patch 读写、备份与条目构建 |
+| `src/model/` | 会话、轮次、条目模型；事件归约器；夹具 |
+| `src/theme.rs` | 设计 token、字号、尺寸、弹簧 |
+| `src/brand.rs` | 鲸鱼标志与 `DSH | Rune` 字标 |
+| `src/ui/` | 外壳、侧栏、标签页、时间线、检查器、输入区、对话框、设置、Profile、面板 |
+
+桥接层把所有 I/O 放在工作线程：reader、writer、stderr 环形缓冲、timer 与 reaper。UI 在
+`poll` 中排空类型化事件，从不阻塞管道。审批与提问在用户决定后由 UI 线程回答，因此 reader
+在轮次等待期间仍可继续流式读取。
+
+文件保持在 Rune 的 800 行上限内。带阶段的行为使用显式枚举与单一转换路径；运行时、轮次、
+覆盖层与会话加载状态都遵循该规则。视图中没有文件或网络 I/O。
+
+## 测试
+
+```sh
+cargo test
+```
+
+单元测试覆盖启动解析、帧分帧与分类、事件归约器、审批与提问结构，以及会话日志解码（包括
+多帧 zstd 与损坏尾部）、工作区与定时任务存储、profile dump 解析、软件包校验与审查 hunk
+渲染、轨迹聚合、统计与工作区扫描。默认忽略的 `runtime::client` 冒烟测试会在存在完整检出时
+启动真实运行时。终端测试覆盖解析快照、真实 PTY printf 往返、resize、dirty 状态与幂等关闭；
+连接器解析使用真实 dump 夹具；profile patch 构建器覆盖 id 覆盖、连接器条目、重复拒绝、
+备份/恢复与真实 CLI 校验往返；SDK host 记录在进入视图前完成解析与边界处理。
+
+```sh
+DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
+```
+
+## 升级 Rune
+
+1. 选择新的 `anomalyco/rune` `dev` 修订，并把所有 Rune 依赖与 patch 更新到同一修订。
+2. 运行 `cargo check`，确认没有 `Patch ... was not used` 警告，且 `cargo tree` 中没有第二份
+   Rune。
+3. 重新渲染上面的场景，并与 `docs/` 中的截图比较。
+
+## 限制
+
+- SDK profile 每个模型步骤只提交一条完整的 assistant 消息，不暴露 token 增量。客户端会实时
+  显示轮次、工具调用与结果等活动，并在步骤落地时提交整条消息；不会伪造逐字输出。
+- 协议没有取消方法。停止会重启运行时、恢复会话，并让被修复的 `interrupted` 轮次结束。
+- 自动化面板是只读的：SDK 不暴露 schedule 变更，因此创建与编辑通过会话中的 schedule 工具
+  完成。立即运行、暂停与删除尚未提供。
+- 插件安装与移除需要 `pnpm`、网络访问以及用户自己的 profile `~/.dsh/profiles/sdk`；测试不会
+  对网络执行这些路径。
+- 审查只覆盖文件系统 write/edit 工具报告的 hunks。只读工具、重命名以及这些结果之外的 Host
+  变更不会出现。
+- 供应商路由来自已组合的 profile；修改 `cordis.patch.yml` 后使用面板的刷新按钮，而不是重启
+  客户端。
+- 检查器是只读的：文件预览上限为 64 KiB，不能编辑；文件树遵循 `.gitignore` 并跳过噪声目录。
+- 每个插件的设置、连接器安装与 OAuth、远程环境、forge 变更请求以及完整设置后端尚未原生
+  实现；参见对齐表。
+- 终端只渲染 VT 解析后的纯文本，没有逐格颜色、复制粘贴或滚动历史；连接器可从 profile
+  patch 添加，但尚不支持 OAuth 授权。
+- Profile 编辑是原始 YAML，只做组合校验：不会逐插件类型检查配置，连接器表单中的环境密钥
+  以明文写入 YAML。启用 Conditional 条目只在 loader 接受该 id 时才会覆盖其条件。
+- 实时阶段与 SDK 启停要求运行时实现 host-management 方法。旧 SDK 运行时仍会列出已组合
+  profile 并使用 profile patch 回退；连接器只显示配置条目。
+- 本版本不包含附件、浏览器面板或多窗口命令面板。
+- 一个运行时服务一个窗口。同一 `$DSH_HOME` 上的第二个客户端会受会话锁约束。

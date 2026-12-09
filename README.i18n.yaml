@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write apps/rune/README.md
+/:
+  en: 95a9ce5114ded216
+  zh: e57c87e3ae9eb5be
+/dsh-rune:
+  en: fb7ab4a14e954b19
+  zh: b2fa24643bbbf730
+/dsh-rune/summary:
+  en: 1ce9010f621a0dcd
+  zh: 647afe011cd498ba
+/dsh-rune/screenshots:
+  en: 2eb30833b19eaeb4
+  zh: 4195f66539c7c7e2
+/dsh-rune/what-works:
+  en: 21333e77d79addf3
+  zh: 836c5e6606113e9d
+/dsh-rune/panels:
+  en: 962efb0af3bdb7e0
+  zh: c64ad07c91f40098
+/dsh-rune/web-parity:
+  en: e602425917236409
+  zh: aa4b11ecff0f68ae
+/dsh-rune/run-it:
+  en: 0c1655d0bce7001c
+  zh: c7192e3bf718b267
+/dsh-rune/configure:
+  en: 6f090425920d7dfa
+  zh: d2b5c4c8e7d4805f
+/dsh-rune/keys:
+  en: 40cfcc3dce9f5d7b
+  zh: c3ce3dc31eb68293
+/dsh-rune/headless-scenes:
+  en: 71ac95d4dc7280b3
+  zh: cbbe7d7fe899e586
+/dsh-rune/how-it-is-built:
+  en: d2de514b259ad453
+  zh: 29c6bfde7271df20
+/dsh-rune/tests:
+  en: 540aa87dceedba35
+  zh: 9f8ff86cac3d3381
+/dsh-rune/updating-rune:
+  en: 749b544cef30e1e3
+  zh: 584534e53dc87cdd
+/dsh-rune/limits:
+  en: 6292be953582bc73
+  zh: 5505010ce97e03e6

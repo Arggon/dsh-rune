@@ -1,0 +1,368 @@
+//! Session rail on the page background.
+
+use rune::{Cursor, El, ScrollSpec, col, row};
+use rune_theme_opencode::icons;
+
+use crate::app::{App, View};
+use crate::model::RunStatus;
+use crate::theme::{
+    FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, SIDEBAR_W, Theme,
+};
+
+/// Sidebar column, 256 points wide.
+pub fn view(app: &App, t: &Theme) -> El {
+    let mut rows = col().w_full().gap(2.0);
+    rows = rows.child(session_row(app, t, None, true));
+    for (index, _session) in app.saved.iter().enumerate() {
+        rows = rows.child(session_row(app, t, Some(index), false));
+    }
+    let recent: Vec<(usize, &crate::history::SessionSummary)> = app
+        .history
+        .iter()
+        .enumerate()
+        .filter(|(_, summary)| {
+            summary.id != app.session.id && !app.saved.iter().any(|session| session.id == summary.id)
+        })
+        .collect();
+    if !recent.is_empty() {
+        rows = rows.child(section_label(t, "Recent"));
+        for (index, summary) in recent {
+            rows = rows.child(history_row(app, t, index, summary));
+        }
+    }
+
+    let brand = row()
+        .w_full()
+        .h(44.0)
+        .px(8.0)
+        .center_y()
+        .justify_between()
+        .child(crate::brand::wordmark(t, 18.0))
+        .child(
+            rune::el()
+                .size(28.0, 28.0)
+                .center()
+                .radius(6.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Hide sidebar")
+                .focusable(true).press_on_return()
+                .on_press(|app: &mut App| app.sidebar_open = false)
+                .child(rune::icon(&icons::SIDEBAR, 16.0).color(t.text_faint)),
+        );
+
+    let new_session = row()
+        .key("new-session")
+        .w_full()
+        .h(32.0)
+        .px(8.0)
+        .center_y()
+        .gap(8.0)
+        .radius(RADIUS_MD)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label("New session")
+        .focusable(true).press_on_return()
+        .on_press(|app: &mut App| app.new_session())
+        .child(rune::icon(&icons::PLUS, 16.0).color(t.text_tertiary))
+        .child(rune::text("New session").font(FONT_UI).color(t.text_secondary).grow(1.0))
+        .child(rune::text("Ctrl N").font(FONT_CAPTION).color(t.text_faint));
+
+    let automation_count = app.automation.iter().filter(|task| task.status == "active").count();
+    let nav = col()
+        .w_full()
+        .gap(2.0)
+        .pt(4.0)
+        .child(nav_row(app, t, View::Session, &icons::COMMENT, "Sessions", None))
+        .child(nav_row(
+            app,
+            t,
+            View::Workspaces,
+            &icons::FOLDER,
+            "Workspaces",
+            (!app.workspaces.is_empty()).then_some(app.workspaces.len()),
+        ))
+        .child(nav_row(
+            app,
+            t,
+            View::Automation,
+            &icons::OUTLINE_ROTATE_CLOCKWISE,
+            "Automation tasks",
+            (automation_count > 0).then_some(automation_count),
+        ))
+        .child(nav_row(
+            app,
+            t,
+            View::Plugins,
+            &icons::EXTENSIONS,
+            "Plugins",
+            app.profile.as_ref().map(|profile| profile.plugins.len()),
+        ));
+
+    let footer = col()
+        .w_full()
+        .gap(4.0)
+        .pt(8.0)
+        .child(footer_row(t, &icons::FOLDER, &app.session.workspace_label()))
+        .child(runtime_row(app, t));
+
+    col()
+        .key("sidebar")
+        .w(SIDEBAR_W)
+        .h_full()
+        .min_h(0.0)
+        .pr(12.0)
+        .gap(8.0)
+        .child(brand)
+        .child(new_session)
+        .child(nav)
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(rows),
+        )
+        .child(footer)
+}
+
+fn nav_row(
+    app: &App,
+    t: &Theme,
+    view: View,
+    icon: &'static rune::Icon,
+    label: &str,
+    count: Option<usize>,
+) -> El {
+    let active = app.view == view;
+    let mut row_el = row()
+        .key(format!("nav-{}", view.title()))
+        .w_full()
+        .h(32.0)
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(RADIUS_MD)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label.to_string())
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App| app.view = view);
+    if active {
+        row_el = row_el.fill(t.selected);
+    }
+    let mut row_el = row_el
+        .child(rune::icon(icon, 16.0).color(if active { t.text } else { t.text_tertiary }))
+        .child(
+            rune::text(label.to_string())
+                .font(if active { FONT_UI_MED } else { FONT_UI })
+                .color(if active { t.text } else { t.text_secondary })
+                .grow(1.0),
+        );
+    if let Some(count) = count {
+        row_el = row_el.child(
+            rune::text(count.to_string())
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
+    row_el
+}
+
+fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El {
+    let (title, workspace, status) = match index {
+        Some(index) => {
+            let Some(session) = app.saved.get(index) else {
+                return rune::el();
+            };
+            (
+                if session.title.is_empty() { "New session".to_string() } else { session.title.clone() },
+                session.workspace_label(),
+                session.status,
+            )
+        }
+        None => (
+            if app.session.title.is_empty() {
+                "New session".to_string()
+            } else {
+                app.session.title.clone()
+            },
+            app.session.workspace_label(),
+            app.session.status,
+        ),
+    };
+    let selected = current;
+    let mut row_el = row()
+        .key(match index {
+            Some(index) => format!("session-{index}"),
+            None => "session-current".to_string(),
+        })
+        .w_full()
+        .min_h(40.0)
+        .px(8.0)
+        .py(5.0)
+        .gap(8.0)
+        .radius(RADIUS_MD)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(title.clone())
+        .focusable(true).press_on_return()
+        .on_press(move |app: &mut App| {
+            if let Some(index) = index {
+                app.open_saved(index);
+            }
+            app.view = View::Session;
+        });
+    if selected {
+        row_el = row_el.fill(t.selected);
+    }
+    let text_col = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(1.0)
+        .child(
+            rune::text(title)
+                .font(if selected { FONT_UI_MED } else { FONT_UI })
+                .color(if selected { t.text } else { t.text_secondary })
+                .w_full()
+                .single_line()
+                .truncate(),
+        )
+        .child(
+            rune::text(workspace)
+                .font(FONT_SMALL)
+                .color(t.text_faint)
+                .w_full()
+                .single_line()
+                .truncate(),
+        );
+    let dot = match status {
+        RunStatus::Running => Some(t.accent),
+        RunStatus::Failed => Some(t.danger),
+        RunStatus::Starting => Some(t.warning),
+        RunStatus::Idle => None,
+    };
+    let mut el = row_el.child(text_col);
+    if let Some(color) = dot {
+        el = el.child(rune::el().size(6.0, 6.0).radius(3.0).fill(color));
+    }
+    el
+}
+
+fn footer_row(t: &Theme, icon: &'static rune::Icon, label: &str) -> El {
+    row()
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .center_y()
+        .gap(8.0)
+        .child(rune::icon(icon, 14.0).color(t.text_faint))
+        .child(rune::text(label).font(FONT_SMALL).color(t.text_faint).single_line().truncate())
+}
+
+fn section_label(t: &Theme, label: &str) -> El {
+    row()
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .center_y()
+        .child(rune::text(label).font(FONT_CAPTION).color(t.text_faint))
+}
+
+fn history_row(
+    app: &App,
+    t: &Theme,
+    index: usize,
+    summary: &crate::history::SessionSummary,
+) -> El {
+    let title = if summary.title.is_empty() {
+        "Untitled session".to_string()
+    } else {
+        summary.title.clone()
+    };
+    let workspace = workspace_label(&summary.workspace);
+    let active = summary.id == app.session.id;
+    row()
+        .key(format!("history-{index}"))
+        .w_full()
+        .min_h(40.0)
+        .px(8.0)
+        .py(5.0)
+        .radius(RADIUS_MD)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(title.clone())
+        .focusable(true).press_on_return()
+        .on_press(move |app: &mut App| {
+            app.open_history(index);
+            app.view = View::Session;
+        })
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(1.0)
+                .child(
+                    rune::text(title)
+                        .font(if active { FONT_UI_MED } else { FONT_UI })
+                        .color(if active { t.text } else { t.text_secondary })
+                        .w_full()
+                        .single_line()
+                        .truncate(),
+                )
+                .child(
+                    rune::text(workspace)
+                        .font(FONT_SMALL)
+                        .color(t.text_faint)
+                        .w_full()
+                        .single_line()
+                        .truncate(),
+                ),
+        )
+}
+
+fn workspace_label(path: &str) -> String {
+    let parts: Vec<&str> = path
+        .trim_end_matches('/')
+        .rsplit('/')
+        .filter(|part| !part.is_empty())
+        .take(2)
+        .collect();
+    match parts.as_slice() {
+        [a, b] => format!("{b}/{a}"),
+        [a] => (*a).to_string(),
+        _ => "No workspace".to_string(),
+    }
+}
+
+fn runtime_row(app: &App, t: &Theme) -> El {
+    let (color, label) = match &app.phase {
+        crate::app::RuntimePhase::Ready => (t.success, "Runtime ready".to_string()),
+        crate::app::RuntimePhase::Starting => (t.warning, "Starting runtime…".to_string()),
+        crate::app::RuntimePhase::Failed { .. } => (t.danger, "Runtime offline".to_string()),
+        crate::app::RuntimePhase::Idle => (t.text_faint, "No runtime".to_string()),
+    };
+    row()
+        .key("runtime-status")
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .center_y()
+        .gap(8.0)
+        .radius(RADIUS_MD)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label("Runtime settings")
+        .focusable(true).press_on_return()
+        .on_press(|app: &mut App| app.overlay = crate::app::Overlay::Settings)
+        .child(rune::el().size(6.0, 6.0).radius(3.0).fill(color))
+        .child(rune::text(label).font(FONT_SMALL).color(t.text_faint))
+}

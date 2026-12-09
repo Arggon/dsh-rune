@@ -1,0 +1,1754 @@
+//! Application state, runtime wiring, and the view entry point.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::mpsc;
+
+use rune::{TextEdit, Tx, Waker};
+use serde_json::{Value, json};
+
+use crate::model::{ColorScheme, Item, Session, RunStatus};
+use crate::runtime::{Bridge, Event, Options, RpcId};
+use crate::theme::Theme;
+
+/// The main surface shown inside the content card.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    /// The active session transcript and composer.
+    #[default]
+    Session,
+    /// Host workspace registry.
+    Workspaces,
+    /// Host automation (schedule) tasks.
+    Automation,
+    /// Composed profile plugins.
+    Plugins,
+    /// File changes announced by the active session.
+    Review,
+}
+
+impl View {
+    /// Sentence-case title for the panel header.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Session => "Session",
+            Self::Workspaces => "Workspaces",
+            Self::Automation => "Automation tasks",
+            Self::Plugins => "Plugins",
+            Self::Review => "Review changes",
+        }
+    }
+}
+
+/// Body shown under the session tabs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SessionTab {
+    /// Transcript and composer.
+    #[default]
+    Chat,
+    /// Turns, steps, and tool calls.
+    Trajectory,
+    /// Per-turn token, time, and speed table.
+    Statistics,
+}
+
+impl SessionTab {
+    /// Tab label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Chat => "Chat",
+            Self::Trajectory => "Trajectory",
+            Self::Statistics => "Statistics",
+        }
+    }
+}
+
+/// Panel selected inside the right inspector.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InspectorTab {
+    /// Workspace file tree and preview.
+    #[default]
+    Files,
+    /// Goals and timeline reports.
+    Timeline,
+    /// Raw session event log.
+    Log,
+    /// Git facts, subagents, team tasks, and jobs.
+    Environment,
+    /// Interactive shell in the session workspace.
+    Terminal,
+}
+
+impl InspectorTab {
+    /// Tab label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Files => "Files",
+            Self::Timeline => "Timeline",
+            Self::Log => "Log",
+            Self::Environment => "Env",
+            Self::Terminal => "Term",
+        }
+    }
+}
+
+/// Selected page in the Settings dialog.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SettingsTab {
+    /// Appearance and paths.
+    #[default]
+    General,
+    /// Provider routes and reasoning.
+    Models,
+    /// Permission, sandbox, and plan state.
+    Permissions,
+    /// Profile plugin summary.
+    Plugins,
+    /// Runtime and launch details.
+    Runtime,
+    /// Profile patch and connectors.
+    Profile,
+}
+
+impl SettingsTab {
+    /// Tab label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Models => "Models",
+            Self::Permissions => "Permissions",
+            Self::Plugins => "Plugins",
+            Self::Runtime => "Runtime",
+            Self::Profile => "Profile",
+        }
+    }
+}
+
+/// One loaded file preview.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilePreview {
+    /// Workspace-relative path.
+    pub relative: String,
+    /// Decoded text.
+    pub text: String,
+    /// Whether the preview was cut at the size cap.
+    pub truncated: bool,
+}
+
+/// Results produced by the background session-history reader.
+enum HistoryEvent {
+    Scanned(Vec<crate::history::SessionSummary>),
+    Loaded(Box<Session>),
+    Failed(String),
+}
+
+/// Results produced by the inspector reader.
+enum InspectorEvent {
+    Loaded {
+        root: PathBuf,
+        files: Vec<crate::workspace_files::FileEntry>,
+        environment: crate::workspace_files::Environment,
+    },
+    Preview {
+        relative: String,
+        result: Result<crate::workspace_files::Preview, String>,
+    },
+}
+
+/// Results produced by the background panel reader and plugin commands.
+enum PanelEvent {
+    Loaded {
+        workspaces: Vec<crate::dsh_state::Workspace>,
+        automation: Vec<crate::dsh_state::AutomationTask>,
+        profile: Option<crate::dsh_state::ProfileInventory>,
+        connectors: Vec<crate::connectors::Connector>,
+        profile_files: Option<crate::connectors::ProfileFiles>,
+    },
+    PluginFinished {
+        action: crate::dsh_state::PluginAction,
+        package: String,
+        result: Result<String, String>,
+    },
+    /// The profile inventory could not be read.
+    Failed(String),
+}
+
+/// Results produced by profile patch workers.
+enum ProfileEvent {
+    Loaded(Result<crate::profile_config::Patch, String>),
+    Applied(Result<Option<PathBuf>, String>),
+}
+
+/// One profile patch operation executed on a worker thread.
+enum ProfileJob {
+    Save(String),
+    Override {
+        id: String,
+        package: String,
+        enabled: bool,
+    },
+    Connector(crate::profile_config::ConnectorSpec),
+}
+
+/// Transport selected in the connector dialog.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConnectorTransport {
+    /// Local command over stdio.
+    #[default]
+    Stdio,
+    /// Streamable HTTP endpoint.
+    Http,
+}
+
+/// Lifecycle of the SDK runtime process.
+#[derive(Clone, Debug, Default)]
+pub enum RuntimePhase {
+    /// No runtime was started (scenes, or a headless run).
+    #[default]
+    Idle,
+    /// The process is spawning or completing `initialize`.
+    Starting,
+    /// The handshake succeeded; requests may be sent.
+    Ready,
+    /// The process could not start, or the transport closed.
+    Failed {
+        /// User-facing reason, including the stderr tail when available.
+        message: String,
+    },
+}
+
+impl RuntimePhase {
+    /// Whether prompts can be sent.
+    pub fn is_ready(&self) -> bool {
+        matches!(self, Self::Ready)
+    }
+}
+
+/// The single modal surface that may be open, plus its data.
+#[derive(Clone, Debug, Default)]
+pub enum Overlay {
+    /// No overlay.
+    #[default]
+    None,
+    /// A tool operation is waiting for one decision.
+    Approval(ApprovalRequest),
+    /// The agent asked the user a structured question.
+    Question(QuestionRequest),
+    /// Model route picker.
+    Model,
+    /// Appearance and runtime details.
+    Settings,
+    /// Composer action list.
+    Actions,
+    /// Install or remove a profile plugin by package name.
+    InstallPlugin {
+        /// Whether the confirmed command adds or removes the package.
+        action: crate::dsh_state::PluginAction,
+    },
+    /// Raw profile patch editor.
+    ProfileEditor,
+    /// Add an MCP connector to the profile patch.
+    AddConnector,
+}
+
+/// One approval request from the runtime.
+#[derive(Clone, Debug)]
+pub struct ApprovalRequest {
+    /// JSON-RPC id to answer.
+    pub rpc: RpcId,
+    /// Tool name.
+    pub tool_name: String,
+    /// Correlated tool call, when the runtime reported one.
+    pub call_id: Option<String>,
+    /// Why the tool needs approval.
+    pub reason: Option<String>,
+}
+
+/// One structured question batch from the runtime.
+#[derive(Clone, Debug)]
+pub struct QuestionRequest {
+    /// JSON-RPC id to answer.
+    pub rpc: RpcId,
+    /// Correlates cancellation.
+    pub request_id: String,
+    /// Questions in the batch.
+    pub questions: Vec<Question>,
+}
+
+/// One question and the selected option labels.
+#[derive(Clone, Debug)]
+pub struct Question {
+    /// Question id echoed in the answer.
+    pub id: String,
+    /// Question text.
+    pub question: String,
+    /// Supporting detail.
+    pub detail: Option<String>,
+    /// Short header.
+    pub header: Option<String>,
+    /// Selectable options.
+    pub options: Vec<QuestionOption>,
+    /// Whether more than one option may be selected.
+    pub multi: bool,
+    /// Selected labels.
+    pub selected: Vec<String>,
+}
+
+/// One selectable answer.
+#[derive(Clone, Debug)]
+pub struct QuestionOption {
+    /// Label returned to the runtime.
+    pub label: String,
+    /// Explanation shown under the label.
+    pub description: Option<String>,
+}
+
+/// The resolved runtime launch configuration.
+#[derive(Clone, Debug)]
+pub struct RuntimeConfig {
+    /// Repository root that contains `apps/cli` and `node_modules`.
+    pub repo_root: PathBuf,
+    /// Provider route id.
+    pub provider: String,
+    /// Model id.
+    pub model: String,
+    /// Session working directory.
+    pub workspace: PathBuf,
+    /// Provider-owned reasoning effort, when selected.
+    pub effort: Option<String>,
+}
+
+impl Default for RuntimeConfig {
+    fn default() -> Self {
+        let repo_root = std::env::var_os("DSH_RUNE_REPO")
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("DSH_INSTALL_DIR")
+                    .map(PathBuf::from)
+                    .and_then(|install| install.parent().and_then(|apps| apps.parent()).map(PathBuf::from))
+            })
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        let workspace = std::env::var_os("DSH_RUNE_WORKSPACE")
+            .map(PathBuf::from)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_else(|| repo_root.clone());
+        Self {
+            repo_root,
+            provider: std::env::var("DSH_RUNE_PROVIDER").unwrap_or_else(|_| "deepseek-official".into()),
+            model: std::env::var("DSH_RUNE_MODEL").unwrap_or_else(|_| "deepseek-flash".into()),
+            workspace,
+            effort: std::env::var("DSH_RUNE_EFFORT").ok(),
+        }
+    }
+}
+
+/// App state. Feature-owned data lives in named fields; the view reads it without I/O.
+pub struct App {
+    /// Active transcript.
+    pub session: Session,
+    /// Sessions opened earlier in this process.
+    pub saved: Vec<Session>,
+    /// Composer buffer.
+    pub draft: TextEdit,
+    /// Appearance preference.
+    pub scheme: ColorScheme,
+    /// Whether the sidebar is expanded.
+    pub sidebar_open: bool,
+    /// Runtime lifecycle.
+    pub phase: RuntimePhase,
+    /// Transport handle, when a runtime is alive.
+    pub bridge: Option<Bridge>,
+    /// Launch configuration.
+    pub config: RuntimeConfig,
+    /// Modal surface.
+    pub overlay: Overlay,
+    /// Approvals waiting behind the current overlay.
+    pub approval_queue: Vec<ApprovalRequest>,
+    /// Expanded disclosure rows, keyed by item id.
+    pub expanded: BTreeSet<String>,
+    /// Transient message and the runtime clock when it should disappear.
+    pub toast: Option<(String, f64)>,
+    /// Whether the last send produced a queued prompt (shown until claimed).
+    pub awaiting_turn: bool,
+    /// Runtime clock sampled by `poll`.
+    pub now: f64,
+    /// Latest stderr tail, retained for the failure banner.
+    pub stderr_tail: String,
+    /// Waker used by the bridge.
+    pub wake: Option<Waker>,
+    /// Resume this session once a restarted runtime is ready.
+    pub resume_on_ready: Option<String>,
+    /// ID of the in-flight `initialize` request.
+    pub init_request: Option<u64>,
+    /// ID of the in-flight prompt request.
+    pub prompt_request: Option<u64>,
+    /// ID of the in-flight resume request.
+    pub resume_request: Option<u64>,
+    /// Prompt waiting for a resume to complete before it is dispatched.
+    pending_prompt: Option<String>,
+    /// Whether the active transcript came from disk and needs `session/resume`.
+    pub needs_resume: bool,
+    /// Persisted sessions shown in the sidebar.
+    pub history: Vec<crate::history::SessionSummary>,
+    history_tx: Option<mpsc::Sender<HistoryEvent>>,
+    history_rx: Option<mpsc::Receiver<HistoryEvent>>,
+    /// Main surface.
+    pub view: View,
+    /// Host workspaces, newest first.
+    pub workspaces: Vec<crate::dsh_state::Workspace>,
+    /// Host automation tasks.
+    pub automation: Vec<crate::dsh_state::AutomationTask>,
+    /// Composed profile inventory, when the runtime checkout could be read.
+    pub profile: Option<crate::dsh_state::ProfileInventory>,
+    /// Human-readable panel read failure.
+    pub panel_error: Option<String>,
+    /// Whether a panel refresh or plugin command is in flight.
+    pub panel_busy: bool,
+    /// Selected file in the Review panel.
+    pub review_file: usize,
+    /// Package currently being installed or removed.
+    pub plugin_busy: Option<String>,
+    /// Plugin package input buffer.
+    pub plugin_field: TextEdit,
+    panel_tx: Option<mpsc::Sender<PanelEvent>>,
+    panel_rx: Option<mpsc::Receiver<PanelEvent>>,
+    /// Working directory to apply before the next prompt.
+    pending_cwd: Option<String>,
+    /// ID of the in-flight working-directory request.
+    pub cwd_request: Option<u64>,
+    /// Selected session body tab.
+    pub session_tab: SessionTab,
+    /// Whether the right inspector is open.
+    pub inspector_open: bool,
+    /// Selected inspector tab.
+    pub inspector_tab: InspectorTab,
+    /// Workspace tree for the inspector.
+    pub files: Vec<crate::workspace_files::FileEntry>,
+    /// Git environment for the inspector.
+    pub environment: crate::workspace_files::Environment,
+    /// Loaded preview, when a file is selected.
+    pub file_preview: Option<FilePreview>,
+    /// Selected workspace-relative file path.
+    pub selected_file: Option<String>,
+    /// Root the current inspector data belongs to.
+    pub inspector_root: Option<PathBuf>,
+    /// Whether an inspector read is in flight.
+    pub inspector_busy: bool,
+    /// Configured MCP connectors from the composed profile.
+    pub connectors: Vec<crate::connectors::Connector>,
+    /// Profile configuration file paths.
+    pub profile_files: Option<crate::connectors::ProfileFiles>,
+    /// Selected Settings page.
+    pub settings_tab: SettingsTab,
+    /// Live PTY session, when started.
+    pub terminal: Option<crate::terminal::TerminalSession>,
+    /// Static terminal screen for scenes.
+    pub terminal_screen: Option<crate::terminal::Screen>,
+    /// Terminal spawn failure.
+    pub terminal_error: Option<String>,
+    /// Live plugin inventory returned by the SDK host methods.
+    pub sdk_plugins: Option<Vec<crate::host_state::SdkPlugin>>,
+    /// Live connector inventory returned by the SDK host methods.
+    pub sdk_connectors: Option<Vec<crate::host_state::SdkConnector>>,
+    plugins_request: Option<u64>,
+    connectors_request: Option<u64>,
+    plugin_toggle_request: Option<u64>,
+    plugin_install_request: Option<u64>,
+    plugin_remove_request: Option<u64>,
+    connector_restart_request: Option<u64>,
+    /// Raw profile patch draft.
+    pub profile_draft: TextEdit,
+    /// Profile patch error, retained while the editor is open.
+    pub profile_error: Option<String>,
+    /// Whether a profile read or apply is in flight.
+    pub profile_busy: bool,
+    /// Connector server name field.
+    pub connector_server: TextEdit,
+    /// Connector stdio command field.
+    pub connector_command: TextEdit,
+    /// Connector stdio arguments field.
+    pub connector_args: TextEdit,
+    /// Connector HTTP URL field.
+    pub connector_url: TextEdit,
+    /// Connector environment pairs field (`KEY=VALUE, …`).
+    pub connector_env: TextEdit,
+    /// Selected connector transport.
+    pub connector_transport: ConnectorTransport,
+    profile_tx: Option<mpsc::Sender<ProfileEvent>>,
+    profile_rx: Option<mpsc::Receiver<ProfileEvent>>,
+    inspector_tx: Option<mpsc::Sender<InspectorEvent>>,
+    inspector_rx: Option<mpsc::Receiver<InspectorEvent>>,
+}
+
+impl Default for App {
+    fn default() -> Self {
+        let config = RuntimeConfig::default();
+        let mut session = Session::default();
+        session.workspace = config.workspace.display().to_string();
+        Self {
+            session,
+            saved: Vec::new(),
+            draft: TextEdit::new(""),
+            scheme: ColorScheme::Auto,
+            sidebar_open: true,
+            phase: RuntimePhase::Idle,
+            bridge: None,
+            config,
+            overlay: Overlay::None,
+            approval_queue: Vec::new(),
+            expanded: BTreeSet::new(),
+            toast: None,
+            awaiting_turn: false,
+            now: 0.0,
+            stderr_tail: String::new(),
+            wake: None,
+            resume_on_ready: None,
+            init_request: None,
+            prompt_request: None,
+            resume_request: None,
+            pending_prompt: None,
+            needs_resume: false,
+            history: Vec::new(),
+            history_tx: None,
+            history_rx: None,
+            view: View::Session,
+            workspaces: Vec::new(),
+            automation: Vec::new(),
+            profile: None,
+            panel_error: None,
+            panel_busy: false,
+            review_file: 0,
+            plugin_busy: None,
+            plugin_field: TextEdit::new(""),
+            panel_tx: None,
+            panel_rx: None,
+            pending_cwd: None,
+            cwd_request: None,
+            session_tab: SessionTab::Chat,
+            inspector_open: false,
+            inspector_tab: InspectorTab::Files,
+            files: Vec::new(),
+            environment: crate::workspace_files::Environment::default(),
+            file_preview: None,
+            selected_file: None,
+            inspector_root: None,
+            inspector_busy: false,
+            connectors: Vec::new(),
+            profile_files: None,
+            settings_tab: SettingsTab::General,
+            terminal: None,
+            terminal_screen: None,
+            terminal_error: None,
+            sdk_plugins: None,
+            sdk_connectors: None,
+            plugins_request: None,
+            connectors_request: None,
+            plugin_toggle_request: None,
+            plugin_install_request: None,
+            plugin_remove_request: None,
+            connector_restart_request: None,
+            profile_draft: TextEdit::new(""),
+            profile_error: None,
+            profile_busy: false,
+            connector_server: TextEdit::new(""),
+            connector_command: TextEdit::new(""),
+            connector_args: TextEdit::new(""),
+            connector_url: TextEdit::new(""),
+            connector_env: TextEdit::new(""),
+            connector_transport: ConnectorTransport::Stdio,
+            profile_tx: None,
+            profile_rx: None,
+            inspector_tx: None,
+            inspector_rx: None,
+        }
+    }
+}
+
+impl App {
+    /// The appearance for this frame.
+    pub fn theme(&self, system_dark: bool) -> Theme {
+        Theme::resolve(self.scheme, system_dark)
+    }
+
+    /// Open a fresh session, keeping the current one when it has content.
+    pub fn new_session(&mut self) {
+        if !self.session.turns.is_empty() {
+            let previous = std::mem::replace(&mut self.session, Session::default());
+            self.saved.insert(0, previous);
+        } else {
+            self.session = Session::default();
+        }
+        self.session.workspace = self.config.workspace.display().to_string();
+        self.session.status = if self.phase.is_ready() { RunStatus::Idle } else { RunStatus::Starting };
+        self.draft = TextEdit::new("");
+        self.overlay = Overlay::None;
+        self.awaiting_turn = false;
+        self.needs_resume = false;
+        self.pending_cwd = None;
+        self.pending_prompt = None;
+        self.session_tab = SessionTab::Chat;
+    }
+
+    /// Switch to a session from this process's history.
+    pub fn open_saved(&mut self, index: usize) {
+        if index >= self.saved.len() {
+            return;
+        }
+        let mut next = self.saved.remove(index);
+        std::mem::swap(&mut self.session, &mut next);
+        if !next.turns.is_empty() {
+            self.saved.insert(0, next);
+        }
+        self.overlay = Overlay::None;
+        self.awaiting_turn = false;
+        self.needs_resume = false;
+    }
+
+    /// Start the SDK runtime (called from `setup`, never from the view).
+    pub fn start_runtime(&mut self) {
+        let Some(wake) = self.wake.clone() else {
+            self.phase = RuntimePhase::Failed { message: "No UI waker was installed".into() };
+            return;
+        };
+        let opts = Options {
+            repo_root: self.config.repo_root.clone(),
+            provider: self.config.provider.clone(),
+            model: self.config.model.clone(),
+            cwd: self.config.workspace.clone(),
+            reasoning_effort: self.config.effort.clone(),
+            dsh_home: std::env::var_os("DSH_HOME").map(PathBuf::from),
+        };
+        match Bridge::spawn(opts, Box::new(move || wake())) {
+            Ok(bridge) => {
+                let init = bridge.initialize(true, true);
+                self.bridge = Some(bridge);
+                self.init_request = Some(init);
+                self.phase = RuntimePhase::Starting;
+            }
+            Err(error) => {
+                self.phase = RuntimePhase::Failed { message: error.to_string() };
+            }
+        }
+    }
+
+    /// Scan persisted sessions on a worker thread; the sidebar fills in when it lands.
+    pub fn start_history(&mut self) {
+        let Some(home) = crate::history::home() else {
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        self.history_tx = Some(tx.clone());
+        self.history_rx = Some(rx);
+        let wake = self.wake.clone();
+        let _ = std::thread::Builder::new()
+            .name("dsh-history-scan".into())
+            .spawn(move || {
+                let summaries = crate::history::scan(&home);
+                let _ = tx.send(HistoryEvent::Scanned(summaries));
+                if let Some(wake) = wake {
+                    wake();
+                }
+            });
+    }
+
+    /// Load one persisted session on a worker thread.
+    pub fn open_history(&mut self, index: usize) {
+        let Some(summary) = self.history.get(index) else {
+            return;
+        };
+        let (Some(tx), Some(wake)) = (self.history_tx.clone(), self.wake.clone()) else {
+            return;
+        };
+        let path = summary.path.clone();
+        let _ = std::thread::Builder::new()
+            .name("dsh-history-load".into())
+            .spawn(move || {
+                let event = match crate::history::load(&path) {
+                    Ok(session) => HistoryEvent::Loaded(Box::new(session)),
+                    Err(error) => HistoryEvent::Failed(error.to_string()),
+                };
+                let _ = tx.send(event);
+                wake();
+            });
+    }
+
+    /// Refresh workspaces, automation tasks, and the profile inventory on a worker thread.
+    pub fn refresh_panels(&mut self) {
+        if self.panel_busy {
+            return;
+        }
+        if self.panel_rx.is_none() {
+            let (tx, rx) = mpsc::channel();
+            self.panel_tx = Some(tx);
+            self.panel_rx = Some(rx);
+        }
+        let (Some(tx), Some(wake)) = (self.panel_tx.clone(), self.wake.clone()) else {
+            return;
+        };
+        let home = crate::history::home();
+        let repo_root = self.config.repo_root.clone();
+        self.panel_busy = true;
+        self.panel_error = None;
+        self.request_host_state();
+        let _ = std::thread::Builder::new()
+            .name("dsh-panel-read".into())
+            .spawn(move || {
+                let workspaces = home
+                    .as_deref()
+                    .map(crate::dsh_state::read_workspaces)
+                    .unwrap_or_default();
+                let automation = home
+                    .as_deref()
+                    .map(crate::dsh_state::read_automation)
+                    .unwrap_or_default();
+                let (profile, error) = match crate::dsh_state::read_profile(&repo_root, "sdk") {
+                    Ok(profile) => (Some(profile), None),
+                    Err(error) => (None, Some(error)),
+                };
+                let connectors = crate::connectors::read_connectors(&repo_root, "sdk")
+                    .unwrap_or_default();
+                let profile_files = crate::history::home()
+                    .map(|home| crate::connectors::profile_files(&home, "sdk"));
+                let _ = tx.send(PanelEvent::Loaded {
+                    workspaces,
+                    automation,
+                    profile,
+                    connectors,
+                    profile_files,
+                });
+                wake();
+                if let Some(error) = error {
+                    let _ = tx.send(PanelEvent::Failed(error));
+                }
+            });
+    }
+
+    /// Ask the live runtime for plugin and connector inventories when it is ready.
+    pub fn request_host_state(&mut self) {
+        if !self.phase.is_ready() {
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        if self.plugins_request.is_none() {
+            self.plugins_request = Some(bridge.plugins_list());
+        }
+        if self.connectors_request.is_none() {
+            self.connectors_request = Some(bridge.connectors_list());
+        }
+    }
+
+    /// Toggle a plugin through the SDK manager, falling back to the profile patch.
+    pub fn toggle_plugin_live(
+        &mut self,
+        entry_id: Option<&str>,
+        profile_id: String,
+        package: String,
+        enabled: bool,
+    ) {
+        if self.phase.is_ready() {
+            if let (Some(bridge), Some(entry_id)) = (&self.bridge, entry_id) {
+                self.plugin_toggle_request =
+                    Some(bridge.set_plugin_enabled(entry_id, enabled));
+                return;
+            }
+        }
+        self.toggle_plugin(profile_id, package, enabled);
+    }
+
+    /// Restart one managed MCP connector through the SDK host method.
+    pub fn restart_connector(&mut self, name: &str) {
+        if let Some(bridge) = &self.bridge {
+            self.connector_restart_request = Some(bridge.restart_connector(name));
+        }
+    }
+
+    /// Open a new session in one Host workspace.
+    pub fn start_in_workspace(&mut self, index: usize) {
+        let Some(workspace) = self.workspaces.get(index).cloned() else {
+            return;
+        };
+        self.config.workspace = PathBuf::from(&workspace.path);
+        self.new_session();
+        self.session.workspace = workspace.path;
+        self.pending_cwd = Some(self.session.workspace.clone());
+        self.terminal = None;
+        self.terminal_screen = None;
+        self.terminal_error = None;
+        self.view = View::Session;
+        self.overlay = Overlay::None;
+        self.inspector_root = None;
+        self.files.clear();
+        self.file_preview = None;
+        self.selected_file = None;
+        if self.inspector_open {
+            self.refresh_inspector();
+        }
+    }
+
+    /// Show the active session's review panel.
+    pub fn open_review(&mut self) {
+        self.view = View::Review;
+    }
+
+    /// Switch the inspector tab, starting the shell the first time Terminal opens.
+    pub fn set_inspector_tab(&mut self, tab: InspectorTab) {
+        self.inspector_tab = tab;
+        if tab == InspectorTab::Terminal {
+            self.ensure_terminal();
+        }
+    }
+
+    /// Start the PTY shell for the session workspace when it is not running yet.
+    pub fn ensure_terminal(&mut self) {
+        if self.terminal.is_some() || self.terminal_screen.is_some() {
+            return;
+        }
+        let cwd = PathBuf::from(if self.session.workspace.is_empty() {
+            self.config.workspace.display().to_string()
+        } else {
+            self.session.workspace.clone()
+        });
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        let wake_fn: std::sync::Arc<dyn Fn() + Send + Sync> =
+            std::sync::Arc::new(move || wake());
+        match crate::terminal::TerminalSession::spawn(&cwd, None, 48, 28, wake_fn) {
+            Ok(terminal) => {
+                terminal.resize(48, 28);
+                self.terminal = Some(terminal);
+                self.terminal_error = None;
+            }
+            Err(error) => {
+                self.terminal_error = Some(error);
+            }
+        }
+    }
+
+    /// Show or hide the right inspector.
+    pub fn toggle_inspector(&mut self) {
+        self.inspector_open = !self.inspector_open;
+        if self.inspector_open {
+            self.refresh_inspector();
+        }
+    }
+
+    /// Read the workspace tree and git facts on a worker thread.
+    pub fn refresh_inspector(&mut self) {
+        if self.inspector_busy {
+            return;
+        }
+        let root = PathBuf::from(if self.session.workspace.is_empty() {
+            self.config.workspace.display().to_string()
+        } else {
+            self.session.workspace.clone()
+        });
+        let root = if root.as_os_str().is_empty() { self.config.workspace.clone() } else { root };
+        if self.inspector_root.as_ref() == Some(&root) && !self.files.is_empty() {
+            return;
+        }
+        if self.inspector_rx.is_none() {
+            let (tx, rx) = mpsc::channel();
+            self.inspector_tx = Some(tx);
+            self.inspector_rx = Some(rx);
+        }
+        let (Some(tx), Some(wake)) = (self.inspector_tx.clone(), self.wake.clone()) else {
+            return;
+        };
+        self.inspector_busy = true;
+        let _ = std::thread::Builder::new()
+            .name("dsh-inspector-read".into())
+            .spawn(move || {
+                let files = crate::workspace_files::scan(&root, 2_000);
+                let environment = crate::workspace_files::read_environment(&root);
+                let _ = tx.send(InspectorEvent::Loaded { root, files, environment });
+                wake();
+            });
+    }
+
+    /// Load one workspace file preview.
+    pub fn open_file(&mut self, relative: &str) {
+        let Some(root) = self.inspector_root.clone() else {
+            return;
+        };
+        let (Some(tx), Some(wake)) = (self.inspector_tx.clone(), self.wake.clone()) else {
+            return;
+        };
+        self.selected_file = Some(relative.to_string());
+        self.file_preview = None;
+        let relative = relative.to_string();
+        let _ = std::thread::Builder::new()
+            .name("dsh-file-preview".into())
+            .spawn(move || {
+                let result =
+                    crate::workspace_files::read_preview(&root, &relative, 64 * 1024);
+                let _ = tx.send(InspectorEvent::Preview { relative, result });
+                wake();
+            });
+    }
+
+    /// Send a native command such as `/compact` through the normal composer path.
+    pub fn run_command(&mut self, command: &str, tx: &mut Tx) {
+        self.draft = TextEdit::new(command);
+        self.overlay = Overlay::None;
+        self.send(tx);
+    }
+
+    /// Put a command prefix in the composer and focus it for completion.
+    pub fn compose_command(&mut self, command: &str, tx: &mut Tx) {
+        self.draft = TextEdit::new(command);
+        self.overlay = Overlay::None;
+        tx.focus("composer", true);
+    }
+
+    /// Apply a provider route and restart the runtime so new sessions use it.
+    pub fn apply_route(&mut self, provider: String, model: String, effort: Option<String>, tx: &mut Tx) {
+        self.config.provider = provider;
+        self.config.model = model;
+        self.config.effort = effort;
+        self.overlay = Overlay::None;
+        self.restart_runtime(tx);
+    }
+
+    /// Install or remove a profile plugin, then restart the runtime when it lands.
+    pub fn change_plugin(
+        &mut self,
+        action: crate::dsh_state::PluginAction,
+        package: String,
+        tx: &mut Tx,
+    ) {
+        if package.trim().is_empty() {
+            self.notify("Enter a package name first", tx);
+            return;
+        }
+        if self.phase.is_ready() {
+            let request = self.bridge.as_ref().map(|bridge| match action {
+                crate::dsh_state::PluginAction::Add => bridge.install_plugin(&package, true),
+                crate::dsh_state::PluginAction::Remove => bridge.remove_plugin(&package),
+            });
+            if let Some(request) = request {
+                match action {
+                    crate::dsh_state::PluginAction::Add => {
+                        self.plugin_install_request = Some(request);
+                    }
+                    crate::dsh_state::PluginAction::Remove => {
+                        self.plugin_remove_request = Some(request);
+                    }
+                }
+                self.panel_busy = true;
+                self.plugin_busy = Some(package);
+                self.overlay = Overlay::None;
+                return;
+            }
+        }
+        let (Some(tx_panel), Some(wake)) = (self.panel_tx.clone(), self.wake.clone()) else {
+            self.notify("Panel channel is not ready", tx);
+            return;
+        };
+        let repo_root = self.config.repo_root.clone();
+        self.panel_busy = true;
+        self.plugin_busy = Some(package.clone());
+        self.overlay = Overlay::None;
+        let _ = std::thread::Builder::new()
+            .name("dsh-plugin-change".into())
+            .spawn(move || {
+                let result =
+                    crate::dsh_state::change_plugin(&repo_root, "sdk", action, &package);
+                let _ = tx_panel.send(PanelEvent::PluginFinished { action, package, result });
+                wake();
+            });
+    }
+
+    /// Open the raw profile patch editor and load the current patch.
+    pub fn open_profile_editor(&mut self) {
+        self.overlay = Overlay::ProfileEditor;
+        self.profile_error = None;
+        if self.profile_rx.is_none() {
+            let (tx, rx) = mpsc::channel();
+            self.profile_tx = Some(tx);
+            self.profile_rx = Some(rx);
+        }
+        let (Some(tx), Some(wake)) = (self.profile_tx.clone(), self.wake.clone()) else {
+            self.profile_error = Some("Profile channel is not ready".into());
+            return;
+        };
+        let home = crate::history::home();
+        self.profile_busy = true;
+        let _ = std::thread::Builder::new()
+            .name("dsh-profile-read".into())
+            .spawn(move || {
+                let result = match home {
+                    Some(home) => crate::profile_config::read_patch(&home, "sdk"),
+                    None => Err("DSH home is unavailable".to_string()),
+                };
+                let _ = tx.send(ProfileEvent::Loaded(result));
+                wake();
+            });
+    }
+
+    /// Write the draft, validate the profile, and restart the runtime.
+    pub fn save_profile(&mut self) {
+        let text = self.profile_draft.text.clone();
+        self.spawn_profile_job(ProfileJob::Save(text));
+    }
+
+    /// Append an id-targeted enable/disable override for one plugin.
+    pub fn toggle_plugin(&mut self, id: String, package: String, enabled: bool) {
+        self.spawn_profile_job(ProfileJob::Override { id, package, enabled });
+    }
+
+    /// Open the connector form with empty fields.
+    pub fn open_connector_form(&mut self) {
+        self.connector_server = TextEdit::new("");
+        self.connector_command = TextEdit::new("");
+        self.connector_args = TextEdit::new("");
+        self.connector_url = TextEdit::new("");
+        self.connector_env = TextEdit::new("");
+        self.connector_transport = ConnectorTransport::Stdio;
+        self.profile_error = None;
+        self.overlay = Overlay::AddConnector;
+    }
+
+    /// Append the connector described by the form and validate the profile.
+    pub fn add_connector(&mut self) {
+        let env = self
+            .connector_env
+            .text
+            .split(',')
+            .filter_map(|pair| pair.split_once('='))
+            .map(|(key, value)| (key.trim().to_string(), value.trim().to_string()))
+            .filter(|(key, _)| !key.is_empty())
+            .collect();
+        let spec = crate::profile_config::ConnectorSpec {
+            server: self.connector_server.text.trim().to_string(),
+            transport: match self.connector_transport {
+                ConnectorTransport::Stdio => "stdio".into(),
+                ConnectorTransport::Http => "streamable-http".into(),
+            },
+            command: Some(self.connector_command.text.trim().to_string())
+                .filter(|command| !command.is_empty()),
+            args: self
+                .connector_args
+                .text
+                .split_whitespace()
+                .map(str::to_string)
+                .collect(),
+            url: Some(self.connector_url.text.trim().to_string())
+                .filter(|url| !url.is_empty()),
+            env,
+        };
+        self.spawn_profile_job(ProfileJob::Connector(spec));
+    }
+
+    fn spawn_profile_job(&mut self, job: ProfileJob) {
+        if self.profile_rx.is_none() {
+            let (tx, rx) = mpsc::channel();
+            self.profile_tx = Some(tx);
+            self.profile_rx = Some(rx);
+        }
+        let (Some(tx), Some(wake)) = (self.profile_tx.clone(), self.wake.clone()) else {
+            self.profile_error = Some("Profile channel is not ready".into());
+            return;
+        };
+        let Some(home) = crate::history::home() else {
+            self.profile_error = Some("DSH home is unavailable".into());
+            return;
+        };
+        let repo_root = self.config.repo_root.clone();
+        self.profile_busy = true;
+        self.profile_error = None;
+        let _ = std::thread::Builder::new()
+            .name("dsh-profile-apply".into())
+            .spawn(move || {
+                let result = (|| {
+                    let patch = crate::profile_config::read_patch(&home, "sdk")?;
+                    let text = match job {
+                        ProfileJob::Save(text) => text,
+                        ProfileJob::Override { id, package, enabled } => {
+                            crate::profile_config::append_plugin_override(
+                                &patch.text, &id, &package, enabled,
+                            )?
+                        }
+                        ProfileJob::Connector(spec) => {
+                            crate::profile_config::append_connector(&patch.text, &spec)?
+                        }
+                    };
+                    crate::profile_config::apply(&repo_root, &home, "sdk", &text)
+                })();
+                let _ = tx.send(ProfileEvent::Applied(result));
+                wake();
+            });
+    }
+
+    /// Send the composer contents as the next prompt.
+    pub fn send(&mut self, tx: &mut Tx) {
+        let text = self.draft.text.trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        if !self.phase.is_ready() {
+            self.notify("The runtime is not ready yet", tx);
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
+            self.notify("The runtime is not running", tx);
+            return;
+        };
+        if self.session.id.is_empty() {
+            self.session.id = crate::entry::mint_session_id();
+            self.session.workspace = self.config.workspace.display().to_string();
+            self.session.status = RunStatus::Idle;
+        }
+        if let Some(cwd) = self.pending_cwd.take() {
+            let request = bridge.set_working_directory(&self.session.id, &cwd);
+            self.cwd_request = Some(request);
+            self.pending_prompt = Some(text.clone());
+            self.session.queued = Some(text);
+            self.session.status = RunStatus::Running;
+            self.awaiting_turn = true;
+            self.draft.clear();
+            tx.scroll_to_bottom("transcript");
+            return;
+        }
+        if self.needs_resume {
+            let request = bridge.resume(&self.session.id);
+            self.resume_request = Some(request);
+            self.pending_prompt = Some(text.clone());
+            self.session.queued = Some(text);
+            self.session.status = RunStatus::Running;
+            self.awaiting_turn = true;
+            self.draft.clear();
+            tx.scroll_to_bottom("transcript");
+            return;
+        }
+        self.dispatch_prompt(text.clone(), tx);
+        self.draft.clear();
+        tx.focus("composer", true);
+        tx.scroll_to_bottom("transcript");
+    }
+
+    /// Send an already-receipted prompt now.
+    fn dispatch_prompt(&mut self, text: String, tx: &mut Tx) {
+        if let Some(bridge) = &self.bridge {
+            self.prompt_request = Some(bridge.prompt(&self.session.id, &text, None));
+            self.session.status = RunStatus::Running;
+            self.awaiting_turn = true;
+        }
+        tx.scroll_to_bottom("transcript");
+    }
+
+    /// Stop the running turn by restarting the runtime; the session is resumed afterwards.
+    pub fn stop(&mut self, tx: &mut Tx) {
+        let Some(bridge) = self.bridge.take() else {
+            return;
+        };
+        let resume = (!self.session.id.is_empty()).then(|| self.session.id.clone());
+        bridge.shutdown();
+        self.resume_on_ready = resume;
+        self.phase = RuntimePhase::Starting;
+        self.init_request = None;
+        self.prompt_request = None;
+        self.notify("Restarting the runtime to stop the turn…", tx);
+        self.start_runtime();
+    }
+
+    /// Restart the runtime so a changed route or profile takes effect.
+    pub fn restart_runtime(&mut self, tx: &mut Tx) {
+        if let Some(bridge) = self.bridge.take() {
+            bridge.shutdown();
+        }
+        self.resume_on_ready = (!self.session.id.is_empty()).then(|| self.session.id.clone());
+        self.init_request = None;
+        self.prompt_request = None;
+        self.phase = RuntimePhase::Starting;
+        self.start_runtime();
+        self.notify("Runtime restarted", tx);
+    }
+
+    /// Open a transient toast.
+    pub fn notify(&mut self, message: impl Into<String>, tx: &mut Tx) {
+        self.toast = Some((message.into(), self.now + 4.0));
+        tx.instant();
+    }
+
+    /// Answer the open approval and show the next queued one.
+    pub fn resolve_approval(&mut self, outcome: &str) {
+        if let Overlay::Approval(request) = std::mem::take(&mut self.overlay) {
+            if let Some(bridge) = &self.bridge {
+                bridge.respond(request.rpc.clone(), json!({ "outcome": outcome }));
+            }
+        }
+        self.open_next_approval();
+    }
+
+    /// Show the next queued approval when no overlay is open.
+    pub fn open_next_approval(&mut self) {
+        if matches!(self.overlay, Overlay::None) {
+            if let Some(next) = self.approval_queue.pop() {
+                self.overlay = Overlay::Approval(next);
+            }
+        }
+    }
+
+    /// Submit the open question batch, one answer per question.
+    pub fn submit_questions(&mut self) {
+        let Overlay::Question(request) = std::mem::take(&mut self.overlay) else {
+            return;
+        };
+        let complete = request.questions.iter().all(|question| !question.selected.is_empty());
+        if !complete {
+            self.overlay = Overlay::Question(request);
+            return;
+        }
+        let answers: Vec<Value> = request
+            .questions
+            .iter()
+            .map(|question| {
+                json!({ "id": question.id, "selected": question.selected })
+            })
+            .collect();
+        if let Some(bridge) = &self.bridge {
+            bridge.respond(request.rpc, json!({ "answers": answers }));
+        }
+    }
+
+    /// Cancel the open question batch.
+    pub fn cancel_questions(&mut self) {
+        if let Overlay::Question(request) = std::mem::take(&mut self.overlay) {
+            if let Some(bridge) = &self.bridge {
+                bridge.respond(request.rpc, json!({ "cancelled": true }));
+            }
+        }
+    }
+
+    /// Toggle a disclosure row.
+    pub fn toggle(&mut self, key: impl Into<String>) {
+        let key = key.into();
+        if !self.expanded.remove(&key) {
+            self.expanded.insert(key);
+        }
+    }
+
+    /// Drain bridge events and land them in state. Returns true when the view changed.
+    pub fn poll(&mut self, time: f64, tx: &mut Tx) -> bool {
+        self.now = time;
+        let mut changed = false;
+        if let Some((_, until)) = &self.toast {
+            if time >= *until {
+                self.toast = None;
+                changed = true;
+            }
+        }
+        if let Some(terminal) = &self.terminal {
+            if terminal.take_dirty() {
+                changed = true;
+            }
+        }
+        let mut events = Vec::new();
+        if let Some(bridge) = &self.bridge {
+            while let Some(event) = bridge.try_recv() {
+                events.push(event);
+            }
+        }
+        for event in events {
+            changed |= self.handle_bridge(event, tx);
+        }
+        let mut history = Vec::new();
+        if let Some(rx) = &self.history_rx {
+            while let Ok(event) = rx.try_recv() {
+                history.push(event);
+            }
+        }
+        for event in history {
+            match event {
+                HistoryEvent::Scanned(summaries) => {
+                    self.history = summaries;
+                    changed = true;
+                }
+                HistoryEvent::Loaded(session) => {
+                    let mut session = *session;
+                    for turn in &mut session.turns {
+                        if turn.is_running() {
+                            turn.status = crate::model::TurnStatus::Interrupted;
+                        }
+                    }
+                    session.status = RunStatus::Idle;
+                    self.session = session;
+                    self.needs_resume = true;
+                    self.awaiting_turn = false;
+                    self.prompt_request = None;
+                    self.overlay = Overlay::None;
+                    self.view = View::Session;
+                    self.session_tab = SessionTab::Chat;
+                    self.pending_cwd = None;
+                    self.inspector_root = None;
+                    self.files.clear();
+                    self.file_preview = None;
+                    self.selected_file = None;
+                    self.terminal = None;
+                    self.terminal_screen = None;
+                    self.terminal_error = None;
+                    tx.scroll_to_bottom("transcript");
+                    tx.focus("composer", true);
+                    changed = true;
+                    if self.inspector_open {
+                        self.refresh_inspector();
+                    }
+                }
+                HistoryEvent::Failed(message) => {
+                    self.notify(message, tx);
+                    changed = true;
+                }
+            }
+        }
+        let mut panels = Vec::new();
+        if let Some(rx) = &self.panel_rx {
+            while let Ok(event) = rx.try_recv() {
+                panels.push(event);
+            }
+        }
+        for event in panels {
+            match event {
+                PanelEvent::Loaded {
+                    workspaces,
+                    automation,
+                    profile,
+                    connectors,
+                    profile_files,
+                } => {
+                    self.workspaces = workspaces;
+                    self.automation = automation;
+                    self.profile = profile;
+                    self.connectors = connectors;
+                    self.profile_files = profile_files;
+                    self.panel_busy = false;
+                    changed = true;
+                }
+                PanelEvent::PluginFinished { action, package, result } => {
+                    self.panel_busy = false;
+                    self.plugin_busy = None;
+                    match result {
+                        Ok(_) => {
+                            let verb = match action {
+                                crate::dsh_state::PluginAction::Add => "Installed",
+                                crate::dsh_state::PluginAction::Remove => "Removed",
+                            };
+                            self.notify(format!("{verb} {package}"), tx);
+                            self.refresh_panels();
+                            self.restart_runtime(tx);
+                        }
+                        Err(error) => {
+                            self.notify(format!("{package}: {error}"), tx);
+                        }
+                    }
+                    changed = true;
+                }
+                PanelEvent::Failed(error) => {
+                    self.panel_error = Some(error);
+                    self.panel_busy = false;
+                    changed = true;
+                }
+            }
+        }
+        let mut inspector = Vec::new();
+        if let Some(rx) = &self.inspector_rx {
+            while let Ok(event) = rx.try_recv() {
+                inspector.push(event);
+            }
+        }
+        for event in inspector {
+            match event {
+                InspectorEvent::Loaded { root, files, environment } => {
+                    self.inspector_root = Some(root);
+                    self.files = files;
+                    self.environment = environment;
+                    self.inspector_busy = false;
+                    changed = true;
+                }
+                InspectorEvent::Preview { relative, result } => match result {
+                    Ok(preview) => {
+                        self.file_preview = Some(FilePreview {
+                            relative,
+                            text: preview.text,
+                            truncated: preview.truncated,
+                        });
+                    }
+                    Err(error) => self.notify(error, tx),
+                },
+            }
+        }
+        let mut profile_events = Vec::new();
+        if let Some(rx) = &self.profile_rx {
+            while let Ok(event) = rx.try_recv() {
+                profile_events.push(event);
+            }
+        }
+        for event in profile_events {
+            match event {
+                ProfileEvent::Loaded(result) => {
+                    self.profile_busy = false;
+                    match result {
+                        Ok(patch) => {
+                            self.profile_draft = TextEdit::new(patch.text);
+                            self.profile_error = None;
+                        }
+                        Err(error) => self.profile_error = Some(error),
+                    }
+                    changed = true;
+                }
+                ProfileEvent::Applied(result) => {
+                    self.profile_busy = false;
+                    match result {
+                        Ok(_) => {
+                            self.profile_error = None;
+                            self.overlay = Overlay::None;
+                            self.notify("Profile updated · restarting the runtime", tx);
+                            self.refresh_panels();
+                            self.restart_runtime(tx);
+                        }
+                        Err(error) => {
+                            self.profile_error = Some(error.clone());
+                            self.notify(error, tx);
+                        }
+                    }
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    /// Apply one runtime event.
+    fn handle_bridge(&mut self, event: Event, tx: &mut Tx) -> bool {
+        match event {
+            Event::Ready { .. } => {
+                self.phase = RuntimePhase::Ready;
+                self.stderr_tail.clear();
+                if let Some(session) = self.resume_on_ready.take() {
+                    if let Some(bridge) = &self.bridge {
+                        self.resume_request = Some(bridge.resume(&session));
+                    }
+                }
+                if self.session.status == RunStatus::Starting {
+                    self.session.status = RunStatus::Idle;
+                }
+                self.request_host_state();
+                tx.focus("composer", true);
+                tx.instant();
+                true
+            }
+            Event::StartFailed { message } => {
+                self.phase = RuntimePhase::Failed { message };
+                self.session.status = RunStatus::Failed;
+                tx.instant();
+                true
+            }
+            Event::SessionEvent { session_id, event } => {
+                if session_id != self.session.id {
+                    return false;
+                }
+                let changed = crate::model::events::apply_event(&mut self.session, &event);
+                if changed {
+                    tx.scroll_to_bottom("transcript");
+                }
+                changed
+            }
+            Event::SessionStatus { session_id, status } => {
+                if session_id != self.session.id {
+                    return false;
+                }
+                let changed = crate::model::events::apply_status(&mut self.session, &status);
+                changed
+            }
+            Event::ApprovalRequest {
+                id,
+                tool_name,
+                call_id,
+                reason,
+                ..
+            } => {
+                let request = ApprovalRequest { rpc: id, tool_name, call_id, reason };
+                if matches!(self.overlay, Overlay::None) {
+                    self.overlay = Overlay::Approval(request);
+                } else {
+                    self.approval_queue.push(request);
+                }
+                tx.instant();
+                true
+            }
+            Event::UserQuestion {
+                id,
+                request_id,
+                questions,
+                ..
+            } => {
+                let questions = questions.iter().filter_map(parse_question).collect();
+                self.overlay = Overlay::Question(QuestionRequest {
+                    rpc: id,
+                    request_id,
+                    questions,
+                });
+                tx.instant();
+                true
+            }
+            Event::UserQuestionCancelled { request_id } => {
+                if let Overlay::Question(open) = &self.overlay {
+                    if open.request_id == request_id {
+                        self.overlay = Overlay::None;
+                        return true;
+                    }
+                }
+                false
+            }
+            Event::QueryCompleted { .. } => false,
+            Event::SubagentStarted { child_session_id, .. } => {
+                self.push_notice("Subagent started", Some(&child_session_id));
+                true
+            }
+            Event::SubagentFinished {
+                child_session_id,
+                status,
+                ..
+            } => {
+                let label = if status == "ok" { "Subagent finished" } else { "Subagent failed" };
+                self.push_notice(label, Some(&child_session_id));
+                true
+            }
+            Event::Response { id, result } => {
+                if Some(id) == self.plugins_request {
+                    self.plugins_request = None;
+                    match result {
+                        Ok(value) => match crate::host_state::parse_plugins(&value) {
+                            Ok(plugins) => self.sdk_plugins = Some(plugins),
+                            Err(error) => self.notify(error, tx),
+                        },
+                        Err(error) => self.notify(format!("Plugins inventory · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.connectors_request {
+                    self.connectors_request = None;
+                    match result {
+                        Ok(value) => match crate::host_state::parse_connectors(&value) {
+                            Ok(connectors) => self.sdk_connectors = Some(connectors),
+                            Err(error) => self.notify(error, tx),
+                        },
+                        Err(error) => self.notify(format!("Connectors inventory · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.plugin_toggle_request {
+                    self.plugin_toggle_request = None;
+                    match result {
+                        Ok(value) => {
+                            let application = value
+                                .get("application")
+                                .and_then(Value::as_str)
+                                .unwrap_or("applied");
+                            let enabled = value
+                                .get("enabled")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false);
+                            self.notify(
+                                format!(
+                                    "Plugin {} · {application}",
+                                    if enabled { "enabled" } else { "disabled" }
+                                ),
+                                tx,
+                            );
+                            self.request_host_state();
+                            self.refresh_panels();
+                        }
+                        Err(error) => self.notify(format!("Plugin change · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.plugin_install_request || Some(id) == self.plugin_remove_request {
+                    let installed = Some(id) == self.plugin_install_request;
+                    if installed {
+                        self.plugin_install_request = None;
+                    } else {
+                        self.plugin_remove_request = None;
+                    }
+                    self.plugin_busy = None;
+                    self.panel_busy = false;
+                    match result {
+                        Ok(value) => {
+                            let application = value
+                                .get("application")
+                                .and_then(Value::as_str)
+                                .unwrap_or("applied");
+                            let bundle = value
+                                .get("bundle")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default();
+                            self.notify(
+                                if installed {
+                                    format!("Installed {bundle} · {application}")
+                                } else {
+                                    format!("Removed bundle · {application}")
+                                },
+                                tx,
+                            );
+                            self.request_host_state();
+                            self.refresh_panels();
+                            self.restart_runtime(tx);
+                        }
+                        Err(error) => self.notify(format!("Plugin change · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.connector_restart_request {
+                    self.connector_restart_request = None;
+                    match result {
+                        Ok(_) => {
+                            self.notify("Restarting connector…", tx);
+                            self.request_host_state();
+                        }
+                        Err(error) => self.notify(format!("Connector restart · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.cwd_request {
+                    self.cwd_request = None;
+                    match result {
+                        Ok(_) => {
+                            if let Some(text) = self.pending_prompt.take() {
+                                self.dispatch_prompt(text, tx);
+                            }
+                        }
+                        Err(error) => {
+                            self.pending_prompt = None;
+                            self.session.queued = None;
+                            self.session.status = RunStatus::Idle;
+                            self.awaiting_turn = false;
+                            self.notify(format!("Could not open the workspace · {error}"), tx);
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.resume_request {
+                    self.resume_request = None;
+                    match result {
+                        Ok(_) => {
+                            self.needs_resume = false;
+                            if let Some(text) = self.pending_prompt.take() {
+                                self.dispatch_prompt(text, tx);
+                            }
+                        }
+                        Err(error) => {
+                            self.pending_prompt = None;
+                            self.session.queued = None;
+                            self.session.status = RunStatus::Idle;
+                            self.awaiting_turn = false;
+                            self.notify(format!("Could not resume the session · {error}"), tx);
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.init_request {
+                    self.init_request = None;
+                    if let Err(error) = result {
+                        self.phase = RuntimePhase::Failed { message: error.to_string() };
+                        tx.instant();
+                        return true;
+                    }
+                    return false;
+                }
+                if Some(id) == self.prompt_request {
+                    self.prompt_request = None;
+                    if let Err(error) = result {
+                        self.session.queued = None;
+                        self.session.status = RunStatus::Idle;
+                        self.awaiting_turn = false;
+                        self.notify(format!("Prompt failed · {error}"), tx);
+                        return true;
+                    }
+                }
+                false
+            }
+            Event::Disconnected { message, stderr_tail } => {
+                self.stderr_tail = stderr_tail;
+                self.session.status = RunStatus::Failed;
+                self.phase = RuntimePhase::Failed { message };
+                self.queued_stop();
+                tx.instant();
+                true
+            }
+        }
+    }
+
+    fn push_notice(&mut self, text: &str, child: Option<&str>) {
+        let label = match child {
+            Some(id) => format!("{text} · {}", crate::model::session::clip(id, 18)),
+            None => text.to_string(),
+        };
+        if let Some(turn) = self.session.turns.last_mut() {
+            turn.items.push(Item::Notice {
+                level: crate::model::NoticeLevel::Info,
+                text: label,
+            });
+        }
+    }
+
+    fn queued_stop(&mut self) {
+        self.awaiting_turn = false;
+        self.session.queued = None;
+    }
+}
+
+fn parse_question(value: &Value) -> Option<Question> {
+    let id = value.get("id")?.as_str()?.to_string();
+    let question = value.get("question")?.as_str()?.to_string();
+    let options = value
+        .get("options")
+        .and_then(Value::as_array)
+        .map(|options| {
+            options
+                .iter()
+                .filter_map(|option| {
+                    Some(QuestionOption {
+                        label: option.get("label")?.as_str()?.to_string(),
+                        description: option
+                            .get("description")
+                            .and_then(Value::as_str)
+                            .map(str::to_string),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(Question {
+        id,
+        question,
+        detail: value.get("detail").and_then(Value::as_str).map(str::to_string),
+        header: value.get("header").and_then(Value::as_str).map(str::to_string),
+        options,
+        multi: value.get("multiSelect").and_then(Value::as_bool).unwrap_or(false),
+        selected: Vec::new(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starting_in_a_workspace_sets_the_session_directory() {
+        let mut app = App::default();
+        app.workspaces = vec![crate::dsh_state::Workspace {
+            id: "ws-1".into(),
+            title: "lumen".into(),
+            path: "/work/lumen".into(),
+            session_ids: Vec::new(),
+            is_default: false,
+        }];
+        app.start_in_workspace(0);
+        assert_eq!(app.view, View::Session);
+        assert_eq!(app.config.workspace, PathBuf::from("/work/lumen"));
+        assert_eq!(app.session.workspace, "/work/lumen");
+        assert_eq!(app.pending_cwd.as_deref(), Some("/work/lumen"));
+    }
+}

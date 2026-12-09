@@ -1,0 +1,205 @@
+//! Review changes: a file list and unified line diffs from write/edit metadata.
+
+use rune::{Cursor, El, ScrollSpec, col, el, row, text};
+use rune_theme_opencode::icons;
+
+use crate::app::{App, View};
+use crate::review::{LineKind, ReviewFile};
+use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
+use crate::ui::panel;
+
+/// Full-page review view.
+pub fn view(app: &App, t: &Theme) -> El {
+    let review = &app.session.review;
+    let subtitle = if review.is_empty() {
+        "No file changes in this session".to_string()
+    } else {
+        format!(
+            "{} {} · {} {} · {}",
+            review.file_count(),
+            if review.file_count() == 1 { "file" } else { "files" },
+            review.hunk_count(),
+            if review.hunk_count() == 1 { "hunk" } else { "hunks" },
+            app.session.title
+        )
+    };
+    let actions = vec![
+        panel::action(t, &icons::ARROW_LEFT, "Back to session", |app: &mut App| {
+            app.view = View::Session;
+        }),
+        panel::action(t, &icons::ARROW_UNDO_DOWN, "Ask for a review", |app| {
+            app.new_session();
+            app.draft = rune::TextEdit::new(
+                "Review the changes in this session: check correctness, edge cases, and tests. List findings by file with severity.",
+            );
+            app.view = View::Session;
+        }),
+    ];
+    let header = panel::header(t, "Review changes", &subtitle, actions);
+    let body = if review.is_empty() {
+        panel::empty(
+            t,
+            &icons::UNIFIED,
+            "Nothing to review yet",
+            "The review collects hunks attached by write, edit, and apply-patch tool results. Once the agent changes a file, its before/after text appears here.",
+            Vec::new(),
+        )
+    } else {
+        let selected = app.review_file.min(review.files.len().saturating_sub(1));
+        let file = &review.files[selected];
+        row()
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(file_list(app, t, selected))
+            .child(el().w(1.0).h_full().fill(t.hairline_weak))
+            .child(diff_pane(t, file))
+    };
+    col()
+        .key("review-page")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(header)
+        .child(body.grow(1.0))
+}
+
+fn file_list(app: &App, t: &Theme, selected: usize) -> El {
+    let mut rows = col().w_full().gap(2.0).padding(10.0);
+    for (index, file) in app.session.review.files.iter().enumerate() {
+        rows = rows.child(file_row(t, file, index, index == selected));
+    }
+    col()
+        .key("review-files")
+        .w(260.0)
+        .h_full()
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(rows)
+}
+
+fn file_row(t: &Theme, file: &ReviewFile, index: usize, selected: bool) -> El {
+    let path = file.path.clone();
+    let (dir, name) = match path.rsplit_once('/') {
+        Some((dir, name)) => (dir.to_string(), name.to_string()),
+        None => (String::new(), path.clone()),
+    };
+    let hunks = if file.hunks.len() == 1 {
+        "1 hunk".to_string()
+    } else {
+        format!("{} hunks", file.hunks.len())
+    };
+    let mut row_el = row()
+        .key(format!("review-file-{index}"))
+        .w_full()
+        .padding(8.0)
+        .gap(8.0)
+        .radius(RADIUS_MD)
+        .cursor(Cursor::Pointer)
+        .hover(t.hover)
+        .role("button")
+        .label(format!("Review {path}"))
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App| app.review_file = index);
+    if selected {
+        row_el = row_el.fill(t.selected);
+    }
+    row_el
+        .child(rune::icon(&icons::FILE_DOCUMENT, 14.0).color(t.text_faint))
+        .child(
+            col()
+                .w_full()
+                .min_w(0.0)
+                .gap(1.0)
+                .grow(1.0)
+                .child(
+                    text(name)
+                        .font(if selected { FONT_UI_MED } else { FONT_UI })
+                        .color(if selected { t.text } else { t.text_secondary })
+                        .single_line()
+                        .truncate(),
+                )
+                .child(
+                    text(dir)
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .single_line()
+                        .truncate(),
+                ),
+        )
+        .child(text(hunks).font(FONT_CAPTION).color(t.text_faint))
+}
+
+fn diff_pane(t: &Theme, file: &ReviewFile) -> El {
+    let mut content = col().w_full().max_w(780.0).self_center().padding(20.0).gap(14.0);
+    content = content.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(text(file.path.clone()).font(FONT_CODE).color(t.text_secondary).grow(1.0))
+            .child(
+                text(format!(
+                    "{} {}",
+                    file.hunks.len(),
+                    if file.hunks.len() == 1 { "hunk" } else { "hunks" }
+                ))
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint),
+            ),
+    );
+    for (index, hunk) in file.hunks.iter().enumerate() {
+        let mut block = col()
+            .w_full()
+            .radius(RADIUS_MD)
+            .border(1.0, t.hairline_weak)
+            .child(
+                row()
+                    .w_full()
+                    .padding(6.0)
+                    .px(10.0)
+                    .fill(t.raised)
+                    .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
+                    .child(
+                        text(format!("Hunk {}", index + 1))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
+            );
+        for line in crate::review::hunk_lines(hunk) {
+            let (fill, ink) = match line.kind {
+                LineKind::Added => (t.success.alpha(0.10), t.success),
+                LineKind::Removed => (t.danger.alpha(0.10), t.danger),
+                LineKind::Context => (rune::Color::TRANSPARENT, t.text_tertiary),
+            };
+            let prefix = match line.kind {
+                LineKind::Added => "+",
+                LineKind::Removed => "-",
+                LineKind::Context => " ",
+            };
+            block = block.child(
+                row()
+                    .w_full()
+                    .padding(1.0)
+                    .px(10.0)
+                    .fill(fill)
+                    .child(
+                        text(format!("{prefix}{}", line.text))
+                            .font(FONT_CODE)
+                            .color(ink)
+                            .wrap(),
+                    ),
+            );
+        }
+        content = content.child(block);
+    }
+    col()
+        .key("review-diff")
+        .w_full()
+        .grow(1.0)
+        .h_full()
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .scroll_edge_fade(16.0)
+        .child(content)
+}

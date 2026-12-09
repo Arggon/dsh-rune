@@ -1,0 +1,394 @@
+//! Settings dialog pages: general, models, permissions, plugins, and runtime.
+
+use rune::{Cursor, El, col, el, row, text};
+use rune_kit::Dialog;
+use crate::app::{App, Overlay};
+use crate::model::ColorScheme;
+use crate::theme::{
+    FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme,
+};
+use crate::ui::dialogs::button;
+
+/// Mount the Settings dialog into the root layer.
+pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let app = app;
+    let mut body = col().w_full().padding(16.0).gap(12.0);
+    let mut tabs = row().w_full().gap(2.0).pb(8.0).border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
+    for tab in [
+        crate::app::SettingsTab::General,
+        crate::app::SettingsTab::Models,
+        crate::app::SettingsTab::Permissions,
+        crate::app::SettingsTab::Plugins,
+        crate::app::SettingsTab::Runtime,
+        crate::app::SettingsTab::Profile,
+    ] {
+        tabs = tabs.child(settings_tab_button(t, app.settings_tab, tab));
+    }
+    body = body.child(tabs);
+    let page = match app.settings_tab {
+        crate::app::SettingsTab::General => settings_general(app, t),
+        crate::app::SettingsTab::Models => settings_models(app, t),
+        crate::app::SettingsTab::Permissions => settings_permissions(app, t),
+        crate::app::SettingsTab::Plugins => settings_plugins(app, t),
+        crate::app::SettingsTab::Runtime => settings_runtime(app, t),
+        crate::app::SettingsTab::Profile => settings_profile(app, t),
+    };
+    body = body.child(page);
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_between()
+        .child(
+            button(t, "Reconnect runtime", false, false)
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.restart_runtime(tx)),
+        )
+        .child(
+            button(t, "Close", true, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        );
+    Dialog::new("settings-dialog", "Settings")
+        .open(true)
+        .modal(true)
+        .width(620.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+fn settings_tab_button(t: &Theme, current: crate::app::SettingsTab, tab: crate::app::SettingsTab) -> El {
+    let active = current == tab;
+    el()
+        .key(format!("settings-tab-{}", tab.label()))
+        .h(26.0)
+        .px(9.0)
+        .center()
+        .radius(5.0)
+        .fill(if active { t.selected } else { rune::Color::TRANSPARENT })
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("tab")
+        .label(tab.label())
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App| app.settings_tab = tab)
+        .child(
+            text(tab.label())
+                .font(if active { FONT_UI_MED } else { FONT_UI })
+                .color(if active { t.text } else { t.text_tertiary }),
+        )
+}
+
+fn settings_general(app: &App, t: &Theme) -> El {
+    let mut page = col().w_full().gap(10.0);
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(text("Appearance").font(FONT_UI_MED).color(t.text).grow(1.0))
+            .child(scheme_button(t, app.scheme, ColorScheme::Auto))
+            .child(scheme_button(t, app.scheme, ColorScheme::Light))
+            .child(scheme_button(t, app.scheme, ColorScheme::Dark)),
+    );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("Session rail")
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                button(t, if app.sidebar_open { "Hide" } else { "Show" }, false, false)
+                    .on_press(|app: &mut App| app.sidebar_open = !app.sidebar_open),
+            ),
+    );
+    page = page
+        .child(detail_row(t, "Workspace", &app.config.workspace.display().to_string(), true))
+        .child(detail_row(t, "Repository", &app.config.repo_root.display().to_string(), true))
+        .child(detail_row(
+            t,
+            "Harness home",
+            &crate::history::home()
+                .map(|home| home.display().to_string())
+                .unwrap_or_else(|| "unavailable".into()),
+            true,
+        ));
+    if let Some(files) = &app.profile_files {
+        page = page.child(detail_row(t, "Profile", &files.dir.display().to_string(), true));
+        if let Some(patch) = &files.patch {
+            page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
+        }
+    }
+    page.child(detail_row(t, "Profile", "sdk", false))
+}
+
+fn settings_models(app: &App, t: &Theme) -> El {
+    let mut page = col().w_full().gap(8.0);
+    page = page.child(
+        col()
+            .w_full()
+            .padding(10.0)
+            .gap(3.0)
+            .radius(RADIUS_MD)
+            .fill(t.raised)
+            .border(1.0, t.hairline_weak)
+            .child(
+                row()
+                    .w_full()
+                    .child(text("Current route").font(FONT_CAPTION).color(t.text_faint))
+                    .child(el().grow(1.0))
+                    .child(
+                        button(t, "Change model…", false, false)
+                            .on_press(|app: &mut App| app.overlay = Overlay::Model),
+                    ),
+            )
+            .child(
+                text(format!("{} · {}", app.config.provider, app.config.model))
+                    .font(FONT_UI_MED)
+                    .color(t.text),
+            )
+            .child(
+                text(format!(
+                    "Reasoning: {}",
+                    app.config.effort.as_deref().unwrap_or("provider default")
+                ))
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+            ),
+    );
+    if let Some(profile) = &app.profile {
+        for route in &profile.routes {
+            page = page.child(
+                row()
+                    .w_full()
+                    .padding(8.0)
+                    .gap(8.0)
+                    .radius(RADIUS_MD)
+                    .border(1.0, t.hairline_weak)
+                    .child(text(route.label.clone()).font(FONT_UI).color(t.text).grow(1.0))
+                    .child(
+                        text(route.provider.clone())
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    )
+                    .child(
+                        text(format!("{} model(s)", route.models.len()))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
+            );
+        }
+    } else {
+        page = page.child(
+            text("The composed profile is not loaded. Refresh the Plugins panel.")
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        );
+    }
+    page.child(
+        text("Applying a route restarts the runtime and resumes the active session.")
+            .font(FONT_CAPTION)
+            .color(t.text_faint),
+    )
+}
+
+fn settings_permissions(app: &App, t: &Theme) -> El {
+    col()
+        .w_full()
+        .gap(10.0)
+        .child(detail_row(
+            t,
+            "Permission",
+            app.session.permission.as_deref().unwrap_or("ask"),
+            false,
+        ))
+        .child(detail_row(
+            t,
+            "Sandbox",
+            app.session.sandbox.as_deref().unwrap_or("workspace-write"),
+            false,
+        ))
+        .child(detail_row(
+            t,
+            "Plan mode",
+            if app.session.plan { "on" } else { "off" },
+            false,
+        ))
+        .child(
+            text("Change the permission preset from the composer with /permission, or use the Actions menu.")
+                .font(FONT_SMALL)
+                .color(t.text_faint)
+                .wrap(),
+        )
+        .child(
+            button(t, "Prefill /permission", false, false)
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.compose_command("/permission ", tx)),
+        )
+}
+
+fn settings_plugins(app: &App, t: &Theme) -> El {
+    let (enabled, disabled) = app
+        .profile
+        .as_ref()
+        .map(|profile| {
+            let enabled = profile
+                .plugins
+                .iter()
+                .filter(|plugin| plugin.state == crate::dsh_state::PluginState::Enabled)
+                .count();
+            (enabled, profile.plugins.len() - enabled)
+        })
+        .unwrap_or((0, 0));
+    let mut page = col()
+        .w_full()
+        .gap(10.0)
+        .child(detail_row(t, "Enabled", &enabled.to_string(), false))
+        .child(detail_row(t, "Disabled", &disabled.to_string(), false))
+        .child(detail_row(t, "Connectors", &app.connectors.len().to_string(), false));
+    if let Some(files) = &app.profile_files {
+        if let Some(patch) = &files.patch {
+            page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
+        }
+    }
+    page.child(
+        button(t, "Manage plugins", false, false).on_press(|app: &mut App| {
+            app.view = crate::app::View::Plugins;
+            app.overlay = Overlay::None;
+        }),
+    )
+}
+
+fn settings_runtime(app: &App, t: &Theme) -> El {
+    let phase = match &app.phase {
+        crate::app::RuntimePhase::Idle => "idle",
+        crate::app::RuntimePhase::Starting => "starting",
+        crate::app::RuntimePhase::Ready => "ready",
+        crate::app::RuntimePhase::Failed { .. } => "failed",
+    };
+    let mut page = col()
+        .w_full()
+        .gap(6.0)
+        .child(detail_row(t, "Phase", phase, false))
+        .child(detail_row(t, "Provider", &app.config.provider, true))
+        .child(detail_row(t, "Model", &app.config.model, true))
+        .child(detail_row(
+            t,
+            "Effort",
+            app.config.effort.as_deref().unwrap_or("default"),
+            false,
+        ))
+        .child(detail_row(t, "Repository", &app.config.repo_root.display().to_string(), true));
+    if let crate::app::RuntimePhase::Failed { message } = &app.phase {
+        page = page.child(
+            text(message.clone())
+                .font(FONT_SMALL)
+                .color(t.danger)
+                .max_lines(4)
+                .wrap(),
+        );
+    }
+    if !app.stderr_tail.is_empty() {
+        page = page.child(detail_row(t, "stderr", &app.stderr_tail, true));
+    }
+    page.child(
+        text("DSH Rune · a DeepSeek Harness client built on Rune")
+            .font(FONT_CAPTION)
+            .color(t.text_faint),
+    )
+}
+
+fn settings_profile(app: &App, t: &Theme) -> El {
+    let patch = app
+        .profile_files
+        .as_ref()
+        .and_then(|files| files.patch.as_ref())
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|| "~/.dsh/profiles/sdk/cordis.patch.yml".into());
+    let config = app
+        .profile_files
+        .as_ref()
+        .and_then(|files| files.config.as_ref())
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|| "~/.dsh/profiles/sdk/cordis.yml".into());
+    col()
+        .w_full()
+        .gap(8.0)
+        .child(detail_row(t, "Patch", &patch, true))
+        .child(detail_row(t, "Config", &config, true))
+        .child(detail_row(t, "Connectors", &app.connectors.len().to_string(), false))
+        .child(
+            text("Saving validates the composed profile with dsh --dump-config. A .bak copy is kept, and the runtime restarts on success.")
+                .font(FONT_SMALL)
+                .color(t.text_faint)
+                .wrap(),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(
+                    button(t, "Edit patch", true, false)
+                        .on_press(|app: &mut App| app.open_profile_editor()),
+                )
+                .child(
+                    button(t, "Add connector", false, false)
+                        .on_press(|app: &mut App| app.open_connector_form()),
+                ),
+        )
+        .child(if app.profile_busy {
+            text("Working…").font(FONT_SMALL).color(t.warning)
+        } else if let Some(error) = &app.profile_error {
+            text(error.clone())
+                .font(FONT_SMALL)
+                .color(t.danger)
+                .max_lines(4)
+                .wrap()
+        } else {
+            rune::el()
+        })
+}
+
+fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
+    let active = current == scheme;
+    el()
+        .h(24.0)
+        .px(8.0)
+        .center()
+        .radius(6.0)
+        .fill(if active { t.selected } else { t.raised })
+        .border(1.0, if active { t.hairline_strong } else { t.hairline_weak })
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(scheme.label())
+        .focusable(true).press_on_return()
+        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+            app.scheme = scheme;
+            tx.set_color_scheme(match scheme {
+                ColorScheme::Auto => rune::ColorScheme::System,
+                ColorScheme::Light => rune::ColorScheme::Light,
+                ColorScheme::Dark => rune::ColorScheme::Dark,
+            });
+        })
+        .child(text(scheme.label()).font(FONT_UI).color(if active { t.text } else { t.text_tertiary }))
+}
+
+fn detail_row(t: &Theme, label: &str, value: &str, mono: bool) -> El {
+    row()
+        .w_full()
+        .gap(12.0)
+        .child(text(label).font(FONT_SMALL).color(t.text_faint).w(84.0))
+        .child(
+            text(value.to_string())
+                .font(if mono { FONT_CODE } else { FONT_UI })
+                .color(t.text_secondary)
+                .grow(1.0)
+                .min_w(0.0)
+                .wrap(),
+        )
+}
