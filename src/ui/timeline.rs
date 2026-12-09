@@ -6,10 +6,10 @@ use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::ui::dialogs::button;
-use crate::model::{Item, NoticeLevel, Session, ToolStatus, Turn, TurnStatus};
+use crate::model::{Item, NoticeLevel, Session, Turn, TurnStatus};
 use crate::theme::{
-    BUBBLE_MAX_W, CONTENT_W, FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_THOUGHT,
-    FONT_UI, FONT_UI_MED, PIPELINE_GUTTER, RADIUS_LG, RADIUS_MD, RADIUS_XL, RHYTHM_L, RHYTHM_M, Theme,
+    BUBBLE_MAX_W, CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_THOUGHT,
+    FONT_UI, FONT_UI_MED, PIPELINE_GUTTER, RADIUS_MD, RADIUS_XL, RHYTHM_L, RHYTHM_M, Theme,
 };
 
 /// The scrollable transcript column.
@@ -196,7 +196,7 @@ fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
             status,
             result,
             error,
-        } => tool_card(
+        } => crate::ui::tool_card::tool_card(
             app,
             t,
             call_id,
@@ -484,121 +484,6 @@ fn thought_row(t: &Theme, key: &str, turn: &Turn, open: bool) -> El {
         )
 }
 
-#[allow(clippy::too_many_arguments)]
-fn tool_card(
-    app: &App,
-    t: &Theme,
-    call_id: &str,
-    name: &str,
-    arguments: &str,
-    status: ToolStatus,
-    result: Option<&str>,
-    error: Option<&str>,
-) -> El {
-    let open = app.expanded.contains(&format!("tool-{call_id}"));
-    let (status_color, status_label) = match status {
-        ToolStatus::Running => (t.accent, "Running"),
-        ToolStatus::Ok => (t.success, "Done"),
-        ToolStatus::Error => (t.danger, "Failed"),
-    };
-    let icon = tool_icon(name);
-    let summary = tool_summary(arguments);
-    let mut card = col()
-        .key(format!("tool-{call_id}"))
-        .w_full()
-        .fill(t.raised)
-        .radius(RADIUS_LG)
-        .border(1.0, t.hairline_weak);
-    let toggle_id = format!("tool-{call_id}");
-    let header = row()
-        .w_full()
-        .padding(10.0)
-        .gap(8.0)
-        .center_y()
-        .cursor(Cursor::Pointer)
-        .hover(t.hover)
-        .role("button")
-        .label(format!("{name} {status_label}"))
-        .focusable(true).press_on_return()
-        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-            app.toggle(toggle_id.clone());
-            tx.instant();
-        })
-        .child(rune::icon(icon, 15.0).color(t.text_faint))
-        .child(text(name.to_string()).font(FONT_UI_MED).color(t.text_secondary))
-        .child(
-            text(summary)
-                .font(FONT_CODE)
-                .color(t.text_faint)
-                .single_line()
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        )
-        .child(el().size(6.0, 6.0).radius(3.0).fill(status_color))
-        .child(
-            text(status_label)
-                .font(FONT_CAPTION)
-                .color(status_color)
-                .single_line(),
-        )
-        .child(
-            rune::icon(
-                if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT },
-                12.0,
-            )
-            .color(t.text_faint),
-        );
-    card = card.child(header);
-    if open {
-        let mut body = col()
-            .w_full()
-            .gap(8.0)
-            .padding(12.0)
-            .pt(0.0)
-            .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak);
-        body = body.child(section_label(t, "Arguments"));
-        body = body.child(code_block(t, &prettify(arguments)));
-        if let Some(result) = result {
-            body = body.child(section_label(t, "Result"));
-            body = body.child(code_block(t, &clip_body(result, 6_000)));
-        }
-        if let Some(error) = error {
-            body = body.child(section_label(t, "Error"));
-            body = body.child(
-                text(error.to_string())
-                    .font(FONT_CODE)
-                    .color(t.danger)
-                    .wrap()
-                    .padding(10.0)
-                    .radius(RADIUS_MD)
-                    .fill(t.danger_bg),
-            );
-        }
-        card = card.child(body);
-    }
-    card
-}
-
-fn section_label(t: &Theme, label: &str) -> El {
-    text(label.to_string()).font(FONT_CAPTION).color(t.text_faint)
-}
-
-fn code_block(t: &Theme, body: &str) -> El {
-    el()
-        .w_full()
-        .padding(10.0)
-        .radius(RADIUS_MD)
-        .fill(t.code_bg)
-        .border(1.0, t.hairline_weak)
-        .child(
-            text(body.to_string())
-                .font(FONT_CODE)
-                .color(t.text_secondary)
-                .wrap(),
-        )
-}
-
 fn notice(t: &Theme, level: NoticeLevel, line: &str) -> El {
     let (color, fill, icon) = match level {
         NoticeLevel::Info => (t.text_tertiary, t.raised, &icons::INFO),
@@ -695,65 +580,6 @@ fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
             ),
         )
         .child(footer)
-}
-
-fn tool_icon(name: &str) -> &'static rune::Icon {
-    match name {
-        "bash" | "terminal" | "shell" => &icons::TERMINAL,
-        "read" | "write" | "edit" | "multiedit" => &icons::CODE,
-        "grep" | "glob" | "search" => &icons::MAGNIFYING_GLASS,
-        "task" | "agent" | "subagent" => &icons::TASK,
-        "webfetch" | "websearch" => &icons::GLOBE,
-        _ => &icons::CODE,
-    }
-}
-
-fn tool_summary(arguments: &str) -> String {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(arguments) else {
-        return clip_line(arguments, 72);
-    };
-    let keys = ["command", "path", "file_path", "pattern", "query", "url", "description"];
-    for key in keys {
-        if let Some(value) = value.get(key).and_then(serde_json::Value::as_str) {
-            let value = value.lines().next().unwrap_or(value);
-            if !value.trim().is_empty() {
-                return clip_line(value, 96);
-            }
-        }
-    }
-    clip_line(arguments, 72)
-}
-
-fn prettify(arguments: &str) -> String {
-    serde_json::from_str::<serde_json::Value>(arguments)
-        .ok()
-        .and_then(|value| serde_json::to_string_pretty(&value).ok())
-        .unwrap_or_else(|| arguments.to_string())
-}
-
-fn clip_line(text: &str, max: usize) -> String {
-    let line = text.trim().replace('\n', " ");
-    let mut out = String::new();
-    for (index, ch) in line.chars().enumerate() {
-        if index >= max {
-            out.push('…');
-            break;
-        }
-        out.push(ch);
-    }
-    out
-}
-
-fn clip_body(text: &str, max: usize) -> String {
-    let mut out = String::new();
-    for (index, ch) in text.chars().enumerate() {
-        if index >= max {
-            out.push_str("\n…");
-            break;
-        }
-        out.push(ch);
-    }
-    out
 }
 
 fn duration(secs: f64) -> String {
