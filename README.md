@@ -120,7 +120,8 @@ This is a community client, not an official DeepSeek product. See
   pages cover appearance, paths, active route, the read-only agent preset roster from
   `presets/list`, policy state, plugin counts, generated configuration forms, account status
   and balances, browser sign-in, local sign-out, account notifications, and launch
-  diagnostics. Desktop notifications for approvals and failed turns can be toggled.
+  diagnostics. Desktop notifications for approvals and failed turns can be toggled, and
+  General can browse for a workspace directory or open it in the desktop file manager.
 - **Connectors.** Configured MCP client entries appear under Plugins with server name,
   transport, command or URL, and enabled state, read from the composed profile. A runtime that
   mounts the MCP manager adds the live connection state and a Restart action through

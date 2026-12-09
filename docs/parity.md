@@ -69,8 +69,8 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 49 | File upload and download | Yes | Yes | No | W2 |
 | 50 | File drag and drop | Yes | Yes | No | W2 |
 | 51 | File actions and save original | Yes | Yes | No | W2 |
-| 52 | Native directory picker | Yes | Yes | No | W3 |
-| 53 | Open file or directory in app | Yes | Yes | No | W3 |
+| 52 | Native directory picker | Yes | Yes | Partial | W3 |
+| 53 | Open file or directory in app | Yes | Yes | Partial | W3 |
 | 54 | Sidebar terminal | Yes | Yes | Partial | W4 |
 | 55 | Multiple terminal tabs | Yes | Yes | No | W4 |
 | 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Partial | W4 |

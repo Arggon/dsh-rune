@@ -1411,9 +1411,14 @@ impl App {
         let Some(workspace) = self.workspaces.get(index).cloned() else {
             return;
         };
-        self.config.workspace = PathBuf::from(&workspace.path);
+        self.start_in_directory(PathBuf::from(workspace.path));
+    }
+
+    /// Start a fresh session in an arbitrary directory.
+    pub fn start_in_directory(&mut self, directory: PathBuf) {
+        self.config.workspace = directory;
         self.new_session();
-        self.session.workspace = workspace.path;
+        self.session.workspace = self.config.workspace.display().to_string();
         self.pending_cwd = Some(self.session.workspace.clone());
         self.terminal = None;
         self.terminal_screen = None;
@@ -1426,6 +1431,33 @@ impl App {
         self.selected_file = None;
         if self.inspector_open {
             self.refresh_inspector();
+        }
+    }
+
+    /// Pick a workspace directory with the desktop file chooser.
+    pub fn browse_workspace(&mut self, tx: &mut Tx) {
+        let output = std::process::Command::new("zenity")
+            .args(["--file-selection", "--directory", "--title=Choose workspace"])
+            .output();
+        match output {
+            Ok(output) if output.status.success() => {
+                let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !path.is_empty() {
+                    self.start_in_directory(PathBuf::from(path));
+                    self.notify("Workspace changed", tx);
+                }
+            }
+            Ok(_) => {}
+            Err(error) => self.notify(format!("Could not open the file chooser · {error}"), tx),
+        }
+    }
+
+    /// Open the active workspace in the desktop file manager.
+    pub fn open_workspace(&mut self, tx: &mut Tx) {
+        let path = self.config.workspace.display().to_string();
+        match std::process::Command::new("xdg-open").arg(&path).spawn() {
+            Ok(_) => self.notify("Opened the workspace", tx),
+            Err(error) => self.notify(format!("Could not open the workspace · {error}"), tx),
         }
     }
 

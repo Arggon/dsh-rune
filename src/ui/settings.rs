@@ -157,9 +157,32 @@ fn settings_general(app: &App, t: &Theme) -> El {
             ),
     );
     page = page
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(
+                    text("Workspace")
+                        .font(FONT_UI_MED)
+                        .color(t.text)
+                        .grow(1.0),
+                )
+                .child(
+                    button(t, "Browse…", false, false)
+                        .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                            app.browse_workspace(tx);
+                        }),
+                )
+                .child(
+                    button(t, "Open", false, false)
+                        .on_press_tx(|app: &mut App, tx: &mut rune::Tx| {
+                            app.open_workspace(tx);
+                        }),
+                ),
+        )
         .child(detail_row(
             t,
-            "Workspace",
+            "Workspace path",
             &app.config.workspace.display().to_string(),
             true,
         ))
