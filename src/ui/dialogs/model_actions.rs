@@ -302,7 +302,71 @@ pub(super) fn install_plugin(
             .color(t.text_faint)
             .wrap(),
     );
+    if add {
+        body = body.child(
+            row()
+                .gap(8.0)
+                .center_y()
+                .child(
+                    text("Enabled after install")
+                        .font(FONT_SMALL)
+                        .color(t.text_secondary),
+                )
+                .child(
+                    button(
+                        t,
+                        if app.plugin_enabled_choice { "On" } else { "Off" },
+                        app.plugin_enabled_choice,
+                        false,
+                    )
+                    .on_press(|app: &mut App| {
+                        app.plugin_enabled_choice = !app.plugin_enabled_choice;
+                    }),
+                ),
+        );
+    }
+    if !add && app.plugin_confirm_remove {
+        body = body.child(
+            text("Remove this package from the sdk profile? Confirm to continue.")
+                .font(FONT_SMALL)
+                .color(t.warning)
+                .wrap(),
+        );
+    }
+    if let Some(failure) = &app.plugin_failure {
+        body = body.child(
+            col()
+                .w_full()
+                .padding(10.0)
+                .gap(6.0)
+                .radius(RADIUS_MD)
+                .fill(t.code_bg)
+                .border(1.0, t.hairline_weak)
+                .child(
+                    text(if add {
+                        "Install failed"
+                    } else {
+                        "Remove failed"
+                    })
+                    .font(FONT_SMALL)
+                    .color(t.danger),
+                )
+                .child(
+                    text(failure.clone())
+                        .font(FONT_SMALL)
+                        .color(t.text_secondary)
+                        .wrap()
+                        .max_lines(6),
+                )
+                .child(
+                    button(t, "Dismiss failure", false, false).on_press(
+                        |app: &mut App| app.plugin_failure = None,
+                    ),
+                ),
+        );
+    }
     let package = app.plugin_field.text.trim().to_string();
+    let busy = app.plugin_busy.is_some();
     let footer = row()
         .w_full()
         .padding(12.0)
@@ -310,15 +374,36 @@ pub(super) fn install_plugin(
         .gap(8.0)
         .child(
             button(t, "Cancel", false, false)
-                .on_press(|app: &mut App| app.overlay = Overlay::None),
+                .on_press(|app: &mut App| {
+                    app.plugin_confirm_remove = false;
+                    app.overlay = Overlay::None;
+                }),
         )
         .child(
-            button(t, if add { "Install" } else { "Remove" }, true, package.is_empty())
-                .disabled(package.is_empty())
-                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-                    let package = app.plugin_field.text.trim().to_string();
-                    app.change_plugin(action, package, tx);
-                }),
+            button(
+                t,
+                if busy {
+                    "Working…"
+                } else if app.plugin_failure.is_some() {
+                    "Retry"
+                } else if !add && app.plugin_confirm_remove {
+                    "Confirm remove"
+                } else if add {
+                    "Install"
+                } else {
+                    "Remove"
+                },
+                true,
+                package.is_empty() || busy,
+            )
+            .disabled(package.is_empty() || busy)
+            .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                if app.plugin_failure.is_some() {
+                    app.retry_plugin_change(action, tx);
+                } else {
+                    app.submit_plugin_dialog(action, tx);
+                }
+            }),
         );
     Dialog::new("plugin-dialog", if add { "Install a plugin" } else { "Remove a plugin" })
         .open(true)
@@ -353,6 +438,8 @@ fn mode_button(
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App| {
+            app.plugin_confirm_remove = false;
+            app.plugin_failure = None;
             app.overlay = Overlay::InstallPlugin { action };
         })
         .child(

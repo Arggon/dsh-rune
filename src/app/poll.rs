@@ -153,6 +153,9 @@ impl App {
                     self.plugin_busy = None;
                     match result {
                         Ok(_) => {
+                            self.plugin_failure = None;
+                            self.plugin_confirm_remove = false;
+                            self.overlay = Overlay::None;
                             let verb = match action {
                                 crate::dsh_state::PluginAction::Add => "Installed",
                                 crate::dsh_state::PluginAction::Remove => "Removed",
@@ -162,6 +165,7 @@ impl App {
                             self.restart_runtime(tx);
                         }
                         Err(error) => {
+                            self.fail_plugin_change(action, error.clone());
                             self.notify(format!("{package}: {error}"), tx);
                         }
                     }

@@ -289,6 +289,46 @@ mod tests {
         assert!(!app.permission_confirm_danger, "other preset disarms and proceeds");
     }
     #[test]
+    fn plugin_dialog_retains_state_on_failure_and_retry_clears_it() {
+        let mut app = App::default();
+        app.plugin_field = rune::TextEdit::new("@acme/dsh-tools");
+        app.plugin_enabled_choice = false;
+        app.overlay = Overlay::InstallPlugin {
+            action: crate::dsh_state::PluginAction::Add,
+        };
+        app.fail_plugin_change(
+            crate::dsh_state::PluginAction::Add,
+            "pnpm install failed: ETARGET".into(),
+        );
+        assert_eq!(app.plugin_field.text, "@acme/dsh-tools");
+        assert!(!app.plugin_enabled_choice, "enabled choice retained");
+        assert!(matches!(
+            app.overlay,
+            Overlay::InstallPlugin {
+                action: crate::dsh_state::PluginAction::Add
+            }
+        ));
+        assert_eq!(
+            app.plugin_failure.as_deref(),
+            Some("pnpm install failed: ETARGET")
+        );
+        let mut tx = rune::Tx::default();
+        app.retry_plugin_change(crate::dsh_state::PluginAction::Add, &mut tx);
+        assert!(app.plugin_failure.is_none(), "retry submit clears the detail");
+    }
+
+    #[test]
+    fn plugin_remove_dialog_needs_confirmation_before_submit() {
+        let mut app = App::default();
+        app.plugin_field = rune::TextEdit::new("@acme/dsh-tools");
+        let mut tx = rune::Tx::default();
+        app.submit_plugin_dialog(crate::dsh_state::PluginAction::Remove, &mut tx);
+        assert!(app.plugin_confirm_remove, "first remove submit only arms");
+        assert!(app.plugin_busy.is_none(), "nothing submitted yet");
+        app.submit_plugin_dialog(crate::dsh_state::PluginAction::Remove, &mut tx);
+        assert!(!app.plugin_confirm_remove, "second submit proceeds and disarms");
+    }
+    #[test]
     fn base64_matches_the_standard_alphabet_and_padding() {
         assert_eq!(base64_encode(b""), "");
         assert_eq!(base64_encode(b"f"), "Zg==");

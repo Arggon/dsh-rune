@@ -177,6 +177,9 @@ impl App {
             self.panel_busy = false;
             match result {
                 Ok(value) => {
+                    self.plugin_failure = None;
+                    self.plugin_confirm_remove = false;
+                    self.overlay = Overlay::None;
                     let application = value
                         .get("application")
                         .and_then(Value::as_str)
@@ -197,7 +200,17 @@ impl App {
                     self.refresh_panels();
                     self.restart_runtime(tx);
                 }
-                Err(error) => self.notify(format!("Plugin change · {error}"), tx),
+                Err(error) => {
+                    self.fail_plugin_change(
+                        if installed {
+                            crate::dsh_state::PluginAction::Add
+                        } else {
+                            crate::dsh_state::PluginAction::Remove
+                        },
+                        error.to_string(),
+                    );
+                    self.notify(format!("Plugin change · {error}"), tx);
+                }
             }
             return Ok(true);
         }

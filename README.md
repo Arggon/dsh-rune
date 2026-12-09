@@ -143,6 +143,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Editing a connector](docs/connector-form-edit.png) |
 
+| Failed plugin install |
+| --- |
+| ![Failed plugin install with retry](docs/install-plugin-failed.png) |
+
 | Extensions: Installed (light) | Activity (light) | Activity drill-down (light) | Attach options (light) |
 | --- | --- | --- | --- |
 | ![Installed plugins in the Extensions view in light mode](docs/extensions-installed-light.png) | ![Turns, steps, and per-turn statistics in light mode](docs/activity-light.png) | ![One step and its session-log events in light mode](docs/activity-drilldown-light.png) | ![Attach options in light mode](docs/attach-chooser-light.png) |
@@ -540,7 +544,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   `schedule/run`).
 - Plugin install and remove use the Host plugin manager when the runtime mounts it and
   otherwise fall back to the `dsh plugin --profile sdk` command on a worker thread. Either
-  path needs network access and a profile the user owns; the tests do not exercise the network.
+  path needs network access and a profile the user owns; the tests do not exercise the network. A failed install keeps the dialog (package, mode, and enabled-after-install choice) with the failure detail and Retry, and removing needs a confirmation click; install progress, cancellation, spec checking, pending-build approval, and recovery of unconfirmed installs are not shown because they need plugin-manager host protocol work.
 - Review covers hunks reported by filesystem write/edit tools. Read-only tools, renames, and
   Host-side changes outside those results do not appear.
 - Provider routes come from the composed profile; edits to `cordis.patch.yml` need a profile

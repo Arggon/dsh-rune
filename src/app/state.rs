@@ -194,6 +194,12 @@ pub struct App {
     pub plugin_busy: Option<String>,
     /// Plugin package input buffer.
     pub plugin_field: TextEdit,
+    /// Enabled-after-install choice from the install dialog.
+    pub plugin_enabled_choice: bool,
+    /// Removal confirmation armed in the install dialog.
+    pub plugin_confirm_remove: bool,
+    /// Retained plugin-change failure detail shown in the dialog.
+    pub plugin_failure: Option<String>,
     pub(super) panel_tx: Option<mpsc::Sender<PanelEvent>>,
     pub(super) panel_rx: Option<mpsc::Receiver<PanelEvent>>,
     /// Working directory to apply before the next prompt.
@@ -533,6 +539,9 @@ impl Default for App {
             review_file: 0,
             plugin_busy: None,
             plugin_field: TextEdit::new(""),
+            plugin_enabled_choice: true,
+            plugin_confirm_remove: false,
+            plugin_failure: None,
             panel_tx: None,
             panel_rx: None,
             pending_cwd: None,

@@ -139,6 +139,10 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | --- |
 | ![编辑连接器](docs/connector-form-edit.png) |
 
+| 插件安装失败 |
+| --- |
+| ![插件安装失败与重试](docs/install-plugin-failed.png) |
+
 | Extensions: Installed（浅色） | Activity（浅色） | Activity 钻取（浅色） | 附加选项（浅色） |
 | --- | --- | --- | --- |
 | ![浅色模式下 Extensions 视图中已安装的插件](docs/extensions-installed-light.png) | ![浅色模式下的按轮次统计](docs/activity-light.png) | ![浅色模式下的一步及其会话日志事件](docs/activity-drilldown-light.png) | ![浅色模式下的附加选项](docs/attach-chooser-light.png) |
@@ -485,7 +489,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   通过 Host scheduler（`schedule/edit` 与 `schedule/run`）执行。
 - 插件安装与移除在运行时挂载插件管理器时走 Host plugin manager，否则在工作线程回退到
   `dsh plugin --profile sdk` 命令。两条路径都需要网络访问与用户自己的 profile；测试不会
-  对网络执行这些路径。
+  对网络执行这些路径。安装失败时对话框保留包名、模式与安装后启用选择，并显示失败详情与 Retry；移除需要二次确认；安装进度、取消、spec 检查、pending-build 审批与未确认安装的恢复受限于插件管理器 Host 协议，尚未展示。
 - 审查只覆盖文件系统 write/edit 工具报告的 hunks。只读工具、重命名以及这些结果之外的 Host
   变更不会出现。
 - 供应商路由来自已组合的 profile；修改 `cordis.patch.yml` 后使用面板的刷新按钮，而不是重启

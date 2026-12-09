@@ -625,6 +625,17 @@ pub fn scenes() -> &'static [Scene] {
             };
             app.phase = RuntimePhase::Idle;
         }),
+        ("install-plugin-failed", |app| {
+            app.profile = Some(fixtures::panel_profile());
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
+            app.plugin_field = rune::TextEdit::new("@acme/dsh-tools");
+            app.plugin_enabled_choice = false;
+            app.plugin_failure = Some("pnpm install failed: ETARGET no matching version found for @acme/dsh-tools".into());
+            app.overlay = Overlay::InstallPlugin {
+                action: crate::dsh_state::PluginAction::Add,
+            };
+            app.phase = RuntimePhase::Idle;
+        }),
         ("activity", |app| {
             app.session = fixtures::trajectory_session();
             app.session_tab = crate::app::SessionTab::Activity;

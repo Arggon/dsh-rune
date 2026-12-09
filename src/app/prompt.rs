@@ -38,9 +38,12 @@ impl App {
             self.notify("Enter a package name first", tx);
             return;
         }
+        self.plugin_failure = None;
         if self.phase.is_ready() {
             let request = self.bridge.as_ref().map(|bridge| match action {
-                crate::dsh_state::PluginAction::Add => bridge.install_plugin(&package, true),
+                crate::dsh_state::PluginAction::Add => {
+                    bridge.install_plugin(&package, self.plugin_enabled_choice)
+                }
                 crate::dsh_state::PluginAction::Remove => bridge.remove_plugin(&package),
             });
             if let Some(request) = request {
@@ -54,7 +57,6 @@ impl App {
                 }
                 self.panel_busy = true;
                 self.plugin_busy = Some(package);
-                self.overlay = Overlay::None;
                 return;
             }
         }
@@ -65,7 +67,6 @@ impl App {
         let repo_root = self.config.repo_root.clone();
         self.panel_busy = true;
         self.plugin_busy = Some(package.clone());
-        self.overlay = Overlay::None;
         let _ = std::thread::Builder::new()
             .name("dsh-plugin-change".into())
             .spawn(move || {
@@ -77,6 +78,49 @@ impl App {
                 });
                 wake();
             });
+    }
+
+    /// Record a failed plugin change in the dialog state.
+    ///
+    /// The dialog reopens (or stays) on the failed action with the
+    /// package, mode, and enabled choice retained, and the failure detail
+    /// available for the Retry action instead of a transient notice only.
+    pub(super) fn fail_plugin_change(
+        &mut self,
+        action: crate::dsh_state::PluginAction,
+        error: String,
+    ) {
+        self.plugin_failure = Some(error);
+        self.plugin_confirm_remove = false;
+        self.overlay = Overlay::InstallPlugin { action };
+    }
+
+    /// Submit the install dialog, arming removal confirmation first.
+    ///
+    /// The first Remove submit only arms `plugin_confirm_remove`; the
+    /// second performs the removal.
+    pub fn submit_plugin_dialog(
+        &mut self,
+        action: crate::dsh_state::PluginAction,
+        tx: &mut Tx,
+    ) {
+        if action == crate::dsh_state::PluginAction::Remove && !self.plugin_confirm_remove {
+            self.plugin_confirm_remove = true;
+            return;
+        }
+        self.plugin_confirm_remove = false;
+        let package = self.plugin_field.text.trim().to_string();
+        self.change_plugin(action, package, tx);
+    }
+
+    /// Retry the failed plugin change shown in the dialog.
+    pub fn retry_plugin_change(
+        &mut self,
+        action: crate::dsh_state::PluginAction,
+        tx: &mut Tx,
+    ) {
+        let package = self.plugin_field.text.trim().to_string();
+        self.change_plugin(action, package, tx);
     }
 
     /// Open the raw profile patch editor and load the current patch.
