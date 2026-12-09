@@ -82,9 +82,9 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Runtime settings with update check and diagnostics](docs/runtime.png) |
 
-| Plugin recommendation |
-| --- |
-| ![Action card recommending a plugin](docs/action-card.png) |
+| Plugin recommendation | Markdown and code |
+| --- | --- |
+| ![Action card recommending a plugin](docs/action-card.png) | ![Markdown table and highlighted code](docs/markdown.png) |
 
 | About DSH Rune |
 | --- |

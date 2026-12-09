@@ -79,9 +79,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![带更新检查与诊断的 Runtime 设置](docs/runtime.png) |
 
-| 插件推荐 |
-| --- |
-| ![推荐插件的 action card](docs/action-card.png) |
+| 插件推荐 | Markdown 与代码 |
+| --- | --- |
+| ![推荐插件的 action card](docs/action-card.png) | ![Markdown 表格与高亮代码](docs/markdown.png) |
 
 | 关于 DSH Rune |
 | --- |

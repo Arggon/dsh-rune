@@ -498,6 +498,16 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             ];
             app.phase = RuntimePhase::Idle;
         }),
+        ("markdown", |app| {
+            app.session = fixtures::chat();
+            if let Some(turn) = app.session.turns.get_mut(1)
+                && let Some(crate::model::Item::Assistant { text, .. }) =
+                    turn.items.iter_mut().find(|item| matches!(item, crate::model::Item::Assistant { .. }))
+            {
+                *text = "## Results\n\n| Suite | Passed | Time |\n| --- | ---: | ---: |\n| unit | 158 | 0.18s |\n| sdk | 693 | 42s |\n\n```ts\nconst watcher = watch(stream)\nexpect(watcher.reconnects).toBe(1)\n```\n".to_string();
+            }
+            app.phase = RuntimePhase::Idle;
+        }),
         ("action-card", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.get_mut(1)
