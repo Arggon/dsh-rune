@@ -81,7 +81,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 60 | Split and dock layout customization | Yes | Yes | No | W5 |
 | 61 | Embedded document preview sidebar | Yes | Yes | Yes | W2 |
 | 62 | Browser tabs | Yes | Yes | No | W6 |
-| 63 | Left-session tree grouping | Yes | Yes | Partial | S1 |
+| 63 | Left-session tree grouping | Yes | Yes | Yes | S1 |
 | 64 | Keyboard shortcut customization | Yes | Yes | No | W7 |
 
 ## Settings and configuration
@@ -90,14 +90,14 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | --- | --- | --- | --- | --- | --- |
 | 65 | General settings | Yes | Yes | Partial | C1 |
 | 66 | Plugin settings forms | Yes | Yes | Yes | — |
-| 67 | Provider and model configuration | Yes | Yes | Partial | C3 |
+| 67 | Provider and model configuration | Yes | Yes | Yes | C3 |
 | 68 | API keys and credentials | Yes | Yes | Yes | — |
 | 69 | DeepSeek account sign-in and sign-out | Yes | Yes | Yes | — |
 | 70 | Plan, usage, and billing links | Yes | Yes | Yes | — |
 | 71 | Account notifications | Yes | Yes | Yes | C3 |
 | 72 | Permission defaults | Yes | Yes | Yes | — |
 | 73 | Agent-loop settings | Yes | Yes | Yes | — |
-| 74 | Shell settings | Yes | Yes | Partial | C2 |
+| 74 | Shell settings | Yes | Yes | Yes | C2 |
 | 75 | Subagent settings | Yes | Yes | Yes | — |
 | 76 | Web search and fetch settings | Yes | Yes | Yes | — |
 | 77 | Session-log upload setting | Yes | Yes | Yes | — |
@@ -147,7 +147,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 111 | Microphone access | n/a | Yes | No | D3 |
 | 112 | DevTools and diagnostics | n/a | Yes | Partial | D2 |
 | 113 | System tray and OS notifications | n/a | Yes | Yes | — |
-| 114 | Multi-window support | n/a | Partial | Partial | D3 |
+| 114 | Multi-window support | n/a | Partial | Yes | D3 |
 
 ## Cross-cutting
 
