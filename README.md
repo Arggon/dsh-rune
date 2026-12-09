@@ -337,7 +337,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 97 Yes / 16 Partial / 7 No across 120 rows.
+Parity counts: 98 Yes / 15 Partial / 7 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
