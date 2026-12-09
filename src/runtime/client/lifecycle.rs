@@ -1,0 +1,325 @@
+use super::*;
+
+impl Bridge {
+    /// Spawn the runtime subprocess and start its reader, writer, stderr, timer,
+    /// and reaper threads.
+    ///
+    /// Returns as soon as the process exists: the handshake is not sent here, so
+    /// the caller decides when to [`Bridge::initialize`]. `wake` is invoked,
+    /// from a bridge thread, after every queued [`Event`] so a UI event loop can
+    /// drain with [`Bridge::try_recv`]. The callback must not block.
+    ///
+    /// # Errors
+    /// [`StartError`] when [`launch::resolve`] cannot find the checkout or
+    /// Node, or when the process cannot be spawned with piped stdio.
+    pub fn spawn(
+        options: Options,
+        wake: Box<dyn Fn() + Send + Sync>,
+    ) -> Result<Bridge, StartError> {
+        let spec = launch::resolve(&options, &ProcessEnvironment)?;
+        let mut command = spec.command();
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|source| StartError::Spawn {
+                program: spec.program.clone(),
+                source,
+            })?;
+
+        let stdin = child.stdin.take().ok_or(StartError::MissingPipe("stdin"))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or(StartError::MissingPipe("stdout"))?;
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or(StartError::MissingPipe("stderr"))?;
+
+        let ignored_ids = Arc::new(Mutex::new(HashSet::new()));
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::from(wake);
+        let transport =
+            transport::start(child, stdin, stdout, stderr, wake, Arc::clone(&ignored_ids))
+                .map_err(|source| StartError::Spawn {
+                    program: "runtime worker threads".into(),
+                    source,
+                })?;
+
+        let cwd = if options.cwd.is_absolute() {
+            options.cwd.clone()
+        } else {
+            std::env::current_dir()
+                .map(|current| current.join(&options.cwd))
+                .unwrap_or_else(|_| options.cwd.clone())
+        };
+        Ok(Bridge {
+            writer: transport.writer,
+            events: transport.events,
+            stderr: Arc::clone(&transport.shared.stderr),
+            next_id: AtomicU64::new(1),
+            initialize_id: Arc::clone(&transport.shared.initialize_id),
+            ignored_ids,
+            timers: transport.timers,
+            shutdown: transport.shutdown,
+            dead: Arc::clone(&transport.shared.dead),
+            shutting_down: AtomicBool::new(false),
+            cwd,
+            provider: options.provider,
+            model: options.model,
+            reasoning_effort: options.reasoning_effort,
+        })
+    }
+
+    /// Send the process-wide handshake and return its request id.
+    ///
+    /// A successful response produces [`Event::Ready`]; an error response, or
+    /// silence for [`INITIALIZE_TIMEOUT`], produces [`Event::StartFailed`]. The
+    /// child stays alive after a failure so the caller can retry with a
+    /// different route; only transport death produces [`Event::Disconnected`].
+    pub fn initialize(&self, approval_requests: bool, user_questions: bool) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let mut params = json!({
+            "cwd": self.cwd.to_string_lossy(),
+            "provider": self.provider,
+            "model": self.model,
+            "approvalRequests": approval_requests,
+            "capabilities": { "userQuestions": user_questions },
+        });
+        if let Some(effort) = &self.reasoning_effort {
+            params["reasoningEffort"] = json!(effort);
+        }
+        self.initialize_id.store(id, Ordering::SeqCst);
+        if self.dead.load(Ordering::SeqCst) {
+            // The transport already reported its disconnect; do not arm a timer
+            // that would report a second, misleading failure ten seconds later.
+            self.initialize_id.store(0, Ordering::SeqCst);
+            return id;
+        }
+        let _ = self.timers.send(TimerMsg::Arm {
+            id,
+            after: INITIALIZE_TIMEOUT,
+        });
+        self.send(id, "initialize", params);
+        id
+    }
+
+    /// Queue one user turn through the runtime's routed input entry
+    /// (`session/query`), so native commands such as `/compact` still work.
+    ///
+    /// The response is an [`Event::Response`] carrying `{kind:"prompt",
+    /// messageId}` or `{kind:"command", execution}`; it is an enqueue receipt,
+    /// not completion — completion arrives as session events and
+    /// [`Event::SessionStatus`].
+    pub fn prompt(&self, session_id: &str, text: &str, time_zone: Option<&str>) -> u64 {
+        let mut params = json!({
+            "sessionId": session_id,
+            "contentBlocks": [{ "type": "text", "text": text }],
+        });
+        if let Some(zone) = time_zone {
+            params["timeZone"] = json!(zone);
+        }
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session/query", params);
+        id
+    }
+
+    /// Submit one prompt with an inline image attachment.
+    pub fn prompt_with_image(
+        &self,
+        session_id: &str,
+        text: &str,
+        mime: &str,
+        data: &str,
+        name: &str,
+        time_zone: Option<&str>,
+    ) -> u64 {
+        self.prompt_blocks(session_id, text, Some((mime, data, name)), None, time_zone)
+    }
+
+    /// Submit a prompt with either or both attachment kinds.
+    pub fn prompt_blocks(
+        &self,
+        session_id: &str,
+        text: &str,
+        image: Option<(&str, &str, &str)>,
+        file_receipt: Option<&str>,
+        time_zone: Option<&str>,
+    ) -> u64 {
+        let mut blocks = vec![json!({ "type": "text", "text": text })];
+        if let Some((mime, data, name)) = image {
+            blocks.push(json!({ "type": "image", "mimeType": mime, "data": data, "name": name }));
+        }
+        if let Some(receipt) = file_receipt {
+            blocks.push(json!({ "type": "file", "receiptId": receipt }));
+        }
+        let mut params = json!({
+            "sessionId": session_id,
+            "contentBlocks": blocks,
+        });
+        if let Some(zone) = time_zone {
+            params["timeZone"] = json!(zone);
+        }
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session/query", params);
+        id
+    }
+
+    /// Upload one non-image file for the next prompt.
+    pub fn upload_file(&self, session_id: &str, name: &str, data: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "files/upload",
+            json!({ "sessionId": session_id, "name": name, "data": data }),
+        );
+        id
+    }
+
+    /// Restore a persisted session without sending input. History is not
+    /// replayed; only newly committed events arrive.
+    pub fn resume(&self, session_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session/resume", json!({ "sessionId": session_id }));
+        id
+    }
+
+    /// Request the live loader plugin inventory (`plugins/list`).
+    pub fn plugins_list(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "plugins/list", json!({}));
+        id
+    }
+
+    /// Persist one plugin's enablement through the plugin manager.
+    pub fn set_plugin_enabled(&self, entry_id: &str, enabled: bool) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "plugins/set-enabled",
+            json!({ "id": entry_id, "enabled": enabled }),
+        );
+        id
+    }
+
+    /// Request the live MCP connector inventory (`connectors/list`).
+    pub fn connectors_list(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "connectors/list", json!({}));
+        id
+    }
+
+    /// Request the profile's installed bundle inventory (`plugins/bundles`).
+    pub fn plugins_bundles(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "plugins/bundles", json!({}));
+        id
+    }
+
+    /// Install one bundle spec through the plugin manager.
+    pub fn install_plugin(&self, spec: &str, enabled: bool) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "plugins/install",
+            json!({ "spec": spec, "enabled": enabled }),
+        );
+        id
+    }
+
+    /// Remove one bundle through the plugin manager.
+    pub fn remove_plugin(&self, name: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "plugins/remove", json!({ "name": name }));
+        id
+    }
+
+    /// Select or deselect one bundle layer through the plugin manager.
+    pub fn set_bundle_enabled(&self, name: &str, enabled: bool) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "plugins/set-bundle-enabled",
+            json!({ "name": name, "enabled": enabled }),
+        );
+        id
+    }
+
+    /// Restart one managed MCP connector.
+    pub fn restart_connector(&self, name: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "connectors/restart", json!({ "name": name }));
+        id
+    }
+
+    /// Start or join explicit OAuth authorization for one connector.
+    pub fn authorize_connector(&self, name: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "connectors/authorize", json!({ "name": name }));
+        id
+    }
+
+    /// Cancel one pending connector authorization attempt.
+    pub fn cancel_connector_authorization(&self, name: &str, attempt: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "connectors/cancel-authorization",
+            json!({ "name": name, "id": attempt }),
+        );
+        id
+    }
+
+    /// Delete one connector's local OAuth grant.
+    pub fn sign_out_connector(&self, name: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "connectors/sign-out", json!({ "name": name }));
+        id
+    }
+
+    /// Request the agent preset roster (`presets/list`).
+    pub fn presets_list(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "presets/list", json!({}));
+        id
+    }
+
+    /// Request redacted plugin settings namespaces (`settings/describe`).
+    pub fn settings_describe(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "settings/describe", json!({}));
+        id
+    }
+
+    /// Apply path-addressed settings edits to one namespace.
+    pub fn settings_mutate(&self, ns: &str, ops: &[Value], revision: u64) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "settings/mutate",
+            json!({ "ns": ns, "ops": ops, "expectedRevision": revision }),
+        );
+        id
+    }
+
+    /// Describe credential references.
+    pub fn credentials_describe(&self, refs: &[String]) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "credentials/describe", json!({ "refs": refs }));
+        id
+    }
+
+    /// Store one credential value.
+    pub fn credential_set(&self, reference: &str, value: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "credentials/set",
+            json!({ "ref": reference, "value": value }),
+        );
+        id
+    }
+
+
+}
