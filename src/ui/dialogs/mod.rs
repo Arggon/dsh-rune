@@ -61,6 +61,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::PlanPreview { title, markdown } => plan::plan_preview(t, title, markdown, layer),
         Overlay::PrReview { number, approve } => pr_review(app, t, layer, *number, *approve),
         Overlay::PrInline { number } => pr_inline(app, t, layer, *number),
+        Overlay::ConfirmHunk { path, hunk, op } => review::confirm_hunk(app, t, layer, path, *hunk, *op),
         Overlay::EditQueued { item } => edit_queued(app, t, item, layer),
     }
 }

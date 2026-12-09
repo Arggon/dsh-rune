@@ -10,6 +10,7 @@ mod dsh_state;
 mod entry;
 mod export;
 mod history;
+mod hunk;
 mod keymap;
 mod host_state;
 mod market;

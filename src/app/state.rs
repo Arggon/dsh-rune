@@ -337,6 +337,8 @@ pub struct App {
     pub permission_confirm_danger: bool,
     /// Schedule catalog load error.
     pub schedule_error: Option<String>,
+    /// Refusal detail shown inside the open hunk confirmation dialog.
+    pub hunk_error: Option<String>,
     /// Whether a schedule action is in flight.
     pub schedule_busy: bool,
     /// Task title field for the schedule-create dialog.
@@ -661,6 +663,7 @@ impl Default for App {
             settings_busy: false,
             permission_confirm_danger: false,
             schedule_error: None,
+            hunk_error: None,
             schedule_busy: false,
             schedule_title: TextEdit::new(""),
             schedule_prompt: TextEdit::new(""),

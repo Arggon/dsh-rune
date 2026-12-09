@@ -5,6 +5,7 @@ mod bridge;
 mod bridge_host;
 mod bridge_session;
 mod helpers;
+mod hunk;
 mod lifecycle;
 mod panels;
 mod poll;

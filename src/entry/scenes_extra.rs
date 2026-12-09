@@ -46,6 +46,25 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.overlay = Overlay::AddConnector;
             app.phase = RuntimePhase::Idle;
         }),
+        ("changes-reverted", |app| {
+            app.session = fixtures::review_session();
+            if let Some(file) = app.session.review.files.first_mut()
+                && let Some(hunk) = file.hunks.first_mut() {
+                    hunk.state = crate::hunk::HunkState::Reverted;
+                }
+            app.view = View::Review;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("changes-confirm", |app| {
+            app.session = fixtures::review_session();
+            app.view = View::Review;
+            app.open_hunk_op(
+                "packages/app/src/event-stream.ts".into(),
+                Some(0),
+                crate::hunk::HunkOp::Revert,
+            );
+            app.phase = RuntimePhase::Idle;
+        }),
         ("schedule-create", |app| {
             app.session = fixtures::chat();
             app.automation = fixtures::panel_tasks();

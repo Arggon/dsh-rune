@@ -144,6 +144,35 @@ pub fn view(app: &App, t: &Theme) -> El {
 }
 
 
+fn hunk_state_badge(t: &Theme, state: crate::hunk::HunkState) -> El {
+    if state.label().is_empty() {
+        el()
+    } else {
+        panel::badge(
+            t,
+            state.label(),
+            match state {
+                crate::hunk::HunkState::Applied => t.success,
+                crate::hunk::HunkState::Reverted => t.warning,
+                crate::hunk::HunkState::Pending => t.text_faint,
+            },
+        )
+    }
+}
+
+fn hunk_op_button(t: &Theme, file: &ReviewFile, index: usize) -> El {
+    let path = file.path.clone();
+    if file.hunks[index].state == crate::hunk::HunkState::Reverted {
+        button(t, "Apply", false, false).on_press(move |app: &mut App| {
+            app.open_hunk_op(path.clone(), Some(index), crate::hunk::HunkOp::Apply);
+        })
+    } else {
+        button(t, "Revert", false, false).on_press(move |app: &mut App| {
+            app.open_hunk_op(path.clone(), Some(index), crate::hunk::HunkOp::Revert);
+        })
+    }
+}
+
 fn pull_requests(app: &App, t: &Theme) -> El {
     if app.prs_busy {
         return panel::empty(
@@ -338,22 +367,40 @@ fn file_row(t: &Theme, file: &ReviewFile, index: usize, selected: bool) -> El {
 }
 
 fn diff_pane(t: &Theme, file: &ReviewFile) -> El {
+    let path = file.path.clone();
+    let any_reverted = file.hunks.iter().any(|hunk| hunk.state == crate::hunk::HunkState::Reverted);
+    let any_live = file.hunks.iter().any(|hunk| hunk.state != crate::hunk::HunkState::Reverted);
+    let mut header = row()
+        .w_full()
+        .gap(8.0)
+        .child(text(file.path.clone()).font(FONT_CODE).color(t.text_secondary).grow(1.0))
+        .child(
+            text(format!(
+                "{} {}",
+                file.hunks.len(),
+                if file.hunks.len() == 1 { "hunk" } else { "hunks" }
+            ))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    if any_live {
+        let revert_path = path.clone();
+        header = header.child(
+            button(t, "Revert all hunks", false, false).on_press(move |app: &mut App| {
+                app.open_hunk_op(revert_path.clone(), None, crate::hunk::HunkOp::Revert);
+            }),
+        );
+    }
+    if any_reverted {
+        let apply_path = path.clone();
+        header = header.child(
+            button(t, "Apply all hunks", false, false).on_press(move |app: &mut App| {
+                app.open_hunk_op(apply_path.clone(), None, crate::hunk::HunkOp::Apply);
+            }),
+        );
+    }
     let mut content = col().w_full().max_w(780.0).self_center().padding(20.0).gap(14.0);
-    content = content.child(
-        row()
-            .w_full()
-            .gap(8.0)
-            .child(text(file.path.clone()).font(FONT_CODE).color(t.text_secondary).grow(1.0))
-            .child(
-                text(format!(
-                    "{} {}",
-                    file.hunks.len(),
-                    if file.hunks.len() == 1 { "hunk" } else { "hunks" }
-                ))
-                    .font(FONT_CAPTION)
-                    .color(t.text_faint),
-            ),
-    );
+    content = content.child(header);
     for (index, hunk) in file.hunks.iter().enumerate() {
         let mut block = col()
             .w_full()
@@ -369,8 +416,11 @@ fn diff_pane(t: &Theme, file: &ReviewFile) -> El {
                     .child(
                         text(format!("Hunk {}", index + 1))
                             .font(FONT_CAPTION)
-                            .color(t.text_faint),
-                    ),
+                            .color(t.text_faint)
+                            .grow(1.0),
+                    )
+                    .child(hunk_state_badge(t, hunk.state))
+                    .child(hunk_op_button(t, file, index)),
             );
         for line in crate::review::hunk_lines(hunk) {
             let (fill, ink) = match line.kind {

@@ -473,6 +473,15 @@ pub enum Overlay {
         /// Workspace identity.
         id: String,
     },
+    /// Confirm a guarded hunk apply/revert write (`hunk: None` means the whole file).
+    ConfirmHunk {
+        /// Recorded hunk path.
+        path: String,
+        /// Hunk index within the file, when the operation targets one hunk.
+        hunk: Option<usize>,
+        /// Apply or revert.
+        op: crate::hunk::HunkOp,
+    },
     /// Confirm DeepSeek account sign-out.
     SignOutAccount,
     /// Optional details for one message rating.

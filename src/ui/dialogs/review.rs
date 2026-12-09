@@ -7,6 +7,61 @@ use crate::theme::{FONT_CODE, FONT_SMALL, FONT_UI, Theme};
 
 use super::button;
 
+pub(super) fn confirm_hunk(
+    app: &App,
+    t: &Theme,
+    layer: &mut Vec<El>,
+    path: &str,
+    hunk: Option<usize>,
+    op: crate::hunk::HunkOp,
+) {
+    let target = match hunk {
+        Some(index) => format!("hunk {}", index + 1),
+        None => "all hunks".to_string(),
+    };
+    let mut body = col()
+        .w_full()
+        .padding(20.0)
+        .gap(8.0)
+        .child(text(format!("{} {} in this file?", op.label(), target)).font(FONT_SMALL).color(t.text).wrap())
+        .child(text(path.to_string()).font(FONT_CODE).color(t.text_faint).wrap())
+        .child(
+            text(format!(
+                "This writes the workspace file. {} refuses when the recorded text is missing or ambiguous, and writes nothing in that case.",
+                op.label()
+            ))
+            .font(FONT_SMALL)
+            .color(t.text_faint)
+            .wrap(),
+        );
+    if let Some(error) = &app.hunk_error {
+        body = body.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
+    }
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, op.label(), true, false)
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.confirm_hunk_op(tx)),
+        );
+    Dialog::new("confirm-hunk-dialog", format!("{} {}", op.label(), target))
+        .open(true)
+        .modal(true)
+        .width(520.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
 pub(super) fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) {
     let body = col()
         .w_full()

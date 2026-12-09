@@ -18,6 +18,8 @@ pub struct Hunk {
     pub old: Option<String>,
     /// `newText` from the tool payload; may be empty.
     pub new: String,
+    /// Local apply/revert state recorded by the review pane.
+    pub state: crate::hunk::HunkState,
 }
 
 /// The hunks recorded against one path, in the order the tools applied them.
@@ -173,7 +175,7 @@ fn parse_diff(entry: &Value) -> Option<(&str, Hunk)> {
         _ => return None,
     };
     let new = entry.get("newText")?.as_str()?.to_owned();
-    Some((path, Hunk { old, new }))
+    Some((path, Hunk { old, new, state: crate::hunk::HunkState::Pending }))
 }
 
 /// Typed GitHub readiness for the pull-request surface, from `gh auth status`.
@@ -402,11 +404,13 @@ mod tests {
             review.files[0].hunks,
             vec![
                 Hunk {
-                    old: None,
+
+                    state: crate::hunk::HunkState::Pending,old: None,
                     new: "one\n".to_owned(),
                 },
                 Hunk {
-                    old: Some("one\n".to_owned()),
+
+                    state: crate::hunk::HunkState::Pending,old: Some("one\n".to_owned()),
                     new: "two\n".to_owned(),
                 },
             ]
@@ -465,7 +469,8 @@ mod tests {
     #[test]
     fn hunk_lines_renders_insertion_deletion_and_replacement() {
         let insertion = Hunk {
-            old: None,
+
+            state: crate::hunk::HunkState::Pending,old: None,
             new: "alpha\nbeta\n".to_owned(),
         };
         assert_eq!(
@@ -477,7 +482,8 @@ mod tests {
         );
 
         let deletion = Hunk {
-            old: Some("alpha\nbeta\n".to_owned()),
+
+            state: crate::hunk::HunkState::Pending,old: Some("alpha\nbeta\n".to_owned()),
             new: String::new(),
         };
         assert_eq!(
@@ -489,7 +495,8 @@ mod tests {
         );
 
         let replacement = Hunk {
-            old: Some("one\ntwo\nthree\n".to_owned()),
+
+            state: crate::hunk::HunkState::Pending,old: Some("one\ntwo\nthree\n".to_owned()),
             new: "one\n2\nthree\n".to_owned(),
         };
         assert_eq!(
@@ -506,13 +513,15 @@ mod tests {
     #[test]
     fn hunk_lines_has_no_phantom_line_for_trailing_newline() {
         let with_newline = Hunk {
-            old: None,
+
+            state: crate::hunk::HunkState::Pending,old: None,
             new: "only\n".to_owned(),
         };
         assert_eq!(hunk_lines(&with_newline), vec![line(LineKind::Added, "only")]);
 
         let without_newline = Hunk {
-            old: None,
+
+            state: crate::hunk::HunkState::Pending,old: None,
             new: "only".to_owned(),
         };
         assert_eq!(
@@ -521,18 +530,21 @@ mod tests {
         );
 
         let empty = Hunk {
-            old: None,
+
+            state: crate::hunk::HunkState::Pending,old: None,
             new: String::new(),
         };
         assert!(hunk_lines(&empty).is_empty());
         let empty_old_deletion = Hunk {
-            old: Some(String::new()),
+
+            state: crate::hunk::HunkState::Pending,old: Some(String::new()),
             new: String::new(),
         };
         assert!(hunk_lines(&empty_old_deletion).is_empty());
 
         let carriage_return = Hunk {
-            old: None,
+
+            state: crate::hunk::HunkState::Pending,old: None,
             new: "crlf\r\n".to_owned(),
         };
         assert_eq!(
@@ -547,11 +559,13 @@ mod tests {
             path: "src/a.rs".to_owned(),
             hunks: vec![
                 Hunk {
-                    old: None,
+
+                    state: crate::hunk::HunkState::Pending,old: None,
                     new: "first\n".to_owned(),
                 },
                 Hunk {
-                    old: Some("x\n".to_owned()),
+
+                    state: crate::hunk::HunkState::Pending,old: Some("x\n".to_owned()),
                     new: "y\n".to_owned(),
                 },
             ],
