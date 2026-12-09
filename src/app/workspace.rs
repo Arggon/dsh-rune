@@ -334,6 +334,15 @@ impl App {
             });
     }
 
+    /// Open the Review view at one changed file.
+    pub fn open_review_file(&mut self, path: &str) {
+        if let Some(index) = self.session.review.files.iter().position(|file| file.path == path) {
+            self.review_file = index;
+        }
+        self.review_tab = ReviewTab::Changes;
+        self.view = View::Review;
+    }
+
     /// Load one workspace file preview.
     pub fn open_file(&mut self, relative: &str) {
         let Some(root) = self.inspector_root.clone() else {

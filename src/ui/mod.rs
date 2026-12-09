@@ -4,6 +4,7 @@ pub mod activity;
 pub mod automation;
 pub mod browser;
 pub mod composer;
+pub mod deliverables;
 pub mod dialogs;
 pub mod empty;
 pub mod header;

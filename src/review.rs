@@ -55,10 +55,18 @@ impl Review {
     ///
     /// Returns whether at least one hunk was added.
     pub fn add_meta(&mut self, meta: &Value) -> bool {
+        self.add_meta_paths(meta).0
+    }
+
+    /// Like [`Review::add_meta`], also returning the paths that gained a hunk.
+    ///
+    /// Paths keep payload order and appear once per call.
+    pub fn add_meta_paths(&mut self, meta: &Value) -> (bool, Vec<String>) {
         let Some(diffs) = meta.get("diffs").and_then(Value::as_array) else {
-            return false;
+            return (false, Vec::new());
         };
         let mut added = false;
+        let mut paths: Vec<String> = Vec::new();
         for entry in diffs {
             let Some((path, hunk)) = parse_diff(entry) else {
                 continue;
@@ -71,8 +79,11 @@ impl Review {
                 }),
             }
             added = true;
+            if !paths.iter().any(|seen| seen == path) {
+                paths.push(path.to_owned());
+            }
         }
-        added
+        (added, paths)
     }
 
     /// Whether no file has been reviewed yet.

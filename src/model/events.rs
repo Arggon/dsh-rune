@@ -252,10 +252,14 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 .and_then(Value::as_str)
                 .map(str::to_string);
             let mut changed = false;
-            if let Some(meta) = data.get("meta")
-                && session.review.add_meta(meta) {
-                    changed = true;
-                }
+            let mut meta_paths: Vec<String> = Vec::new();
+            if let Some(meta) = data.get("meta") {
+                let (added, paths) = session.review.add_meta_paths(meta);
+                if added { changed = true; }
+                meta_paths = paths;
+            }
+            let result_turn = turn_index(data);
+            let mut matched_turn: Option<u32> = None;
             for turn in &mut session.turns {
                 for item in &mut turn.items {
                     if let Item::Tool {
@@ -269,12 +273,18 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                             *status = if is_error { ToolStatus::Error } else { ToolStatus::Ok };
                             *stored = (!result.is_empty()).then(|| clip(&result, MAX_RESULT_CHARS));
                             *stored_error = error.clone();
+                            matched_turn = Some(turn.index);
                             changed = true;
                         }
                 }
             }
+            if !meta_paths.is_empty() {
+                let target = matched_turn.unwrap_or(result_turn);
+                super::deliverables::attribute_changed(session, target, meta_paths);
+            }
             changed
         }
+        "deliverables/presented" => super::deliverables::apply_presented(session, data, at),
         "model/selection" => {
             let provider = data.get("provider").and_then(Value::as_str).unwrap_or_default();
             let model = data.get("model").and_then(Value::as_str).unwrap_or_default();

@@ -290,6 +290,10 @@ pub struct Turn {
     pub prompt: Option<String>,
     /// Renderable rows in commit order.
     pub items: Vec<Item>,
+    /// Files changed by this turn's tool results, first-seen order.
+    pub changed_files: Vec<String>,
+    /// Files this turn presented as deliverables, first-seen order.
+    pub presented_files: Vec<String>,
 }
 
 impl Turn {

@@ -156,6 +156,7 @@ pub fn chat() -> Session {
                 at + 41_000,
             ),
         ],
+        ..Turn::default()
     };
 
     let second = Turn {
@@ -186,6 +187,7 @@ pub fn chat() -> Session {
                 at + 88_000,
             ),
         ],
+        ..Turn::default()
     };
 
     session.turns = vec![first, second];

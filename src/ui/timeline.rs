@@ -50,6 +50,9 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
                 items = items.child(plan_card(t, &title, markdown));
             }
     }
+    if !turn.is_running() && let Some(card) = crate::ui::deliverables::view(app, t, turn) {
+        items = items.child(card);
+    }
     if turn.is_running() {
         if let Some(live) = app.session.provisional.live_for_turn(turn.index)
             && let Some(row) = crate::ui::provisional::provisional_row(t, live)

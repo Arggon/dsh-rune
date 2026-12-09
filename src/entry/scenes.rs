@@ -49,6 +49,14 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::PlanPreview { title: "Ship the watchdog".into(), markdown: "# Ship the watchdog\n\n1. Add the silence timer.\n2. Reconnect with backoff.\n3. Cover it with a regression test.".into() };
             app.phase = RuntimePhase::Idle;
         }),
+        ("deliverables", |app| {
+            app.session = fixtures::chat();
+            if let Some(turn) = app.session.turns.last_mut() {
+                turn.changed_files = vec!["apps/rune/src/event-stream.ts".into(), "apps/rune/src/watchdog.ts".into(), "apps/rune/tests/reconnect.ts".into(), "apps/rune/docs/report.md".into(), "apps/rune/src/sidebar.ts".into()];
+                turn.presented_files = vec!["apps/rune/docs/report.md".into()];
+            }
+            app.phase = RuntimePhase::Idle;
+        }),
         ("tool-diff", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.last_mut() {
