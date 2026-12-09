@@ -62,9 +62,9 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Validated profile patch editor](docs/profile-editor.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
 
-| Feedback dialog | Image attachment | File references |
-| --- | --- | --- |
-| ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) | ![Workspace file completion after @](docs/references.png) |
+| Feedback dialog | Image attachment | File references | Queued prompt |
+| --- | --- | --- | --- |
+| ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) | ![Workspace file completion after @](docs/references.png) | ![Queued prompt with edit and remove actions](docs/queued.png) |
 
 ## What works
 
@@ -77,7 +77,7 @@ This is a community client, not an official DeepSeek product. See
   token usage, retries, compactions, commands, subagent notices, and turn-end failures.
   Completed replies expose Copy and Helpful / Not helpful actions; ratings are stored in the
   shared session log through the message-feedback service, with a category and optional note
-  in the feedback dialog.
+  in the feedback dialog. Queued prompts can be edited or removed before they start.
 - **Approvals and questions.** `approval/request` renders one-operation Allow/Reject; the
   `ask_user_question` tool renders structured options. Unanswered dialogs fail closed.
 - **Model routes.** `deepseek-flash` and `deepseek-v4-pro` are offered; changing the route

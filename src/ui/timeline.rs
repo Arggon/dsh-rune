@@ -19,7 +19,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         turns = turns.child(turn_block(app, t, turn, index == 0));
     }
     if let Some(queued) = &session.queued {
-        turns = turns.child(queued_bubble(t, queued));
+        turns = turns.child(queued_bubble(app, t, queued));
     }
     let content = col()
         .w_full()
@@ -406,7 +406,45 @@ fn working_row(t: &Theme) -> El {
         .child(text("Working").font(FONT_UI).color(t.text_tertiary))
 }
 
-fn queued_bubble(t: &Theme, prompt: &str) -> El {
+fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
+    let mut footer = row()
+        .w_full()
+        .justify_end()
+        .gap(6.0)
+        .child(text("Queued").font(FONT_CAPTION).color(t.text_faint));
+    if app.queued_id.is_some() {
+        footer = footer
+            .child(
+                rune::el()
+                    .h(20.0)
+                    .px(6.0)
+                    .center()
+                    .radius(4.0)
+                    .hover(t.hover)
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label("Edit queued prompt")
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.open_edit_queued(tx))
+                    .child(text("Edit").font(FONT_CAPTION).color(t.text_faint)),
+            )
+            .child(
+                rune::el()
+                    .h(20.0)
+                    .px(6.0)
+                    .center()
+                    .radius(4.0)
+                    .hover(t.hover)
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label("Remove queued prompt")
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.remove_queued(tx))
+                    .child(text("Remove").font(FONT_CAPTION).color(t.text_faint)),
+            );
+    }
     col()
         .w_full()
         .gap(6.0)
@@ -421,12 +459,7 @@ fn queued_bubble(t: &Theme, prompt: &str) -> El {
                     .child(text(prompt.to_string()).font(crate::theme::FONT_BUBBLE).color(t.text).wrap()),
             ),
         )
-        .child(
-            row()
-                .w_full()
-                .justify_end()
-                .child(text("Sending…").font(FONT_CAPTION).color(t.text_faint)),
-        )
+        .child(footer)
 }
 
 fn tool_icon(name: &str) -> &'static rune::Icon {

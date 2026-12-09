@@ -289,6 +289,11 @@ pub enum Overlay {
     },
     /// Attach one image file to the next prompt.
     AttachImage,
+    /// Edit one queued prompt.
+    EditQueued {
+        /// Queued message identity.
+        item: String,
+    },
 }
 
 /// Live OAuth attempt shown by the connector authorization dialog.
@@ -520,6 +525,12 @@ pub struct App {
     /// Attach-image validation error.
     pub attachment_error: Option<String>,
     pending_attachment: Option<ImageAttachment>,
+    /// Identity of the displayed queued prompt.
+    pub(crate) queued_id: Option<String>,
+    /// Queued-prompt editor draft.
+    pub queued_edit: TextEdit,
+    queued_edit_item: Option<String>,
+    queued_request: Option<u64>,
     pub(crate) feedback_target: Option<(String, String)>,
     rename_target: Option<String>,
     rename_request: Option<u64>,
@@ -701,6 +712,10 @@ impl Default for App {
             attachment_path: TextEdit::new(""),
             attachment_error: None,
             pending_attachment: None,
+            queued_id: None,
+            queued_edit: TextEdit::new(""),
+            queued_edit_item: None,
+            queued_request: None,
             feedback_target: None,
             rename_target: None,
             rename_request: None,
@@ -991,6 +1006,48 @@ impl App {
             self.fork_request = Some(bridge.fork_session(&self.session.id));
             self.notify("Forking session…", tx);
         }
+    }
+
+    /// Open the queued-prompt editor.
+    pub fn open_edit_queued(&mut self, tx: &mut Tx) {
+        let (Some(item), Some(text)) = (self.queued_id.clone(), self.session.queued.clone()) else {
+            return;
+        };
+        self.queued_edit = TextEdit::new(text);
+        self.queued_edit_item = Some(item.clone());
+        self.overlay = Overlay::EditQueued { item };
+        tx.focus("queued-edit", true);
+    }
+
+    /// Save the edited queued prompt.
+    pub fn save_queued_edit(&mut self, tx: &mut Tx) {
+        let Some(item) = self.queued_edit_item.clone() else {
+            return;
+        };
+        let text = self.queued_edit.text.trim().to_string();
+        if text.is_empty() {
+            self.notify("Queued text cannot be empty", tx);
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.queued_request = Some(bridge.queued_edit(&self.session.id, &item, &text));
+        }
+        self.session.queued = Some(text);
+        self.overlay = Overlay::None;
+    }
+
+    /// Remove the queued prompt.
+    pub fn remove_queued(&mut self, tx: &mut Tx) {
+        let Some(item) = self.queued_id.clone() else {
+            return;
+        };
+        if let Some(bridge) = &self.bridge {
+            self.queued_request = Some(bridge.queued_remove(&self.session.id, &item));
+        }
+        self.session.queued = None;
+        self.queued_id = None;
+        self.overlay = Overlay::None;
+        self.notify("Queued prompt removed", tx);
     }
 
     /// Refresh account status, then profile and balances when a grant is stored.
@@ -2036,6 +2093,7 @@ impl App {
             self.session.workspace = self.config.workspace.display().to_string();
             self.session.status = RunStatus::Idle;
         }
+        let busy = matches!(self.session.status, RunStatus::Running) || self.awaiting_turn;
         if let Some(cwd) = self.pending_cwd.take() {
             let request = bridge.set_working_directory(&self.session.id, &cwd);
             self.cwd_request = Some(request);
@@ -2062,6 +2120,9 @@ impl App {
         }
         let attachment = self.attachment.take();
         self.dispatch_prompt(text.clone(), attachment, tx);
+        if busy {
+            self.session.queued = Some(text);
+        }
         self.draft.clear();
         tx.focus("composer", true);
         tx.scroll_to_bottom("transcript");
@@ -2426,6 +2487,9 @@ impl App {
                     return false;
                 }
                 let changed = crate::model::events::apply_event(&mut self.session, &event);
+                if self.session.queued.is_none() {
+                    self.queued_id = None;
+                }
                 if changed {
                     tx.scroll_to_bottom("transcript");
                 }
@@ -3032,6 +3096,13 @@ impl App {
                     }
                     return true;
                 }
+                if Some(id) == self.queued_request {
+                    self.queued_request = None;
+                    if let Err(error) = result {
+                        self.notify(format!("Queued prompt · {error}"), tx);
+                    }
+                    return true;
+                }
                 if Some(id) == self.cwd_request {
                     self.cwd_request = None;
                     match result {
@@ -3084,12 +3155,21 @@ impl App {
                 }
                 if Some(id) == self.prompt_request {
                     self.prompt_request = None;
-                    if let Err(error) = result {
-                        self.session.queued = None;
-                        self.session.status = RunStatus::Idle;
-                        self.awaiting_turn = false;
-                        self.notify(format!("Prompt failed · {error}"), tx);
-                        return true;
+                    match result {
+                        Ok(value) => {
+                            if let Some(message_id) =
+                                value.get("messageId").and_then(Value::as_str)
+                            {
+                                self.queued_id = Some(message_id.to_string());
+                            }
+                        }
+                        Err(error) => {
+                            self.session.queued = None;
+                            self.session.status = RunStatus::Idle;
+                            self.awaiting_turn = false;
+                            self.notify(format!("Prompt failed · {error}"), tx);
+                            return true;
+                        }
                     }
                 }
                 false

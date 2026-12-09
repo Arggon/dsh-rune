@@ -35,6 +35,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::SignOutAccount => sign_out_account(t, layer),
         Overlay::Feedback { rating } => feedback_dialog(app, t, rating, layer),
         Overlay::AttachImage => attach_image(app, t, layer),
+        Overlay::EditQueued { item } => edit_queued(app, t, item, layer),
     }
 }
 
@@ -126,6 +127,68 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
         .open(true)
         .modal(true)
         .width(360.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+fn edit_queued(app: &App, t: &Theme, _item: &str, layer: &mut Vec<El>) {
+    let field = rune::text_input(&app.queued_edit, FONT_UI)
+        .key("queued-edit")
+        .label("Queued prompt")
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(8.0)
+        .w_full()
+        .on_edit(|app: &mut App| &mut app.queued_edit);
+    let body = col()
+        .w_full()
+        .padding(20.0)
+        .gap(8.0)
+        .child(
+            row()
+                .w_full()
+                .padding(8.0)
+                .radius(RADIUS_MD)
+                .fill(t.code_bg)
+                .border(1.0, t.hairline_weak)
+                .child(field),
+        )
+        .child(
+            text("Editing replaces the pending prompt before it starts.")
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .wrap(),
+        );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_between()
+        .child(
+            button(t, "Remove", false, false).on_press_tx(
+                |app: &mut App, tx: &mut rune::Tx| app.remove_queued(tx),
+            ),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .child(
+                    button(t, "Cancel", false, false)
+                        .on_press(|app: &mut App| app.overlay = Overlay::None),
+                )
+                .child(
+                    button(t, "Save", true, false).on_press_tx(
+                        |app: &mut App, tx: &mut rune::Tx| app.save_queued_edit(tx),
+                    ),
+                ),
+        );
+    Dialog::new("queued-edit-dialog", "Edit queued prompt")
+        .open(true)
+        .modal(true)
+        .width(520.0)
         .fit()
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)

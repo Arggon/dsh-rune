@@ -400,6 +400,28 @@ impl Bridge {
         id
     }
 
+    /// Replace the text of one queued prompt.
+    pub fn queued_edit(&self, session_id: &str, item_id: &str, text: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "session/queue/edit",
+            json!({ "sessionId": session_id, "itemId": item_id, "text": text }),
+        );
+        id
+    }
+
+    /// Remove one queued prompt.
+    pub fn queued_remove(&self, session_id: &str, item_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "session/queue/remove",
+            json!({ "sessionId": session_id, "itemId": item_id }),
+        );
+        id
+    }
+
     /// Read DeepSeek account status and links.
     pub fn account_state(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

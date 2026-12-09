@@ -326,6 +326,12 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             ];
             app.phase = RuntimePhase::Idle;
         }),
+        ("queued", |app| {
+            app.session = fixtures::chat();
+            app.session.queued = Some("Also update the changelog and docs.".into());
+            app.queued_id = Some("queued-fixture".into());
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-account", |app| {
             app.session = fixtures::chat();
             app.account_state = Some(crate::host_state::AccountState {
