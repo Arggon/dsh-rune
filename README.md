@@ -230,6 +230,7 @@ shown in the transcript with actionable copy; the raw provider detail is not hid
 | `Ctrl+I` | Toggle the inspector |
 | `Ctrl+K` | Actions menu |
 | `Ctrl+Shift+C` | Chat tab |
+| `Ctrl+Shift+A` | Account settings |
 | `Ctrl+Shift+F` | Plugin configuration forms |
 | `Ctrl+Shift+T` | Trajectory tab |
 | `Ctrl+Shift+S` | Statistics tab |

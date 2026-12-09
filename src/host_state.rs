@@ -365,7 +365,11 @@ pub fn parse_account_balance(value: &Value) -> Option<AccountBalance> {
                     .filter_map(|row| {
                         let currency = row.get("currency")?.as_str()?;
                         let balance = row.get("balance")?.as_str()?;
-                        Some(format!("{currency} {balance}"))
+                        let amount = balance
+                            .parse::<f64>()
+                            .map(|amount| format!("{amount:.2}"))
+                            .unwrap_or_else(|_| balance.to_string());
+                        Some(format!("{currency} {amount}"))
                     })
                     .collect()
             })

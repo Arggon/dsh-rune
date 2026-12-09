@@ -79,6 +79,11 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
                 app.overlay = Overlay::Settings;
                 app.request_settings();
             }
+            'a' => {
+                app.settings_tab = crate::app::SettingsTab::Account;
+                app.overlay = Overlay::Settings;
+                app.request_account();
+            }
             'i' => app.toggle_inspector(),
             'x' => {
                 app.inspector_open = true;

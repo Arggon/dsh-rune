@@ -211,6 +211,7 @@ node --import tsx/esm apps/cli/src/bin.ts --profile sdk \
 | `Ctrl+I` | 显示/隐藏检查器 |
 | `Ctrl+K` | 操作菜单 |
 | `Ctrl+Shift+C` | Chat 标签 |
+| `Ctrl+Shift+A` | 账户设置 |
 | `Ctrl+Shift+F` | 插件配置表单 |
 | `Ctrl+Shift+T` | Trajectory 标签 |
 | `Ctrl+Shift+S` | Statistics 标签 |
