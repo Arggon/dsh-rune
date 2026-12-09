@@ -32,17 +32,6 @@ pub fn read_automation(home: &Path) -> Vec<AutomationTask> {
     automation
 }
 
-/// Read the plugin inventory of `profile` by composing it through the DSH CLI.
-///
-/// Runs `node --import tsx/esm apps/cli/src/bin.ts --profile <profile>
-/// --dump-config` with `repo_root` as the working directory and parses stdout.
-/// The CLI's stderr, or the exit code when it printed nothing, becomes the error.
-
-/// Read installed package versions for one composed profile's plugin entries.
-///
-/// Resolves each package below `node_modules` and reads its manifest. Missing or
-/// malformed manifests are skipped; version display must not fail the panel.
-
 /// Parse one stored schedule row, or `None` when it is malformed.
 pub(super) fn automation_task(key: &str, task: &Value) -> Option<AutomationTask> {
     let record = task.get("record")?;

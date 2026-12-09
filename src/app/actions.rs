@@ -520,15 +520,14 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
 
     /// Install one market entry at its default version.
     pub fn install_market_entry(&mut self, spec: &str, tx: &mut Tx) {
-        if self.phase.is_ready() {
-            if let Some(bridge) = &self.bridge {
+        if self.phase.is_ready()
+            && let Some(bridge) = &self.bridge {
                 self.plugin_install_request = Some(bridge.install_plugin(spec, true));
                 self.panel_busy = true;
                 self.plugin_busy = Some(spec.to_string());
                 self.notify(format!("Installing {spec}"), tx);
                 return;
             }
-        }
         self.notify("The runtime is not ready yet", tx);
     }
 }

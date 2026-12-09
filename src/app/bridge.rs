@@ -19,11 +19,10 @@ impl App {
             Event::Ready { .. } => {
                 self.phase = RuntimePhase::Ready;
                 self.stderr_tail.clear();
-                if let Some(session) = self.resume_on_ready.take() {
-                    if let Some(bridge) = &self.bridge {
+                if let Some(session) = self.resume_on_ready.take()
+                    && let Some(bridge) = &self.bridge {
                         self.resume_request = Some(bridge.resume(&session));
                     }
-                }
                 if self.session.status == RunStatus::Starting {
                     self.session.status = RunStatus::Idle;
                 }
@@ -44,7 +43,7 @@ impl App {
                 tx.instant();
                 true
             }
-            Event::SessionEvent { session_id, event } => {
+            Event::Session { session_id, event } => {
                 if session_id != self.session.id {
                     return false;
                 }
@@ -74,8 +73,7 @@ impl App {
                 if session_id != self.session.id {
                     return false;
                 }
-                let changed = crate::model::events::apply_status(&mut self.session, &status);
-                changed
+                crate::model::events::apply_status(&mut self.session, &status)
             }
             Event::ApprovalRequest {
                 id,
@@ -122,12 +120,11 @@ impl App {
                 true
             }
             Event::UserQuestionCancelled { request_id } => {
-                if let Overlay::Question(open) = &self.overlay {
-                    if open.request_id == request_id {
+                if let Overlay::Question(open) = &self.overlay
+                    && open.request_id == request_id {
                         self.overlay = Overlay::None;
                         return true;
                     }
-                }
                 false
             }
             Event::QueryCompleted { .. } => false,

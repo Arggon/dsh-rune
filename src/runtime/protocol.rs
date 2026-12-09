@@ -329,7 +329,7 @@ pub(crate) fn server_call(id: &RpcId, method: &str, params: &Value) -> ServerCal
 /// Map a notification to an event; unknown methods are dropped.
 pub(crate) fn notification_event(method: &str, params: &Value) -> Option<Event> {
     match method {
-        "session.event" => Some(Event::SessionEvent {
+        "session.event" => Some(Event::Session {
             session_id: string_field(params, "sessionId")?,
             event: params.get("event")?.clone(),
         }),
@@ -541,7 +541,7 @@ mod tests {
         )
         .expect("event");
         match event {
-            Event::SessionEvent { session_id, event } => {
+            Event::Session { session_id, event } => {
                 assert_eq!(session_id, "s1");
                 assert_eq!(event["type"], "turn/start");
             }

@@ -504,11 +504,10 @@ impl App {
             .split_whitespace()
             .map(str::to_string)
             .collect();
-        if let Some(last) = parts.last_mut() {
-            if last.starts_with('@') {
+        if let Some(last) = parts.last_mut()
+            && last.starts_with('@') {
                 *last = format!("@{relative}");
             }
-        }
         self.draft = TextEdit::new(format!("{} ", parts.join(" ")));
         tx.focus("composer", true);
     }

@@ -105,7 +105,7 @@ pub enum Event {
     ///
     /// `event` is the raw envelope `{type, seq, time, data, surfaceOp?,
     /// sourceEventSeqs?, ignorable?}`; the UI switches on `type`.
-    SessionEvent {
+    Session {
         /// Session the event belongs to (any session in the runtime).
         session_id: String,
         /// Raw session event envelope.

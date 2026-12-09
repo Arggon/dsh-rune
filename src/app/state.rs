@@ -373,8 +373,10 @@ pub struct App {
 impl Default for App {
     fn default() -> Self {
         let config = RuntimeConfig::default();
-        let mut session = Session::default();
-        session.workspace = config.workspace.display().to_string();
+        let session = Session {
+            workspace: config.workspace.display().to_string(),
+            ..Session::default()
+        };
         let session_state = crate::session_state::SessionState::load();
         let inspector_width = session_state.inspector_width;
         Self {

@@ -48,9 +48,7 @@ pub(super) fn settings_account(app: &App, t: &Theme) -> El {
         }
     }
     page = page.child(
-        text(format!(
-            "Account state is shared with DSH Web/Desktop. Sign-in opens the DeepSeek browser flow through the loopback callback."
-        ))
+        text("Account state is shared with DSH Web/Desktop. Sign-in opens the DeepSeek browser flow through the loopback callback.".to_string())
         .font(FONT_CAPTION)
         .color(t.text_faint)
         .wrap(),

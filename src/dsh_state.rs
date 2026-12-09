@@ -123,12 +123,6 @@ pub enum PluginAction {
     Remove,
 }
 
-/// Read the Host workspace store from `<home>/storages/workspace.json`.
-///
-/// Returns the workspaces in the store's global order. A missing, unreadable,
-/// or malformed file yields an empty list, and rows without a stored path are
-/// skipped.
-
 /// Replace one store file after serializing it.
 fn write_state_file(path: &Path, value: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|_| "cannot encode workspace store".to_string())?;
@@ -136,8 +130,6 @@ fn write_state_file(path: &Path, value: &Value) -> Result<(), String> {
     fs::write(&temp, text).map_err(|_| "cannot write workspace store".to_string())?;
     fs::rename(&temp, path).map_err(|_| "cannot replace workspace store".to_string())
 }
-
-/// Rename one workspace in the Host store.
 
 /// Read and parse one JSON state file, refusing files beyond the size bound.
 fn read_state_file(path: &Path) -> Option<Value> {
@@ -171,8 +163,6 @@ fn directory_name(path: &str) -> String {
         .filter(|name| !name.is_empty())
         .map_or_else(|| path.to_owned(), str::to_owned)
 }
-
-/// Parse one stored schedule row, or `None` when it is malformed.
 
 mod automation;
 mod profile;

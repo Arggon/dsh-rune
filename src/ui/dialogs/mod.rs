@@ -62,8 +62,6 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
 pub(crate) fn button(t: &Theme, label: &str, primary: bool, disabled: bool) -> El {
     let fill = if primary {
         if disabled { t.selected } else { t.accent }
-    } else if disabled {
-        t.raised
     } else {
         t.raised
     };

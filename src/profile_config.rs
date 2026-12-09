@@ -76,29 +76,12 @@ pub fn read_patch(home: &Path, profile: &str) -> Result<Patch, String> {
     }
 }
 
-/// Validate a profile by composing it with the CLI config dump.
-///
-/// Runs `node --import tsx/esm apps/cli/src/bin.ts --profile <profile>
-/// --dump-config` with `repo_root` as the working directory and `DSH_HOME`
-/// pointing at the absolute form of `home`, exactly like
-/// `dsh_state::read_profile`. A missing checkout, CLI, or `node` is an error.
-/// A dump that exits successfully but reports a skipped patch in this profile's
-/// patch file is also an error, because the edit would silently have no effect.
-///
-/// # Errors
-///
-/// Returns an error when the command cannot start, exits unsuccessfully (with a
-/// bounded tail of its output), or reports a warning for the profile patch.
-
 /// One finished CLI run with bounded tails of both streams.
 struct CapturedOutput {
     status: ExitStatus,
     stdout: String,
     stderr: String,
 }
-
-/// Run `command` with both streams drained concurrently, keeping only each
-/// stream's tail so a runaway dump cannot exhaust memory or deadlock.
 
 mod apply;
 mod entries;

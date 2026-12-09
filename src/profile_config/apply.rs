@@ -95,12 +95,11 @@ pub(super) fn apply_with(
         return Err(format!("cannot write {}: {error}", temporary.display()));
     }
     let backup = parent.join(BACKUP_FILE_NAME);
-    if let Some(bytes) = &previous {
-        if let Err(error) = fs::write(&backup, bytes) {
+    if let Some(bytes) = &previous
+        && let Err(error) = fs::write(&backup, bytes) {
             let _ = fs::remove_file(&temporary);
             return Err(format!("cannot write {}: {error}", backup.display()));
         }
-    }
     if let Err(error) = fs::rename(&temporary, &path) {
         let _ = fs::remove_file(&temporary);
         return Err(format!("cannot replace {}: {error}", path.display()));

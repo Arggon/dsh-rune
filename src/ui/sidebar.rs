@@ -450,6 +450,28 @@ fn history_group(created_at: u64, now: u64) -> &'static str {
     }
 }
 
+fn runtime_row(app: &App, t: &Theme) -> El {
+    let presentation = runtime_presentation(Some(&app.phase), app.session.status, t);
+    let color = presentation.dot.unwrap_or(t.success);
+    let label = presentation.label;
+    row()
+        .key("runtime-status")
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .center_y()
+        .gap(8.0)
+        .radius(RADIUS_MD)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label("Runtime settings")
+        .focusable(true).press_on_return()
+        .on_press(|app: &mut App| app.open_settings(SettingsTab::Runtime))
+        .child(rune::el().size(6.0, 6.0).radius(3.0).fill(color))
+        .child(rune::text(label).font(FONT_SMALL).color(t.text_faint))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,26 +493,4 @@ mod tests {
         assert_eq!(history_group(now - 3 * 86_400_000, now), "Earlier this week");
         assert_eq!(history_group(0, now), "Older");
     }
-}
-
-fn runtime_row(app: &App, t: &Theme) -> El {
-    let presentation = runtime_presentation(Some(&app.phase), app.session.status, t);
-    let color = presentation.dot.unwrap_or(t.success);
-    let label = presentation.label;
-    row()
-        .key("runtime-status")
-        .w_full()
-        .h(28.0)
-        .px(8.0)
-        .center_y()
-        .gap(8.0)
-        .radius(RADIUS_MD)
-        .hover(t.hover)
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .label("Runtime settings")
-        .focusable(true).press_on_return()
-        .on_press(|app: &mut App| app.open_settings(SettingsTab::Runtime))
-        .child(rune::el().size(6.0, 6.0).radius(3.0).fill(color))
-        .child(rune::text(label).font(FONT_SMALL).color(t.text_faint))
 }

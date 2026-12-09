@@ -14,8 +14,6 @@ use self::environment::environment;
 use self::files::files;
 use self::terminal::terminal;
 
-/// Fixed inspector width.
-
 /// The inspector column inside the session card.
 pub fn view(app: &App, t: &Theme) -> El {
     let mut header = row()

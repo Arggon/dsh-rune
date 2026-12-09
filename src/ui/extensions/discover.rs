@@ -23,7 +23,7 @@ pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
 }
 
 pub(super) fn body(app: &App, t: &Theme) -> El {
-    let body = match &app.market_indexes {
+    match &app.market_indexes {
         None => panel::empty(
             t,
             &icons::GLOBE,
@@ -45,11 +45,10 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 );
             } else {
                 page = page.child(search_row(app, t));
-                if let Some(results) = &app.market_page {
-                    if !results.categories.is_empty() {
+                if let Some(results) = &app.market_page
+                    && !results.categories.is_empty() {
                         page = page.child(category_row(app, t, &results.categories));
                     }
-                }
             }
             if let Some(error) = &app.market_error {
                 page = page.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
@@ -71,8 +70,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
             }
             page
         }
-    };
-    body
+    }
 }
 
 fn index_rows(app: &App, t: &Theme, indexes: &[crate::market::MarketIndex]) -> El {
@@ -223,8 +221,8 @@ fn entry_row(t: &Theme, entry: &crate::market::MarketEntry) -> El {
         );
     }
     header = header.child(panel::badge(t, &entry.status, t.text_faint));
-    if let Some(spec) = &entry.install_spec {
-        if entry.status != "provided" {
+    if let Some(spec) = &entry.install_spec
+        && entry.status != "provided" {
             let spec = spec.clone();
             header = header.child(
                 button(t, "Install", false, false)
@@ -233,7 +231,6 @@ fn entry_row(t: &Theme, entry: &crate::market::MarketEntry) -> El {
                     }),
             );
         }
-    }
     card = card.child(header);
     if !entry.description.is_empty() {
         card = card.child(

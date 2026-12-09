@@ -222,6 +222,12 @@ pub(super) enum HistoryEvent {
     Failed(String),
 }
 
+/// One preview result: the bounded preview plus optional image bytes.
+pub(super) type PreviewResult = Result<
+    (crate::workspace_files::Preview, Option<std::sync::Arc<[u8]>>),
+    String,
+>;
+
 /// Results produced by the inspector reader.
 pub(super) enum InspectorEvent {
     Loaded {
@@ -231,26 +237,23 @@ pub(super) enum InspectorEvent {
     },
     Preview {
         relative: String,
-        result: Result<
-            (
-                crate::workspace_files::Preview,
-                Option<std::sync::Arc<[u8]>>,
-            ),
-            String,
-        >,
+        result: PreviewResult,
     },
+}
+
+/// The panel reader's loaded inventory, boxed inside [`PanelEvent::Loaded`].
+pub(super) struct PanelLoaded {
+    pub(super) workspaces: Vec<crate::dsh_state::Workspace>,
+    pub(super) automation: Vec<crate::dsh_state::AutomationTask>,
+    pub(super) profile: Option<crate::dsh_state::ProfileInventory>,
+    pub(super) plugin_versions: BTreeMap<String, String>,
+    pub(super) connectors: Vec<crate::connectors::Connector>,
+    pub(super) profile_files: Option<crate::connectors::ProfileFiles>,
 }
 
 /// Results produced by the background panel reader and plugin commands.
 pub(super) enum PanelEvent {
-    Loaded {
-        workspaces: Vec<crate::dsh_state::Workspace>,
-        automation: Vec<crate::dsh_state::AutomationTask>,
-        profile: Option<crate::dsh_state::ProfileInventory>,
-        plugin_versions: BTreeMap<String, String>,
-        connectors: Vec<crate::connectors::Connector>,
-        profile_files: Option<crate::connectors::ProfileFiles>,
-    },
+    Loaded(Box<PanelLoaded>),
     PluginFinished {
         action: crate::dsh_state::PluginAction,
         package: String,

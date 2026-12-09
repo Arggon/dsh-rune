@@ -249,14 +249,12 @@ fn resolve_repo_root(
     if let Some(root) = explicit
         .iter()
         .find(|path| path.exists() && path.join("package.json").exists())
-    {
-        if let Some(missing) = missing_checkout_part(root) {
+        && let Some(missing) = missing_checkout_part(root) {
             return Err(LaunchError::RepoIncomplete {
                 root: root.clone(),
                 missing: missing.to_owned(),
             });
         }
-    }
 
     Err(LaunchError::RepoRootMissing {
         searched: tried

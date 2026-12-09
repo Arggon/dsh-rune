@@ -44,7 +44,7 @@ impl App {
     /// Open a fresh session, keeping the current one when it has content.
     pub fn new_session(&mut self) {
         if !self.session.turns.is_empty() {
-            let previous = std::mem::replace(&mut self.session, Session::default());
+            let previous = std::mem::take(&mut self.session);
             self.saved.insert(0, previous);
         } else {
             self.session = Session::default();

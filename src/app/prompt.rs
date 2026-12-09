@@ -464,21 +464,19 @@ impl App {
 
     /// Answer the open approval and show the next queued one.
     pub fn resolve_approval(&mut self, outcome: &str) {
-        if let Overlay::Approval(request) = std::mem::take(&mut self.overlay) {
-            if let Some(bridge) = &self.bridge {
+        if let Overlay::Approval(request) = std::mem::take(&mut self.overlay)
+            && let Some(bridge) = &self.bridge {
                 bridge.respond(request.rpc.clone(), json!({ "outcome": outcome }));
             }
-        }
         self.open_next_approval();
     }
 
     /// Show the next queued approval when no overlay is open.
     pub fn open_next_approval(&mut self) {
-        if matches!(self.overlay, Overlay::None) {
-            if let Some(next) = self.approval_queue.pop() {
+        if matches!(self.overlay, Overlay::None)
+            && let Some(next) = self.approval_queue.pop() {
                 self.overlay = Overlay::Approval(next);
             }
-        }
     }
 
     /// Submit the open question batch, one answer per question.
@@ -506,11 +504,10 @@ impl App {
 
     /// Cancel the open question batch.
     pub fn cancel_questions(&mut self) {
-        if let Overlay::Question(request) = std::mem::take(&mut self.overlay) {
-            if let Some(bridge) = &self.bridge {
+        if let Overlay::Question(request) = std::mem::take(&mut self.overlay)
+            && let Some(bridge) = &self.bridge {
                 bridge.respond(request.rpc, json!({ "cancelled": true }));
             }
-        }
     }
 
     /// Toggle a disclosure row.
@@ -520,8 +517,6 @@ impl App {
             self.expanded.insert(key);
         }
     }
-
-    /// Drain bridge events and land them in state. Returns true when the view changed.
 
     /// Persist the composer draft per Session and restore it after navigation.
     pub(super) fn sync_draft(&mut self) -> bool {

@@ -56,25 +56,6 @@ pub struct FileEntry {
     pub bytes: u64,
 }
 
-/// Walk `root` breadth-first, respecting `.gitignore`, `.ignore`, global git
-/// excludes, and skipping hidden entries. The names in [`PRUNED_DIR_NAMES`] are
-/// never descended into, and symlinks are reported neither as entries nor
-/// followed. Directories sort before files at the same level, and each level
-/// sorts case-insensitively by name.
-///
-/// At most `max` entries are returned. Collection stops after `max * 8`
-/// candidates, capped at 20_000, so a huge tree costs bounded work. A missing or
-/// unreadable root yields an empty vector; ignore-file errors are skipped.
-///
-/// # Arguments
-///
-/// * `root` - directory whose contents are listed.
-/// * `max` - hard cap on returned rows.
-///
-/// # Returns
-///
-/// Tree rows in display order, or empty when nothing can be listed.
-
 /// Bounded preview of one text file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preview {
@@ -85,24 +66,6 @@ pub struct Preview {
     /// Whether the content was cut at the byte cap.
     pub truncated: bool,
 }
-
-/// Read `relative` beneath `root` and return its text, capped at `max_bytes`.
-///
-/// The target is canonicalized and must stay inside `root`, so absolute paths,
-/// `..` segments, and symlinks resolving outside the workspace are refused. Only
-/// regular files are read; a NUL byte in the first 8 KiB is treated as binary.
-/// A file cut mid-sequence by the byte cap loses that incomplete final character
-/// instead of failing; any other invalid UTF-8 is refused rather than replaced.
-///
-/// # Arguments
-///
-/// * `root` - workspace root directory.
-/// * `relative` - slash- or platform-separated path below `root`.
-/// * `max_bytes` - maximum number of content bytes to decode.
-///
-/// # Returns
-///
-/// The bounded preview, or an error carrying a short user-facing reason.
 
 /// Git facts shown beside the workspace tree.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -118,22 +81,6 @@ pub struct Environment {
     /// Total deletions across unstaged and staged diffs; 0 when unavailable.
     pub removed: u32,
 }
-
-/// Read git facts for `root` by running `git` without a shell.
-///
-/// Commands inherit the process environment and run with `root` as their working
-/// directory. Output is bounded to 64 KiB and 200 lines, so a hostile repository
-/// cannot force unbounded work. A non-repository, a missing `git`, or any failing
-/// command yields the corresponding defaults: `worktree` keeps the directory
-/// name, `branch` stays empty, and counters stay 0.
-///
-/// # Arguments
-///
-/// * `root` - workspace root, which may or may not be inside a git worktree.
-///
-/// # Returns
-///
-/// The environment facts, never an error.
 
 mod environment;
 mod preview;

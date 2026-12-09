@@ -156,8 +156,6 @@ pub fn append_connector(text: &str, spec: &ConnectorSpec) -> Result<String, Stri
     Ok(append_entry(text, &entry))
 }
 
-/// Path of `profile`'s patch under `home`.
-
 /// The id on one candidate `- id:` line, provided the line has at most two
 /// leading spaces.
 pub(super) fn entry_scalar(line: &str) -> Option<String> {

@@ -42,7 +42,7 @@ pub(super) fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &
             button(t, "Save", true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.save_credential(tx)),
         );
-    Dialog::new("credential-dialog", &format!("Set {reference}"))
+    Dialog::new("credential-dialog", format!("Set {reference}"))
         .open(true)
         .modal(true)
         .width(480.0)

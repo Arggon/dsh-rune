@@ -59,11 +59,11 @@ fn overview(app: &App, t: &Theme) -> El {
         .child(body)
 }
 
-pub(crate) fn find_step<'a>(
-    trajectory: &'a Trajectory,
+pub(crate) fn find_step(
+    trajectory: &Trajectory,
     turn: u64,
     step: u64,
-) -> Option<&'a StepRecord> {
+) -> Option<&StepRecord> {
     trajectory
         .turns
         .iter()

@@ -30,13 +30,12 @@ fn render_turn(turn: &Turn, out: &mut String) {
             Item::Assistant {
                 text, reasoning, ..
             } => {
-                if let Some(reasoning) = reasoning {
-                    if !reasoning.trim().is_empty() {
+                if let Some(reasoning) = reasoning
+                    && !reasoning.trim().is_empty() {
                         out.push_str("<details><summary>Reasoning</summary>\n\n");
                         out.push_str(reasoning.trim());
                         out.push_str("\n\n</details>\n\n");
                     }
-                }
                 if !text.trim().is_empty() {
                     out.push_str(&format!("### Assistant\n\n{}\n\n", text.trim()));
                 }

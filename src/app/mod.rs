@@ -32,14 +32,16 @@ mod tests {
 
     #[test]
     fn starting_in_a_workspace_sets_the_session_directory() {
-        let mut app = App::default();
-        app.workspaces = vec![crate::dsh_state::Workspace {
-            id: "ws-1".into(),
-            title: "lumen".into(),
-            path: "/work/lumen".into(),
-            session_ids: Vec::new(),
-            is_default: false,
-        }];
+        let mut app = App {
+            workspaces: vec![crate::dsh_state::Workspace {
+                id: "ws-1".into(),
+                title: "lumen".into(),
+                path: "/work/lumen".into(),
+                session_ids: Vec::new(),
+                is_default: false,
+            }],
+            ..App::default()
+        };
         app.start_in_workspace(0);
         assert_eq!(app.view, View::Session);
         assert_eq!(app.config.workspace, PathBuf::from("/work/lumen"));
@@ -67,15 +69,17 @@ mod tests {
 
     #[test]
     fn slash_commands_surface_goal_plan_compact_and_permission() {
-        let mut app = App::default();
-        app.commands = ["goal", "plan", "compact", "permission"]
-            .iter()
-            .map(|name| crate::host_state::CommandInfo {
-                name: (*name).to_string(),
-                description: String::new(),
-                hint: None,
-            })
-            .collect();
+        let mut app = App {
+            commands: ["goal", "plan", "compact", "permission"]
+                .iter()
+                .map(|name| crate::host_state::CommandInfo {
+                    name: (*name).to_string(),
+                    description: String::new(),
+                    hint: None,
+                })
+                .collect(),
+            ..App::default()
+        };
         let names = |app: &mut App, draft: &str| {
             app.draft = rune::TextEdit::new(draft);
             app.matching_commands()

@@ -236,11 +236,10 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 .and_then(Value::as_str)
                 .map(str::to_string);
             let mut changed = false;
-            if let Some(meta) = data.get("meta") {
-                if session.review.add_meta(meta) {
+            if let Some(meta) = data.get("meta")
+                && session.review.add_meta(meta) {
                     changed = true;
                 }
-            }
             for turn in &mut session.turns {
                 for item in &mut turn.items {
                     if let Item::Tool {
@@ -250,14 +249,12 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                         error: stored_error,
                         ..
                     } = item
-                    {
-                        if id == call_id {
+                        && id == call_id {
                             *status = if is_error { ToolStatus::Error } else { ToolStatus::Ok };
                             *stored = (!result.is_empty()).then(|| clip(&result, MAX_RESULT_CHARS));
                             *stored_error = error.clone();
                             changed = true;
                         }
-                    }
                 }
             }
             changed

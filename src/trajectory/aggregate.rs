@@ -211,13 +211,11 @@ impl Trajectory {
 
     /// Resolve the step a tool event targets, falling back to the newest running step.
     fn resolve_step(&self, data: &Value) -> Option<(usize, usize)> {
-        if let (Some(turn), Some(step)) = (number(data, "turn"), number(data, "step")) {
-            if let Some(turn_pos) = self.turn_pos(turn) {
-                if let Some(step_pos) = self.turns[turn_pos].step_pos(step) {
+        if let (Some(turn), Some(step)) = (number(data, "turn"), number(data, "step"))
+            && let Some(turn_pos) = self.turn_pos(turn)
+                && let Some(step_pos) = self.turns[turn_pos].step_pos(step) {
                     return Some((turn_pos, step_pos));
                 }
-            }
-        }
         for (turn_pos, turn) in self.turns.iter().enumerate().rev() {
             if turn.status != StepStatus::Running {
                 continue;

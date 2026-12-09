@@ -198,7 +198,7 @@ pub(super) fn pull_diff(app: &App, t: &Theme, layer: &mut Vec<El>) {
             button(t, "Close", false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
-    Dialog::new("pull-diff-dialog", &format!("Pull request #{number} diff"))
+    Dialog::new("pull-diff-dialog", format!("Pull request #{number} diff"))
         .open(true)
         .modal(true)
         .width(900.0)

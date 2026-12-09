@@ -218,8 +218,8 @@ pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>
                 .label(option.label.clone())
                 .focusable(true).press_on_return()
                 .on_press(move |app: &mut App| {
-                    if let Overlay::Question(open) = &mut app.overlay {
-                        if let Some(target) = open.questions.get_mut(qi) {
+                    if let Overlay::Question(open) = &mut app.overlay
+                        && let Some(target) = open.questions.get_mut(qi) {
                             if target.multi {
                                 if let Some(pos) =
                                     target.selected.iter().position(|selected| selected == &label)
@@ -232,7 +232,6 @@ pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>
                                 target.selected = vec![label.clone()];
                             }
                         }
-                    }
                 })
                 .child(
                     el()
@@ -312,11 +311,9 @@ fn tool_arguments<'a>(session: &'a Session, call_id: &str) -> Option<&'a str> {
                 arguments,
                 ..
             } = item
-            {
-                if id == call_id {
+                && id == call_id {
                     return Some(arguments);
                 }
-            }
         }
     }
     None

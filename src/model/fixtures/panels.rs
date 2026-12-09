@@ -125,8 +125,6 @@ pub fn panel_profile() -> crate::dsh_state::ProfileInventory {
     }
 }
 
-/// A finished session with write/edit hunks for the Review scene.
-
 /// Sample workspace files for the inspector scene.
 pub fn panel_files() -> Vec<crate::workspace_files::FileEntry> {
     let entries = [
@@ -235,8 +233,6 @@ pub fn panel_connectors() -> Vec<crate::connectors::Connector> {
         },
     ]
 }
-
-/// Sample live SDK plugin rows for the Plugins scene.
 
 /// Sample profile file locations for scenes.
 pub fn panel_profile_files() -> crate::connectors::ProfileFiles {

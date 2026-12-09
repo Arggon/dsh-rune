@@ -88,8 +88,8 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
             }
         }
     }
-    if let Some(bundles) = &app.sdk_bundles {
-        if !bundles.is_empty() {
+    if let Some(bundles) = &app.sdk_bundles
+        && !bundles.is_empty() {
             body = body.child(panel::group_label(t, "Bundles"));
             let mut rows = col().w_full().gap(4.0);
             for bundle in bundles {
@@ -97,7 +97,6 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
             }
             body = body.child(rows);
         }
-    }
     body = body.child(
         row()
             .w_full()

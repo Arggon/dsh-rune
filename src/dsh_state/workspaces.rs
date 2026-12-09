@@ -128,8 +128,6 @@ pub fn create_workspace(home: &Path, path: &Path, title: &str) -> Result<Workspa
     })
 }
 
-/// Replace one store file after serializing it.
-
 /// Rename one workspace in the Host store.
 pub fn rename_workspace(home: &Path, id: &str, title: &str) -> Result<(), String> {
     let file = home.join("storages").join("workspace.json");

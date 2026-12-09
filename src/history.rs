@@ -164,18 +164,6 @@ pub fn scan(home: &Path) -> Vec<SessionSummary> {
     found
 }
 
-/// Load one session log into a transcript ready to render.
-///
-/// Events replay through [`apply_event`]; unknown event types are counted by
-/// the reducer rather than failing the load, and malformed or truncated tail
-/// lines are skipped (a crashed runtime can leave a partial frame). The result
-/// always reports [`RunStatus::Idle`] with `id`, `workspace`, and a derived
-/// title filled in.
-///
-/// # Errors
-/// [`HistoryError`] when the file is missing, unreadable, not a session header,
-/// of another format version, or not a decodable frame.
-
 /// Build a summary from one session directory, or `None` when it holds no
 /// readable v4 log.
 fn summarize(dir: &Path) -> Option<SessionSummary> {
@@ -208,8 +196,6 @@ fn session_log(dir: &Path) -> Option<PathBuf> {
     let plain = dir.join(LOG_NAME_PLAIN);
     plain.is_file().then_some(plain)
 }
-
-/// Read the first non-blank line and validate it as a v4 session header.
 
 mod decode;
 

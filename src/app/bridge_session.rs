@@ -26,11 +26,10 @@ impl App {
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_string();
-                    if let Some(target) = self.rename_target.take() {
-                        if target == self.session.id {
+                    if let Some(target) = self.rename_target.take()
+                        && target == self.session.id {
                             self.session.title = title.clone();
                         }
-                    }
                     self.overlay = Overlay::None;
                     self.start_history();
                     self.notify(format!("Renamed session to {title}"), tx);
@@ -235,11 +234,13 @@ impl App {
                     } else {
                         let parent_title = self.session.title.clone();
                         let workspace = self.session.workspace.clone();
-                        let mut next = Session::default();
-                        next.id = child.clone();
-                        next.workspace = workspace;
-                        next.title = format!("{parent_title} (fork)");
-                        next.status = RunStatus::Idle;
+                        let next = Session {
+                            id: child.clone(),
+                            workspace,
+                            title: format!("{parent_title} (fork)"),
+                            status: RunStatus::Idle,
+                            ..Session::default()
+                        };
                         self.session = next;
                         self.needs_resume = false;
                         self.awaiting_turn = false;

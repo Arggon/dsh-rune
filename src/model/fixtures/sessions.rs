@@ -197,8 +197,6 @@ pub fn review() -> Session {
     session
 }
 
-/// Sample Host workspaces for the Workspaces scene.
-
 /// A finished session with write/edit hunks for the Review scene.
 pub fn review_session() -> Session {
     let mut session = review();

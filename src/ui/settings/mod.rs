@@ -23,7 +23,6 @@ use self::runtime::settings_runtime;
 
 /// Mount the Settings dialog into the root layer.
 pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
-    let app = app;
     let mut body = col().w_full().padding(16.0).gap(12.0);
     let mut tabs = row()
         .w_full()

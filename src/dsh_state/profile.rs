@@ -30,6 +30,11 @@ pub fn read_plugin_versions(
     versions
 }
 
+/// Read the plugin inventory of `profile` by composing it through the DSH CLI.
+///
+/// Runs `node --import tsx/esm apps/cli/src/bin.ts --profile <profile>
+/// --dump-config` with `repo_root` as the working directory and parses stdout.
+/// The CLI's stderr, or the exit code when it printed nothing, becomes the error.
 pub fn read_profile(repo_root: &Path, profile: &str) -> Result<ProfileInventory, String> {
     let output = Command::new("node")
         .args([
@@ -118,12 +123,11 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
             continue;
         };
         entry.body.push(line.to_owned());
-        if entry.package.is_empty() {
-            if let Some(rest) = line.strip_prefix("  name:") {
+        if entry.package.is_empty()
+            && let Some(rest) = line.strip_prefix("  name:") {
                 entry.package = scalar(rest);
                 continue;
             }
-        }
         if let Some(rest) = line.strip_prefix("  disabled:") {
             entry.state = disabled_state(rest);
         }
@@ -232,8 +236,6 @@ pub fn change_plugin(
 }
 
 /// One parsed profile entry and the raw lines that follow its `- id:` line.
-
-/// One parsed profile entry and the raw lines that follow its `- id:` line.
 pub(super) struct Entry {
     id: String,
     package: String,
@@ -241,8 +243,6 @@ pub(super) struct Entry {
     section: String,
     body: Vec<String>,
 }
-
-/// Read and parse one JSON state file, refusing files beyond the size bound.
 
 /// Provider routes contributed by enabled adapters, deduplicated by provider.
 pub(super) fn provider_routes(entries: &[Entry]) -> Vec<ProviderRoute> {
@@ -344,11 +344,10 @@ pub(super) fn collect_model_items(block: &[String], models: &mut Vec<String>) {
         let indent = indent_of(line);
         let trimmed = line.trim_start();
         if indent == list_indent && trimmed.starts_with("- ") {
-            if let Some((found, value)) = item.take() {
-                if found {
+            if let Some((found, value)) = item.take()
+                && found {
                     push_model(models, value);
                 }
-            }
             let rest = trimmed[2..].trim();
             item = Some(if let Some(value) = rest.strip_prefix("id:") {
                 (true, scalar(value))
@@ -359,27 +358,23 @@ pub(super) fn collect_model_items(block: &[String], models: &mut Vec<String>) {
             });
             continue;
         }
-        if indent == list_indent + 2 {
-            if let Some((found, value)) = item.as_mut() {
-                if !*found {
-                    if let Some(raw) = trimmed.strip_prefix("id:") {
+        if indent == list_indent + 2
+            && let Some((found, value)) = item.as_mut()
+                && !*found
+                    && let Some(raw) = trimmed.strip_prefix("id:") {
                         *found = true;
                         *value = scalar(raw);
                     }
-                }
-            }
-        }
     }
-    if let Some((found, value)) = item {
-        if found {
+    if let Some((found, value)) = item
+        && found {
             push_model(models, value);
         }
-    }
 }
 
 /// Append one deduplicated model id, within the route bound.
 pub(super) fn push_model(models: &mut Vec<String>, value: String) {
-    if value.is_empty() || models.len() >= MAX_MODELS || models.iter().any(|model| *model == value) {
+    if value.is_empty() || models.len() >= MAX_MODELS || models.contains(&value) {
         return;
     }
     models.push(value);

@@ -3,8 +3,11 @@
 use crate::app::{App, Overlay, RuntimePhase, View};
 use crate::model::{ColorScheme, RunStatus, Session, fixtures};
 
+/// One fixture scene: its name and the setup applied to a fresh [`App`].
+pub type Scene = (&'static str, fn(&mut App));
+
 /// Export the fixture scenes for `AppSpec::scenes`.
-pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
+pub fn scenes() -> &'static [Scene] {
     &[
         ("empty", |app| {
             app.session = Session::default();

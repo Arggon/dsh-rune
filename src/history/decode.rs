@@ -15,22 +15,19 @@ pub fn load(path: &Path) -> Result<Session, HistoryError> {
     let mut reader = LogReader::open(path, LOAD_BYTE_BUDGET, LOAD_LINE_BUDGET)?;
     let header = read_header(&mut reader, path)?;
 
-    let mut session = Session::default();
-    session.id = header.id.clone();
-    session.workspace = header.workspace.clone();
+    let mut session = Session {
+        id: header.id.clone(),
+        workspace: header.workspace.clone(),
+        ..Session::default()
+    };
 
-    loop {
-        match reader.next_line() {
-            NextLine::Line(line) => {
-                // A single bad line (or a truncated tail) must not lose the
-                // rest of the transcript.
-                if let Ok(event) = serde_json::from_str::<Value>(&line)
-                    && event.is_object()
-                {
-                    let _ = apply_event(&mut session, &event);
-                }
-            }
-            NextLine::End | NextLine::Failed(_) => break,
+    while let NextLine::Line(line) = reader.next_line() {
+        // A single bad line (or a truncated tail) must not lose the
+        // rest of the transcript.
+        if let Ok(event) = serde_json::from_str::<Value>(&line)
+            && event.is_object()
+        {
+            let _ = apply_event(&mut session, &event);
         }
     }
 
@@ -51,48 +48,43 @@ pub(super) struct Header {
     pub(super) created_at: u64,
 }
 
-/// Build a summary from one session directory, or `None` when it holds no
-/// readable v4 log.
-
 /// Read the first non-blank line and validate it as a v4 session header.
 pub(super) fn read_header(reader: &mut LogReader, path: &Path) -> Result<Header, HistoryError> {
-    loop {
-        match reader.next_line() {
-            NextLine::Line(line) => {
-                let value: Value = serde_json::from_str(&line)
-                    .map_err(|_| HistoryError::MissingHeader(path.to_path_buf()))?;
-                if value.get("type").and_then(Value::as_str) != Some("session") {
-                    return Err(HistoryError::MissingHeader(path.to_path_buf()));
-                }
-                let version = value.get("version").and_then(Value::as_u64).unwrap_or(0);
-                if version != SESSION_FORMAT_VERSION {
-                    return Err(HistoryError::UnsupportedVersion {
-                        path: path.to_path_buf(),
-                        version,
-                    });
-                }
-                let id = value
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .filter(|id| !id.is_empty())
-                    .ok_or_else(|| HistoryError::MissingHeader(path.to_path_buf()))?;
-                return Ok(Header {
-                    id: id.to_owned(),
-                    workspace: value
-                        .get("cwd")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
-                    created_at: value.get("createdAt").and_then(Value::as_u64).unwrap_or(0),
-                });
+    match reader.next_line() {
+        NextLine::Line(line) => {
+            let value: Value = serde_json::from_str(&line)
+                .map_err(|_| HistoryError::MissingHeader(path.to_path_buf()))?;
+            if value.get("type").and_then(Value::as_str) != Some("session") {
+                return Err(HistoryError::MissingHeader(path.to_path_buf()));
             }
-            NextLine::End => return Err(HistoryError::MissingHeader(path.to_path_buf())),
-            NextLine::Failed(source) => {
-                return Err(HistoryError::Corrupt {
+            let version = value.get("version").and_then(Value::as_u64).unwrap_or(0);
+            if version != SESSION_FORMAT_VERSION {
+                return Err(HistoryError::UnsupportedVersion {
                     path: path.to_path_buf(),
-                    message: source.to_string(),
+                    version,
                 });
             }
+            let id = value
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .ok_or_else(|| HistoryError::MissingHeader(path.to_path_buf()))?;
+            Ok(Header {
+                id: id.to_owned(),
+                workspace: value
+                    .get("cwd")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+                created_at: value.get("createdAt").and_then(Value::as_u64).unwrap_or(0),
+            })
+        }
+        NextLine::End => Err(HistoryError::MissingHeader(path.to_path_buf())),
+        NextLine::Failed(source) => {
+            Err(HistoryError::Corrupt {
+                path: path.to_path_buf(),
+                message: source.to_string(),
+            })
         }
     }
 }

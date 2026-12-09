@@ -320,14 +320,14 @@ impl App {
                     crate::connectors::read_connectors(&repo_root, "sdk").unwrap_or_default();
                 let profile_files = crate::history::home()
                     .map(|home| crate::connectors::profile_files(&home, "sdk"));
-                let _ = tx.send(PanelEvent::Loaded {
+                let _ = tx.send(PanelEvent::Loaded(Box::new(PanelLoaded {
                     workspaces,
                     automation,
                     profile,
                     plugin_versions,
                     connectors,
                     profile_files,
-                });
+                })));
                 wake();
                 if let Some(error) = error {
                     let _ = tx.send(PanelEvent::Failed(error));
@@ -368,12 +368,11 @@ impl App {
         package: String,
         enabled: bool,
     ) {
-        if self.phase.is_ready() {
-            if let (Some(bridge), Some(entry_id)) = (&self.bridge, entry_id) {
+        if self.phase.is_ready()
+            && let (Some(bridge), Some(entry_id)) = (&self.bridge, entry_id) {
                 self.plugin_toggle_request = Some(bridge.set_plugin_enabled(entry_id, enabled));
                 return;
             }
-        }
         self.toggle_plugin(profile_id, package, enabled);
     }
 
@@ -562,7 +561,7 @@ impl App {
             .map(|field| {
                 (
                     field.key.clone(),
-                    TextEdit::new(&crate::settings_form::edit_text(&field.value)),
+                    TextEdit::new(crate::settings_form::edit_text(&field.value)),
                 )
             })
             .collect::<Vec<_>>();

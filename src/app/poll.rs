@@ -9,15 +9,15 @@ use super::types::*;
 use super::App;
 
 impl App {
+    /// Drain bridge events and land them in state. Returns true when the view changed.
     pub fn poll(&mut self, time: f64, tx: &mut Tx) -> bool {
         self.now = time;
         let mut changed = self.sync_draft();
-        if let Some((_, until)) = &self.toast {
-            if time >= *until {
+        if let Some((_, until)) = &self.toast
+            && time >= *until {
                 self.toast = None;
                 changed = true;
             }
-        }
         for terminal in &self.terminals {
             if terminal.take_dirty() {
                 changed = true;
@@ -53,14 +53,13 @@ impl App {
             match event {
                 HistoryEvent::Scanned(summaries) => {
                     self.history = summaries;
-                    if let Some(child) = self.fork_child.clone() {
-                        if let Some(index) =
+                    if let Some(child) = self.fork_child.clone()
+                        && let Some(index) =
                             self.history.iter().position(|summary| summary.id == child)
                         {
                             self.fork_child = None;
                             self.open_history(index);
                         }
-                    }
                     self.try_open_pending_session();
                     changed = true;
                 }
@@ -114,14 +113,15 @@ impl App {
         }
         for event in panels {
             match event {
-                PanelEvent::Loaded {
-                    workspaces,
-                    automation,
-                    profile,
-                    plugin_versions,
-                    connectors,
-                    profile_files,
-                } => {
+                PanelEvent::Loaded(loaded) => {
+                    let PanelLoaded {
+                        workspaces,
+                        automation,
+                        profile,
+                        plugin_versions,
+                        connectors,
+                        profile_files,
+                    } = *loaded;
                     self.workspaces = workspaces;
                     self.automation = automation;
                     self.profile = profile;
@@ -161,8 +161,8 @@ impl App {
                 }
             }
         }
-        if let Some(rx) = &self.update_rx {
-            if let Ok(result) = rx.try_recv() {
+        if let Some(rx) = &self.update_rx
+            && let Ok(result) = rx.try_recv() {
                 self.update_rx = None;
                 self.update_busy = false;
                 match result {
@@ -171,9 +171,8 @@ impl App {
                 }
                 changed = true;
             }
-        }
-        if let Some(rx) = &self.prs_rx {
-            if let Ok(result) = rx.try_recv() {
+        if let Some(rx) = &self.prs_rx
+            && let Ok(result) = rx.try_recv() {
                 self.prs_busy = false;
                 self.prs_rx = None;
                 match result {
@@ -182,9 +181,8 @@ impl App {
                 }
                 changed = true;
             }
-        }
-        if let Some(rx) = &self.pr_diff_rx {
-            if let Ok(result) = rx.try_recv() {
+        if let Some(rx) = &self.pr_diff_rx
+            && let Ok(result) = rx.try_recv() {
                 self.pr_diff_rx = None;
                 match result {
                     Ok(diff) => self.pr_diff = Some(diff),
@@ -195,9 +193,8 @@ impl App {
                 }
                 changed = true;
             }
-        }
-        if let Some(rx) = &self.pr_review_rx {
-            if let Ok(result) = rx.try_recv() {
+        if let Some(rx) = &self.pr_review_rx
+            && let Ok(result) = rx.try_recv() {
                 self.pr_review_rx = None;
                 self.pr_review_busy = false;
                 match result {
@@ -209,9 +206,8 @@ impl App {
                 }
                 changed = true;
             }
-        }
-        if let Some(rx) = &self.pr_inline_rx {
-            if let Ok(result) = rx.try_recv() {
+        if let Some(rx) = &self.pr_inline_rx
+            && let Ok(result) = rx.try_recv() {
                 self.pr_inline_rx = None;
                 self.pr_inline_busy = false;
                 match result {
@@ -223,15 +219,13 @@ impl App {
                 }
                 changed = true;
             }
-        }
-        if let Some(rx) = &self.updates_rx {
-            if let Ok(updates) = rx.try_recv() {
+        if let Some(rx) = &self.updates_rx
+            && let Ok(updates) = rx.try_recv() {
                 self.plugin_updates = Some(updates);
                 self.updates_busy = false;
                 self.updates_rx = None;
                 changed = true;
             }
-        }
         let mut inspector = Vec::new();
         if let Some(rx) = &self.inspector_rx {
             while let Ok(event) = rx.try_recv() {

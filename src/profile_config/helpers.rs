@@ -15,8 +15,6 @@ pub(super) fn absolute(home: &Path) -> PathBuf {
     }
 }
 
-/// One finished CLI run with bounded tails of both streams.
-
 /// Run `command` with both streams drained concurrently, keeping only each
 /// stream's tail so a runaway dump cannot exhaust memory or deadlock.
 pub(super) fn run_bounded(mut command: Command) -> Result<CapturedOutput, String> {

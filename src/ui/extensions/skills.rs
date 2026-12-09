@@ -26,7 +26,7 @@ pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
 }
 
 pub(super) fn body(app: &App, t: &Theme) -> El {
-    let body = match &app.skills {
+    match &app.skills {
         None => panel::empty(
             t,
             &icons::GRADUATION_CAP,
@@ -52,8 +52,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
             }
             list
         }
-    };
-    body
+    }
 }
 
 fn skill_row(t: &Theme, skill: &crate::host_state::SkillInfo) -> El {

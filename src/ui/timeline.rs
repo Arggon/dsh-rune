@@ -191,6 +191,7 @@ fn user_bubble(t: &Theme, id: &str, prompt: &str) -> El {
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn assistant_block(
     app: &App,
     t: &Theme,
@@ -447,6 +448,7 @@ fn thought_row(t: &Theme, key: &str, turn: &Turn, open: bool) -> El {
         )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn tool_card(
     app: &App,
     t: &Theme,

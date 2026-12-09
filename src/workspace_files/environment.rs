@@ -44,8 +44,6 @@ pub fn read_environment(root: &Path) -> Environment {
     environment
 }
 
-/// Ignore-crate entry filter: prune configured directory names and symlinks.
-
 /// Run `git -C root <args>` and return bounded standard output, or `None`.
 pub(super) fn run_git(root: &Path, args: &[&str]) -> Option<String> {
     let mut child = Command::new("git")

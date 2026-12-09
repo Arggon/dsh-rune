@@ -47,25 +47,11 @@ pub struct ProfileFiles {
     pub package: Option<PathBuf>,
 }
 
-/// Read the MCP connectors of `profile` by composing it through the DSH CLI.
-///
-/// Runs `node --import tsx/esm apps/cli/src/bin.ts --profile <profile>
-/// --dump-config` with `repo_root` as the working directory, exactly like
-/// `dsh_state::read_profile`, and parses the composed YAML from stdout.
-///
-/// # Errors
-///
-/// Returns an error when node cannot be started, when the command exits
-/// unsuccessfully (with a bounded tail of its stderr), or when the dump exceeds
-/// the 32 MiB input bound. A successful dump without MCP entries yields an
-
 /// One `- id:` entry and the lines that follow it before the next entry.
 struct DumpEntry {
     id: String,
     lines: Vec<String>,
 }
-
-/// Split a dump into entries, ending each one at the next entry or section comment.
 
 /// Return a path only when it names an existing file.
 fn existing_file(path: PathBuf) -> Option<PathBuf> {

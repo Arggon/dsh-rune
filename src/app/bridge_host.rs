@@ -299,13 +299,12 @@ impl App {
                     Ok(rows) => {
                         self.settings_namespaces = Some(rows);
                         self.settings_selected = 0;
-                        if let Some(pending) = self.settings_pending_ns.take() {
-                            if let Some(index) = self.settings_namespaces.as_ref().and_then(|rows| {
+                        if let Some(pending) = self.settings_pending_ns.take()
+                            && let Some(index) = self.settings_namespaces.as_ref().and_then(|rows| {
                                 rows.iter().position(|row| row.ns == pending)
                             }) {
                                 self.settings_selected = index;
                             }
-                        }
                         self.seed_settings_edits();
                         self.settings_error = None;
                         self.request_credentials();
@@ -324,11 +323,10 @@ impl App {
             match result {
                 Ok(value) => match crate::settings_form::parse_namespace(&value) {
                     Some(namespace) => {
-                        if let Some(rows) = &mut self.settings_namespaces {
-                            if let Some(row) = rows.get_mut(self.settings_selected) {
+                        if let Some(rows) = &mut self.settings_namespaces
+                            && let Some(row) = rows.get_mut(self.settings_selected) {
                                 *row = namespace;
                             }
-                        }
                         self.seed_settings_edits();
                         self.settings_error = None;
                         self.notify("Plugin settings saved", tx);

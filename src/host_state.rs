@@ -617,8 +617,8 @@ pub fn parse_credentials(value: &Value) -> BTreeMap<String, CredentialStatus> {
         .and_then(Value::as_object)
         .map(|rows| {
             rows.iter()
-                .filter_map(|(reference, row)| {
-                    Some((
+                .map(|(reference, row)| {
+                    (
                         reference.clone(),
                         CredentialStatus {
                             configured: row
@@ -638,7 +638,7 @@ pub fn parse_credentials(value: &Value) -> BTreeMap<String, CredentialStatus> {
                                 .and_then(Value::as_str)
                                 .map(str::to_string),
                         },
-                    ))
+                    )
                 })
                 .collect()
         })
