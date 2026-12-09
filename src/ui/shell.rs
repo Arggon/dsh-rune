@@ -2,7 +2,7 @@
 
 use rune::{Cursor, El, Phase, col, el, row, text};
 
-use crate::app::{App, SessionTab, View, runtime_presentation};
+use crate::app::{App, SessionTab, View};
 use crate::theme::{PAGE_GUTTER, RADIUS_XL, Theme};
 use crate::ui::{
     activity, automation, browser, composer, dialogs, empty, extensions, header, inspector,
@@ -81,8 +81,7 @@ fn session_card(
         .child(session_tabs::view(app, t))
         .child(body.key("session-body"))
         .child(todo_bar(app, t))
-        .child(composer::view(app, t, compact))
-        .child(status_bar(app, t));
+        .child(composer::view(app, t, compact));
     if app.inspector_open && !compact && inspector_fits {
         row()
             .w_full()
@@ -169,62 +168,4 @@ fn todo_bar(app: &App, t: &Theme) -> El {
                 .color(t.text_faint),
         )
         .child(rows)
-}
-
-fn status_bar(app: &App, t: &Theme) -> El {
-    let left = text_caption(t, app.session.workspace_label());
-    let route = app
-        .session
-        .route
-        .as_ref()
-        .map(|route| route.label())
-        .unwrap_or_else(|| "No route".to_string());
-    let tokens = app.session.usage.tokens();
-    let usage = if tokens > 0 {
-        format!("{} tokens", compact_number(tokens))
-    } else {
-        String::new()
-    };
-    let presentation = runtime_presentation(Some(&app.phase), app.session.status, t);
-    let mut right = row().center_y().gap(12.0);
-    if let Some(color) = presentation.dot {
-        right = right.child(
-            row()
-                .center_y()
-                .gap(6.0)
-                .child(el().size(6.0, 6.0).radius(3.0).fill(color))
-                .child(text_caption(t, presentation.label)),
-        );
-    }
-    right = right
-        .child(text_caption(t, route))
-        .child(if usage.is_empty() { el() } else { text_caption(t, usage) });
-    row()
-        .key("status-bar")
-        .w_full()
-        .h(28.0)
-        .px(16.0)
-        .center_y()
-        .justify_between()
-        .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak)
-        .child(left)
-        .child(right)
-}
-
-fn text_caption(t: &Theme, value: impl Into<String>) -> El {
-    rune::text(value.into())
-        .font(crate::theme::FONT_CAPTION)
-        .color(t.text_faint)
-        .single_line()
-        .truncate()
-}
-
-fn compact_number(n: u64) -> String {
-    if n >= 1_000_000 {
-        format!("{:.1}m", n as f64 / 1_000_000.0)
-    } else if n >= 1_000 {
-        format!("{:.1}k", n as f64 / 1_000.0)
-    } else {
-        n.to_string()
-    }
 }
