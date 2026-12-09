@@ -102,7 +102,8 @@ This is a community client, not an official DeepSeek product. See
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
 - **Settings.** General, Models, Permissions, Plugins, and Runtime pages cover appearance,
-  paths, active route, policy state, plugin counts, and launch diagnostics.
+  paths, active route, the read-only agent preset roster from `presets/list`, policy state,
+  plugin counts, and launch diagnostics.
 - **Connectors.** Configured MCP client entries appear under Plugins with server name,
   transport, command or URL, and enabled state, read from the composed profile. A runtime that
   mounts the MCP manager adds the live connection state and a Restart action through
@@ -265,7 +266,7 @@ inspect the element tree with `--tree` where the renderer can fall back.
 | `src/terminal.rs` | PTY session, screen snapshots, and input |
 | `src/connectors.rs` | MCP connector inventory and profile paths |
 | `src/host_state.rs` | SDK `plugins/*` and `connectors/*` projection |
-| `sdk-rune.cordis.patch.yml` | Loopback OAuth callback server for the SDK runtime |
+| `sdk-rune.cordis.patch.yml` | Loopback OAuth callback server and preset registry for the SDK runtime |
 | `src/profile_config.rs` | Validated profile patch read, write, backup, and entry builders |
 | `src/model/` | Session, turn, and item model; event reducer; fixtures |
 | `src/theme.rs` | Design tokens, type scale, metrics, springs |
@@ -341,6 +342,10 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - OAuth authorization needs a browser and the credentials service, and Sign out deletes only
   the local grant; it does not revoke tokens at the provider. The callback server binds an
   ephemeral loopback port and exists only while the Rune-owned runtime runs.
+- The preset roster is informational: the runtime enables the preset registry for inventory,
+  but the SDK server still composes each session from its configured route rather than a
+  selected preset. The shipped standard, PTC, minimal, and Cordis declarations ride as extra
+  patches, with standard as the registry default.
 - Attachments, the browser pane, and a multi-window command palette are not part of this
   version.
 - One runtime serves one window. A second client on the same `$DSH_HOME` is subject to the

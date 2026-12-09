@@ -25,6 +25,13 @@ pub const CLI_ENTRY: &str = "apps/cli/src/bin.ts";
 pub const SOURCE_PATCH: &str = "apps/cli/src/sdk-source.cordis.patch.yml";
 /// Rune's additional overlay: a loopback HTTP server for MCP OAuth callbacks.
 pub const RUNE_PATCH: &str = "apps/rune/sdk-rune.cordis.patch.yml";
+/// Shipped preset declarations the Rune runtime exposes in its roster.
+pub const PRESET_PATCHES: [&str; 4] = [
+    "packages/bundle/web-app/presets/standard.patch.yml",
+    "packages/bundle/web-app/presets/ptc.patch.yml",
+    "packages/bundle/web-app/presets/minimal.patch.yml",
+    "packages/bundle/web-app/presets/cordis.patch.yml",
+];
 /// TypeScript project the `tsx` loader compiles the entry against.
 pub const TSCONFIG: &str = "apps/cli/tsconfig.json";
 
@@ -107,7 +114,9 @@ pub enum LaunchError {
         missing: String,
     },
     /// The Node executable could not be found.
-    #[error("node executable {program:?} was not found ({origin}); set DSH_RUNE_NODE or DSH_NODE_EXECUTABLE, or add node to PATH")]
+    #[error(
+        "node executable {program:?} was not found ({origin}); set DSH_RUNE_NODE or DSH_NODE_EXECUTABLE, or add node to PATH"
+    )]
     NodeMissing {
         /// Configured name or path.
         program: String,
@@ -121,7 +130,10 @@ pub enum LaunchError {
 /// # Errors
 /// Returns [`LaunchError`] naming the first missing artifact: the checkout, a
 /// required file inside it, or the Node executable.
-pub fn resolve(options: &Options, environment: &dyn Environment) -> Result<LaunchSpec, LaunchError> {
+pub fn resolve(
+    options: &Options,
+    environment: &dyn Environment,
+) -> Result<LaunchSpec, LaunchError> {
     let repo_root = resolve_repo_root(options, environment)?;
     let program = resolve_node(environment)?;
     Ok(LaunchSpec {
@@ -134,7 +146,7 @@ pub fn resolve(options: &Options, environment: &dyn Environment) -> Result<Launc
 
 /// Exact argv of the source launch: no shell, no `pnpm` banner.
 pub fn runtime_args() -> Vec<String> {
-    vec![
+    let mut args = vec![
         "--import".to_owned(),
         "tsx/esm".to_owned(),
         CLI_ENTRY.to_owned(),
@@ -144,7 +156,12 @@ pub fn runtime_args() -> Vec<String> {
         SOURCE_PATCH.to_owned(),
         "--patch".to_owned(),
         RUNE_PATCH.to_owned(),
-    ]
+    ];
+    for patch in PRESET_PATCHES {
+        args.push("--patch".to_owned());
+        args.push(patch.to_owned());
+    }
+    args
 }
 
 /// Environment additions the runtime needs on top of the inherited environment.
@@ -310,14 +327,24 @@ mod tests {
     impl Checkout {
         fn new() -> Checkout {
             let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let root = std::env::temp_dir().join(format!(
-                "dsh-rune-launch-{}-{unique}",
-                std::process::id()
-            ));
+            let root = std::env::temp_dir()
+                .join(format!("dsh-rune-launch-{}-{unique}", std::process::id()));
             std::fs::create_dir_all(root.join("apps/cli/src")).expect("create fixture");
             std::fs::create_dir_all(root.join("apps/rune")).expect("create fixture");
+            std::fs::create_dir_all(root.join("packages/bundle/web-app/presets"))
+                .expect("create fixture");
             std::fs::create_dir_all(root.join("node_modules")).expect("create fixture");
-            for relative in ["package.json", CLI_ENTRY, TSCONFIG, SOURCE_PATCH, RUNE_PATCH] {
+            for relative in [
+                "package.json",
+                CLI_ENTRY,
+                TSCONFIG,
+                SOURCE_PATCH,
+                RUNE_PATCH,
+                PRESET_PATCHES[0],
+                PRESET_PATCHES[1],
+                PRESET_PATCHES[2],
+                PRESET_PATCHES[3],
+            ] {
                 std::fs::write(root.join(relative), "{}\n").expect("write fixture");
             }
             Checkout { root }
@@ -356,15 +383,22 @@ mod tests {
             .find(|candidate| candidate.is_file())?;
         Some(env(&[(
             "PATH",
-            found.parent().expect("node has a parent").to_str().expect("utf8"),
+            found
+                .parent()
+                .expect("node has a parent")
+                .to_str()
+                .expect("utf8"),
         )]))
     }
 
     #[test]
     fn accepts_a_complete_checkout() {
         let checkout = Checkout::new();
-        let spec = resolve(&options(&checkout.root, &checkout.root), &node_on_path().expect("node"))
-            .expect("resolve");
+        let spec = resolve(
+            &options(&checkout.root, &checkout.root),
+            &node_on_path().expect("node"),
+        )
+        .expect("resolve");
         assert_eq!(spec.cwd, checkout.root);
         assert_eq!(spec.args, runtime_args());
     }
@@ -383,6 +417,14 @@ mod tests {
                 "apps/cli/src/sdk-source.cordis.patch.yml",
                 "--patch",
                 "apps/rune/sdk-rune.cordis.patch.yml",
+                "--patch",
+                "packages/bundle/web-app/presets/standard.patch.yml",
+                "--patch",
+                "packages/bundle/web-app/presets/ptc.patch.yml",
+                "--patch",
+                "packages/bundle/web-app/presets/minimal.patch.yml",
+                "--patch",
+                "packages/bundle/web-app/presets/cordis.patch.yml",
             ]
         );
     }
@@ -405,8 +447,11 @@ mod tests {
     fn discovers_checkout_by_walking_up_from_cwd() {
         let checkout = Checkout::new();
         let nested = checkout.root.join("apps/cli/src");
-        let spec = resolve(&options(Path::new("/nonexistent"), &nested), &node_on_path().expect("node"))
-            .expect("resolve");
+        let spec = resolve(
+            &options(Path::new("/nonexistent"), &nested),
+            &node_on_path().expect("node"),
+        )
+        .expect("resolve");
         assert_eq!(spec.cwd, checkout.root);
     }
 
@@ -416,7 +461,11 @@ mod tests {
         let mut map = node_on_path().expect("node");
         map.insert(
             "DSH_INSTALL_DIR".to_owned(),
-            checkout.root.join("apps/cli").to_string_lossy().into_owned(),
+            checkout
+                .root
+                .join("apps/cli")
+                .to_string_lossy()
+                .into_owned(),
         );
         let outside = std::env::temp_dir();
         let spec = resolve(&options(&outside, &outside), &map).expect("resolve");
@@ -428,7 +477,10 @@ mod tests {
         let outside = std::env::temp_dir().join("dsh-rune-definitely-missing");
         let error = resolve(&options(&outside, &outside), &node_on_path().expect("node"))
             .expect_err("must fail");
-        assert!(matches!(error, LaunchError::RepoRootMissing { .. }), "got {error:?}");
+        assert!(
+            matches!(error, LaunchError::RepoRootMissing { .. }),
+            "got {error:?}"
+        );
         assert!(error.to_string().contains("DSH_RUNE_REPO"));
     }
 
@@ -436,8 +488,11 @@ mod tests {
     fn names_the_missing_checkout_part() {
         let checkout = Checkout::new();
         std::fs::remove_file(checkout.root.join(CLI_ENTRY)).expect("remove entry");
-        let error = resolve(&options(&checkout.root, &checkout.root), &node_on_path().expect("node"))
-            .expect_err("must fail");
+        let error = resolve(
+            &options(&checkout.root, &checkout.root),
+            &node_on_path().expect("node"),
+        )
+        .expect_err("must fail");
         match error {
             LaunchError::RepoIncomplete { missing, root } => {
                 assert_eq!(missing, CLI_ENTRY);
@@ -465,9 +520,11 @@ mod tests {
     fn reports_missing_configured_node() {
         let checkout = Checkout::new();
         let map = env(&[("DSH_RUNE_NODE", "/nonexistent/node-binary")]);
-        let error = resolve(&options(&checkout.root, &checkout.root), &map)
-            .expect_err("must fail");
-        assert!(matches!(error, LaunchError::NodeMissing { .. }), "got {error:?}");
+        let error = resolve(&options(&checkout.root, &checkout.root), &map).expect_err("must fail");
+        assert!(
+            matches!(error, LaunchError::NodeMissing { .. }),
+            "got {error:?}"
+        );
         assert!(error.to_string().contains("DSH_RUNE_NODE"));
     }
 
@@ -483,7 +540,11 @@ mod tests {
             .map(|(_, value)| value.clone())
             .expect("tsconfig");
         assert_eq!(tsconfig, checkout.root.join(TSCONFIG).to_string_lossy());
-        assert!(pairs.iter().any(|(key, value)| key == "DSH_HOME" && value == "/tmp/dsh-home"));
+        assert!(
+            pairs
+                .iter()
+                .any(|(key, value)| key == "DSH_HOME" && value == "/tmp/dsh-home")
+        );
     }
 
     #[test]

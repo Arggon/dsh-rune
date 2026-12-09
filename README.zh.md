@@ -94,7 +94,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
   键盘输入转发给子进程。
 - **设置。** General、Models、Permissions、Plugins 与 Runtime 五页覆盖外观、路径、当前
-  路由、权限状态、插件计数与启动诊断。
+  路由、来自 `presets/list` 的只读 agent preset 清单、权限状态、插件计数与启动诊断。
 - **连接器。** 已配置的 MCP client 条目出现在 Plugins 下，显示服务器名、传输方式、命令或
   URL，以及启用状态；数据来自已组合的 profile。挂载 MCP manager 的运行时通过
   `connectors/list` 与 `connectors/restart` 补充实时连接状态和重启操作。等待 OAuth 的
@@ -248,7 +248,7 @@ cargo run -- --scene working --tree tree.json
 | `src/terminal.rs` | PTY 会话、屏幕快照与输入 |
 | `src/connectors.rs` | MCP 连接器清单与 profile 路径 |
 | `src/host_state.rs` | SDK `plugins/*` 与 `connectors/*` 投影 |
-| `sdk-rune.cordis.patch.yml` | SDK 运行时的回环 OAuth 回调服务器 |
+| `sdk-rune.cordis.patch.yml` | SDK 运行时的回环 OAuth 回调服务器与 preset registry |
 | `src/profile_config.rs` | 带校验的 profile patch 读写、备份与条目构建 |
 | `src/model/` | 会话、轮次、条目模型；事件归约器；夹具 |
 | `src/theme.rs` | 设计 token、字号、尺寸、弹簧 |
@@ -310,5 +310,8 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   profile 并使用 profile patch 回退；连接器只显示配置条目。
 - OAuth 授权需要浏览器与 credentials 服务；Sign out 只删除本地授权，不会在 provider
   侧撤销 token。回调服务器只绑定临时回环端口，并随 Rune 启动的运行时退出。
+- preset 清单只用于展示：运行时为盘点启用 preset registry，但 SDK server 仍按已配置的
+  路由组合会话，而不是按选中的 preset。standard、PTC、minimal 与 Cordis 声明通过额外
+  patch 传入，registry 默认选择 standard。
 - 本版本不包含附件、浏览器面板或多窗口命令面板。
 - 一个运行时服务一个窗口。同一 `$DSH_HOME` 上的第二个客户端会受会话锁约束。

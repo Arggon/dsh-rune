@@ -1,7 +1,7 @@
 //! Application entry points shared by the window host and headless tooling.
 
 use crate::app::{App, Overlay, RuntimePhase, View};
-use crate::model::{fixtures, ColorScheme, RunStatus, Session};
+use crate::model::{ColorScheme, RunStatus, Session, fixtures};
 
 /// Generate a client-side session id in the reference client's format.
 pub(crate) fn mint_session_id() -> String {
@@ -97,7 +97,9 @@ fn command_shift_letter(event: &rune::KeyEvent) -> Option<char> {
         rune::Key::Text(text) if text.len() == 1 => text.chars().next()?,
         _ => return None,
     };
-    letter.is_ascii_alphabetic().then(|| letter.to_ascii_lowercase())
+    letter
+        .is_ascii_alphabetic()
+        .then(|| letter.to_ascii_lowercase())
 }
 
 /// Match Ctrl+1..5 whether the platform reports a command key or its text.
@@ -205,6 +207,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.session = fixtures::chat();
             app.profile = Some(fixtures::panel_profile());
             app.connectors = fixtures::panel_connectors();
+            app.sdk_presets = Some(fixtures::sdk_presets());
             app.settings_tab = crate::app::SettingsTab::Models;
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;
@@ -298,8 +301,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.profile_files = Some(fixtures::panel_profile_files());
             app.connector_server = rune::TextEdit::new("github");
             app.connector_command = rune::TextEdit::new("npx");
-            app.connector_args =
-                rune::TextEdit::new("-y @modelcontextprotocol/server-github");
+            app.connector_args = rune::TextEdit::new("-y @modelcontextprotocol/server-github");
             app.connector_env = rune::TextEdit::new("GITHUB_TOKEN=ghp_…");
             app.overlay = Overlay::AddConnector;
             app.phase = RuntimePhase::Idle;

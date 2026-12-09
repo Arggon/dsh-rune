@@ -6,3 +6,7 @@
       config:
         host: 127.0.0.1
         port: 0
+- id: agent-preset-registry
+  disabled: false
+  config:
+    default: standard

@@ -1,12 +1,13 @@
 //! Realistic states for headless snapshots and the empty/offline scenes.
 
 use crate::app::{ApprovalRequest, Question, QuestionOption, QuestionRequest};
-use crate::model::session::{
-    Item, Route, RunStatus, Session, ToolStatus, Turn, TurnStatus, Usage,
-};
+use crate::model::session::{Item, Route, RunStatus, Session, ToolStatus, Turn, TurnStatus, Usage};
 
 fn line(text: impl Into<String>) -> Item {
-    Item::User { id: "fixture-user".into(), text: text.into() }
+    Item::User {
+        id: "fixture-user".into(),
+        text: text.into(),
+    }
 }
 
 fn assistant(text: impl Into<String>, reasoning: Option<&str>, at_ms: u64) -> Item {
@@ -18,7 +19,13 @@ fn assistant(text: impl Into<String>, reasoning: Option<&str>, at_ms: u64) -> It
     }
 }
 
-fn tool(name: &str, call_id: &str, arguments: &str, status: ToolStatus, result: Option<&str>) -> Item {
+fn tool(
+    name: &str,
+    call_id: &str,
+    arguments: &str,
+    status: ToolStatus,
+    result: Option<&str>,
+) -> Item {
     Item::Tool {
         call_id: call_id.into(),
         name: name.into(),
@@ -46,7 +53,11 @@ pub fn chat() -> Session {
         sandbox: Some("workspace-write".into()),
         plan: false,
         seq: 42,
-        usage: Usage { input: 64_200, output: 3_860, total: Some(68_060) },
+        usage: Usage {
+            input: 64_200,
+            output: 3_860,
+            total: Some(68_060),
+        },
         updated_at: at + 96_000,
         ..Session::default()
     };
@@ -153,9 +164,12 @@ pub fn working() -> Session {
     let turn = &mut session.turns[0];
     turn.status = TurnStatus::Running;
     turn.ended_at = None;
-    turn.items.retain(|item| matches!(item, Item::User { .. } | Item::Assistant { .. }));
+    turn.items
+        .retain(|item| matches!(item, Item::User { .. } | Item::Assistant { .. }));
     turn.items = vec![
-        line("The transcript stutters when a long session scrolls past the fold. Can you profile it?"),
+        line(
+            "The transcript stutters when a long session scrolls past the fold. Can you profile it?",
+        ),
         assistant(
             "I'll start with the commit path: the frame profile will show whether the time is in \
              layout, paint, or the rows that never draw.",
@@ -334,8 +348,14 @@ pub fn review_session() -> Session {
 pub fn trajectory_session() -> Session {
     let mut session = chat();
     let t0 = 1_796_765_200_000_u64;
-    session.trajectory.push("turn/start", t0, &serde_json::json!({"turn": 1}));
-    session.trajectory.push("step/start", t0 + 120, &serde_json::json!({"turn": 1, "step": 1}));
+    session
+        .trajectory
+        .push("turn/start", t0, &serde_json::json!({"turn": 1}));
+    session.trajectory.push(
+        "step/start",
+        t0 + 120,
+        &serde_json::json!({"turn": 1, "step": 1}),
+    );
     session.trajectory.push(
         "assistant/message",
         t0 + 7_400,
@@ -354,8 +374,16 @@ pub fn trajectory_session() -> Session {
         &serde_json::json!({"turn": 1, "step": 1,
             "message": {"role": "tool", "toolCallId": "call-read-1", "content": []}}),
     );
-    session.trajectory.push("step/end", t0 + 7_400, &serde_json::json!({"turn": 1, "step": 1}));
-    session.trajectory.push("step/start", t0 + 7_600, &serde_json::json!({"turn": 1, "step": 2}));
+    session.trajectory.push(
+        "step/end",
+        t0 + 7_400,
+        &serde_json::json!({"turn": 1, "step": 1}),
+    );
+    session.trajectory.push(
+        "step/start",
+        t0 + 7_600,
+        &serde_json::json!({"turn": 1, "step": 2}),
+    );
     session.trajectory.push(
         "tool/call",
         t0 + 8_100,
@@ -375,7 +403,11 @@ pub fn trajectory_session() -> Session {
             "usage": {"inputTokens": 2_439, "outputTokens": 1_192, "totalTokens": 26_287,
             "cacheReadTokens": 22_656}}),
     );
-    session.trajectory.push("step/end", t0 + 16_400, &serde_json::json!({"turn": 1, "step": 2}));
+    session.trajectory.push(
+        "step/end",
+        t0 + 16_400,
+        &serde_json::json!({"turn": 1, "step": 2}),
+    );
     session.trajectory.push(
         "turn/end",
         t0 + 16_600,
@@ -427,7 +459,10 @@ pub fn trajectory_session() -> Session {
         ("step/start", "turn 1 · step 1"),
         ("tool/call", "read · event-stream.ts"),
         ("tool/result", "tool result"),
-        ("assistant/message", "The stream never reconnects after sleep…"),
+        (
+            "assistant/message",
+            "The stream never reconnects after sleep…",
+        ),
     ] {
         session.push_log(crate::model::session::LogEntry {
             time: t0 + 500,
@@ -448,20 +483,28 @@ pub fn panel_files() -> Vec<crate::workspace_files::FileEntry> {
         ("main.rs", "apps/rune/src/main.rs", false, 3, 12_400),
         ("app.rs", "apps/rune/src/app.rs", false, 3, 48_200),
         ("ui", "apps/rune/src/ui", true, 3, 0),
-        ("timeline.rs", "apps/rune/src/ui/timeline.rs", false, 4, 31_900),
+        (
+            "timeline.rs",
+            "apps/rune/src/ui/timeline.rs",
+            false,
+            4,
+            31_900,
+        ),
         ("docs", "apps/rune/docs", true, 2, 0),
         ("README.md", "apps/rune/README.md", false, 3, 18_700),
         ("Cargo.toml", "apps/rune/Cargo.toml", false, 2, 1_900),
     ];
     entries
         .into_iter()
-        .map(|(name, relative, dir, depth, bytes)| crate::workspace_files::FileEntry {
-            name: name.into(),
-            relative: relative.into(),
-            dir,
-            depth,
-            bytes,
-        })
+        .map(
+            |(name, relative, dir, depth, bytes)| crate::workspace_files::FileEntry {
+                name: name.into(),
+                relative: relative.into(),
+                dir,
+                depth,
+                bytes,
+            },
+        )
         .collect()
 }
 
@@ -627,6 +670,33 @@ pub fn sdk_bundles() -> Vec<crate::host_state::SdkBundle> {
             description: Some("Browser host and web client".into()),
             removable: true,
             optional: true,
+        },
+    ]
+}
+
+/// Sample agent preset roster for the Models settings scene.
+pub fn sdk_presets() -> Vec<crate::host_state::SdkPreset> {
+    vec![
+        crate::host_state::SdkPreset {
+            id: "standard".into(),
+            is_default: true,
+            name: Some("Standard".into()),
+            description: Some("General coding and research".into()),
+            broken: None,
+        },
+        crate::host_state::SdkPreset {
+            id: "ptc".into(),
+            is_default: false,
+            name: Some("Programmatic tool calling".into()),
+            description: Some("Compose tools from JavaScript".into()),
+            broken: None,
+        },
+        crate::host_state::SdkPreset {
+            id: "minimal".into(),
+            is_default: false,
+            name: Some("Minimal".into()),
+            description: Some("Smallest useful composition".into()),
+            broken: None,
         },
     ]
 }

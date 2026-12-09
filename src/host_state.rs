@@ -55,6 +55,21 @@ pub struct SdkBundle {
     pub optional: bool,
 }
 
+/// One agent preset returned by `presets/list`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SdkPreset {
+    /// Stable preset id.
+    pub id: String,
+    /// Whether a session naming no preset composes this one.
+    pub is_default: bool,
+    /// Published display name.
+    pub name: Option<String>,
+    /// One-sentence description.
+    pub description: Option<String>,
+    /// Why the preset cannot compose a session.
+    pub broken: Option<String>,
+}
+
 /// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     let rows = value
@@ -170,6 +185,37 @@ pub fn parse_bundles(value: &Value) -> Result<Vec<SdkBundle>, String> {
     Ok(bundles)
 }
 
+/// Parse the `presets/list` result.
+pub fn parse_presets(value: &Value) -> Result<Vec<SdkPreset>, String> {
+    let rows = value
+        .get("presets")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "presets/list returned no presets array".to_string())?;
+    let mut presets = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Some(id) = row.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        presets.push(SdkPreset {
+            id: id.to_string(),
+            is_default: row
+                .get("isDefault")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            name: row.get("name").and_then(Value::as_str).map(str::to_string),
+            description: row
+                .get("description")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            broken: row
+                .get("broken")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        });
+    }
+    Ok(presets)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,8 +244,14 @@ mod tests {
         ]});
         let connectors = parse_connectors(&value).unwrap();
         assert_eq!(connectors[0].state, "connected");
-        assert_eq!(connectors[1].authorization.as_deref(), Some("waiting-browser"));
-        assert_eq!(connectors[1].url.as_deref(), Some("https://example.test/auth"));
+        assert_eq!(
+            connectors[1].authorization.as_deref(),
+            Some("waiting-browser")
+        );
+        assert_eq!(
+            connectors[1].url.as_deref(),
+            Some("https://example.test/auth")
+        );
     }
 
     #[test]
@@ -207,6 +259,7 @@ mod tests {
         assert!(parse_plugins(&json!({})).is_err());
         assert!(parse_connectors(&json!({})).is_err());
         assert!(parse_bundles(&json!({})).is_err());
+        assert!(parse_presets(&json!({})).is_err());
     }
 
     #[test]
@@ -222,5 +275,17 @@ mod tests {
         assert_eq!(bundles[0].version.as_deref(), Some("0.2.3"));
         assert!(bundles[1].optional);
         assert!(!bundles[1].installed);
+    }
+
+    #[test]
+    fn parses_preset_rows() {
+        let value = json!({"presets": [
+            {"id": "standard", "isDefault": true, "name": "Standard"},
+            {"id": "broken", "isDefault": false, "broken": "missing plugin"}
+        ]});
+        let presets = parse_presets(&value).unwrap();
+        assert_eq!(presets.len(), 2);
+        assert!(presets[0].is_default);
+        assert_eq!(presets[1].broken.as_deref(), Some("missing plugin"));
     }
 }

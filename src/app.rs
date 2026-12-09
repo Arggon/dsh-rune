@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use rune::{TextEdit, Tx, Waker};
 use serde_json::{Value, json};
 
-use crate::model::{ColorScheme, Item, Session, RunStatus};
+use crate::model::{ColorScheme, Item, RunStatus, Session};
 use crate::runtime::{Bridge, Event, Options, RpcId};
 use crate::theme::Theme;
 
@@ -341,7 +341,12 @@ impl Default for RuntimeConfig {
             .or_else(|| {
                 std::env::var_os("DSH_INSTALL_DIR")
                     .map(PathBuf::from)
-                    .and_then(|install| install.parent().and_then(|apps| apps.parent()).map(PathBuf::from))
+                    .and_then(|install| {
+                        install
+                            .parent()
+                            .and_then(|apps| apps.parent())
+                            .map(PathBuf::from)
+                    })
             })
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         let workspace = std::env::var_os("DSH_RUNE_WORKSPACE")
@@ -350,7 +355,8 @@ impl Default for RuntimeConfig {
             .unwrap_or_else(|| repo_root.clone());
         Self {
             repo_root,
-            provider: std::env::var("DSH_RUNE_PROVIDER").unwrap_or_else(|_| "deepseek-official".into()),
+            provider: std::env::var("DSH_RUNE_PROVIDER")
+                .unwrap_or_else(|_| "deepseek-official".into()),
             model: std::env::var("DSH_RUNE_MODEL").unwrap_or_else(|_| "deepseek-flash".into()),
             workspace,
             effort: std::env::var("DSH_RUNE_EFFORT").ok(),
@@ -468,9 +474,12 @@ pub struct App {
     pub sdk_connectors: Option<Vec<crate::host_state::SdkConnector>>,
     /// Live bundle inventory returned by the SDK host methods.
     pub sdk_bundles: Option<Vec<crate::host_state::SdkBundle>>,
+    /// Agent preset roster returned by the SDK host methods.
+    pub sdk_presets: Option<Vec<crate::host_state::SdkPreset>>,
     plugins_request: Option<u64>,
     connectors_request: Option<u64>,
     bundles_request: Option<u64>,
+    presets_request: Option<u64>,
     bundle_toggle_request: Option<u64>,
     plugin_toggle_request: Option<u64>,
     plugin_install_request: Option<u64>,
@@ -567,9 +576,11 @@ impl Default for App {
             sdk_plugins: None,
             sdk_connectors: None,
             sdk_bundles: None,
+            sdk_presets: None,
             plugins_request: None,
             connectors_request: None,
             bundles_request: None,
+            presets_request: None,
             bundle_toggle_request: None,
             plugin_toggle_request: None,
             plugin_install_request: None,
@@ -611,7 +622,11 @@ impl App {
             self.session = Session::default();
         }
         self.session.workspace = self.config.workspace.display().to_string();
-        self.session.status = if self.phase.is_ready() { RunStatus::Idle } else { RunStatus::Starting };
+        self.session.status = if self.phase.is_ready() {
+            RunStatus::Idle
+        } else {
+            RunStatus::Starting
+        };
         self.draft = TextEdit::new("");
         self.overlay = Overlay::None;
         self.awaiting_turn = false;
@@ -639,7 +654,9 @@ impl App {
     /// Start the SDK runtime (called from `setup`, never from the view).
     pub fn start_runtime(&mut self) {
         let Some(wake) = self.wake.clone() else {
-            self.phase = RuntimePhase::Failed { message: "No UI waker was installed".into() };
+            self.phase = RuntimePhase::Failed {
+                message: "No UI waker was installed".into(),
+            };
             return;
         };
         let opts = Options {
@@ -658,7 +675,9 @@ impl App {
                 self.phase = RuntimePhase::Starting;
             }
             Err(error) => {
-                self.phase = RuntimePhase::Failed { message: error.to_string() };
+                self.phase = RuntimePhase::Failed {
+                    message: error.to_string(),
+                };
             }
         }
     }
@@ -737,8 +756,8 @@ impl App {
                     Ok(profile) => (Some(profile), None),
                     Err(error) => (None, Some(error)),
                 };
-                let connectors = crate::connectors::read_connectors(&repo_root, "sdk")
-                    .unwrap_or_default();
+                let connectors =
+                    crate::connectors::read_connectors(&repo_root, "sdk").unwrap_or_default();
                 let profile_files = crate::history::home()
                     .map(|home| crate::connectors::profile_files(&home, "sdk"));
                 let _ = tx.send(PanelEvent::Loaded {
@@ -772,6 +791,9 @@ impl App {
         if self.bundles_request.is_none() {
             self.bundles_request = Some(bridge.plugins_bundles());
         }
+        if self.presets_request.is_none() {
+            self.presets_request = Some(bridge.presets_list());
+        }
     }
 
     /// Toggle a plugin through the SDK manager, falling back to the profile patch.
@@ -784,8 +806,7 @@ impl App {
     ) {
         if self.phase.is_ready() {
             if let (Some(bridge), Some(entry_id)) = (&self.bridge, entry_id) {
-                self.plugin_toggle_request =
-                    Some(bridge.set_plugin_enabled(entry_id, enabled));
+                self.plugin_toggle_request = Some(bridge.set_plugin_enabled(entry_id, enabled));
                 return;
             }
         }
@@ -915,8 +936,7 @@ impl App {
         let Some(wake) = self.wake.clone() else {
             return;
         };
-        let wake_fn: std::sync::Arc<dyn Fn() + Send + Sync> =
-            std::sync::Arc::new(move || wake());
+        let wake_fn: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::new(move || wake());
         match crate::terminal::TerminalSession::spawn(&cwd, None, 48, 28, wake_fn) {
             Ok(terminal) => {
                 terminal.resize(48, 28);
@@ -947,7 +967,11 @@ impl App {
         } else {
             self.session.workspace.clone()
         });
-        let root = if root.as_os_str().is_empty() { self.config.workspace.clone() } else { root };
+        let root = if root.as_os_str().is_empty() {
+            self.config.workspace.clone()
+        } else {
+            root
+        };
         if self.inspector_root.as_ref() == Some(&root) && !self.files.is_empty() {
             return;
         }
@@ -965,7 +989,11 @@ impl App {
             .spawn(move || {
                 let files = crate::workspace_files::scan(&root, 2_000);
                 let environment = crate::workspace_files::read_environment(&root);
-                let _ = tx.send(InspectorEvent::Loaded { root, files, environment });
+                let _ = tx.send(InspectorEvent::Loaded {
+                    root,
+                    files,
+                    environment,
+                });
                 wake();
             });
     }
@@ -984,8 +1012,7 @@ impl App {
         let _ = std::thread::Builder::new()
             .name("dsh-file-preview".into())
             .spawn(move || {
-                let result =
-                    crate::workspace_files::read_preview(&root, &relative, 64 * 1024);
+                let result = crate::workspace_files::read_preview(&root, &relative, 64 * 1024);
                 let _ = tx.send(InspectorEvent::Preview { relative, result });
                 wake();
             });
@@ -1006,7 +1033,13 @@ impl App {
     }
 
     /// Apply a provider route and restart the runtime so new sessions use it.
-    pub fn apply_route(&mut self, provider: String, model: String, effort: Option<String>, tx: &mut Tx) {
+    pub fn apply_route(
+        &mut self,
+        provider: String,
+        model: String,
+        effort: Option<String>,
+        tx: &mut Tx,
+    ) {
         self.config.provider = provider;
         self.config.model = model;
         self.config.effort = effort;
@@ -1056,9 +1089,12 @@ impl App {
         let _ = std::thread::Builder::new()
             .name("dsh-plugin-change".into())
             .spawn(move || {
-                let result =
-                    crate::dsh_state::change_plugin(&repo_root, "sdk", action, &package);
-                let _ = tx_panel.send(PanelEvent::PluginFinished { action, package, result });
+                let result = crate::dsh_state::change_plugin(&repo_root, "sdk", action, &package);
+                let _ = tx_panel.send(PanelEvent::PluginFinished {
+                    action,
+                    package,
+                    result,
+                });
                 wake();
             });
     }
@@ -1098,7 +1134,11 @@ impl App {
 
     /// Append an id-targeted enable/disable override for one plugin.
     pub fn toggle_plugin(&mut self, id: String, package: String, enabled: bool) {
-        self.spawn_profile_job(ProfileJob::Override { id, package, enabled });
+        self.spawn_profile_job(ProfileJob::Override {
+            id,
+            package,
+            enabled,
+        });
     }
 
     /// Open the connector form with empty fields.
@@ -1137,8 +1177,7 @@ impl App {
                 .split_whitespace()
                 .map(str::to_string)
                 .collect(),
-            url: Some(self.connector_url.text.trim().to_string())
-                .filter(|url| !url.is_empty()),
+            url: Some(self.connector_url.text.trim().to_string()).filter(|url| !url.is_empty()),
             env,
         };
         self.spawn_profile_job(ProfileJob::Connector(spec));
@@ -1168,11 +1207,16 @@ impl App {
                     let patch = crate::profile_config::read_patch(&home, "sdk")?;
                     let text = match job {
                         ProfileJob::Save(text) => text,
-                        ProfileJob::Override { id, package, enabled } => {
-                            crate::profile_config::append_plugin_override(
-                                &patch.text, &id, &package, enabled,
-                            )?
-                        }
+                        ProfileJob::Override {
+                            id,
+                            package,
+                            enabled,
+                        } => crate::profile_config::append_plugin_override(
+                            &patch.text,
+                            &id,
+                            &package,
+                            enabled,
+                        )?,
                         ProfileJob::Connector(spec) => {
                             crate::profile_config::append_connector(&patch.text, &spec)?
                         }
@@ -1299,7 +1343,10 @@ impl App {
         let Overlay::Question(request) = std::mem::take(&mut self.overlay) else {
             return;
         };
-        let complete = request.questions.iter().all(|question| !question.selected.is_empty());
+        let complete = request
+            .questions
+            .iter()
+            .all(|question| !question.selected.is_empty());
         if !complete {
             self.overlay = Overlay::Question(request);
             return;
@@ -1307,9 +1354,7 @@ impl App {
         let answers: Vec<Value> = request
             .questions
             .iter()
-            .map(|question| {
-                json!({ "id": question.id, "selected": question.selected })
-            })
+            .map(|question| json!({ "id": question.id, "selected": question.selected }))
             .collect();
         if let Some(bridge) = &self.bridge {
             bridge.respond(request.rpc, json!({ "answers": answers }));
@@ -1428,7 +1473,11 @@ impl App {
                     self.panel_busy = false;
                     changed = true;
                 }
-                PanelEvent::PluginFinished { action, package, result } => {
+                PanelEvent::PluginFinished {
+                    action,
+                    package,
+                    result,
+                } => {
                     self.panel_busy = false;
                     self.plugin_busy = None;
                     match result {
@@ -1462,7 +1511,11 @@ impl App {
         }
         for event in inspector {
             match event {
-                InspectorEvent::Loaded { root, files, environment } => {
+                InspectorEvent::Loaded {
+                    root,
+                    files,
+                    environment,
+                } => {
                     self.inspector_root = Some(root);
                     self.files = files;
                     self.environment = environment;
@@ -1571,7 +1624,12 @@ impl App {
                 reason,
                 ..
             } => {
-                let request = ApprovalRequest { rpc: id, tool_name, call_id, reason };
+                let request = ApprovalRequest {
+                    rpc: id,
+                    tool_name,
+                    call_id,
+                    reason,
+                };
                 if matches!(self.overlay, Overlay::None) {
                     self.overlay = Overlay::Approval(request);
                 } else {
@@ -1605,7 +1663,9 @@ impl App {
                 false
             }
             Event::QueryCompleted { .. } => false,
-            Event::SubagentStarted { child_session_id, .. } => {
+            Event::SubagentStarted {
+                child_session_id, ..
+            } => {
                 self.push_notice("Subagent started", Some(&child_session_id));
                 true
             }
@@ -1614,7 +1674,11 @@ impl App {
                 status,
                 ..
             } => {
-                let label = if status == "ok" { "Subagent finished" } else { "Subagent failed" };
+                let label = if status == "ok" {
+                    "Subagent finished"
+                } else {
+                    "Subagent failed"
+                };
                 self.push_notice(label, Some(&child_session_id));
                 true
             }
@@ -1649,6 +1713,17 @@ impl App {
                             Err(error) => self.notify(error, tx),
                         },
                         Err(error) => self.notify(format!("Bundles inventory · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.presets_request {
+                    self.presets_request = None;
+                    match result {
+                        Ok(value) => match crate::host_state::parse_presets(&value) {
+                            Ok(presets) => self.sdk_presets = Some(presets),
+                            Err(error) => self.notify(error, tx),
+                        },
+                        Err(error) => self.notify(format!("Preset inventory · {error}"), tx),
                     }
                     return true;
                 }
@@ -1695,7 +1770,8 @@ impl App {
                     }
                     return true;
                 }
-                if Some(id) == self.plugin_install_request || Some(id) == self.plugin_remove_request {
+                if Some(id) == self.plugin_install_request || Some(id) == self.plugin_remove_request
+                {
                     let installed = Some(id) == self.plugin_install_request;
                     if installed {
                         self.plugin_install_request = None;
@@ -1752,10 +1828,8 @@ impl App {
                                 if let Some(phase) = value.get("phase").and_then(Value::as_str) {
                                     auth.phase = phase.to_string();
                                 }
-                                auth.url = value
-                                    .get("url")
-                                    .and_then(Value::as_str)
-                                    .map(str::to_string);
+                                auth.url =
+                                    value.get("url").and_then(Value::as_str).map(str::to_string);
                                 auth.error = value
                                     .get("error")
                                     .and_then(Value::as_str)
@@ -1839,7 +1913,9 @@ impl App {
                 if Some(id) == self.init_request {
                     self.init_request = None;
                     if let Err(error) = result {
-                        self.phase = RuntimePhase::Failed { message: error.to_string() };
+                        self.phase = RuntimePhase::Failed {
+                            message: error.to_string(),
+                        };
                         tx.instant();
                         return true;
                     }
@@ -1857,7 +1933,10 @@ impl App {
                 }
                 false
             }
-            Event::Disconnected { message, stderr_tail } => {
+            Event::Disconnected {
+                message,
+                stderr_tail,
+            } => {
                 self.stderr_tail = stderr_tail;
                 self.session.status = RunStatus::Failed;
                 self.phase = RuntimePhase::Failed { message };
@@ -1911,10 +1990,19 @@ fn parse_question(value: &Value) -> Option<Question> {
     Some(Question {
         id,
         question,
-        detail: value.get("detail").and_then(Value::as_str).map(str::to_string),
-        header: value.get("header").and_then(Value::as_str).map(str::to_string),
+        detail: value
+            .get("detail")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        header: value
+            .get("header")
+            .and_then(Value::as_str)
+            .map(str::to_string),
         options,
-        multi: value.get("multiSelect").and_then(Value::as_bool).unwrap_or(false),
+        multi: value
+            .get("multiSelect")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         selected: Vec::new(),
     })
 }

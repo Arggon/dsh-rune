@@ -18,7 +18,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::launch::{self, LaunchError, ProcessEnvironment};
 use super::protocol::RpcId;
@@ -84,7 +84,10 @@ impl Bridge {
     /// # Errors
     /// [`StartError`] when [`launch::resolve`] cannot find the checkout or
     /// Node, or when the process cannot be spawned with piped stdio.
-    pub fn spawn(options: Options, wake: Box<dyn Fn() + Send + Sync>) -> Result<Bridge, StartError> {
+    pub fn spawn(
+        options: Options,
+        wake: Box<dyn Fn() + Send + Sync>,
+    ) -> Result<Bridge, StartError> {
         let spec = launch::resolve(&options, &ProcessEnvironment)?;
         let mut command = spec.command();
         let mut child = command
@@ -98,23 +101,23 @@ impl Bridge {
             })?;
 
         let stdin = child.stdin.take().ok_or(StartError::MissingPipe("stdin"))?;
-        let stdout = child.stdout.take().ok_or(StartError::MissingPipe("stdout"))?;
-        let stderr = child.stderr.take().ok_or(StartError::MissingPipe("stderr"))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or(StartError::MissingPipe("stdout"))?;
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or(StartError::MissingPipe("stderr"))?;
 
         let ignored_ids = Arc::new(Mutex::new(HashSet::new()));
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::from(wake);
-        let transport = transport::start(
-            child,
-            stdin,
-            stdout,
-            stderr,
-            wake,
-            Arc::clone(&ignored_ids),
-        )
-        .map_err(|source| StartError::Spawn {
-            program: "runtime worker threads".into(),
-            source,
-        })?;
+        let transport =
+            transport::start(child, stdin, stdout, stderr, wake, Arc::clone(&ignored_ids))
+                .map_err(|source| StartError::Spawn {
+                    program: "runtime worker threads".into(),
+                    source,
+                })?;
 
         let cwd = if options.cwd.is_absolute() {
             options.cwd.clone()
@@ -295,6 +298,13 @@ impl Bridge {
         id
     }
 
+    /// Request the agent preset roster (`presets/list`).
+    pub fn presets_list(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "presets/list", json!({}));
+        id
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {
@@ -315,7 +325,9 @@ impl Bridge {
     pub fn respond(&self, id: RpcId, result: Value) {
         let _ = self
             .writer
-            .send(WriteJob::Frame(super::protocol::response_frame(&id, result)));
+            .send(WriteJob::Frame(super::protocol::response_frame(
+                &id, result,
+            )));
     }
 
     /// Drain one queued event without blocking.
@@ -346,17 +358,21 @@ impl Bridge {
         }
         let _ = self
             .writer
-            .send(WriteJob::Frame(super::protocol::request_frame(id, "shutdown", None)));
+            .send(WriteJob::Frame(super::protocol::request_frame(
+                id, "shutdown", None,
+            )));
         let _ = self.writer.send(WriteJob::Close);
         let _ = self.shutdown.send(());
     }
 
     fn send(&self, id: u64, method: &str, params: Value) {
-        let _ = self.writer.send(WriteJob::Frame(super::protocol::request_frame(
-            id,
-            method,
-            Some(params),
-        )));
+        let _ = self
+            .writer
+            .send(WriteJob::Frame(super::protocol::request_frame(
+                id,
+                method,
+                Some(params),
+            )));
     }
 }
 

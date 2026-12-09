@@ -1,19 +1,21 @@
 //! Settings dialog pages: general, models, permissions, plugins, and runtime.
 
-use rune::{Cursor, El, col, el, row, text};
-use rune_kit::Dialog;
 use crate::app::{App, Overlay};
 use crate::model::ColorScheme;
-use crate::theme::{
-    FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme,
-};
+use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
+use rune::{Cursor, El, col, el, row, text};
+use rune_kit::Dialog;
 
 /// Mount the Settings dialog into the root layer.
 pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let app = app;
     let mut body = col().w_full().padding(16.0).gap(12.0);
-    let mut tabs = row().w_full().gap(2.0).pb(8.0).border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
+    let mut tabs = row()
+        .w_full()
+        .gap(2.0)
+        .pb(8.0)
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
     for tab in [
         crate::app::SettingsTab::General,
         crate::app::SettingsTab::Models,
@@ -43,8 +45,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.restart_runtime(tx)),
         )
         .child(
-            button(t, "Close", true, false)
-                .on_press(|app: &mut App| app.overlay = Overlay::None),
+            button(t, "Close", true, false).on_press(|app: &mut App| app.overlay = Overlay::None),
         );
     Dialog::new("settings-dialog", "Settings")
         .open(true)
@@ -58,15 +59,22 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .build(t.kit(), layer);
 }
 
-fn settings_tab_button(t: &Theme, current: crate::app::SettingsTab, tab: crate::app::SettingsTab) -> El {
+fn settings_tab_button(
+    t: &Theme,
+    current: crate::app::SettingsTab,
+    tab: crate::app::SettingsTab,
+) -> El {
     let active = current == tab;
-    el()
-        .key(format!("settings-tab-{}", tab.label()))
+    el().key(format!("settings-tab-{}", tab.label()))
         .h(26.0)
         .px(9.0)
         .center()
         .radius(5.0)
-        .fill(if active { t.selected } else { rune::Color::TRANSPARENT })
+        .fill(if active {
+            t.selected
+        } else {
+            rune::Color::TRANSPARENT
+        })
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("tab")
@@ -103,13 +111,28 @@ fn settings_general(app: &App, t: &Theme) -> El {
                     .grow(1.0),
             )
             .child(
-                button(t, if app.sidebar_open { "Hide" } else { "Show" }, false, false)
-                    .on_press(|app: &mut App| app.sidebar_open = !app.sidebar_open),
+                button(
+                    t,
+                    if app.sidebar_open { "Hide" } else { "Show" },
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App| app.sidebar_open = !app.sidebar_open),
             ),
     );
     page = page
-        .child(detail_row(t, "Workspace", &app.config.workspace.display().to_string(), true))
-        .child(detail_row(t, "Repository", &app.config.repo_root.display().to_string(), true))
+        .child(detail_row(
+            t,
+            "Workspace",
+            &app.config.workspace.display().to_string(),
+            true,
+        ))
+        .child(detail_row(
+            t,
+            "Repository",
+            &app.config.repo_root.display().to_string(),
+            true,
+        ))
         .child(detail_row(
             t,
             "Harness home",
@@ -119,7 +142,12 @@ fn settings_general(app: &App, t: &Theme) -> El {
             true,
         ));
     if let Some(files) = &app.profile_files {
-        page = page.child(detail_row(t, "Profile", &files.dir.display().to_string(), true));
+        page = page.child(detail_row(
+            t,
+            "Profile",
+            &files.dir.display().to_string(),
+            true,
+        ));
         if let Some(patch) = &files.patch {
             page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
         }
@@ -171,7 +199,12 @@ fn settings_models(app: &App, t: &Theme) -> El {
                     .gap(8.0)
                     .radius(RADIUS_MD)
                     .border(1.0, t.hairline_weak)
-                    .child(text(route.label.clone()).font(FONT_UI).color(t.text).grow(1.0))
+                    .child(
+                        text(route.label.clone())
+                            .font(FONT_UI)
+                            .color(t.text)
+                            .grow(1.0),
+                    )
                     .child(
                         text(route.provider.clone())
                             .font(FONT_CAPTION)
@@ -187,6 +220,60 @@ fn settings_models(app: &App, t: &Theme) -> El {
     } else {
         page = page.child(
             text("The composed profile is not loaded. Refresh the Plugins panel.")
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        );
+    }
+    page = page.child(
+        text("Agent presets")
+            .font(FONT_UI_MED)
+            .color(t.text)
+            .pt(6.0),
+    );
+    if let Some(presets) = &app.sdk_presets {
+        if presets.is_empty() {
+            page = page.child(
+                text("The runtime reports no presets.")
+                    .font(FONT_SMALL)
+                    .color(t.text_faint),
+            );
+        }
+        for preset in presets {
+            let label = preset.name.clone().unwrap_or_else(|| {
+                match preset.id.as_str() {
+                    "standard" => "Standard",
+                    "ptc" => "Programmatic tool calling",
+                    "minimal" => "Minimal",
+                    "cordis" => "Cordis",
+                    _ => preset.id.as_str(),
+                }
+                .to_string()
+            });
+            let mut row_el = row()
+                .key(format!("settings-preset-{}", preset.id))
+                .w_full()
+                .padding(8.0)
+                .gap(8.0)
+                .radius(RADIUS_MD)
+                .border(1.0, t.hairline_weak)
+                .child(
+                    text(label)
+                        .font(FONT_UI)
+                        .color(t.text)
+                        .grow(1.0),
+                )
+                .child(text(preset.id.clone()).font(FONT_CODE).color(t.text_faint));
+            if preset.is_default {
+                row_el = row_el.child(text("Default").font(FONT_CAPTION).color(t.success));
+            }
+            if let Some(broken) = &preset.broken {
+                row_el = row_el.child(text(broken.clone()).font(FONT_CAPTION).color(t.danger));
+            }
+            page = page.child(row_el);
+        }
+    } else {
+        page = page.child(
+            text("Loading presets…")
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         );
@@ -250,7 +337,12 @@ fn settings_plugins(app: &App, t: &Theme) -> El {
         .gap(10.0)
         .child(detail_row(t, "Enabled", &enabled.to_string(), false))
         .child(detail_row(t, "Disabled", &disabled.to_string(), false))
-        .child(detail_row(t, "Connectors", &app.connectors.len().to_string(), false));
+        .child(detail_row(
+            t,
+            "Connectors",
+            &app.connectors.len().to_string(),
+            false,
+        ));
     if let Some(files) = &app.profile_files {
         if let Some(patch) = &files.patch {
             page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
@@ -283,7 +375,12 @@ fn settings_runtime(app: &App, t: &Theme) -> El {
             app.config.effort.as_deref().unwrap_or("default"),
             false,
         ))
-        .child(detail_row(t, "Repository", &app.config.repo_root.display().to_string(), true));
+        .child(detail_row(
+            t,
+            "Repository",
+            &app.config.repo_root.display().to_string(),
+            true,
+        ));
     if let crate::app::RuntimePhase::Failed { message } = &app.phase {
         page = page.child(
             text(message.clone())
@@ -356,18 +453,25 @@ fn settings_profile(app: &App, t: &Theme) -> El {
 
 fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
     let active = current == scheme;
-    el()
-        .h(24.0)
+    el().h(24.0)
         .px(8.0)
         .center()
         .radius(6.0)
         .fill(if active { t.selected } else { t.raised })
-        .border(1.0, if active { t.hairline_strong } else { t.hairline_weak })
+        .border(
+            1.0,
+            if active {
+                t.hairline_strong
+            } else {
+                t.hairline_weak
+            },
+        )
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
         .label(scheme.label())
-        .focusable(true).press_on_return()
+        .focusable(true)
+        .press_on_return()
         .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
             app.scheme = scheme;
             tx.set_color_scheme(match scheme {
@@ -376,7 +480,11 @@ fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
                 ColorScheme::Dark => rune::ColorScheme::Dark,
             });
         })
-        .child(text(scheme.label()).font(FONT_UI).color(if active { t.text } else { t.text_tertiary }))
+        .child(text(scheme.label()).font(FONT_UI).color(if active {
+            t.text
+        } else {
+            t.text_tertiary
+        }))
 }
 
 fn detail_row(t: &Theme, label: &str, value: &str, mono: bool) -> El {
