@@ -125,7 +125,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 93 | Agent preset composition editor | Yes | Yes | Yes | A1 |
 | 94 | Subagent model controls | Yes | Yes | Yes | A2 |
 | 95 | Schedule inventory | Yes | Yes | Yes | — |
-| 96 | Schedule create with templates | Yes | Yes | Partial | A3 |
+| 96 | Schedule create with templates | Yes | Yes | Yes | A3 |
 | 97 | Schedule edit, pause, and delete | Yes | Yes | Yes | A3 |
 | 98 | Reminders and notifications | Yes | Yes | No | A3 |
 | 99 | Local change review | Yes | Yes | Yes | — |
@@ -161,6 +161,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 119 | Session lock and multi-client coordination | Yes | Yes | Partial | X2 |
 ## Row notes
 
+- Row 96 is Yes: Automation's New task opens a structured create dialog (timing discriminated controls for at/after/every/daily/weekly/cron/rrule, zone and weekday fields for clock kinds, target current-session/new-once/fresh) submitting schedule/create, and the empty catalog shows the Web task manager's eight recommendation tiles with the same new-session prefill prompts. Creation options such as an agent preset for new sessions use the Host defaults (the dialog carries no preset field).
 - Row 86 stays Partial: the Skills tab inventories Host skills with client-side search over name, description, when-to-use, source, and provider. Recorded definition decision: management has no Web/UI referent (no host enable/disable exists), so the closable content is inventory plus detail plus search; the detail body via skills/get is deferred to the Part 2 SDK slice and is the named remainder.
 - Row 102 stays Partial under a scoped-GitHub definition: Rune probes `gh auth status --hostname <host>` on a worker thread (host parsed from the git remote, failures typed Ready/Unauthenticated/Unavailable), shows the badge on the Pull requests tab, and signs in with `gh auth login --hostname <host> --web` in a terminal. Recorded decision: Rune uses the gh-subprocess path rather than mounting the experimental forge providers in the sdk profile, so GitLab and forge-bundle connections remain the named remainder and the row is not claimed as full forge parity.
 - Row 78 stays Partial (Rune-only half landed): the install dialog retains package, mode, and enabled-after-install choice on failure with the failure detail in the dialog and a Retry action (both the SDK bridge and the CLI fallback fold errors through fail_plugin_change), and removal needs a two-step confirmation. The remainder needs plugin-manager host protocol work: spec checking, install progress, cancellation, pending-build approval, and recovery of unconfirmed installs. The CLI fallback also cannot honor an install-disabled choice.
