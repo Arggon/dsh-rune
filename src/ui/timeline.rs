@@ -216,7 +216,7 @@ fn compaction_card(app: &App, t: &Theme, compaction_id: &str, status: &str, summ
 
 fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
     match item {
-        Item::User { id, text: prompt } => user_bubble(t, id, prompt),
+        Item::User { id, text: prompt } => user_bubble(app, t, id, prompt),
         Item::Assistant {
             id,
             text: prose,
@@ -255,17 +255,51 @@ fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
     }
 }
 
-fn user_bubble(t: &Theme, id: &str, prompt: &str) -> El {
-    row().key(format!("user-{id}")).w_full().justify_end().child(
-        col()
-            .max_w(BUBBLE_MAX_W)
-            .fill(t.bubble)
-            .radius(RADIUS_XL)
-            .padding(12.0)
-            .child(text(prompt.to_string()).font(crate::theme::FONT_BUBBLE).color(t.text).wrap()),
-    )
+fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str) -> El {
+    let mut known = app.recent_reference_paths();
+    for file in &app.files {
+        if !file.dir && !known.iter().any(|path| path == &file.relative) {
+            known.push(file.relative.clone());
+        }
+    }
+    let segments = crate::model::references::reference_segments(prompt, &known);
+    let bubble = col().max_w(BUBBLE_MAX_W).fill(t.bubble).radius(RADIUS_XL).padding(12.0);
+    if segments.len() == 1 {
+        return row().key(format!("user-{id}")).w_full().justify_end().child(bubble.child(text(prompt.to_string()).font(crate::theme::FONT_BUBBLE).color(t.text).wrap()));
+    }
+    let mut body = bubble;
+    for segment in &segments {
+        match segment {
+            crate::model::references::Segment::Text(body_text) => {
+                body = body.child(text(body_text.clone()).font(crate::theme::FONT_BUBBLE).color(t.text).wrap());
+            }
+            crate::model::references::Segment::Reference(path) => {
+                let owned = path.clone();
+                body = body.child(
+                    el()
+                        .key(format!("user-reference-{path}"))
+                        .h(24.0)
+                        .px(7.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(t.selected)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label(format!("Open {path}"))
+                        .focusable(true)
+                        .press_on_return()
+                        .on_press(move |app: &mut App| {
+                            app.inspector_open = true;
+                            app.open_file(&owned);
+                        })
+                        .child(text(format!("@{path}")).font(FONT_SMALL).color(t.accent_text)),
+                );
+            }
+        }
+    }
+    row().key(format!("user-{id}")).w_full().justify_end().child(body)
 }
-
 #[allow(clippy::too_many_arguments)]
 fn assistant_block(
     app: &App,

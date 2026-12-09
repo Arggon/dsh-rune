@@ -5,6 +5,7 @@ pub mod deliverables;
 pub mod events;
 pub mod fixtures;
 pub mod provisional;
+pub mod references;
 pub mod session;
 pub mod workflow;
 

@@ -125,6 +125,7 @@ fn reference_menu(app: &App, t: &Theme) -> Option<El> {
     let mut menu = col().w_full().gap(1.0);
     for file in matches {
         let relative = file.relative.clone();
+        let preview_path = file.relative.clone();
         let label = format!("@{}", file.relative);
         menu = menu.child(
             row()
@@ -148,6 +149,26 @@ fn reference_menu(app: &App, t: &Theme) -> Option<El> {
                     text(format!("{} B", file.bytes))
                         .font(FONT_CAPTION)
                         .color(t.text_faint),
+                )
+                .child(el().grow(1.0))
+                .child(
+                    el()
+                        .key(format!("reference-preview-{}", file.relative))
+                        .h(22.0)
+                        .px(7.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label(format!("Preview {}", file.relative))
+                        .focusable(true)
+                        .press_on_return()
+                        .on_press(move |app: &mut App| {
+                            app.inspector_open = true;
+                            app.open_file(&preview_path);
+                        })
+                        .child(text("Preview").font(FONT_CAPTION).color(t.accent_text)),
                 ),
         );
     }

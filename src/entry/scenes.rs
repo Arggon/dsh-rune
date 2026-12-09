@@ -49,6 +49,15 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::PlanPreview { title: "Ship the watchdog".into(), markdown: "# Ship the watchdog\n\n1. Add the silence timer.\n2. Reconnect with backoff.\n3. Cover it with a regression test.".into() };
             app.phase = RuntimePhase::Idle;
         }),
+        ("references", |app| {
+            app.session = fixtures::chat();
+            app.files = fixtures::panel_files();
+            if let Some(turn) = app.session.turns.last_mut() {
+                turn.items.push(crate::model::Item::User { id: "user-ref".into(), text: "Please check @apps/rune/src/ui/timeline.rs against @apps/rune/src/app.rs".into() });
+            }
+            app.draft = rune::TextEdit::new("@");
+            app.phase = RuntimePhase::Idle;
+        }),
         ("compaction", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.last_mut() {

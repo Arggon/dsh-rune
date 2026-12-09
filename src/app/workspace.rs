@@ -482,7 +482,33 @@ impl App {
         tx.focus("composer", true);
     }
 
+    /// Session-attributed paths in recency order: the selected file, then each
+    /// turn's changed and presented files newest first, then reviewed files.
+    pub fn recent_reference_paths(&self) -> Vec<String> {
+        let mut paths: Vec<String> = Vec::new();
+        let mut push = |path: &str| {
+            if !path.is_empty() && !paths.iter().any(|seen| seen == path) {
+                paths.push(path.to_string());
+            }
+        };
+        if let Some(selected) = &self.selected_file {
+            push(selected);
+        }
+        for turn in self.session.turns.iter().rev() {
+            for path in turn.presented_files.iter().chain(turn.changed_files.iter()) {
+                push(path);
+            }
+        }
+        for file in &self.session.review.files {
+            push(&file.path);
+        }
+        paths
+    }
+
     /// Files matching the active `@` reference prefix.
+    ///
+    /// A bare `@` lists session-attributed recent paths first; a typed prefix
+    /// ranks attributed paths, then name matches, then path substring matches.
     pub fn matching_files(&self) -> Vec<&crate::workspace_files::FileEntry> {
         let Some(token) = self.draft.text.split_whitespace().last() else {
             return Vec::new();
@@ -490,19 +516,22 @@ impl App {
         let Some(prefix) = token.strip_prefix('@') else {
             return Vec::new();
         };
-        if prefix.is_empty() {
-            return Vec::new();
-        }
-        let prefix = prefix.to_lowercase();
-        self.files
+        let recent = self.recent_reference_paths();
+        let rank = |relative: &str| recent.iter().position(|path| path == relative).unwrap_or(usize::MAX);
+        let lowered = prefix.to_lowercase();
+        let mut matches: Vec<&crate::workspace_files::FileEntry> = self
+            .files
             .iter()
             .filter(|file| !file.dir)
             .filter(|file| {
-                file.relative.to_lowercase().contains(&prefix)
-                    || file.name.to_lowercase().starts_with(&prefix)
+                prefix.is_empty()
+                    || file.relative.to_lowercase().contains(&lowered)
+                    || file.name.to_lowercase().starts_with(&lowered)
             })
-            .take(6)
-            .collect()
+            .collect();
+        matches.sort_by_key(|file| (rank(&file.relative), !file.name.to_lowercase().starts_with(&lowered)));
+        matches.truncate(8);
+        matches
     }
 
     /// Replace the active `@` token with a workspace-relative path.

@@ -119,6 +119,21 @@ mod tests {
     }
 
     #[test]
+    fn bare_at_lists_recent_reference_paths_first() {
+        let mut app = App {
+            files: vec![
+                crate::workspace_files::FileEntry { name: "a.rs".into(), relative: "src/a.rs".into(), dir: false, depth: 0, bytes: 1 },
+                crate::workspace_files::FileEntry { name: "b.rs".into(), relative: "src/b.rs".into(), dir: false, depth: 0, bytes: 1 },
+            ],
+            ..App::default()
+        };
+        app.session.turn_mut(1, 100).changed_files = vec!["src/b.rs".into()];
+        app.draft = rune::TextEdit::new("@");
+        let paths: Vec<&str> = app.matching_files().iter().map(|file| file.relative.as_str()).collect();
+        assert_eq!(paths, ["src/b.rs", "src/a.rs"]);
+    }
+
+    #[test]
     fn open_extensions_sets_view_and_tab_together() {
         let mut app = App::default();
         for tab in [
