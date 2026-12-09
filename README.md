@@ -82,9 +82,9 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Runtime settings with update check and diagnostics](docs/runtime.png) |
 
-| Plugin recommendation | Markdown and code |
+| Plugin recommendation | Markdown, code, and copy |
 | --- | --- |
-| ![Action card recommending a plugin](docs/action-card.png) | ![Markdown table and highlighted code](docs/markdown.png) |
+| ![Action card recommending a plugin](docs/action-card.png) | ![Markdown table, highlighted code, and Copy code](docs/markdown.png) |
 
 | About DSH Rune |
 | --- |
@@ -185,6 +185,7 @@ This is a community client, not an official DeepSeek product. See
   text previews through pdftotext or LibreOffice and images through Rune's image cache),
   timeline reports and goals, the session event log, and an environment card with git facts,
   subagents, team tasks, and background jobs.
+- **Copy.** Replies and each fenced code block have their own Copy action.
 - **Drafts.** Unsent composer text is saved per session and restored after switching,
   opening another window, or restarting.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,

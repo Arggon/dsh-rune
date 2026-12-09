@@ -79,9 +79,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![带更新检查与诊断的 Runtime 设置](docs/runtime.png) |
 
-| 插件推荐 | Markdown 与代码 |
+| 插件推荐 | Markdown、代码与复制 |
 | --- | --- |
-| ![推荐插件的 action card](docs/action-card.png) | ![Markdown 表格与高亮代码](docs/markdown.png) |
+| ![推荐插件的 action card](docs/action-card.png) | ![Markdown 表格、高亮代码与 Copy code](docs/markdown.png) |
 
 | 关于 DSH Rune |
 | --- |
@@ -167,6 +167,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   pdftotext 或 LibreOffice 生成的 PDF/Office/HTML 文本预览，以及由 Rune 图片缓存渲染的
   图片预览）、时间线报告与
   目标、会话事件日志，以及包含 Git 信息、子代理、团队任务和后台作业的环境卡片。
+- **复制。** 回复与每个围栏代码块都有独立 Copy 操作。
 - **草稿。** 未发送的输入按会话保存，在切换会话、打开另一个窗口或重启后恢复。
 - **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
   Compact、Permission、Attach image、Attach file 与 Settings。Goal 与 Permission 会预填

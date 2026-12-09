@@ -222,7 +222,7 @@ fn assistant_block(
             el()
                 .key(format!("{key}-md"))
                 .w_full()
-                .child(Markdown::new(display_prose.clone()).selectable(true).wrap_anywhere(true).build(t.kit())),
+                .child(code_copy_frames(display_prose.clone(), t)),
         );
         let copy = display_prose.clone();
         block = block.child(
@@ -268,6 +268,47 @@ fn assistant_block(
     block
 }
 
+
+
+/// Markdown with a Copy action above every fenced code block.
+fn code_copy_frames(prose: String, t: &Theme) -> El {
+    let faint = t.text_faint;
+    let hover = t.hover;
+    Markdown::new(prose)
+        .selectable(true)
+        .wrap_anywhere(true)
+        .code_frame(move |card, frame| {
+            let source = frame.source.to_string();
+            col()
+                .w_full()
+                .child(
+                    row()
+                        .w_full()
+                        .justify_end()
+                        .child(
+                            el()
+                                .key(format!("copy-code-{}", frame.index))
+                                .h(20.0)
+                                .px(6.0)
+                                .center()
+                                .radius(4.0)
+                                .hover(hover)
+                                .cursor(Cursor::Pointer)
+                                .role("button")
+                                .label("Copy code")
+                                .focusable(true)
+                                .press_on_return()
+                                .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                                    tx.copy(source.clone());
+                                    app.notify("Copied code", tx);
+                                })
+                                .child(text("Copy code").font(FONT_CAPTION).color(faint)),
+                        ),
+                )
+                .child(card)
+        })
+        .build(t.kit())
+}
 
 fn action_card(
     t: &Theme,
