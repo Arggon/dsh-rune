@@ -8,6 +8,10 @@
         port: 0
     - id: settings-controller
       name: '@deepseek-ai/dsh-api-settings-controller'
+    - id: message-feedback
+      name: '@deepseek-ai/dsh-message-feedback'
+      config:
+        maxNoteBytes: 8192
 - id: agent-preset-registry
   disabled: false
   config:

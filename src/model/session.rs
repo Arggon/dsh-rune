@@ -113,6 +113,8 @@ pub enum Item {
     },
     /// One committed assistant message (one step).
     Assistant {
+        /// Durable message id.
+        id: String,
         /// Visible prose.
         text: String,
         /// Reasoning content, when the route returned any.

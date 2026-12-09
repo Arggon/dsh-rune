@@ -123,8 +123,14 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 session.usage.total = Some(session.usage.input + session.usage.output);
             }
             let interrupted = data.get("interrupted").and_then(Value::as_bool).unwrap_or(false);
+            let id = message
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
             let entry = session.turn_mut(turn, at);
             entry.items.push(Item::Assistant {
+                id,
                 text,
                 reasoning,
                 interrupted,

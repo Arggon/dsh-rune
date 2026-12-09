@@ -13,6 +13,7 @@ fn line(text: impl Into<String>) -> Item {
 
 fn assistant(text: impl Into<String>, reasoning: Option<&str>, at_ms: u64) -> Item {
     Item::Assistant {
+        id: format!("assistant-{at_ms}"),
         text: text.into(),
         reasoning: reasoning.map(str::to_string),
         interrupted: false,

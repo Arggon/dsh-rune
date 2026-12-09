@@ -551,6 +551,8 @@ pub struct App {
     pub account_notifications: Vec<crate::host_state::AccountNotification>,
     /// Slash commands for the current session.
     pub commands: Vec<crate::host_state::CommandInfo>,
+    /// Message feedback for the current session.
+    pub feedback: BTreeMap<String, crate::host_state::FeedbackItem>,
     plugins_request: Option<u64>,
     connectors_request: Option<u64>,
     bundles_request: Option<u64>,
@@ -576,6 +578,8 @@ pub struct App {
     account_notifications_request: Option<u64>,
     commands_request: Option<u64>,
     commands_session: Option<String>,
+    feedback_list_request: Option<u64>,
+    feedback_action_request: Option<u64>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.
@@ -688,6 +692,7 @@ impl Default for App {
             account_busy: false,
             account_notifications: Vec::new(),
             commands: Vec::new(),
+            feedback: BTreeMap::new(),
             plugins_request: None,
             connectors_request: None,
             bundles_request: None,
@@ -713,6 +718,8 @@ impl Default for App {
             account_notifications_request: None,
             commands_request: None,
             commands_session: None,
+            feedback_list_request: None,
+            feedback_action_request: None,
             connector_auth: None,
             profile_draft: TextEdit::new(""),
             profile_error: None,
@@ -752,9 +759,15 @@ impl App {
             RunStatus::Starting
         };
         self.draft = TextEdit::new("");
+        self.feedback.clear();
+        self.feedback_list_request = None;
+        self.feedback_action_request = None;
         self.overlay = Overlay::None;
         self.awaiting_turn = false;
         self.needs_resume = false;
+        self.feedback.clear();
+        self.feedback_list_request = None;
+        self.feedback_action_request = None;
         self.pending_cwd = None;
         self.pending_prompt = None;
         self.session_tab = SessionTab::Chat;
@@ -1480,6 +1493,35 @@ impl App {
             .collect()
     }
 
+    /// Refresh feedback for the current session.
+    pub fn request_feedback(&mut self) {
+        if self.feedback_list_request.is_some() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.feedback_list_request = Some(bridge.feedback_list(&self.session.id));
+        }
+    }
+
+    /// Rate one assistant message, or remove the rating when it is already active.
+    pub fn rate_message(&mut self, message_id: &str, rating: &str, tx: &mut Tx) {
+        let Some(bridge) = &self.bridge else {
+            self.notify("Feedback needs a live runtime", tx);
+            return;
+        };
+        let existing = self.feedback.get(message_id);
+        self.feedback_action_request = Some(if existing.is_some_and(|item| item.rating == rating) {
+            bridge.feedback_delete(&self.session.id, message_id, &existing.unwrap().version)
+        } else {
+            bridge.feedback_put(
+                &self.session.id,
+                message_id,
+                rating,
+                existing.map(|item| item.version.as_str()),
+            )
+        });
+    }
+
     /// Apply a provider route and restart the runtime so new sessions use it.
     pub fn apply_route(
         &mut self,
@@ -1885,9 +1927,13 @@ impl App {
                     self.terminal = None;
                     self.terminal_screen = None;
                     self.terminal_error = None;
+                    self.feedback.clear();
+                    self.feedback_list_request = None;
+                    self.feedback_action_request = None;
                     tx.scroll_to_bottom("transcript");
                     tx.focus("composer", true);
                     changed = true;
+                    self.request_feedback();
                     if self.inspector_open {
                         self.refresh_inspector();
                     }
@@ -2061,6 +2107,9 @@ impl App {
                 let changed = crate::model::events::apply_event(&mut self.session, &event);
                 if changed {
                     tx.scroll_to_bottom("transcript");
+                }
+                if event.get("type").and_then(Value::as_str) == Some("assistant/message") {
+                    self.request_feedback();
                 }
                 changed
             }
@@ -2578,6 +2627,34 @@ impl App {
                         Err(error) => {
                             self.notify(format!("Commands · {error}"), tx);
                         }
+                    }
+                    return true;
+                }
+                if Some(id) == self.feedback_list_request {
+                    self.feedback_list_request = None;
+                    if let Ok(value) = &result {
+                        self.feedback.clear();
+                        for item in crate::host_state::parse_feedback_list(value) {
+                            self.feedback.insert(item.message_id.clone(), item);
+                        }
+                    }
+                    return true;
+                }
+                if Some(id) == self.feedback_action_request {
+                    self.feedback_action_request = None;
+                    match result {
+                        Ok(value) => {
+                            if let Some(item) = crate::host_state::parse_feedback_item(&value) {
+                                self.feedback.insert(item.message_id.clone(), item);
+                            } else if let Some(message_id) =
+                                value.get("messageId").and_then(Value::as_str)
+                            {
+                                self.feedback.remove(message_id);
+                            } else {
+                                self.request_feedback();
+                            }
+                        }
+                        Err(error) => self.notify(format!("Feedback · {error}"), tx),
                     }
                     return true;
                 }

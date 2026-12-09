@@ -464,6 +464,46 @@ impl Bridge {
         id
     }
 
+    /// Read message feedback for one session.
+    pub fn feedback_list(&self, session_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "feedback/list", json!({ "sessionId": session_id }));
+        id
+    }
+
+    /// Rate one assistant message.
+    pub fn feedback_put(
+        &self,
+        session_id: &str,
+        message_id: &str,
+        rating: &str,
+        version: Option<&str>,
+    ) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "feedback/put",
+            json!({
+                "sessionId": session_id,
+                "messageId": message_id,
+                "rating": rating,
+                "ifVersion": version
+            }),
+        );
+        id
+    }
+
+    /// Remove one message rating.
+    pub fn feedback_delete(&self, session_id: &str, message_id: &str, version: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "feedback/delete",
+            json!({ "sessionId": session_id, "messageId": message_id, "ifVersion": version }),
+        );
+        id
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {

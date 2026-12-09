@@ -161,6 +161,17 @@ pub struct CommandInfo {
     pub hint: Option<String>,
 }
 
+/// One message-feedback item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FeedbackItem {
+    /// Message identity.
+    pub message_id: String,
+    /// `positive` or `negative`.
+    pub rating: String,
+    /// Compare-and-set token.
+    pub version: String,
+}
+
 /// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     let rows = value
@@ -499,6 +510,26 @@ pub fn parse_commands(value: &Value) -> Vec<CommandInfo> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Parse a `feedback/list` result.
+pub fn parse_feedback_list(value: &Value) -> Vec<FeedbackItem> {
+    value
+        .get("value")
+        .and_then(|value| value.get("items"))
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().filter_map(parse_feedback_item).collect())
+        .unwrap_or_default()
+}
+
+/// Parse a `feedback/put` result.
+pub fn parse_feedback_item(value: &Value) -> Option<FeedbackItem> {
+    let item = value.get("value").unwrap_or(value);
+    Some(FeedbackItem {
+        message_id: item.get("messageId")?.as_str()?.to_string(),
+        rating: item.get("rating")?.as_str()?.to_string(),
+        version: item.get("version")?.as_str()?.to_string(),
+    })
 }
 
 #[cfg(test)]

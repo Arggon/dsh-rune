@@ -82,13 +82,14 @@ fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
     match item {
         Item::User { id, text: prompt } => user_bubble(t, id, prompt),
         Item::Assistant {
+            id,
             text: prose,
             reasoning,
             at_ms,
             interrupted,
         } => {
             let key = format!("assistant-{}-{at_ms}", turn.index);
-            assistant_block(app, t, &key, turn, prose, reasoning.as_deref(), *interrupted)
+            assistant_block(app, t, &key, id, turn, prose, reasoning.as_deref(), *interrupted)
         }
         Item::Tool {
             call_id,
@@ -131,6 +132,7 @@ fn assistant_block(
     app: &App,
     t: &Theme,
     key: &str,
+    message_id: &str,
     turn: &Turn,
     prose: &str,
     reasoning: Option<&str>,
@@ -163,6 +165,9 @@ fn assistant_block(
             row()
                 .w_full()
                 .justify_end()
+                .gap(4.0)
+                .child(feedback_button(app, t, key, message_id, "positive"))
+                .child(feedback_button(app, t, key, message_id, "negative"))
                 .child(
                     rune::el()
                         .key(format!("{key}-copy"))
@@ -193,6 +198,40 @@ fn assistant_block(
         );
     }
     block
+}
+
+fn feedback_button(app: &App, t: &Theme, key: &str, message_id: &str, rating: &str) -> El {
+    let active = app
+        .feedback
+        .get(message_id)
+        .is_some_and(|item| item.rating == rating);
+    let label = if rating == "positive" {
+        "Helpful"
+    } else {
+        "Not helpful"
+    };
+    let id = message_id.to_string();
+    let rating = rating.to_string();
+    rune::el()
+        .key(format!("{key}-feedback-{rating}"))
+        .h(22.0)
+        .px(7.0)
+        .center()
+        .radius(4.0)
+        .fill(if active { t.selected } else { t.hover })
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .press_on_return()
+        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+            app.rate_message(&id, &rating, tx);
+        })
+        .child(
+            text(label)
+                .font(FONT_CAPTION)
+                .color(if active { t.text } else { t.text_faint }),
+        )
 }
 
 fn thought_row(t: &Theme, key: &str, turn: &Turn, open: bool) -> El {

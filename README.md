@@ -70,7 +70,8 @@ This is a community client, not an official DeepSeek product. See
   The rail supports search, pinning, local archive, unread marks, renaming, and a right-click menu.
 - **Live turns.** Prompt, queued input, step activity, tool calls and results, reasoning,
   token usage, retries, compactions, commands, subagent notices, and turn-end failures.
-  Completed replies expose a Copy action for plain-text transcript reuse.
+  Completed replies expose Copy and Helpful / Not helpful actions; ratings are stored in the
+  shared session log through the message-feedback service.
 - **Approvals and questions.** `approval/request` renders one-operation Allow/Reject; the
   `ask_user_question` tool renders structured options. Unanswered dialogs fail closed.
 - **Model routes.** `deepseek-flash` and `deepseek-v4-pro` are offered; changing the route
