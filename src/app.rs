@@ -299,6 +299,11 @@ pub enum Overlay {
     About,
     /// Confirm quitting while work is active.
     ConfirmQuit,
+    /// Set one credential reference.
+    Credential {
+        /// Reference name.
+        reference: String,
+    },
     /// Edit one queued prompt.
     EditQueued {
         /// Queued message identity.
@@ -505,6 +510,13 @@ pub struct App {
     pub updates_busy: bool,
     /// Registry check failure.
     pub updates_error: Option<String>,
+    /// Credential statuses by reference.
+    pub credential_info: Option<BTreeMap<String, crate::host_state::CredentialStatus>>,
+    /// Credential value draft.
+    pub credential_value: TextEdit,
+    credential_target: Option<String>,
+    credential_describe_request: Option<u64>,
+    credential_write_request: Option<u64>,
     updates_rx: Option<mpsc::Receiver<BTreeMap<String, String>>>,
     /// Human-readable panel read failure.
     pub panel_error: Option<String>,
@@ -733,6 +745,11 @@ impl Default for App {
             plugin_updates: None,
             updates_busy: false,
             updates_error: None,
+            credential_info: None,
+            credential_value: TextEdit::new(""),
+            credential_target: None,
+            credential_describe_request: None,
+            credential_write_request: None,
             updates_rx: None,
             panel_error: None,
             panel_busy: false,
@@ -1560,6 +1577,59 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         if let Some(bridge) = &self.bridge {
             self.settings_describe_request = Some(bridge.settings_describe());
             self.settings_error = None;
+        }
+    }
+
+    /// Load credential presence for the references declared by the settings schemas.
+    pub fn request_credentials(&mut self) {
+        if !self.phase.is_ready() || self.credential_describe_request.is_some() {
+            return;
+        }
+        let refs = self
+            .settings_namespaces
+            .as_deref()
+            .map(crate::settings_form::credential_refs)
+            .unwrap_or_default();
+        if refs.is_empty() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.credential_describe_request = Some(bridge.credentials_describe(&refs));
+        }
+    }
+
+    /// Open the write-only credential editor.
+    pub fn open_credential(&mut self, reference: &str, tx: &mut Tx) {
+        self.credential_value = TextEdit::new("");
+        self.credential_target = Some(reference.to_string());
+        self.overlay = Overlay::Credential {
+            reference: reference.to_string(),
+        };
+        tx.focus("credential-value", true);
+    }
+
+    /// Store the credential draft.
+    pub fn save_credential(&mut self, tx: &mut Tx) {
+        let Some(reference) = self.credential_target.clone() else {
+            return;
+        };
+        let value = self.credential_value.text.trim().to_string();
+        if value.is_empty() {
+            self.notify("Enter a credential value", tx);
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.credential_write_request = Some(bridge.credential_set(&reference, &value));
+            self.overlay = Overlay::None;
+            self.notify(format!("Saved {reference}"), tx);
+        }
+    }
+
+    /// Remove one credential reference.
+    pub fn remove_credential(&mut self, reference: &str, tx: &mut Tx) {
+        if let Some(bridge) = &self.bridge {
+            self.credential_write_request = Some(bridge.credential_unset(reference));
+            self.notify(format!("Removed {reference}"), tx);
         }
     }
 
@@ -3034,6 +3104,23 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                     }
                     return true;
                 }
+                if Some(id) == self.credential_describe_request {
+                    self.credential_describe_request = None;
+                    if let Ok(value) = result {
+                        self.credential_info = Some(crate::host_state::parse_credentials(&value));
+                    }
+                    return true;
+                }
+                if Some(id) == self.credential_write_request {
+                    self.credential_write_request = None;
+                    if let Err(error) = result {
+                        self.notify(format!("Credential · {error}"), tx);
+                    } else {
+                        self.credential_describe_request = None;
+                        self.request_credentials();
+                    }
+                    return true;
+                }
                 if Some(id) == self.settings_describe_request {
                     self.settings_describe_request = None;
                     match result {
@@ -3043,6 +3130,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                                 self.settings_selected = 0;
                                 self.seed_settings_edits();
                                 self.settings_error = None;
+                                self.request_credentials();
                             }
                             Err(error) => self.settings_error = Some(error),
                         },

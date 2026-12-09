@@ -240,6 +240,15 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.settings_namespaces = Some(fixtures::settings_namespaces());
             app.settings_tab = crate::app::SettingsTab::Config;
             app.select_settings(0);
+            app.credential_info = Some(std::collections::BTreeMap::from([(
+                "DEEPSEEK_API_KEY".into(),
+                crate::host_state::CredentialStatus {
+                    configured: true,
+                    writable: true,
+                    source: Some("file".into()),
+                    masked: Some("sk-…9f2a".into()),
+                },
+            )]));
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;
         }),

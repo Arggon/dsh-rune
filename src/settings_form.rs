@@ -278,6 +278,39 @@ pub fn set_op(field: &SettingsField, text: &str) -> Result<Option<Value>, String
     Ok(Some(Value::Object(op)))
 }
 
+
+/// Collect credential references declared by the settings schemas.
+///
+/// A `credential-ref` schema node names the environment-like key its value
+/// resolves from; the default is the reference a configuration surface
+/// should offer to write.
+pub fn credential_refs(namespaces: &[SettingsNamespace]) -> Vec<String> {
+    let mut refs = std::collections::BTreeSet::new();
+    for namespace in namespaces {
+        let Some(schema_refs) = namespace.schema.get("refs").and_then(Value::as_object) else {
+            continue;
+        };
+        for node in schema_refs.values() {
+            if node
+                .get("meta")
+                .and_then(|meta| meta.get("role"))
+                .and_then(Value::as_str)
+                != Some("credential-ref")
+            {
+                continue;
+            }
+            if let Some(reference) = node
+                .get("meta")
+                .and_then(|meta| meta.get("default"))
+                .and_then(Value::as_str)
+            {
+                refs.insert(reference.to_string());
+            }
+        }
+    }
+    refs.into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,6 +367,18 @@ mod tests {
         assert_eq!(op["path"], json!(["limit"]));
         assert_eq!(op["value"].as_f64(), Some(7.0));
         assert!(set_op(limit, "nope").is_err());
+    }
+
+    #[test]
+    fn collects_credential_references() {
+        let namespaces = parse_describe(&json!({"namespaces": [{
+            "ns": "web", "revision": 0, "value": {},
+            "schema": {"refs": {
+                "1": {"type": "string", "meta": {"role": "credential-ref", "default": "DEEPSEEK_API_KEY"}},
+                "2": {"type": "string", "meta": {}}
+            }}
+        }]})).unwrap();
+        assert_eq!(credential_refs(&namespaces), ["DEEPSEEK_API_KEY"]);
     }
 
     #[test]

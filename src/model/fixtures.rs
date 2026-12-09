@@ -739,6 +739,10 @@ pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
                                 "meta": {"role": "secret", "description": "Provider key"}
                             }
                         }
+                    },
+                    "9": {
+                        "type": "string",
+                        "meta": {"role": "credential-ref", "default": "DEEPSEEK_API_KEY"}
                     }
                 }
             }),

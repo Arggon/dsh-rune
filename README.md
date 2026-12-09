@@ -78,6 +78,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![About panel with version and runtime paths](docs/about.png) |
 
+| API keys |
+| --- |
+| ![Config page listing API-key presence and masked values](docs/credentials.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -138,8 +142,8 @@ This is a community client, not an official DeepSeek product. See
 - **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile
   pages cover appearance, paths, active route, the read-only agent preset roster from
   `presets/list`, policy state, plugin counts, generated configuration forms, account status
-  and balances, browser sign-in, local sign-out, account notifications, and launch
-  diagnostics. Desktop notifications for approvals and failed turns can be toggled, and
+  and balances, browser sign-in, local sign-out, account notifications, declared API-key
+  credentials with masked presence, and launch diagnostics. Desktop notifications for approvals and failed turns can be toggled, and
   General can browse for a workspace directory or open it in the desktop file manager.
 - **Skills.** The Host skill registry is listed with name, routing description, source,
   provider, and model/user invocation flags. Discovery follows the active workspace.

@@ -38,6 +38,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::AttachFile => attach_file(app, t, layer),
         Overlay::About => about(app, t, layer),
         Overlay::ConfirmQuit => confirm_quit(t, layer),
+        Overlay::Credential { reference } => credential(app, t, layer, reference),
         Overlay::EditQueued { item } => edit_queued(app, t, item, layer),
     }
 }
@@ -283,6 +284,54 @@ fn confirm_quit(t: &Theme, layer: &mut Vec<El>) {
         .open(true)
         .modal(true)
         .width(440.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+
+fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &str) {
+    let input = rune::text_input(&app.credential_value, FONT_CODE)
+        .key("credential-value")
+        .w_full()
+        .h(36.0)
+        .secure()
+        .label(reference);
+    let body = col()
+        .w_full()
+        .padding(20.0)
+        .gap(8.0)
+        .child(
+            text(format!("Value for {reference}"))
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        )
+        .child(input)
+        .child(
+            text("The value is sent to the Host once and never read back.")
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, "Save", true, false)
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.save_credential(tx)),
+        );
+    Dialog::new("credential-dialog", &format!("Set {reference}"))
+        .open(true)
+        .modal(true)
+        .width(480.0)
         .fit()
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)

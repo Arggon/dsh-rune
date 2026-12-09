@@ -473,6 +473,67 @@ fn settings_config(app: &App, t: &Theme) -> El {
                 .color(t.text_faint),
         );
     }
+    let refs = crate::settings_form::credential_refs(rows);
+    if !refs.is_empty() {
+        page = page.child(
+            text("API keys")
+                .font(FONT_UI_MED)
+                .color(t.text),
+        );
+        for reference in refs {
+            let status = app
+                .credential_info
+                .as_ref()
+                .and_then(|info| info.get(&reference));
+            let configured = status.is_some_and(|status| status.configured);
+            let mut line = row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(
+                    text(reference.clone())
+                        .font(FONT_CODE)
+                        .color(t.text_secondary)
+                        .grow(1.0),
+                )
+                .child(
+                    text(match status {
+                        Some(status) if status.configured => status
+                            .masked
+                            .clone()
+                            .unwrap_or_else(|| "Configured".into()),
+                        Some(_) => "Not set".into(),
+                        None => "Unknown".into(),
+                    })
+                    .font(FONT_CAPTION)
+                    .color(if configured { t.success } else { t.text_faint }),
+                )
+                .child(
+                    button(t, if configured { "Replace" } else { "Set" }, false, false)
+                        .on_press_tx({
+                            let reference = reference.clone();
+                            move |app: &mut App, tx: &mut rune::Tx| {
+                                app.open_credential(&reference, tx);
+                            }
+                        }),
+                );
+            if configured {
+                let reference = reference.clone();
+                line = line.child(
+                    button(t, "Remove", false, false)
+                        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                            app.remove_credential(&reference, tx);
+                        }),
+                );
+            }
+            page = page.child(line);
+        }
+        page = page.child(
+            text("Values are write-only; the Host reports only presence and a masked preview.")
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
+    }
     let index = app.settings_selected.min(rows.len() - 1);
     let namespace = &rows[index];
     let count = rows.len();

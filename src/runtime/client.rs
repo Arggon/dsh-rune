@@ -375,6 +375,31 @@ impl Bridge {
         id
     }
 
+    /// Describe credential references.
+    pub fn credentials_describe(&self, refs: &[String]) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "credentials/describe", json!({ "refs": refs }));
+        id
+    }
+
+    /// Store one credential value.
+    pub fn credential_set(&self, reference: &str, value: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "credentials/set",
+            json!({ "ref": reference, "value": value }),
+        );
+        id
+    }
+
+    /// Remove one credential value.
+    pub fn credential_unset(&self, reference: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "credentials/unset", json!({ "ref": reference }));
+        id
+    }
+
     /// Request the Host schedule catalog.
     pub fn schedule_catalog(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

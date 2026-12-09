@@ -1,5 +1,7 @@
 //! Host-management records returned by the SDK `plugins/*` and `connectors/*` methods.
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 /// One live loader entry returned by `plugins/list`.
@@ -189,6 +191,19 @@ pub struct SkillInfo {
     pub model_invocable: bool,
     /// Whether user-facing catalogs include it.
     pub user_invocable: bool,
+}
+
+/// One credential reference's presence and write status.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CredentialStatus {
+    /// Whether the reference currently resolves.
+    pub configured: bool,
+    /// Whether the provider can write it.
+    pub writable: bool,
+    /// Supplying layer, when configured.
+    pub source: Option<String>,
+    /// Provider-masked preview.
+    pub masked: Option<String>,
 }
 
 /// Parse the `plugins/list` result.
@@ -589,6 +604,41 @@ pub fn parse_skills(value: &Value) -> Vec<SkillInfo> {
                             .and_then(Value::as_bool)
                             .unwrap_or(false),
                     })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Parse a `credentials/describe` result.
+pub fn parse_credentials(value: &Value) -> BTreeMap<String, CredentialStatus> {
+    value
+        .get("credentials")
+        .and_then(Value::as_object)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|(reference, row)| {
+                    Some((
+                        reference.clone(),
+                        CredentialStatus {
+                            configured: row
+                                .get("configured")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false),
+                            writable: row
+                                .get("writable")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false),
+                            source: row
+                                .get("source")
+                                .and_then(Value::as_str)
+                                .map(str::to_string),
+                            masked: row
+                                .get("masked")
+                                .and_then(Value::as_str)
+                                .map(str::to_string),
+                        },
+                    ))
                 })
                 .collect()
         })
