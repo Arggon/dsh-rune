@@ -123,6 +123,47 @@ pub fn parse_official_catalog(value: &Value) -> Result<Vec<OfficialConnector>, S
     Ok(connectors)
 }
 
+/// One loaded skill from §skills/get§: inventory fields plus the body text.
+/// The resource base and instruction path never cross the wire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillDetail {
+    /// Kebab-case identifier.
+    pub name: String,
+    /// Routing description.
+    pub description: String,
+    /// Extra routing guidance.
+    pub when_to_use: Option<String>,
+    /// Discovery source label.
+    pub source: String,
+    /// Owning provider.
+    pub provider: String,
+    /// Whether model-facing catalogs include it.
+    pub model_invocable: bool,
+    /// Whether user-facing catalogs include it.
+    pub user_invocable: bool,
+    /// Markdown instruction body.
+    pub content: String,
+}
+
+/// Parse the §skills/get§ result (null skill parses to None).
+pub fn parse_skill_detail(value: &Value) -> Result<Option<SkillDetail>, String> {
+    let skill = value.get("skill").ok_or_else(|| "skills/get returned no skill field".to_string())?;
+    if skill.is_null() {
+        return Ok(None);
+    }
+    let name = skill.get("name").and_then(Value::as_str).ok_or_else(|| "skills/get skill has no name".to_string())?;
+    Ok(Some(SkillDetail {
+        name: name.to_string(),
+        description: skill.get("description").and_then(Value::as_str).unwrap_or_default().to_string(),
+        when_to_use: skill.get("whenToUse").and_then(Value::as_str).map(str::to_string),
+        source: skill.get("source").and_then(Value::as_str).unwrap_or_default().to_string(),
+        provider: skill.get("provider").and_then(Value::as_str).unwrap_or_default().to_string(),
+        model_invocable: skill.get("modelInvocable").and_then(Value::as_bool).unwrap_or(false),
+        user_invocable: skill.get("userInvocable").and_then(Value::as_bool).unwrap_or(false),
+        content: skill.get("content").and_then(Value::as_str).unwrap_or_default().to_string(),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,5 +212,16 @@ mod tests {
         assert!(rows[0].icon.starts_with("data:image/svg+xml"));
         assert_eq!(rows[1].icon, "");
         assert!(parse_official_catalog(&json!({})).is_err());
+    }
+
+    #[test]
+    fn parses_skill_detail_and_null() {
+        let value = json!({"skill": {"name": "alpha", "description": "Alpha", "whenToUse": "When alpha", "source": "project-agents", "provider": "filesystem", "modelInvocable": true, "userInvocable": false, "content": "# Alpha"}});
+        let detail = parse_skill_detail(&value).unwrap().unwrap();
+        assert_eq!(detail.name, "alpha");
+        assert_eq!(detail.content, "# Alpha");
+        assert_eq!(detail.when_to_use.as_deref(), Some("When alpha"));
+        assert!(parse_skill_detail(&json!({"skill": null})).unwrap().is_none());
+        assert!(parse_skill_detail(&json!({})).is_err());
     }
 }

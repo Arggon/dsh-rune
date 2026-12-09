@@ -1,6 +1,7 @@
 //! Skills tab: Host skill inventory for the active workspace.
 
-use rune::{El, col, row, text};
+use rune::{Cursor, El, col, el, row, text};
+use rune_kit::Markdown;
 use rune_theme_opencode::icons;
 
 use crate::app::App;
@@ -63,6 +64,9 @@ pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
 }
 
 pub(super) fn body(app: &App, t: &Theme) -> El {
+    if app.skill_detail_name.is_some() {
+        return detail_view(app, t);
+    }
     match &app.skills {
         None => panel::empty(
             t,
@@ -167,7 +171,106 @@ fn skill_row(t: &Theme, skill: &crate::host_state::SkillInfo) -> El {
                 .wrap(),
         );
     }
-    card
+    let name = skill.name.clone();
+    card.hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(skill.name.clone())
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App| app.open_skill_detail(&name))
+}
+
+impl App {
+    /// Open one skill's detail view and load its body.
+    pub fn open_skill_detail(&mut self, name: &str) {
+        self.skill_detail_name = Some(name.to_string());
+        self.skill_detail = None;
+        self.skill_detail_error = None;
+        self.request_skill_detail();
+    }
+
+    /// Return from the detail view to the inventory.
+    pub fn close_skill_detail(&mut self) {
+        self.skill_detail_name = None;
+        self.skill_detail = None;
+        self.skill_detail_error = None;
+    }
+
+    /// Retry loading the open skill's detail after a failure.
+    pub fn retry_skill_detail(&mut self) {
+        self.skill_detail_error = None;
+        self.request_skill_detail();
+    }
+
+    fn request_skill_detail(&mut self) {
+        if self.skill_detail_request.is_some() {
+            return;
+        }
+        let Some(name) = self.skill_detail_name.clone() else {
+            return;
+        };
+        let cwd = if self.session.workspace.is_empty() {
+            self.config.workspace.display().to_string()
+        } else {
+            self.session.workspace.clone()
+        };
+        if let Some(bridge) = &self.bridge {
+            self.skill_detail_request = Some(bridge.skills_get(&name, &cwd));
+        }
+    }
+}
+
+fn detail_view(app: &App, t: &Theme) -> El {
+    let name = app.skill_detail_name.as_deref().unwrap_or_default();
+    let mut body = col().w_full().gap(8.0);
+    body = body.child(
+        row().w_full().gap(8.0).center_y()
+            .child(small_button(t, "Back to skills", move |app: &mut App| app.close_skill_detail()))
+            .child(text(name.to_string()).font(FONT_UI_MED).color(t.text)),
+    );
+    if let Some(detail) = &app.skill_detail {
+        let mut header = row().w_full().gap(8.0).center_y();
+        header = header
+            .child(panel::badge(t, &detail.source, t.accent))
+            .child(panel::badge(t, &detail.provider, t.text_faint));
+        if detail.model_invocable {
+            header = header.child(panel::badge(t, "Model", t.success));
+        }
+        if detail.user_invocable {
+            header = header.child(panel::badge(t, "User", t.info));
+        }
+        body = body.child(header)
+            .child(text(detail.description.clone()).font(FONT_SMALL).color(t.text_secondary).wrap());
+        if let Some(when) = &detail.when_to_use {
+            body = body.child(text(format!("Use when: {when}")).font(FONT_CAPTION).color(t.text_faint).wrap());
+        }
+        body = body.child(
+            el().w_full().child(
+                Markdown::new(detail.content.clone())
+                    .selectable(true)
+                    .wrap_anywhere(true)
+                    .build(t.kit()),
+            ),
+        );
+    } else if let Some(error) = &app.skill_detail_error {
+        body = body
+            .child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap())
+            .child(small_button(t, "Retry", |app: &mut App| app.retry_skill_detail()));
+    } else {
+        body = body.child(text("Reading skill…".to_string()).font(FONT_SMALL).color(t.text_faint));
+    }
+    body
+}
+
+fn small_button(t: &Theme, label: &str, on_press: impl Fn(&mut App) + 'static) -> El {
+    el()
+        .h(24.0).px(8.0).center().radius(5.0)
+        .border(1.0, t.hairline_weak).hover(t.hover)
+        .cursor(Cursor::Pointer).role("button")
+        .label(label.to_string()).focusable(true).press_on_return()
+        .on_press(on_press)
+        .child(text(label.to_string()).font(FONT_CAPTION).color(t.text_secondary))
 }
 
 #[cfg(test)]

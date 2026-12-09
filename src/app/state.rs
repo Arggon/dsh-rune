@@ -385,6 +385,12 @@ pub struct App {
     pub skills: Option<Vec<crate::host_state::SkillInfo>>,
     /// Skills tab search query.
     pub skill_query: TextEdit,
+    /// Loaded detail for the skill open in the Skills detail view.
+    pub skill_detail: Option<crate::host_state::SkillDetail>,
+    /// Name of the skill open in the detail view; None shows the inventory.
+    pub skill_detail_name: Option<String>,
+    /// Detail load error shown in the detail view.
+    pub skill_detail_error: Option<String>,
     pub(super) plugins_request: Option<u64>,
     pub(super) connectors_request: Option<u64>,
     pub(super) official_catalog_request: Option<u64>,
@@ -431,6 +437,7 @@ pub struct App {
     pub(super) feedback_list_request: Option<u64>,
     pub(super) feedback_action_request: Option<u64>,
     pub(crate) skills_request: Option<u64>,
+    pub(crate) skill_detail_request: Option<u64>,
     pub(super) fork_request: Option<u64>,
     pub(super) fork_child: Option<String>,
     /// Authorization dialog state.
@@ -676,6 +683,9 @@ impl Default for App {
             page_custom_location: TextEdit::new(""),
             skills: None,
             skill_query: TextEdit::new(""),
+            skill_detail: None,
+            skill_detail_name: None,
+            skill_detail_error: None,
             plugins_request: None,
             connectors_request: None,
             official_catalog_request: None,
@@ -716,6 +726,7 @@ impl Default for App {
             feedback_list_request: None,
             feedback_action_request: None,
             skills_request: None,
+            skill_detail_request: None,
             fork_request: None,
             fork_child: None,
             connector_auth: None,

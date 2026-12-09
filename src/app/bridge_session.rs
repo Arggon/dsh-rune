@@ -302,6 +302,26 @@ impl App {
             }
             return true;
         }
+        if Some(id) == self.skill_detail_request {
+            self.skill_detail_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_skill_detail(&value) {
+                    Ok(Some(detail)) => {
+                        self.skill_detail = Some(detail);
+                        self.skill_detail_error = None;
+                    }
+                    Ok(None) => {
+                        self.skill_detail = None;
+                        self.skill_detail_error = Some("Skill not found in this workspace.".to_string());
+                    }
+                    Err(error) => self.skill_detail_error = Some(error),
+                },
+                Err(error) => {
+                    self.skill_detail_error = Some(format!("Skill detail · {error}"));
+                }
+            }
+            return true;
+        }
         if Some(id) == self.retry_request {
             self.retry_request = None;
             if let Err(error) = result {

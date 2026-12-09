@@ -74,7 +74,7 @@ pub struct SdkPreset {
 
 pub(crate) mod part2;
 pub(crate) mod presets;
-pub use self::part2::{parse_official_catalog, parse_recommendation_details, parse_schedule_create, OfficialConnector, RecommendationDetails};
+pub use self::part2::{parse_official_catalog, parse_recommendation_details, parse_schedule_create, parse_skill_detail, OfficialConnector, RecommendationDetails, SkillDetail};
 pub use self::presets::{parse_preset_composition, parse_preset_document, PresetRowEnabled, SdkPresetComposition, SdkPresetDocument};
 
 /// Display label for one preset identity, falling back to the id itself.

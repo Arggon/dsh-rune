@@ -119,4 +119,25 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.open_extensions(crate::app::ExtensionsTab::Connectors);
             app.phase = RuntimePhase::Idle;
         }),
+        ("skill-detail", |app| {
+            app.session = fixtures::chat();
+            app.open_extensions(crate::app::ExtensionsTab::Skills);
+            app.skills = Some(vec![crate::host_state::SkillInfo {
+                name: "dsh-doc".into(),
+                description: "Answer questions and design plugins for DeepSeek Harness.".into(),
+                when_to_use: Some("The task is about DSH itself.".into()),
+                source: "filesystem".into(), provider: "skill-filesystem".into(),
+                model_invocable: true, user_invocable: true,
+            }]);
+            app.skill_detail_name = Some("dsh-doc".into());
+            app.skill_detail = Some(crate::host_state::SkillDetail {
+                name: "dsh-doc".into(),
+                description: "Answer questions and design plugins for DeepSeek Harness.".into(),
+                when_to_use: Some("The task is about DSH itself.".into()),
+                source: "filesystem".into(), provider: "skill-filesystem".into(),
+                model_invocable: true, user_invocable: true,
+                content: "# DSH documentation\n\nAnswer questions about the harness and design plugins against its capability seams.\n\n- Read the protocol types before wiring a client.\n- Keep registrations behind effects.".into(),
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
 ];

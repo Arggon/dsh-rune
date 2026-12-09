@@ -310,6 +310,13 @@ impl Bridge {
         id
     }
 
+    /// Load one skill definition for a working directory.
+    pub fn skills_get(&self, name: &str, cwd: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "skills/get", json!({ "name": name, "cwd": cwd }));
+        id
+    }
+
     /// Read message feedback for one session.
     pub fn feedback_list(&self, session_id: &str) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
