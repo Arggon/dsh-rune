@@ -321,6 +321,8 @@ pub enum Overlay {
     EditPrompt,
     /// Market entry long description.
     MarketDetail,
+    /// One pull request's unified diff.
+    PullDiff,
     /// Edit one queued prompt.
     EditQueued {
         /// Queued message identity.
@@ -474,6 +476,13 @@ pub struct App {
     /// Pull-request load failure.
     pub prs_error: Option<String>,
     prs_rx: Option<mpsc::Receiver<Result<Vec<crate::review::PullRequest>, String>>>,
+    /// Pull request number whose diff is open.
+    pub pr_diff_number: Option<u64>,
+    /// Unified diff text.
+    pub pr_diff: Option<String>,
+    /// Diff-load error.
+    pub pr_diff_error: Option<String>,
+    pr_diff_rx: Option<mpsc::Receiver<Result<String, String>>>,
     /// Sessions opened earlier in this process.
     pub saved: Vec<Session>,
     /// Composer buffer.
@@ -771,6 +780,10 @@ impl Default for App {
             prs_busy: false,
             prs_error: None,
             prs_rx: None,
+            pr_diff_number: None,
+            pr_diff: None,
+            pr_diff_error: None,
+            pr_diff_rx: None,
             saved: Vec::new(),
             draft: TextEdit::new(""),
             scheme: ColorScheme::Auto,
@@ -1769,6 +1782,44 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 let _ = tx.send(result);
                 wake();
             });
+    }
+
+    /// Load one pull request's unified diff and open it.
+    pub fn open_pull_diff(&mut self, number: u64, tx: &mut Tx) {
+        if self.pr_diff_rx.is_some() {
+            return;
+        }
+        let (tx_channel, rx) = mpsc::channel();
+        self.pr_diff_rx = Some(rx);
+        self.pr_diff_number = Some(number);
+        self.pr_diff = None;
+        self.pr_diff_error = None;
+        self.overlay = Overlay::PullDiff;
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        let repo = self.config.repo_root.clone();
+        let _ = std::thread::Builder::new()
+            .name("dsh-pr-diff".into())
+            .spawn(move || {
+                let output = std::process::Command::new("gh")
+                    .args(["pr", "diff", &number.to_string()])
+                    .current_dir(&repo)
+                    .output();
+                let result = match output {
+                    Ok(output) if output.status.success() => {
+                        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+                    }
+                    Ok(output) => {
+                        let stderr = String::from_utf8_lossy(&output.stderr);
+                        Err(stderr.trim().to_string())
+                    }
+                    Err(error) => Err(format!("cannot run gh: {error}")),
+                };
+                let _ = tx_channel.send(result);
+                wake();
+            });
+        self.notify(format!("Loading diff for #{number}…"), tx);
     }
 
     /// Open a pull request in the desktop browser.
@@ -3093,6 +3144,19 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 match result {
                     Ok(prs) => self.pull_requests = Some(prs),
                     Err(error) => self.prs_error = Some(error),
+                }
+                changed = true;
+            }
+        }
+        if let Some(rx) = &self.pr_diff_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.pr_diff_rx = None;
+                match result {
+                    Ok(diff) => self.pr_diff = Some(diff),
+                    Err(error) => {
+                        self.pr_diff_error = Some(error);
+                        self.overlay = Overlay::None;
+                    }
                 }
                 changed = true;
             }

@@ -387,6 +387,16 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.pull_requests = Some(fixtures::pull_requests());
             app.phase = RuntimePhase::Idle;
         }),
+        ("pr-diff", |app| {
+            app.session = fixtures::chat();
+            app.view = View::Review;
+            app.review_tab = crate::app::ReviewTab::PullRequests;
+            app.pull_requests = Some(fixtures::pull_requests());
+            app.pr_diff_number = Some(412);
+            app.pr_diff = Some("diff --git a/src/stream.ts b/src/stream.ts\nindex 1a2b3c4..5d6e7f8 100644\n--- a/src/stream.ts\n+++ b/src/stream.ts\n@@ -42,7 +42,9 @@ export function watch(stream, onEvent) {\n-  setTimeout(connect, 25_000)\n+  if (closed) return\n+  setTimeout(connect, 25_000)\n".into());
+            app.overlay = Overlay::PullDiff;
+            app.phase = RuntimePhase::Idle;
+        }),
         ("failed-turn", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.first_mut() {

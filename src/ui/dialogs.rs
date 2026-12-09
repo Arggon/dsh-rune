@@ -41,6 +41,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::Credential { reference } => credential(app, t, layer, reference),
         Overlay::EditPrompt => edit_prompt(app, t, layer),
         Overlay::MarketDetail => market_detail(app, t, layer),
+        Overlay::PullDiff => pull_diff(app, t, layer),
         Overlay::EditQueued { item } => edit_queued(app, t, item, layer),
     }
 }
@@ -296,6 +297,45 @@ fn confirm_quit(t: &Theme, layer: &mut Vec<El>) {
 
 
 
+
+
+fn pull_diff(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let number = app.pr_diff_number.unwrap_or_default();
+    let content = if let Some(error) = &app.pr_diff_error {
+        text(error.clone()).font(FONT_SMALL).color(t.danger).wrap()
+    } else if let Some(diff) = &app.pr_diff {
+        text(diff.clone())
+            .font(FONT_CODE)
+            .color(t.text_secondary)
+            .wrap_anywhere()
+    } else {
+        text("Loading the diff…").font(FONT_SMALL).color(t.text_faint)
+    };
+    let body = col()
+        .w_full()
+        .padding(16.0)
+        .max_h(560.0)
+        .scroll(ScrollSpec::default())
+        .child(content);
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .child(
+            button(t, "Close", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        );
+    Dialog::new("pull-diff-dialog", &format!("Pull request #{number} diff"))
+        .open(true)
+        .modal(true)
+        .width(900.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
 
 fn market_detail(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let (title, body) = match &app.market_detail {

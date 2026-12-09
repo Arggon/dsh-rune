@@ -188,6 +188,12 @@ fn pull_requests(app: &App, t: &Theme) -> El {
                 app.review_pull_request(number, &title);
             }),
         );
+        let diff_number = pr.number;
+        header = header.child(
+            button(t, "Diff", false, false).on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                app.open_pull_diff(diff_number, tx);
+            }),
+        );
         rows = rows.child(
             col()
                 .w_full()
