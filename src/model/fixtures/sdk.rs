@@ -1,0 +1,186 @@
+use super::*;
+
+/// Sample live SDK plugin rows for the Plugins scene.
+pub fn sdk_plugins() -> Vec<crate::host_state::SdkPlugin> {
+    vec![
+        crate::host_state::SdkPlugin {
+            id: "include:agent".into(),
+            module: "@deepseek-ai/dsh-agent".into(),
+            enabled: true,
+            phase: "active".into(),
+            read_only: None,
+            diagnostic: None,
+        },
+        crate::host_state::SdkPlugin {
+            id: "include:plugin-manager".into(),
+            module: "@deepseek-ai/dsh-plugin-manager".into(),
+            enabled: true,
+            phase: "active".into(),
+            read_only: Some("management-required".into()),
+            diagnostic: None,
+        },
+        crate::host_state::SdkPlugin {
+            id: "include:office-kit".into(),
+            module: "@deepseek-ai/dsh-office-kit".into(),
+            enabled: false,
+            phase: "none".into(),
+            read_only: None,
+            diagnostic: None,
+        },
+    ]
+}
+
+/// Sample live SDK connector rows for the Plugins scene.
+pub fn sdk_connectors() -> Vec<crate::host_state::SdkConnector> {
+    vec![
+        crate::host_state::SdkConnector {
+            name: "github".into(),
+            configured: true,
+            state: "connected".into(),
+            detail: None,
+            authorization: None,
+            url: None,
+        },
+        crate::host_state::SdkConnector {
+            name: "linear".into(),
+            configured: true,
+            state: "waiting-authorization".into(),
+            detail: Some("no usable grant".into()),
+            authorization: Some("waiting-browser".into()),
+            url: Some("https://mcp.linear.app/authorize".into()),
+        },
+        crate::host_state::SdkConnector {
+            name: "notes".into(),
+            configured: true,
+            state: "disabled".into(),
+            detail: None,
+            authorization: None,
+            url: None,
+        },
+    ]
+}
+
+/// Sample live bundle rows for the Plugins scene.
+pub fn sdk_bundles() -> Vec<crate::host_state::SdkBundle> {
+    vec![
+        crate::host_state::SdkBundle {
+            name: "@deepseek-ai/dsh-base".into(),
+            enabled: true,
+            installed: true,
+            version: Some("0.2.3-alpha.4".into()),
+            description: Some("Core agent, session, and provider services".into()),
+            removable: false,
+            optional: false,
+        },
+        crate::host_state::SdkBundle {
+            name: "@deepseek-ai/dsh-sdk-app".into(),
+            enabled: true,
+            installed: true,
+            version: Some("0.2.3-alpha.4".into()),
+            description: Some("SDK JSON-RPC app and server".into()),
+            removable: false,
+            optional: false,
+        },
+        crate::host_state::SdkBundle {
+            name: "@deepseek-ai/dsh-web".into(),
+            enabled: false,
+            installed: false,
+            version: Some("0.2.3-alpha.4".into()),
+            description: Some("Browser host and web client".into()),
+            removable: true,
+            optional: true,
+        },
+    ]
+}
+
+/// Sample agent preset roster for the Models settings scene.
+pub fn sdk_presets() -> Vec<crate::host_state::SdkPreset> {
+    vec![
+        crate::host_state::SdkPreset {
+            id: "standard".into(),
+            is_default: true,
+            name: Some("Standard".into()),
+            description: Some("General coding and research".into()),
+            broken: None,
+        },
+        crate::host_state::SdkPreset {
+            id: "ptc".into(),
+            is_default: false,
+            name: Some("Programmatic tool calling".into()),
+            description: Some("Compose tools from JavaScript".into()),
+            broken: None,
+        },
+        crate::host_state::SdkPreset {
+            id: "minimal".into(),
+            is_default: false,
+            name: Some("Minimal".into()),
+            description: Some("Smallest useful composition".into()),
+            broken: None,
+        },
+    ]
+}
+
+/// Sample settings namespaces for the configuration scene.
+pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
+    vec![
+        crate::settings_form::SettingsNamespace {
+            ns: "ui-settings".into(),
+            revision: 4,
+            value: json!({"mode": "one", "showLineNumbers": true}),
+            secrets: vec![crate::settings_form::SecretSlot {
+                path: vec!["apiKey".into()],
+                set: true,
+            }],
+            schema: json!({
+                "uid": 1,
+                "refs": {
+                    "1": {
+                        "type": "object",
+                        "dict": {
+                            "mode": {
+                                "type": "union",
+                                "list": [
+                                    {"type": "const", "value": "one"},
+                                    {"type": "const", "value": "two"}
+                                ],
+                                "meta": {"description": "Theme profile"}
+                            },
+                            "showLineNumbers": {
+                                "type": "boolean",
+                                "meta": {"description": "Show line numbers in code blocks"}
+                            },
+                            "apiKey": {
+                                "type": "string",
+                                "meta": {"role": "secret", "description": "Provider key"}
+                            }
+                        }
+                    },
+                    "9": {
+                        "type": "string",
+                        "meta": {"role": "credential-ref", "default": "DEEPSEEK_API_KEY"}
+                    }
+                }
+            }),
+        },
+        crate::settings_form::SettingsNamespace {
+            ns: "shell".into(),
+            revision: 1,
+            value: json!({"timeoutMs": 120000}),
+            secrets: vec![],
+            schema: json!({
+                "uid": 2,
+                "refs": {
+                    "2": {
+                        "type": "object",
+                        "dict": {
+                            "timeoutMs": {
+                                "type": "number",
+                                "meta": {"description": "Command timeout in milliseconds"}
+                            }
+                        }
+                    }
+                }
+            }),
+        },
+    ]
+}
