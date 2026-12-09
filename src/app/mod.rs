@@ -27,7 +27,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::helpers::base64_encode;
-    use super::{App, Overlay, SettingsTab, View};
+    use super::{App, ExtensionsTab, Overlay, SettingsTab, View};
 
     #[test]
     fn starting_in_a_workspace_sets_the_session_directory() {
@@ -55,6 +55,79 @@ mod tests {
         app.open_settings(SettingsTab::Permissions);
         assert_eq!(app.settings_tab, SettingsTab::Permissions);
         assert!(matches!(app.overlay, Overlay::Settings));
+    }
+
+    #[test]
+    fn open_extensions_sets_view_and_tab_together() {
+        let mut app = App::default();
+        for tab in [
+            ExtensionsTab::Installed,
+            ExtensionsTab::Discover,
+            ExtensionsTab::Connectors,
+            ExtensionsTab::Skills,
+            ExtensionsTab::Profile,
+        ] {
+            app.open_extensions(tab);
+            assert_eq!(app.view, View::Extensions);
+            assert_eq!(app.extensions_tab, tab);
+        }
+        assert_eq!(View::Extensions.title(), "Extensions");
+        assert_eq!(ExtensionsTab::Installed.label(), "Installed");
+        assert_eq!(ExtensionsTab::Discover.label(), "Discover");
+        assert_eq!(ExtensionsTab::Connectors.label(), "Connectors");
+        assert_eq!(ExtensionsTab::Skills.label(), "Skills");
+        assert_eq!(ExtensionsTab::Profile.label(), "Profile");
+    }
+
+    #[test]
+    fn legacy_view_names_land_on_extensions_tabs() {
+        let mut app = App::default();
+        for (name, tab) in [
+            ("plugins", ExtensionsTab::Installed),
+            ("discover", ExtensionsTab::Discover),
+            ("skills", ExtensionsTab::Skills),
+            ("connectors", ExtensionsTab::Connectors),
+            ("profile", ExtensionsTab::Profile),
+        ] {
+            assert!(app.open_view_name(name), "{name}");
+            assert_eq!(app.view, View::Extensions);
+            assert_eq!(app.extensions_tab, tab, "{name}");
+        }
+        assert!(app.open_view_name("workspaces"));
+        assert_eq!(app.view, View::Workspaces);
+        assert!(!app.open_view_name("missing-view"));
+    }
+
+    #[test]
+    fn deep_links_route_legacy_views_to_extensions_tabs() {
+        let mut app = App::default();
+        app.open_deep_link("dsh://discover");
+        assert_eq!(app.view, View::Extensions);
+        assert_eq!(app.extensions_tab, ExtensionsTab::Discover);
+        app.open_deep_link("dsh://extensions/skills");
+        assert_eq!(app.extensions_tab, ExtensionsTab::Skills);
+        app.open_deep_link("dsh://plugins");
+        assert_eq!(app.extensions_tab, ExtensionsTab::Installed);
+        app.open_deep_link("dsh://session/session-abc");
+        assert_eq!(app.pending_session.as_deref(), Some("session-abc"));
+    }
+
+    #[test]
+    fn open_plugin_config_selects_the_matching_namespace() {
+        let mut app = App::default();
+        let namespace = |ns: &str| crate::settings_form::SettingsNamespace {
+            ns: ns.to_string(),
+            revision: 1,
+            value: serde_json::json!({}),
+            secrets: Vec::new(),
+            schema: serde_json::json!({}),
+        };
+        app.settings_namespaces = Some(vec![namespace("agent"), namespace("office-kit")]);
+        app.open_plugin_config("office-kit", "@deepseek-ai/dsh-office-kit");
+        assert_eq!(app.settings_tab, SettingsTab::Config);
+        assert!(matches!(app.overlay, Overlay::Settings));
+        assert_eq!(app.settings_selected, 1);
+        assert_eq!(app.settings_pending_ns.as_deref(), Some("office-kit"));
     }
 
     #[test]
