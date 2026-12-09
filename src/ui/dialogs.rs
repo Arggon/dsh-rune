@@ -34,6 +34,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::RenameSession { id } => rename_session(app, t, id, layer),
         Overlay::SignOutAccount => sign_out_account(t, layer),
         Overlay::Feedback { rating } => feedback_dialog(app, t, rating, layer),
+        Overlay::AttachImage => attach_image(app, t, layer),
     }
 }
 
@@ -99,6 +100,63 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
         .open(true)
         .modal(true)
         .width(360.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+fn attach_image(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let field = rune::text_input(&app.attachment_path, FONT_UI)
+        .key("attach-image")
+        .label("Image path")
+        .placeholder("/home/me/picture.png", t.text_faint)
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(8.0)
+        .w_full()
+        .on_edit(|app: &mut App| &mut app.attachment_path);
+    let mut body = col()
+        .w_full()
+        .padding(20.0)
+        .gap(8.0)
+        .child(
+            row()
+                .w_full()
+                .padding(8.0)
+                .radius(RADIUS_MD)
+                .fill(t.code_bg)
+                .border(1.0, t.hairline_weak)
+                .child(field),
+        )
+        .child(
+            text("Images are inlined into the next prompt and shared with the session.")
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .wrap(),
+        );
+    if let Some(error) = &app.attachment_error {
+        body = body.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
+    }
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, "Cancel", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(
+            button(t, "Attach", true, false)
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.attach_image(tx)),
+        );
+    Dialog::new("attach-image-dialog", "Attach image")
+        .open(true)
+        .modal(true)
+        .width(520.0)
         .fit()
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
@@ -941,6 +999,16 @@ fn actions(app: &App, t: &Theme, layer: &mut Vec<El>) {
             |app: &mut App, _tx: &mut rune::Tx| {
                 app.inspector_open = true;
                 app.set_inspector_tab(crate::app::InspectorTab::Terminal);
+            },
+        ))
+        .child(action_row(
+            t,
+            &icons::CLOUD_UPLOAD,
+            "Attach image",
+            "Stage a PNG, JPEG, WebP, or GIF for the next prompt",
+            |app: &mut App, _tx: &mut rune::Tx| {
+                app.attachment_error = None;
+                app.overlay = Overlay::AttachImage;
             },
         ))
         .child(action_row(

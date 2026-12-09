@@ -197,6 +197,31 @@ impl Bridge {
         id
     }
 
+    /// Submit one prompt with an inline image attachment.
+    pub fn prompt_with_image(
+        &self,
+        session_id: &str,
+        text: &str,
+        mime: &str,
+        data: &str,
+        name: &str,
+        time_zone: Option<&str>,
+    ) -> u64 {
+        let mut params = json!({
+            "sessionId": session_id,
+            "contentBlocks": [
+                { "type": "text", "text": text },
+                { "type": "image", "mimeType": mime, "data": data, "name": name }
+            ],
+        });
+        if let Some(zone) = time_zone {
+            params["timeZone"] = json!(zone);
+        }
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session/query", params);
+        id
+    }
+
     /// Restore a persisted session without sending input. History is not
     /// replayed; only newly committed events arrive.
     pub fn resume(&self, session_id: &str) -> u64 {

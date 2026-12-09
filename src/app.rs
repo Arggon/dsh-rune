@@ -287,6 +287,8 @@ pub enum Overlay {
         /// `positive` or `negative`.
         rating: String,
     },
+    /// Attach one image file to the next prompt.
+    AttachImage,
 }
 
 /// Live OAuth attempt shown by the connector authorization dialog.
@@ -314,6 +316,17 @@ pub struct ApprovalRequest {
     pub call_id: Option<String>,
     /// Why the tool needs approval.
     pub reason: Option<String>,
+}
+
+/// One image staged for the next prompt.
+#[derive(Clone, Debug)]
+pub struct ImageAttachment {
+    /// Display name (file name only).
+    pub name: String,
+    /// Verified raster MIME type.
+    pub mime: String,
+    /// Canonical base64 bytes.
+    pub data: String,
 }
 
 /// One structured question batch from the runtime.
@@ -500,6 +513,13 @@ pub struct App {
     pub feedback_note: TextEdit,
     /// Selected feedback category.
     pub feedback_category: Option<String>,
+    /// Image staged for the next prompt.
+    pub attachment: Option<ImageAttachment>,
+    /// Attach-image path draft.
+    pub attachment_path: TextEdit,
+    /// Attach-image validation error.
+    pub attachment_error: Option<String>,
+    pending_attachment: Option<ImageAttachment>,
     pub(crate) feedback_target: Option<(String, String)>,
     rename_target: Option<String>,
     rename_request: Option<u64>,
@@ -673,6 +693,10 @@ impl Default for App {
             rename_field: TextEdit::new(""),
             feedback_note: TextEdit::new(""),
             feedback_category: None,
+            attachment: None,
+            attachment_path: TextEdit::new(""),
+            attachment_error: None,
+            pending_attachment: None,
             feedback_target: None,
             rename_target: None,
             rename_request: None,
@@ -783,6 +807,7 @@ impl App {
         self.feedback_action_request = None;
         self.pending_cwd = None;
         self.pending_prompt = None;
+        self.pending_attachment = None;
         self.session_tab = SessionTab::Chat;
     }
 
@@ -997,6 +1022,65 @@ impl App {
             Ok(_) => self.notify("Opened in the browser", tx),
             Err(error) => self.notify(format!("Could not open the browser · {error}"), tx),
         }
+    }
+
+    /// Read one image path into a staged attachment.
+    pub fn attach_image(&mut self, tx: &mut Tx) {
+        let input = self.attachment_path.text.trim();
+        if input.is_empty() {
+            self.attachment_error = Some("Enter an image path".into());
+            return;
+        }
+        let path = input
+            .strip_prefix("~/")
+            .and_then(|rest| std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(rest)))
+            .unwrap_or_else(|| std::path::PathBuf::from(input));
+        let mime = match path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("png") => "image/png",
+            Some("jpg" | "jpeg") => "image/jpeg",
+            Some("webp") => "image/webp",
+            Some("gif") => "image/gif",
+            _ => {
+                self.attachment_error =
+                    Some("Use a PNG, JPEG, WebP, or GIF image".into());
+                return;
+            }
+        };
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.attachment_error = Some(format!("Could not read the image · {error}"));
+                return;
+            }
+        };
+        if bytes.len() > 10 * 1024 * 1024 {
+            self.attachment_error = Some("Images must be 10 MiB or smaller".into());
+            return;
+        }
+        self.attachment = Some(ImageAttachment {
+            name: path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("image")
+                .to_string(),
+            mime: mime.to_string(),
+            data: base64_encode(&bytes),
+        });
+        self.attachment_error = None;
+        self.overlay = Overlay::None;
+        self.notify("Image attached", tx);
+        tx.focus("composer", true);
+    }
+
+    /// Drop the staged attachment.
+    pub fn clear_attachment(&mut self, tx: &mut Tx) {
+        self.attachment = None;
+        tx.instant();
     }
 
     /// Refresh workspaces, automation tasks, and the profile inventory on a worker thread.
@@ -1772,7 +1856,7 @@ impl App {
     /// Send the composer contents as the next prompt.
     pub fn send(&mut self, tx: &mut Tx) {
         let text = self.draft.text.trim().to_string();
-        if text.is_empty() {
+        if text.is_empty() && self.attachment.is_none() {
             return;
         }
         if !self.phase.is_ready() {
@@ -1792,6 +1876,7 @@ impl App {
             let request = bridge.set_working_directory(&self.session.id, &cwd);
             self.cwd_request = Some(request);
             self.pending_prompt = Some(text.clone());
+            self.pending_attachment = self.attachment.take();
             self.session.queued = Some(text);
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
@@ -1803,6 +1888,7 @@ impl App {
             let request = bridge.resume(&self.session.id);
             self.resume_request = Some(request);
             self.pending_prompt = Some(text.clone());
+            self.pending_attachment = self.attachment.take();
             self.session.queued = Some(text);
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
@@ -1810,16 +1896,27 @@ impl App {
             tx.scroll_to_bottom("transcript");
             return;
         }
-        self.dispatch_prompt(text.clone(), tx);
+        let attachment = self.attachment.take();
+        self.dispatch_prompt(text.clone(), attachment, tx);
         self.draft.clear();
         tx.focus("composer", true);
         tx.scroll_to_bottom("transcript");
     }
 
     /// Send an already-receipted prompt now.
-    fn dispatch_prompt(&mut self, text: String, tx: &mut Tx) {
+    fn dispatch_prompt(&mut self, text: String, attachment: Option<ImageAttachment>, tx: &mut Tx) {
         if let Some(bridge) = &self.bridge {
-            self.prompt_request = Some(bridge.prompt(&self.session.id, &text, None));
+            self.prompt_request = Some(match &attachment {
+                Some(attachment) => bridge.prompt_with_image(
+                    &self.session.id,
+                    &text,
+                    &attachment.mime,
+                    &attachment.data,
+                    &attachment.name,
+                    None,
+                ),
+                None => bridge.prompt(&self.session.id, &text, None),
+            });
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
         }
@@ -2714,7 +2811,8 @@ impl App {
                     match result {
                         Ok(_) => {
                             if let Some(text) = self.pending_prompt.take() {
-                                self.dispatch_prompt(text, tx);
+                                let attachment = self.pending_attachment.take();
+                                self.dispatch_prompt(text, attachment, tx);
                             }
                         }
                         Err(error) => {
@@ -2733,7 +2831,8 @@ impl App {
                         Ok(_) => {
                             self.needs_resume = false;
                             if let Some(text) = self.pending_prompt.take() {
-                                self.dispatch_prompt(text, tx);
+                                let attachment = self.pending_attachment.take();
+                                self.dispatch_prompt(text, attachment, tx);
                             }
                         }
                         Err(error) => {
@@ -2843,6 +2942,31 @@ fn parse_question(value: &Value) -> Option<Question> {
     })
 }
 
+fn base64_encode(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let first = chunk[0] as u32;
+        let second = chunk.get(1).copied().unwrap_or(0) as u32;
+        let third = chunk.get(2).copied().unwrap_or(0) as u32;
+        let bits = (first << 16) | (second << 8) | third;
+        encoded.push(ALPHABET[(bits >> 18) as usize & 63] as char);
+        encoded.push(ALPHABET[(bits >> 12) as usize & 63] as char);
+        encoded.push(if chunk.len() > 1 {
+            ALPHABET[(bits >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        encoded.push(if chunk.len() > 2 {
+            ALPHABET[bits as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    encoded
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2862,5 +2986,14 @@ mod tests {
         assert_eq!(app.config.workspace, PathBuf::from("/work/lumen"));
         assert_eq!(app.session.workspace, "/work/lumen");
         assert_eq!(app.pending_cwd.as_deref(), Some("/work/lumen"));
+    }
+
+    #[test]
+    fn base64_matches_the_standard_alphabet_and_padding() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"hello\n"), "aGVsbG8K");
     }
 }

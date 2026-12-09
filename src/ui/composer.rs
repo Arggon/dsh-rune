@@ -39,6 +39,7 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .child(add_button(t))
         .child(model_chip(app, t))
         .child(permission_chip(app, t))
+        .child(attachment_chip(app, t))
         .child(if compact { el() } else { spacer_hint(t) })
         .child(el().grow(1.0))
         .child(send_or_stop(app, t));
@@ -111,6 +112,45 @@ fn command_menu(app: &App, t: &Theme) -> Option<El> {
             .border(1.0, t.hairline_weak)
             .child(menu),
     )
+}
+
+fn attachment_chip(app: &App, t: &Theme) -> El {
+    let Some(attachment) = &app.attachment else {
+        return el();
+    };
+    row()
+        .key("composer-attachment")
+        .h(24.0)
+        .px(6.0)
+        .gap(4.0)
+        .center_y()
+        .radius(6.0)
+        .border(1.0, t.hairline_weak)
+        .fill(t.panel)
+        .child(rune::icon(&icons::CLOUD_UPLOAD, 12.0).color(t.accent))
+        .child(
+            text(attachment.name.clone())
+                .font(FONT_CAPTION)
+                .color(t.text_secondary)
+                .max_w(140.0)
+                .single_line()
+                .truncate(),
+        )
+        .child(
+            el()
+                .key("composer-attachment-remove")
+                .size(16.0, 16.0)
+                .center()
+                .radius(3.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Remove attachment")
+                .focusable(true)
+                .press_on_return()
+                .on_press_tx(|app: &mut App, tx: &mut Tx| app.clear_attachment(tx))
+                .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
+        )
 }
 
 fn add_button(t: &Theme) -> El {

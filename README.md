@@ -62,9 +62,9 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Validated profile patch editor](docs/profile-editor.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
 
-| Feedback dialog |
-| --- |
-| ![Category and optional note for a reply rating](docs/feedback-dialog.png) |
+| Feedback dialog | Image attachment |
+| --- | --- |
+| ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) |
 
 ## What works
 
@@ -108,9 +108,10 @@ This is a community client, not an official DeepSeek product. See
   timeline reports and goals, the session event log, and an environment card with git facts,
   subagents, team tasks, and background jobs.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,
-  Goal, Plan, Compact, Permission, and Settings. Goal and permission prefill the composer;
-  Plan and Compact run through the native command path. Typing `/` lists the session's live
-  commands from `commands/list` and completes the selected name.
+  Goal, Plan, Compact, Permission, Attach image, and Settings. Goal and permission prefill
+  the composer; Plan and Compact run through the native command path. Typing `/` lists the
+  session's live commands from `commands/list` and completes the selected name. Image paths
+  stage a PNG, JPEG, WebP, or GIF for the next prompt.
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
 - **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile
@@ -365,7 +366,8 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   but the SDK server still composes each session from its configured route rather than a
   selected preset. The shipped standard, PTC, minimal, and Cordis declarations ride as extra
   patches, with standard as the registry default.
-- Attachments, the browser pane, and a multi-window command palette are not part of this
-  version.
+- File attachments, drag/drop, the browser pane, and a multi-window command palette are not
+  part of this version. Image attachments are staged from a path; the workspace editor, PTY,
+  and file preview are text-first.
 - One runtime serves one window. A second client on the same `$DSH_HOME` is subject to the
   session lock.

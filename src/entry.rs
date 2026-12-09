@@ -288,6 +288,22 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             };
             app.phase = RuntimePhase::Idle;
         }),
+        ("attach-image", |app| {
+            app.session = fixtures::chat();
+            app.attachment_path = rune::TextEdit::new("/home/me/diagram.png");
+            app.overlay = Overlay::AttachImage;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("attachment", |app| {
+            app.session = fixtures::chat();
+            app.draft = rune::TextEdit::new("Explain this diagram");
+            app.attachment = Some(crate::app::ImageAttachment {
+                name: "diagram.png".into(),
+                mime: "image/png".into(),
+                data: "AAAA".into(),
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-account", |app| {
             app.session = fixtures::chat();
             app.account_state = Some(crate::host_state::AccountState {

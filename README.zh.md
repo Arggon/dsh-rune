@@ -59,9 +59,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- | --- | --- |
 | ![带校验的 profile patch 编辑器](docs/profile-editor.png) | ![MCP 连接器表单](docs/connector-form.png) | ![工作区文件编辑器](docs/file-editor.png) |
 
-| 反馈对话框 |
-| --- |
-| ![回复评分的类别与可选备注](docs/feedback-dialog.png) |
+| 反馈对话框 | 图片附件 |
+| --- | --- |
+| ![回复评分的类别与可选备注](docs/feedback-dialog.png) | ![输入区中的图片附件胶囊](docs/attachment.png) |
 
 ## 已实现
 
@@ -97,8 +97,9 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   保存 UTF-8 文本的 Edit 操作）、时间线报告与
   目标、会话事件日志，以及包含 Git 信息、子代理、团队任务和后台作业的环境卡片。
 - **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
-  Compact、Permission 与 Settings。Goal 与 Permission 会预填输入区；Plan 与 Compact 走
-  原生命令路径。输入 `/` 会通过 `commands/list` 列出当前会话的实时命令，并补全选中的名称。
+  Compact、Permission、Attach image 与 Settings。Goal 与 Permission 会预填输入区；Plan
+  与 Compact 走原生命令路径。输入 `/` 会通过 `commands/list` 列出当前会话的实时命令，并
+  补全选中的名称。图片路径会把 PNG、JPEG、WebP 或 GIF 暂存给下一条提示词。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
   键盘输入转发给子进程。
 - **设置。** General、Models、Permissions、Plugins、Config、Account、Runtime 与 Profile
@@ -327,5 +328,6 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - preset 清单只用于展示：运行时为盘点启用 preset registry，但 SDK server 仍按已配置的
   路由组合会话，而不是按选中的 preset。standard、PTC、minimal 与 Cordis 声明通过额外
   patch 传入，registry 默认选择 standard。
-- 本版本不包含附件、浏览器面板或多窗口命令面板。
+- 本版本不包含文件附件、拖放、浏览器面板或多窗口命令面板。图片附件通过路径暂存；
+  工作区编辑器、PTY 与文件预览以文本为主。
 - 一个运行时服务一个窗口。同一 `$DSH_HOME` 上的第二个客户端会受会话锁约束。

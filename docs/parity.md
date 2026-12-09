@@ -39,7 +39,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 24 | Workflow-run transcript nodes | Yes | Yes | No | S3 |
 | 25 | Deliverables and changed-file cards | Yes | Yes | Partial | S4 |
 | 26 | File references and `@` mentions | Yes | Yes | No | S4 |
-| 27 | Attachments, images, and file upload | Yes | Yes | No | S4 |
+| 27 | Attachments, images, and file upload | Yes | Yes | Partial | S4 |
 | 28 | Slash commands and command palette | Yes | Yes | Partial | S4 |
 | 29 | Message edit and regenerate | Yes | Yes | No | S2 |
 | 30 | Like/dislike and feedback dialog | Yes | Yes | Yes | — |
