@@ -183,7 +183,8 @@ This is a community client, not an official DeepSeek product. See
   event stream; statistics aggregate wall time, tool time, cache reads, and output speed.
 - **Inspector.** A right panel opens workspace files (gitignore-aware, with bounded previews,
   Open in the desktop application, and an Edit action that saves UTF-8 text atomically after a
-  workspace path check; dragging its edge resizes the dock; PDFs and Office/HTML documents render
+  workspace path check; Save writes a copy through the native save dialog; dragging its edge
+  resizes the dock; PDFs and Office/HTML documents render
   text previews through pdftotext or LibreOffice and images through Rune's image cache),
   timeline reports and goals, a searchable session event log, and an environment card with git facts,
   subagents that open their child session in a new window, team tasks, and background jobs.

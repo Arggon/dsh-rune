@@ -2710,6 +2710,39 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
+    /// Save a copy of the previewed workspace file through the native save dialog.
+    pub fn save_inspector_file_as(&mut self, relative: &str, tx: &mut Tx) {
+        let Some(root) = &self.inspector_root else {
+            self.notify("The workspace file tree is not loaded", tx);
+            return;
+        };
+        let name = std::path::Path::new(relative)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("download");
+        let output = std::process::Command::new("zenity")
+            .args(["--file-selection", "--save", "--confirm-overwrite", "--title=Save a copy"])
+            .arg(format!("--filename={name}"))
+            .output();
+        let target = match output {
+            Ok(output) if output.status.success() => {
+                String::from_utf8_lossy(&output.stdout).trim().to_string()
+            }
+            Ok(_) => return,
+            Err(error) => {
+                self.notify(format!("Could not open the save dialog · {error}"), tx);
+                return;
+            }
+        };
+        if target.is_empty() {
+            return;
+        }
+        match std::fs::copy(root.join(relative), &target) {
+            Ok(_) => self.notify("Saved a copy", tx),
+            Err(error) => self.notify(format!("Could not save the file · {error}"), tx),
+        }
+    }
+
     /// Open the active workspace in the desktop file manager.
     pub fn open_workspace(&mut self, tx: &mut Tx) {
         let path = self.config.workspace.display().to_string();
