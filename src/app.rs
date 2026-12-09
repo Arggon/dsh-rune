@@ -547,6 +547,8 @@ pub struct App {
     pub account_error: Option<String>,
     /// Whether an account request is in flight.
     pub account_busy: bool,
+    /// Unconsumed account notifications.
+    pub account_notifications: Vec<crate::host_state::AccountNotification>,
     plugins_request: Option<u64>,
     connectors_request: Option<u64>,
     bundles_request: Option<u64>,
@@ -569,6 +571,7 @@ pub struct App {
     account_signout_request: Option<u64>,
     account_signin_request: Option<u64>,
     account_cancel_request: Option<u64>,
+    account_notifications_request: Option<u64>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.
@@ -679,6 +682,7 @@ impl Default for App {
             account_balance: None,
             account_error: None,
             account_busy: false,
+            account_notifications: Vec::new(),
             plugins_request: None,
             connectors_request: None,
             bundles_request: None,
@@ -701,6 +705,7 @@ impl Default for App {
             account_signout_request: None,
             account_signin_request: None,
             account_cancel_request: None,
+            account_notifications_request: None,
             connector_auth: None,
             profile_draft: TextEdit::new(""),
             profile_error: None,
@@ -894,6 +899,9 @@ impl App {
         if self.account_balance_request.is_none() {
             self.account_balance_request = Some(bridge.account_balance("en", 0));
         }
+        if self.account_notifications_request.is_none() {
+            self.account_notifications_request = Some(bridge.account_notifications("en", 0));
+        }
     }
 
     /// Remove the local account grant.
@@ -927,6 +935,27 @@ impl App {
             self.account_cancel_request = Some(bridge.account_cancel_sign_in(&attempt));
             self.account_busy = true;
         }
+    }
+
+    /// Dismiss one account notification and report it.
+    pub fn dismiss_account_notification(&mut self, id: &str) {
+        if let Some(bridge) = &self.bridge {
+            let _ = bridge.account_notification_event(id, "dismissed", "en", 0);
+        }
+        self.account_notifications.retain(|notification| notification.id != id);
+    }
+
+    /// Report one notification action and consume it locally.
+    pub fn act_account_notification(&mut self, id: &str, target: &str) {
+        if let Some(bridge) = &self.bridge {
+            let event = if target == "dismiss" {
+                "dismissed"
+            } else {
+                "cta_clicked"
+            };
+            let _ = bridge.account_notification_event(id, event, "en", 0);
+        }
+        self.account_notifications.retain(|notification| notification.id != id);
     }
 
     /// Open an external URL in the desktop browser.
@@ -2393,6 +2422,7 @@ impl App {
                             } else {
                                 self.account_profile = None;
                                 self.account_balance = None;
+                                self.account_notifications.clear();
                             }
                         }
                         Err(error) => {
@@ -2427,6 +2457,20 @@ impl App {
                     }
                     return true;
                 }
+                if Some(id) == self.account_notifications_request {
+                    self.account_notifications_request = None;
+                    match result {
+                        Ok(value) => {
+                            self.account_notifications =
+                                crate::host_state::parse_account_notifications(&value);
+                        }
+                        Err(error) => {
+                            self.account_error =
+                                Some(format!("Account notifications · {error}"));
+                        }
+                    }
+                    return true;
+                }
                 if Some(id) == self.account_signout_request {
                     self.account_signout_request = None;
                     self.account_busy = false;
@@ -2435,6 +2479,7 @@ impl App {
                             self.account_state = crate::host_state::parse_account_state(&value);
                             self.account_profile = None;
                             self.account_balance = None;
+                            self.account_notifications.clear();
                             self.account_error = None;
                             self.notify("Signed out of DeepSeek account", tx);
                         }

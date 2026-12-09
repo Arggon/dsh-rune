@@ -128,6 +128,28 @@ pub struct AccountBalance {
     pub bonus: Vec<String>,
 }
 
+/// One account notification action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountNotificationAction {
+    /// Button label.
+    pub label: String,
+    /// `account` for the account route, `dismiss` to dismiss.
+    pub target: String,
+}
+
+/// One unconsumed account notification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountNotification {
+    /// Stable notification id.
+    pub id: String,
+    /// Headline.
+    pub title: String,
+    /// Plain-text body.
+    pub body: String,
+    /// Server-provided actions.
+    pub actions: Vec<AccountNotificationAction>,
+}
+
 /// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     let rows = value
@@ -397,6 +419,48 @@ pub fn parse_account_balance(value: &Value) -> Option<AccountBalance> {
         wallets: wallets(Some(wallets_value)),
         bonus: wallets(value.get("bonusWallets")),
     })
+}
+
+/// Parse the `account/notifications` result.
+pub fn parse_account_notifications(value: &Value) -> Vec<AccountNotification> {
+    value
+        .get("notifications")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    let id = row.get("id")?.as_str()?;
+                    let title = row.get("title")?.as_str()?;
+                    let body = row.get("body")?.as_str().unwrap_or_default();
+                    let actions = row
+                        .get("actions")
+                        .and_then(Value::as_array)
+                        .map(|rows| {
+                            rows.iter()
+                                .filter_map(|action| {
+                                    Some(AccountNotificationAction {
+                                        label: action.get("label")?.as_str()?.to_string(),
+                                        target: action
+                                            .get("target")
+                                            .and_then(|target| target.get("type"))
+                                            .and_then(Value::as_str)
+                                            .unwrap_or("dismiss")
+                                            .to_string(),
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Some(AccountNotification {
+                        id: id.to_string(),
+                        title: title.to_string(),
+                        body: body.to_string(),
+                        actions,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

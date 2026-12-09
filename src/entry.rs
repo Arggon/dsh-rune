@@ -280,6 +280,15 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
                 wallets: vec!["USD 12.40".into()],
                 bonus: vec!["USD 2.00".into()],
             });
+            app.account_notifications = vec![crate::host_state::AccountNotification {
+                id: "notice-1".into(),
+                title: "A new model is available".into(),
+                body: "deepseek-v4-pro is now available for account routes.".into(),
+                actions: vec![crate::host_state::AccountNotificationAction {
+                    label: "View account".into(),
+                    target: "app_route".into(),
+                }],
+            }];
             app.settings_tab = crate::app::SettingsTab::Account;
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;

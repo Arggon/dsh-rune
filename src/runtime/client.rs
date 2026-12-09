@@ -430,6 +430,33 @@ impl Bridge {
         id
     }
 
+    /// Read unconsumed DeepSeek account notifications.
+    pub fn account_notifications(&self, locale: &str, offset: i64) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "account/notifications",
+            json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
+        );
+        id
+    }
+
+    /// Report an account-notification interaction.
+    pub fn account_notification_event(&self, id: &str, event: &str, locale: &str, offset: i64) -> u64 {
+        let request = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            request,
+            "account/notification-event",
+            json!({
+                "id": id,
+                "event": event,
+                "locale": locale,
+                "timezoneOffsetSeconds": offset
+            }),
+        );
+        request
+    }
+
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {

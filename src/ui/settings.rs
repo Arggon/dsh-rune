@@ -669,6 +669,52 @@ fn settings_account(app: &App, t: &Theme) -> El {
             );
     }
     page = page.child(actions);
+    if !app.account_notifications.is_empty() {
+        page = page.child(text("Notifications").font(FONT_UI_MED).color(t.text).pt(6.0));
+        for notification in &app.account_notifications {
+            let mut card = col()
+                .key(format!("account-notification-{}", notification.id))
+                .w_full()
+                .padding(10.0)
+                .gap(4.0)
+                .radius(RADIUS_MD)
+                .fill(t.raised)
+                .border(1.0, t.hairline_weak)
+                .child(
+                    text(notification.title.clone())
+                        .font(FONT_UI_MED)
+                        .color(t.text)
+                        .wrap(),
+                )
+                .child(
+                    text(notification.body.clone())
+                        .font(FONT_SMALL)
+                        .color(t.text_secondary)
+                        .wrap(),
+                );
+            let mut row_actions = row().w_full().gap(6.0).pt(4.0);
+            for action in &notification.actions {
+                let id = notification.id.clone();
+                let target = action.target.clone();
+                let primary = action.target != "dismiss";
+                row_actions = row_actions.child(
+                    button(t, &action.label, primary, false)
+                        .on_press(move |app: &mut App| {
+                            app.act_account_notification(&id, &target);
+                        }),
+                );
+            }
+            let dismiss_id = notification.id.clone();
+            row_actions = row_actions.child(
+                button(t, "Dismiss", false, false)
+                    .on_press(move |app: &mut App| {
+                        app.dismiss_account_notification(&dismiss_id);
+                    }),
+            );
+            card = card.child(row_actions);
+            page = page.child(card);
+        }
+    }
     page = page.child(
         row()
             .w_full()

@@ -93,7 +93,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 68 | API keys and credentials | Yes | Yes | No | C3 |
 | 69 | DeepSeek account sign-in and sign-out | Yes | Yes | Yes | — |
 | 70 | Plan, usage, and billing links | Yes | Yes | Yes | — |
-| 71 | Account notifications | Yes | Yes | No | C3 |
+| 71 | Account notifications | Yes | Yes | Partial | C3 |
 | 72 | Permission defaults | Yes | Yes | Partial | C1 |
 | 73 | Agent-loop settings | Yes | Yes | No | C2 |
 | 74 | Shell settings | Yes | Yes | No | C2 |
