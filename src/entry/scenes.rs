@@ -460,6 +460,19 @@ pub fn scenes() -> &'static [Scene] {
             app.open_extensions(crate::app::ExtensionsTab::Profile);
             app.phase = RuntimePhase::Idle;
         }),
+        ("extensions-preset", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.connectors = fixtures::panel_connectors();
+            app.profile_files = Some(fixtures::panel_profile_files());
+            app.sdk_presets = Some(fixtures::sdk_presets());
+            app.open_extensions(crate::app::ExtensionsTab::Profile);
+            app.preset_editor_id = Some("minimal".into());
+            app.preset_document = Some(fixtures::preset_document());
+            app.preset_composition = Some(fixtures::preset_composition());
+            app.preset_draft = rune::TextEdit::new(fixtures::preset_document().content.clone());
+            app.phase = RuntimePhase::Idle;
+        }),
         ("changes", |app| {
             app.session = fixtures::review_session();
             app.view = View::Review;

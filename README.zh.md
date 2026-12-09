@@ -36,6 +36,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | --- |
 | ![Working 行之前的临时 assistant 文本](docs/streaming.png) |
 | ![已暂存 Minimal 预设的 agent preset 选择器](docs/presets.png) |
+| ![Extensions Profile 中的 preset 组合编辑器](docs/presets-editor.png) |
 
 | 空状态 | 提问 | 窄窗口 |
 | --- | --- | --- |
@@ -263,7 +264,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
 部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 
-对齐计数：74 Yes / 33 Partial / 13 No，共 120 行。
+对齐计数：75 Yes / 33 Partial / 12 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |
@@ -481,7 +482,9 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 - preset 选择是显式-only：composer 的 preset 芯片为下一个提示词在空白会话上暂存预设，以
   `agentPreset` 发送并记录到会话头部或 `agent-preset/selected` 事件中；恢复时挂载已记录的预设，
   Settings > Models 可持久化新的默认预设。未命名的新会话保留主机平面组合，不挂载 registry 默认。
-  standard、PTC、minimal 与 Cordis 声明通过额外 patch 传入。
+  standard、PTC、minimal 与 Cordis 声明通过额外 patch 传入。Extensions > Profile 以 YAML 编辑某个 preset 的整个
+  `plugins` 列表，写入前先校验，以 `preset-<id>` profile patch 覆盖的形式经 dump 校验（失败回滚）保存，
+  并重启运行时以刷新名册，包括新的 broken 诊断。
 - 不支持文件拖放。图片与文件通过路径附加：图片内联到下一条提示词，文件上传到 Host 并生成
   持久化文件块。内嵌浏览器面板需要配置其 Chromium 引擎 sidecar，见
   [browser-engine.md](docs/browser-engine.md)。工作区编辑器、PTY 与文件预览以文本为主，PDF 与

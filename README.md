@@ -40,6 +40,7 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Provisional assistant text before the Working row](docs/streaming.png) |
 | ![Agent preset picker with the staged Minimal preset](docs/presets.png) |
+| ![Preset composition editor in Extensions Profile](docs/presets-editor.png) |
 
 | Empty | Question | Narrow |
 | --- | --- | --- |
@@ -300,7 +301,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 74 Yes / 33 Partial / 13 No across 120 rows.
+Parity counts: 75 Yes / 33 Partial / 12 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
@@ -542,7 +543,10 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   `agent-preset/selected` event; resume mounts the recorded preset, and Settings > Models
   persists a new default. Unnamed new sessions keep the host-plane composition and do not
   mount the registry default. The shipped standard, PTC, minimal, and Cordis declarations
-  ride as extra patches.
+  ride as extra patches. Extensions > Profile edits a preset's whole `plugins` list as
+  YAML, validates it before writing, saves it as a `preset-<id>` profile-patch override
+  through dump validation with rollback, and restarts the runtime to surface the refreshed
+  roster, including any new broken diagnostic.
 - File drag and drop is not supported. Images and files attach from a path: images inline
   into the next prompt and files upload to the Host for a durable file block. The embedded
   browser pane needs its Chromium engine sidecar configured; see

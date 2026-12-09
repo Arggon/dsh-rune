@@ -122,7 +122,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 90 | Model route picker | Yes | Yes | Yes | — |
 | 91 | Agent preset roster | Yes | Yes | Yes | — |
 | 92 | Agent preset selection and default | Yes | Yes | Yes | A1 |
-| 93 | Agent preset composition editor | Yes | Yes | No | A1 |
+| 93 | Agent preset composition editor | Yes | Yes | Yes | A1 |
 | 94 | Subagent model controls | Yes | Yes | Yes | A2 |
 | 95 | Schedule inventory | Yes | Yes | Yes | — |
 | 96 | Schedule create with templates | Yes | Yes | Partial | A3 |

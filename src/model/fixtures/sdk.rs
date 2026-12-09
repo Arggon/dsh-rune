@@ -135,6 +135,42 @@ pub fn subagent_namespace() -> crate::settings_form::SettingsNamespace {
     }
 }
 
+/// Sample preset document for the composition editor scene.
+pub fn preset_document() -> crate::host_state::SdkPresetDocument {
+    crate::host_state::SdkPresetDocument {
+        agent_preset: "minimal".into(),
+        content: "- id: persona\n  name: '@deepseek-ai/dsh-persona'\n  config:\n    prefix: You are a helpful software engineer assistant.\n- id: tool-fs\n  name: '@deepseek-ai/dsh-tool-fs'\n".into(),
+        name: Some("Minimal".into()),
+        description: Some("Smallest useful composition".into()),
+    }
+}
+
+/// Sample preset composition rows for the composition editor scene.
+pub fn preset_composition() -> Vec<crate::host_state::SdkPresetComposition> {
+    vec![crate::host_state::SdkPresetComposition {
+        id: "minimal".into(),
+        name: Some("Minimal".into()),
+        description: Some("Smallest useful composition".into()),
+        is_default: false,
+        broken: None,
+        rows: vec![
+            crate::host_state::presets::SdkPresetCompositionRow {
+                entry_id: Some("persona".into()),
+                module_name: "@deepseek-ai/dsh-persona".into(),
+                enabled: crate::host_state::PresetRowEnabled::Enabled,
+                condition: None,
+                fiber_state: Some("ACTIVE".into()),
+            },
+            crate::host_state::presets::SdkPresetCompositionRow {
+                entry_id: Some("tool-fs".into()),
+                module_name: "@deepseek-ai/dsh-tool-fs".into(),
+                enabled: crate::host_state::PresetRowEnabled::Conditional,
+                condition: Some("process.platform === 'win32'".into()),
+                fiber_state: None,
+            },
+        ],
+    }]
+}
 /// Sample settings namespaces for the configuration scene.
 pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
     vec![
