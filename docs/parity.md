@@ -112,7 +112,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 86 | Skill inventory and management | Yes | Yes | Partial | P5 |
 | 87 | Onboarding and welcome notices | Yes | Yes | Yes | — |
 | 88 | In-product update check | No | Yes | Yes | D1 |
-| 89 | Product telemetry preference | No | Yes | No | C1 |
+| 89 | Product telemetry preference | No | Yes | Yes | C1 |
 
 ## Agents, automation, and review
 

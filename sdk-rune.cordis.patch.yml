@@ -14,6 +14,21 @@
       name: '@deepseek-ai/dsh-message-feedback'
       config:
         maxNoteBytes: 8192
+    - id: rune-product-telemetry
+      name: '@deepseek-ai/dsh-host-product-telemetry-otel'
+      config:
+        serviceName: deepseek-harness-rune
+        serviceVersion: !!js process.env.DSH_CLIENT_VERSION ?? 'dsh-rune'
+        endpoint: !!js process.env.DSH_PRODUCT_ANALYTICS_OTLP_URL ?? 'https://dsh-otel-collector.deepseeksvc.com/v1/logs'
+        scheduledDelayMillis: 30000
+        timeoutMillis: 15000
+        exportTimeoutMillis: 20000
+        shutdownTimeoutMillis: 2000
+    - id: rune-product-analytics
+      name: '@deepseek-ai/dsh-client-product-analytics'
+      config:
+        enabled: true
+        appVersion: !!js process.env.DSH_CLIENT_VERSION ?? 'dsh-rune'
 - id: agent-preset-registry
   disabled: false
   config:
