@@ -163,6 +163,14 @@ pub struct TaskRecord {
     pub owner: Option<String>,
     /// Snapshot revision; lower revisions never replace a newer record.
     pub revision: u64,
+    /// Task description text.
+    pub description: String,
+    /// Immutable agent path captured at assignment, when recorded.
+    pub owner_name: Option<String>,
+    /// Blocker task ids from the snapshot.
+    pub blocked_by: Vec<String>,
+    /// Whether pending with every blocker completed (or no blockers).
+    pub ready: bool,
 }
 
 /// One background job registration and its settlement.
@@ -182,6 +190,10 @@ pub struct JobRecord {
     pub ok: bool,
     /// Terminal reason recorded at settlement.
     pub detail: String,
+    /// Settlement status (`completed`, `killed`, `failed`); empty while running.
+    pub status: String,
+    /// Process exit code, when the producer reported one.
+    pub exit_code: Option<i64>,
 }
 
 /// Everything derived from the events of one Session.
@@ -215,6 +227,12 @@ fn blocked_reason(goal: &Value) -> Option<String> {
         Some(code) if !code.is_empty() => Some(format!("{code}: {message}")),
         _ => Some(message.to_string()),
     }
+}
+
+/// Blocker ids from a task snapshot, when the field is an array.
+fn task_blockers(task: &Value) -> Option<Vec<String>> {
+    let blockers = task.get("blockedBy")?.as_array()?;
+    Some(blockers.iter().filter_map(Value::as_str).map(str::to_string).collect())
 }
 
 /// Read a string field, or the empty string when absent.

@@ -589,6 +589,16 @@ pub fn scenes() -> &'static [Scene] {
         }),
         ("environment", |app| {
             app.session = fixtures::trajectory_session();
+            app.session.trajectory.tasks = vec![
+                crate::trajectory::TaskRecord { id: "task-1".into(), subject: "Map the event stream".into(), status: "in_progress".into(), owner: Some("lead".into()), revision: 2, description: "Trace reconnect handling".into(), owner_name: Some("lead".into()), blocked_by: vec![], ready: false },
+                crate::trajectory::TaskRecord { id: "task-2".into(), subject: "Write regression test".into(), status: "pending".into(), owner: None, revision: 1, description: String::new(), owner_name: None, blocked_by: vec!["task-1".into()], ready: false },
+                crate::trajectory::TaskRecord { id: "task-3".into(), subject: "Audit the session store".into(), status: "completed".into(), owner: Some("scout".into()), revision: 3, description: String::new(), owner_name: Some("scout".into()), blocked_by: vec![], ready: false },
+            ];
+            app.session.trajectory.jobs = vec![
+                crate::trajectory::JobRecord { id: "job-1".into(), kind: "bash".into(), label: "cargo test".into(), started_ms: 1_000, finished_ms: Some(2_800), ok: true, detail: "exit code: 0".into(), status: "completed".into(), exit_code: Some(0) },
+                crate::trajectory::JobRecord { id: "job-2".into(), kind: "bash".into(), label: "cargo clippy".into(), started_ms: 3_000, finished_ms: None, ok: false, detail: String::new(), status: String::new(), exit_code: None },
+            ];
+
             app.inspector_open = true;
             app.inspector_tab = crate::app::InspectorTab::Environment;
             app.environment = fixtures::panel_environment();

@@ -67,64 +67,8 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
             })
             .collect::<Vec<_>>()
     }));
-    body = body.child(list_section(t, "Team tasks", app.session.trajectory.tasks.len(), {
-        app.session
-            .trajectory
-            .tasks
-            .iter()
-            .map(|task| {
-                row()
-                    .w_full()
-                    .gap(6.0)
-                    .child(el().size(6.0, 6.0).radius(3.0).fill(t.accent))
-                    .child(
-                        text(task.subject.clone())
-                            .font(FONT_SMALL)
-                            .color(t.text_secondary)
-                            .single_line()
-                            .truncate()
-                            .grow(1.0),
-                    )
-                    .child(
-                        text(task.status.clone())
-                            .font(FONT_CAPTION)
-                            .color(t.text_faint),
-                    )
-            })
-            .collect::<Vec<_>>()
-    }));
-    body = body.child(list_section(t, "Background jobs", app.session.trajectory.jobs.len(), {
-        app.session
-            .trajectory
-            .jobs
-            .iter()
-            .rev()
-            .take(20)
-            .map(|job| {
-                row()
-                    .w_full()
-                    .gap(6.0)
-                    .child(el().size(6.0, 6.0).radius(3.0).fill(if job.ok {
-                        t.success
-                    } else {
-                        t.text_faint
-                    }))
-                    .child(
-                        text(job.label.clone())
-                            .font(FONT_SMALL)
-                            .color(t.text_secondary)
-                            .single_line()
-                            .truncate()
-                            .grow(1.0),
-                    )
-                    .child(
-                        text(job.kind.clone())
-                            .font(FONT_CAPTION)
-                            .color(t.text_faint),
-                    )
-            })
-            .collect::<Vec<_>>()
-    }));
+    body = body.child(team_tasks(app, t));
+    body = body.child(jobs(app, t));
     scroll_body(t, body)
 }
 
@@ -217,4 +161,131 @@ fn goals(app: &App, t: &Theme) -> El {
         card = card.child(report);
     }
     card
+}
+
+fn task_rank(task: &crate::trajectory::TaskRecord) -> usize {
+    match task.status.as_str() {
+        "in_progress" => 0,
+        "pending" if task.ready => 1,
+        "pending" => 2,
+        "completed" => 3,
+        _ => 4,
+    }
+}
+
+fn task_row(t: &Theme, task: &crate::trajectory::TaskRecord) -> El {
+    let owner = task.owner_name.as_deref().or(task.owner.as_deref()).unwrap_or("");
+    let ready = if task.ready { "ready " } else { "" };
+    let mut block = col()
+        .key(format!("team-task-{}", task.id))
+        .w_full()
+        .gap(1.0)
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .center_y()
+                .child(el().size(6.0, 6.0).radius(3.0).fill(if task.status == "completed" { t.success } else { t.accent }))
+                .child(text(task.subject.clone()).font(FONT_SMALL).color(t.text_secondary).single_line().truncate().grow(1.0))
+                .child(text(owner.to_string()).font(FONT_CAPTION).color(t.text_faint).single_line())
+                .child(text(format!("{ready}{}", task.status)).font(FONT_CAPTION).color(t.text_faint).single_line()),
+        );
+    if !task.description.is_empty() {
+        block = block.child(text(task.description.clone()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().pl(12.0));
+    }
+    block
+}
+
+fn team_tasks(app: &App, t: &Theme) -> El {
+    let tasks = &app.session.trajectory.tasks;
+    let done = tasks.iter().filter(|task| task.status == "completed").count();
+    let show_completed = app.expanded.contains("team-completed");
+    let mut ordered: Vec<&crate::trajectory::TaskRecord> = tasks.iter().collect();
+    ordered.sort_by_key(|task| task_rank(task));
+    let mut rows: Vec<El> = vec![text(format!("{done}/{} completed", tasks.len())).font(FONT_CAPTION).color(t.text_faint)];
+    for task in &ordered {
+        if task.status == "completed" && !show_completed { continue; }
+        rows.push(task_row(t, task));
+    }
+    if done > 0 {
+        let label = if show_completed { "Hide completed".to_string() } else { format!("{done} completed") };
+        rows.push(
+            el()
+                .key("team-completed-toggle")
+                .h(20.0)
+                .px(6.0)
+                .center()
+                .radius(4.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(label.clone())
+                .focusable(true)
+                .press_on_return()
+                .on_press(|app: &mut App| {
+                    if !app.expanded.remove("team-completed") {
+                        app.expanded.insert("team-completed".to_string());
+                    }
+                })
+                .child(text(label).font(FONT_CAPTION).color(t.text_faint)),
+        );
+    }
+    list_section(t, "Team tasks", tasks.len(), rows)
+}
+
+fn jobs(app: &App, t: &Theme) -> El {
+    let jobs = &app.session.trajectory.jobs;
+    let expanded = app.expanded.contains("jobs-expanded");
+    let shown = if expanded { 20 } else { 5 };
+    let mut rows: Vec<El> = jobs.iter().rev().take(shown).map(|job| job_row(t, job)).collect();
+    if jobs.len() > shown {
+        let hidden = jobs.len() - shown;
+        let label = format!("{hidden} earlier jobs");
+        rows.push(
+            el()
+                .key("jobs-expand-toggle")
+                .h(20.0)
+                .px(6.0)
+                .center()
+                .radius(4.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(label.clone())
+                .focusable(true)
+                .press_on_return()
+                .on_press(|app: &mut App| {
+                    if !app.expanded.remove("jobs-expanded") {
+                        app.expanded.insert("jobs-expanded".to_string());
+                    }
+                })
+                .child(text(label).font(FONT_CAPTION).color(t.text_faint)),
+        );
+    }
+    list_section(t, "Background jobs", jobs.len(), rows)
+}
+
+fn job_row(t: &Theme, job: &crate::trajectory::JobRecord) -> El {
+    let running = job.finished_ms.is_none();
+    let status = if running { "running".to_string() } else if job.status.is_empty() { if job.ok { "completed".into() } else { "failed".into() } } else { job.status.clone() };
+    let duration = job.finished_ms.map(|finished| ms_label(job.started_ms, finished));
+    let exit = job.exit_code.map(|code| format!("exit {code}"));
+    let meta = [Some(status), duration, exit, Some(job.kind.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let mut block = col()
+        .key(format!("job-{}", job.id))
+        .w_full()
+        .gap(1.0)
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .center_y()
+                .child(el().size(6.0, 6.0).radius(3.0).fill(if running { t.accent } else if job.ok { t.success } else { t.danger }))
+                .child(text(job.label.clone()).font(FONT_SMALL).color(t.text_secondary).single_line().truncate().grow(1.0))
+                .child(text(meta).font(FONT_CAPTION).color(t.text_faint).single_line()),
+        );
+    if !job.detail.is_empty() {
+        block = block.child(text(job.detail.clone()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().pl(12.0));
+    }
+    block
 }

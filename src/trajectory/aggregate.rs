@@ -296,6 +296,13 @@ impl Trajectory {
                 job.finished_ms = Some(finished_ms);
                 job.ok = ok;
                 job.detail = detail.to_string();
+                let status = text(data, "status");
+                if !status.is_empty() {
+                    job.status = status.to_string();
+                }
+            }
+            if let Some(exit_code) = data.get("exitCode").and_then(Value::as_i64) {
+                job.exit_code = Some(exit_code);
             }
             return;
         }
@@ -307,6 +314,8 @@ impl Trajectory {
             finished_ms,
             ok,
             detail: detail.to_string(),
+            status: if finished_ms.is_some() { text(data, "status").to_string() } else { String::new() },
+            exit_code: data.get("exitCode").and_then(Value::as_i64),
         });
         cap(&mut self.jobs, MAX_JOBS);
     }
@@ -359,6 +368,16 @@ impl Trajectory {
                 record.status = status.to_string();
             }
             record.owner = task_owner(task);
+            if let Some(description) = text_at(task, "description") {
+                record.description = description.to_string();
+            }
+            if let Some(name) = text_at(task, "ownerName") {
+                record.owner_name = Some(name.to_string());
+            }
+            if let Some(blockers) = task_blockers(task) {
+                record.blocked_by = blockers;
+            }
+            self.refresh_task_ready();
             return;
         }
         self.tasks.push(TaskRecord {
@@ -367,8 +386,23 @@ impl Trajectory {
             status: text(task, "status").to_string(),
             owner: task_owner(task),
             revision,
+            description: text(task, "description").to_string(),
+            owner_name: text_at(task, "ownerName").map(str::to_string),
+            blocked_by: task_blockers(task).unwrap_or_default(),
+            ready: false,
         });
+        self.refresh_task_ready();
         cap(&mut self.tasks, MAX_TASKS);
+    }
+
+    /// Recompute ready flags: pending tasks whose blockers are all completed.
+    fn refresh_task_ready(&mut self) {
+        let statuses: Vec<(String, String)> = self.tasks.iter().map(|task| (task.id.clone(), task.status.clone())).collect();
+        for task in &mut self.tasks {
+            task.ready = task.status == "pending" && task.blocked_by.iter().all(|blocker| {
+                statuses.iter().any(|(id, status)| id == blocker && status == "completed")
+            });
+        }
     }
 
     fn push_goal_change(&mut self, data: &Value) {

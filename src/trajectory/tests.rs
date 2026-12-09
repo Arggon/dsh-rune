@@ -446,6 +446,10 @@ fn timeline_goal_subagent_task_and_job_upserts() {
             status: "in_progress".to_string(),
             owner: Some("lead".to_string()),
             revision: 2,
+            description: String::new(),
+            owner_name: None,
+            blocked_by: Vec::new(),
+            ready: false,
         }
     );
     trajectory.push(
@@ -461,6 +465,17 @@ fn timeline_goal_subagent_task_and_job_upserts() {
         &json!({"version": 2, "teamId": "team", "task": {"id": "task-2", "revision": 1, "subject": "Third", "status": "pending", "ownerId": "session-1", "ownerName": "rune-scout"}}),
     );
     assert_eq!(trajectory.tasks[1].owner.as_deref(), Some("rune-scout"));
+    assert_eq!(trajectory.tasks[1].owner_name.as_deref(), Some("rune-scout"));
+    assert!(trajectory.tasks[1].ready);
+    trajectory.push(
+        "team/task",
+        34,
+        &json!({"version": 2, "teamId": "team", "task": {"id": "task-3", "revision": 1, "subject": "Blocked", "description": "wait for first", "status": "pending", "blockedBy": ["task-1"]}}),
+    );
+    let blocked = trajectory.tasks.iter().find(|task| task.id == "task-3").expect("blocked task");
+    assert_eq!(blocked.description, "wait for first");
+    assert!(!blocked.ready);
+    assert_eq!(blocked.blocked_by, ["task-1".to_string()]);
 
     trajectory.push(
         "job/registered",
@@ -482,6 +497,8 @@ fn timeline_goal_subagent_task_and_job_upserts() {
             finished_ms: Some(1_800),
             ok: true,
             detail: "exit code: 0".to_string(),
+            status: "completed".to_string(),
+            exit_code: None,
         }
     );
     trajectory.push(
@@ -493,6 +510,14 @@ fn timeline_goal_subagent_task_and_job_upserts() {
     assert_eq!(trajectory.jobs[1].finished_ms, Some(2_500));
     assert!(!trajectory.jobs[1].ok);
     assert_eq!(trajectory.jobs[1].detail, "boom");
+    assert_eq!(trajectory.jobs[1].status, "failed");
+    trajectory.push(
+        "job/settled",
+        43,
+        &json!({"jobId": "job-3", "kind": "bash", "label": "build", "startedAt": 3_000, "finishedAt": 3_400, "status": "completed", "exitCode": 3}),
+    );
+    assert_eq!(trajectory.jobs[2].exit_code, Some(3));
+    assert_eq!(trajectory.jobs[2].status, "completed");
 }
 
 #[test]
