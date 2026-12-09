@@ -40,6 +40,11 @@ pub fn view(app: &App, t: &Theme) -> El {
                 );
             } else {
                 page = page.child(search_row(app, t));
+                if let Some(results) = &app.market_page {
+                    if !results.categories.is_empty() {
+                        page = page.child(category_row(app, t, &results.categories));
+                    }
+                }
             }
             if let Some(error) = &app.market_error {
                 page = page.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
@@ -133,6 +138,30 @@ fn add_index_row(app: &App, t: &Theme) -> El {
             button(t, "Add index", false, false)
                 .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.add_market_index(tx)),
         )
+}
+
+
+fn category_row(app: &App, t: &Theme, categories: &[crate::market::MarketFilter]) -> El {
+    let mut chips = row().w_full().gap(6.0);
+    chips = chips.child(
+        button(
+            t,
+            "All",
+            app.market_category.is_none(),
+            false,
+        )
+        .on_press(|app: &mut App| app.select_market_category(None)),
+    );
+    for category in categories {
+        let id = category.id.clone();
+        let selected = app.market_category.as_deref() == Some(category.id.as_str());
+        chips = chips.child(
+            button(t, &category.title, selected, false).on_press(move |app: &mut App| {
+                app.select_market_category(Some(id.clone()));
+            }),
+        );
+    }
+    chips
 }
 
 fn search_row(app: &App, t: &Theme) -> El {

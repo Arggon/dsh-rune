@@ -843,6 +843,10 @@ pub fn market_page() -> crate::market::MarketPage {
     crate::market::MarketPage {
         title: "Community plugins".into(),
         total: 2,
+        categories: vec![
+            crate::market::MarketFilter { id: "tools".into(), title: "Tools".into() },
+            crate::market::MarketFilter { id: "connectors".into(), title: "Connectors".into() },
+        ],
         entries: vec![
             crate::market::MarketEntry {
                 name: "@acme/dsh-notion".into(),
@@ -852,6 +856,8 @@ pub fn market_page() -> crate::market::MarketPage {
                 install_spec: Some("@acme/dsh-notion@0.4.1".into()),
                 status: "not-installed".into(),
                 installed_version: None,
+                category: Some("tools".into()),
+                labels: vec!["official".into()],
             },
             crate::market::MarketEntry {
                 name: "@acme/dsh-linear".into(),
@@ -861,6 +867,8 @@ pub fn market_page() -> crate::market::MarketPage {
                 install_spec: None,
                 status: "installed".into(),
                 installed_version: Some("1.0.0".into()),
+                category: Some("connectors".into()),
+                labels: vec![],
             },
         ],
     }

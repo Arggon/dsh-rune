@@ -416,12 +416,23 @@ impl Bridge {
     }
 
     /// Search one configured plugin market index.
-    pub fn market_search(&self, url: &str, text: &str, offset: u64, limit: u64) -> u64 {
+    pub fn market_search(
+        &self,
+        url: &str,
+        text: &str,
+        category: Option<&str>,
+        offset: u64,
+        limit: u64,
+    ) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let mut params = json!({ "url": url, "text": text, "offset": offset, "limit": limit });
+        if let Some(category) = category {
+            params["category"] = json!(category);
+        }
         self.send(
             id,
             "market/search",
-            json!({ "url": url, "text": text, "offset": offset, "limit": limit }),
+            params,
         );
         id
     }

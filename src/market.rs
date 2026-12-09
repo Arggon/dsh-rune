@@ -30,6 +30,19 @@ pub struct MarketEntry {
     pub status: String,
     /// Installed version when known.
     pub installed_version: Option<String>,
+    /// Category id.
+    pub category: Option<String>,
+    /// Label ids.
+    pub labels: Vec<String>,
+}
+
+/// One category or label offered by an index.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MarketFilter {
+    /// Stable id used in queries.
+    pub id: String,
+    /// Display title.
+    pub title: String,
 }
 
 /// One page of market search results.
@@ -41,6 +54,8 @@ pub struct MarketPage {
     pub total: usize,
     /// Entries on this page.
     pub entries: Vec<MarketEntry>,
+    /// Categories declared by the index.
+    pub categories: Vec<MarketFilter>,
 }
 
 /// Parse a `market/list-indexes` result.
@@ -91,6 +106,35 @@ pub fn parse_search(value: &Value) -> MarketPage {
                             .get("installedVersion")
                             .and_then(Value::as_str)
                             .map(str::to_string),
+                        category: row
+                            .get("category")
+                            .and_then(Value::as_str)
+                            .map(str::to_string),
+                        labels: row
+                            .get("labels")
+                            .and_then(Value::as_array)
+                            .map(|labels| {
+                                labels
+                                    .iter()
+                                    .filter_map(Value::as_str)
+                                    .map(str::to_string)
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let categories = value
+        .get("categories")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    Some(MarketFilter {
+                        id: row.get("id").and_then(Value::as_str)?.to_string(),
+                        title: localized(row.get("title")).unwrap_or_default(),
                     })
                 })
                 .collect()
@@ -103,6 +147,7 @@ pub fn parse_search(value: &Value) -> MarketPage {
             .and_then(Value::as_u64)
             .unwrap_or(entries.len() as u64) as usize,
         entries,
+        categories,
     }
 }
 

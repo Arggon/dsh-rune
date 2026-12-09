@@ -542,6 +542,8 @@ pub struct App {
     pub market_page: Option<crate::market::MarketPage>,
     /// Selected index URL.
     pub market_selected: Option<String>,
+    /// Selected category filter.
+    pub market_category: Option<String>,
     /// Market search text.
     pub market_query: TextEdit,
     /// New index URL draft.
@@ -804,6 +806,7 @@ impl Default for App {
             market_indexes: None,
             market_page: None,
             market_selected: None,
+            market_category: None,
             market_query: TextEdit::new(""),
             market_index_draft: TextEdit::new(""),
             market_error: None,
@@ -1612,13 +1615,26 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         if let Some(bridge) = &self.bridge {
             self.market_busy = true;
             self.market_error = None;
-            self.market_search_request = Some(bridge.market_search(&url, &text, 0, 30));
+            self.market_search_request = Some(bridge.market_search(
+                &url,
+                &text,
+                self.market_category.as_deref(),
+                0,
+                30,
+            ));
         }
     }
 
     /// Select an index and search it.
     pub fn select_market_index(&mut self, url: &str) {
         self.market_selected = Some(url.to_string());
+        self.market_category = None;
+        self.request_market_search();
+    }
+
+    /// Select or clear the category filter and search again.
+    pub fn select_market_category(&mut self, category: Option<String>) {
+        self.market_category = category;
         self.request_market_search();
     }
 

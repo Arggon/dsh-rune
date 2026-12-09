@@ -135,7 +135,7 @@ This is a community client, not an official DeepSeek product. See
 - **Discover.** The plugin market lists configured JSON or Git index sources through
   `market/list-indexes`, adds or removes sources with `market/set-indexes`, and searches the selected index
   through `market/search`; Details reads the entry's long description through
-  `market/read-detail` and renders its Markdown. Results show title, package, default version, installation status,
+  `market/read-detail` and renders its Markdown. Category chips filter the search. Results show title, package, default version, installation status,
   and description; Install passes the entry's default spec to `plugins/install`.
 - **Review.** Write, edit, and apply-patch results carry their applied hunks; the review pane
   collects them per file and renders added, removed, and context lines. The Pull requests tab
