@@ -3775,6 +3775,9 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 }
                 InspectorEvent::Preview { relative, result } => match result {
                     Ok((preview, image)) => {
+                        if let (Some(cache), Some(bytes)) = (&self.image_cache, &image) {
+                            let _ = cache.load(bytes.clone());
+                        }
                         self.file_image = image;
                         self.file_preview = Some(FilePreview {
                             relative,
