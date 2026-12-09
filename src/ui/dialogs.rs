@@ -441,10 +441,49 @@ fn pull_diff(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let content = if let Some(error) = &app.pr_diff_error {
         text(error.clone()).font(FONT_SMALL).color(t.danger).wrap()
     } else if let Some(diff) = &app.pr_diff {
-        text(diff.clone())
-            .font(FONT_CODE)
-            .color(t.text_secondary)
-            .wrap_anywhere()
+        let mut lines = col().w_full().gap(0.0);
+        for line in crate::review::pull_diff_lines(diff) {
+            let color = match line.kind {
+                crate::review::PullLineKind::Added => t.success,
+                crate::review::PullLineKind::Removed => t.danger,
+                crate::review::PullLineKind::Header => t.text_faint,
+                crate::review::PullLineKind::Context => t.text_secondary,
+            };
+            let mut row_el = row()
+                .w_full()
+                .gap(8.0)
+                .px(4.0)
+                .child(
+                    text(
+                        line.line
+                            .map(|number| number.to_string())
+                            .unwrap_or_default(),
+                    )
+                    .font(FONT_CODE)
+                    .color(t.text_faint)
+                    .w(32.0),
+                )
+                .child(
+                    text(line.text.clone())
+                        .font(FONT_CODE)
+                        .color(color)
+                        .wrap_anywhere(),
+                );
+            if line.kind == crate::review::PullLineKind::Added
+                && let (Some(path), Some(line_number)) = (line.path.clone(), line.line)
+            {
+                row_el = row_el
+                    .hover(t.hover)
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label("Comment on this line")
+                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                        app.open_pr_inline_at(number, &path, line_number, tx);
+                    });
+            }
+            lines = lines.child(row_el);
+        }
+        lines
     } else {
         text("Loading the diff…").font(FONT_SMALL).color(t.text_faint)
     };

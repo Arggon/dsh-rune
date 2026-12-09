@@ -448,3 +448,134 @@ pub fn parse_pull_requests(value: &Value) -> Vec<PullRequest> {
         })
         .unwrap_or_default()
 }
+
+/// How one unified-diff line changes a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullLineKind {
+    /// File or hunk metadata.
+    Header,
+    /// Unchanged context.
+    Context,
+    /// Added line.
+    Added,
+    /// Removed line.
+    Removed,
+}
+
+/// One rendered line of a pull-request diff.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullDiffLine {
+    /// Line text without the leading marker.
+    pub text: String,
+    /// Change kind.
+    pub kind: PullLineKind,
+    /// New-file path the line belongs to, when known.
+    pub path: Option<String>,
+    /// New-file line number for context and added lines.
+    pub line: Option<u64>,
+}
+
+/// Split a unified diff into lines with file and new-line coordinates.
+pub fn pull_diff_lines(diff: &str) -> Vec<PullDiffLine> {
+    let mut lines = Vec::new();
+    let mut path: Option<String> = None;
+    let mut next_line: Option<u64> = None;
+    for raw in diff.lines() {
+        if let Some(target) = raw.strip_prefix("+++ ") {
+            path = target
+                .strip_prefix("b/")
+                .or_else(|| (target == "/dev/null").then_some("../dev/null"))
+                .map(str::to_string)
+                .filter(|path| path != "../dev/null");
+            next_line = None;
+            lines.push(PullDiffLine {
+                text: raw.to_string(),
+                kind: PullLineKind::Header,
+                path: path.clone(),
+                line: None,
+            });
+            continue;
+        }
+        if raw.starts_with("@@") {
+            next_line = hunk_start(raw);
+            lines.push(PullDiffLine {
+                text: raw.to_string(),
+                kind: PullLineKind::Header,
+                path: path.clone(),
+                line: None,
+            });
+            continue;
+        }
+        if raw.starts_with("---")
+            || raw.starts_with("diff ")
+            || raw.starts_with("index ")
+            || raw.starts_with("new file")
+            || raw.starts_with("deleted file")
+        {
+            lines.push(PullDiffLine {
+                text: raw.to_string(),
+                kind: PullLineKind::Header,
+                path: path.clone(),
+                line: None,
+            });
+            continue;
+        }
+        if let Some(text) = raw.strip_prefix('+') {
+            let numbered = next_line;
+            if let Some(line) = next_line.as_mut() {
+                *line += 1;
+            }
+            lines.push(PullDiffLine {
+                text: text.to_string(),
+                kind: PullLineKind::Added,
+                path: path.clone(),
+                line: numbered,
+            });
+            continue;
+        }
+        if let Some(text) = raw.strip_prefix('-') {
+            lines.push(PullDiffLine {
+                text: text.to_string(),
+                kind: PullLineKind::Removed,
+                path: path.clone(),
+                line: None,
+            });
+            continue;
+        }
+        let numbered = next_line;
+        if let Some(line) = next_line.as_mut() {
+            *line += 1;
+        }
+        lines.push(PullDiffLine {
+            text: raw.strip_prefix(' ').unwrap_or(raw).to_string(),
+            kind: PullLineKind::Context,
+            path: path.clone(),
+            line: numbered,
+        });
+    }
+    lines
+}
+
+/// Parse the new-file start line from an `@@ -a,b +c,d @@` header.
+fn hunk_start(header: &str) -> Option<u64> {
+    let plus = header.split_whitespace().find(|part| part.starts_with('+'))?;
+    let start = plus.trim_start_matches('+').split(',').next()?;
+    start.parse().ok()
+}
+
+#[cfg(test)]
+mod diff_tests {
+    use super::*;
+
+    #[test]
+    fn tracks_added_line_numbers() {
+        let diff = "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -10,3 +10,3 @@\n context\n-old\n+new\n";
+        let lines = pull_diff_lines(diff);
+        let added = lines.iter().find(|line| line.kind == PullLineKind::Added).unwrap();
+        assert_eq!(added.text, "new");
+        assert_eq!(added.line, Some(11));
+        assert_eq!(added.path.as_deref(), Some("src/a.ts"));
+        let removed = lines.iter().find(|line| line.kind == PullLineKind::Removed).unwrap();
+        assert_eq!(removed.line, None);
+    }
+}

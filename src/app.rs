@@ -2009,6 +2009,19 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         tx.focus("pr-inline-body", true);
     }
 
+    /// Open the inline editor prefilled from a diff line.
+    pub fn open_pr_inline_at(
+        &mut self,
+        number: u64,
+        path: &str,
+        line: u64,
+        tx: &mut Tx,
+    ) {
+        self.open_pr_inline(number, tx);
+        self.pr_inline_path = TextEdit::new(path);
+        self.pr_inline_line = TextEdit::new(line.to_string());
+    }
+
     /// Submit one line-level review comment through the GitHub API.
     pub fn submit_pr_inline(&mut self, number: u64, tx: &mut Tx) {
         if self.pr_inline_busy || self.pr_inline_rx.is_some() {

@@ -157,7 +157,8 @@ This is a community client, not an official DeepSeek product. See
   collects them per file and renders added, removed, and context lines. The Pull requests tab
   runs `gh pr list` in the repository, shows draft/review state, opens a PR in the browser,
   loads its unified diff through `gh pr diff`, submits an approve or comment review through
-  `gh pr review`, adds a manual file/line comment through the GitHub review API, starts
+  `gh pr review`, opens a prefilled line comment by clicking an added diff line and posts it
+  through the GitHub review API, starts
   `gh auth login` in a terminal tab for GitHub sign-in, or starts a session asking the agent to
   review it.
 - **Session views.** Chat, Trajectory, and Statistics are tabs over the same session. The
