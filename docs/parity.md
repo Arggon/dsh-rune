@@ -141,7 +141,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 105 | Quit interruption confirmation | n/a | Yes | Partial | D1 |
 | 106 | About panel | n/a | Yes | Yes | — |
 | 107 | Auto-update install and restart | n/a | Yes | No | D1 |
-| 108 | CLI command install and repair | n/a | Yes | No | D2 |
+| 108 | CLI command install and repair | n/a | Yes | Partial | D2 |
 | 109 | Deep links (`dsh://`) | n/a | Yes | No | D2 |
 | 110 | Embedded Platform browser | n/a | Yes | No | D3 |
 | 111 | Microphone access | n/a | Yes | No | D3 |

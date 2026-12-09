@@ -94,6 +94,15 @@ fn index_rows(app: &App, t: &Theme, indexes: &[crate::market::MarketIndex]) -> E
                     .single_line()
                     .truncate(),
             );
+        if selected {
+            let remove_url = index.url.clone();
+            row_el = row_el.child(
+                button(t, "Remove", false, false)
+                    .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                        app.remove_market_index(&remove_url, tx);
+                    }),
+            );
+        }
         if let Some(error) = &index.error {
             row_el = row_el.child(panel::badge(t, "Unavailable", t.danger));
             row_el = row_el.child(

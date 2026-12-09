@@ -125,7 +125,7 @@ This is a community client, not an official DeepSeek product. See
   version, description, selection state, and Select/Deselect through
   `plugins/set-bundle-enabled`. Core base and SDK-app bundles are protected.
 - **Discover.** The plugin market lists configured JSON or Git index sources through
-  `market/list-indexes`, adds one with `market/set-indexes`, and searches the selected index
+  `market/list-indexes`, adds or removes sources with `market/set-indexes`, and searches the selected index
   through `market/search`. Results show title, package, default version, installation status,
   and description; Install passes the entry's default spec to `plugins/install`.
 - **Review.** Write, edit, and apply-patch results carry their applied hunks; the review pane
@@ -154,7 +154,9 @@ This is a community client, not an official DeepSeek product. See
   `presets/list`, policy state, plugin counts, generated configuration forms, account status
   and balances, browser sign-in, local sign-out, account notifications, declared API-key
   credentials with masked presence, and launch diagnostics. Desktop notifications for approvals and failed turns can be toggled, and
-  General can browse for a workspace directory or open it in the desktop file manager.
+  General can browse for a workspace directory, open it in the desktop file manager, and
+  install or repair a `dsh` launcher in `~/.local/bin` that runs the checkout's CLI through
+  tsx.
 - **Skills.** The Host skill registry is listed with name, routing description, source,
   provider, and model/user invocation flags. Discovery follows the active workspace.
 - **Connectors.** Configured MCP client entries appear under Plugins with server name,

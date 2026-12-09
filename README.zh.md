@@ -140,7 +140,8 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   已声明 API Key 凭据，以及启动诊断。
   审批与轮次失败的桌面通知与提示音可以开关；窗口宽度低于 1,100 点时检查器保持隐藏。
   About 显示运行时与构建路径，轮次运行时 Quit 会先确认。
-  General 可以浏览选择工作区目录，或在桌面文件管理器中打开。
+  General 可以浏览选择工作区目录、在桌面文件管理器中打开，并在 `~/.local/bin` 安装或修复
+  通过 tsx 运行当前 checkout CLI 的 `dsh` 启动器。
 - **技能。** Skills 页面列出 Host 技能注册表，显示名称、路由描述、来源、provider 与
   model/user 调用标记；发现范围跟随当前工作区。
 - **连接器。** 已配置的 MCP client 条目出现在 Plugins 下，显示服务器名、传输方式、命令或

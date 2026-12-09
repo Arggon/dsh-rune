@@ -1519,6 +1519,43 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             });
     }
 
+    /// Install or repair a `dsh` launcher in the user's local bin directory.
+    pub fn install_cli_command(&mut self, tx: &mut Tx) {
+        let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+            self.notify("Cannot locate the home directory", tx);
+            return;
+        };
+        let bin = home.join(".local/bin");
+        if let Err(error) = std::fs::create_dir_all(&bin) {
+            self.notify(format!("CLI install · {error}"), tx);
+            return;
+        }
+        let path = bin.join("dsh");
+        if path.exists() {
+            let ours = std::fs::read_to_string(&path)
+                .map(|text| text.contains("apps/cli/src/bin.ts"))
+                .unwrap_or(false);
+            if !ours {
+                self.notify(format!("{} already exists and is not Rune's launcher", path.display()), tx);
+                return;
+            }
+        }
+        let repo = self.config.repo_root.display().to_string();
+        let script = format!(
+            "#!/bin/sh\n# Installed by DSH Rune.\nTSX_TSCONFIG_PATH=\"{repo}/apps/cli/tsconfig.json\" exec node --import tsx/esm \"{repo}/apps/cli/src/bin.ts\" \"$@\"\n"
+        );
+        if let Err(error) = std::fs::write(&path, script) {
+            self.notify(format!("CLI install · {error}"), tx);
+            return;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
+        }
+        self.notify(format!("Installed {}", path.display()), tx);
+    }
+
     /// Load configured plugin market indexes.
     pub fn request_market_indexes(&mut self) {
         if self.market_indexes_request.is_some() {
@@ -1574,6 +1611,38 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             return;
         }
         urls.push(url);
+        if let Some(bridge) = &self.bridge {
+            self.market_set_request = Some(bridge.market_set_indexes(&urls));
+            self.market_busy = true;
+        }
+    }
+
+    /// Remove one configured index source.
+    pub fn remove_market_index(&mut self, url: &str, _tx: &mut Tx) {
+        let mut urls: Vec<String> = self
+            .market_indexes
+            .as_ref()
+            .map(|indexes| {
+                indexes
+                    .iter()
+                    .map(|index| index.url.clone())
+                    .filter(|existing| existing != url)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if urls.len()
+            == self
+                .market_indexes
+                .as_ref()
+                .map(Vec::len)
+                .unwrap_or_default()
+        {
+            return;
+        }
+        if self.market_selected.as_deref() == Some(url) {
+            self.market_selected = None;
+        }
+        urls.shrink_to_fit();
         if let Some(bridge) = &self.bridge {
             self.market_set_request = Some(bridge.market_set_indexes(&urls));
             self.market_busy = true;

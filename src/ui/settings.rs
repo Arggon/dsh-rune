@@ -231,6 +231,41 @@ fn settings_general(app: &App, t: &Theme) -> El {
             page = page.child(detail_row(t, "Patch", &patch.display().to_string(), true));
         }
     }
+    let cli_path = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .map(|home| home.join(".local/bin/dsh"))
+        .unwrap_or_default();
+    let cli_installed = std::fs::read_to_string(&cli_path)
+        .map(|text| text.contains("apps/cli/src/bin.ts"))
+        .unwrap_or(false);
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                col()
+                    .gap(1.0)
+                    .grow(1.0)
+                    .child(text("CLI command").font(FONT_UI_MED).color(t.text))
+                    .child(
+                        text(cli_path.display().to_string())
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint)
+                            .single_line()
+                            .truncate(),
+                    ),
+            )
+            .child(
+                button(
+                    t,
+                    if cli_installed { "Repair" } else { "Install" },
+                    false,
+                    false,
+                )
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.install_cli_command(tx)),
+            ),
+    );
     page = page.child(
         row()
             .w_full()
