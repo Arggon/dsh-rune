@@ -160,7 +160,11 @@ fn reference_menu(app: &App, t: &Theme) -> Option<El> {
 }
 
 fn attachment_chip(app: &App, t: &Theme) -> El {
-    let Some(attachment) = &app.attachment else {
+    let (name, bytes) = if let Some(file) = &app.file_attachment {
+        (file.name.clone(), Some(file.bytes))
+    } else if let Some(image) = &app.attachment {
+        (image.name.clone(), None)
+    } else {
         return el();
     };
     row()
@@ -174,12 +178,17 @@ fn attachment_chip(app: &App, t: &Theme) -> El {
         .fill(t.panel)
         .child(rune::icon(&icons::CLOUD_UPLOAD, 12.0).color(t.accent))
         .child(
-            text(attachment.name.clone())
+            text(name)
                 .font(FONT_CAPTION)
                 .color(t.text_secondary)
                 .max_w(140.0)
                 .single_line()
                 .truncate(),
+        )
+        .child(
+            text(bytes.map(|bytes| format!(" · {}", size_label(bytes))).unwrap_or_default())
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
         )
         .child(
             el()
@@ -196,6 +205,16 @@ fn attachment_chip(app: &App, t: &Theme) -> El {
                 .on_press_tx(|app: &mut App, tx: &mut Tx| app.clear_attachment(tx))
                 .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
         )
+}
+
+fn size_label(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
+    } else if bytes >= 1024 {
+        format!("{} KiB", bytes / 1024)
+    } else {
+        format!("{bytes} B")
+    }
 }
 
 fn add_button(t: &Theme) -> El {

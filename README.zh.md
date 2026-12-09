@@ -63,6 +63,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- | --- | --- | --- | --- |
 | ![回复评分的类别与可选备注](docs/feedback-dialog.png) | ![输入区中的图片附件胶囊](docs/attachment.png) | ![输入 @ 后的工作区文件补全](docs/references.png) | ![带编辑与移除操作的排队提示词](docs/queued.png) | ![Host 技能清单](docs/skills.png) |
 
+| 已上传文件附件 |
+| --- |
+| ![输入区中暂存的已上传文件](docs/attachment-file.png) |
+
 ## 已实现
 
 - **磁盘上的会话。** 在后台线程解码
@@ -99,10 +103,11 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   保存 UTF-8 文本的 Edit 操作）、时间线报告与
   目标、会话事件日志，以及包含 Git 信息、子代理、团队任务和后台作业的环境卡片。
 - **操作。** 输入区的加号与 `Ctrl+K` 打开 Model、Timeline and inspector、Goal、Plan、
-  Compact、Permission、Attach image 与 Settings。Goal 与 Permission 会预填输入区；Plan
-  与 Compact 走原生命令路径。输入 `/` 会通过 `commands/list` 列出当前会话的实时命令，并
-  补全选中的名称。图片路径会把 PNG、JPEG、WebP 或 GIF 暂存给下一条提示词；输入 `@`
-  会补全工作区相对路径。
+  Compact、Permission、Attach image、Attach file 与 Settings。Goal 与 Permission 会预填
+  输入区；Plan 与 Compact 走原生命令路径。输入 `/` 会通过 `commands/list` 列出当前会话
+  的实时命令，并补全选中的名称。图片路径会把 PNG、JPEG、WebP 或 GIF 暂存给下一条提示词；
+  输入 `@` 会补全工作区相对路径。Attach file 会把非图片文件上传到 Host 并暂存 receipt，
+  用于持久化文件块。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
   键盘输入转发给子进程。可以打开、切换和关闭多个独立的 shell 标签。
 - **设置。** General、Models、Permissions、Plugins、Config、Account、Runtime 与 Profile

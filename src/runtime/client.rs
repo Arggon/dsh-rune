@@ -207,18 +207,45 @@ impl Bridge {
         name: &str,
         time_zone: Option<&str>,
     ) -> u64 {
+        self.prompt_blocks(session_id, text, Some((mime, data, name)), None, time_zone)
+    }
+
+    /// Submit a prompt with either or both attachment kinds.
+    pub fn prompt_blocks(
+        &self,
+        session_id: &str,
+        text: &str,
+        image: Option<(&str, &str, &str)>,
+        file_receipt: Option<&str>,
+        time_zone: Option<&str>,
+    ) -> u64 {
+        let mut blocks = vec![json!({ "type": "text", "text": text })];
+        if let Some((mime, data, name)) = image {
+            blocks.push(json!({ "type": "image", "mimeType": mime, "data": data, "name": name }));
+        }
+        if let Some(receipt) = file_receipt {
+            blocks.push(json!({ "type": "file", "receiptId": receipt }));
+        }
         let mut params = json!({
             "sessionId": session_id,
-            "contentBlocks": [
-                { "type": "text", "text": text },
-                { "type": "image", "mimeType": mime, "data": data, "name": name }
-            ],
+            "contentBlocks": blocks,
         });
         if let Some(zone) = time_zone {
             params["timeZone"] = json!(zone);
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         self.send(id, "session/query", params);
+        id
+    }
+
+    /// Upload one non-image file for the next prompt.
+    pub fn upload_file(&self, session_id: &str, name: &str, data: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "files/upload",
+            json!({ "sessionId": session_id, "name": name, "data": data }),
+        );
         id
     }
 

@@ -67,7 +67,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 46 | File previews | Yes | Yes | Yes | — |
 | 47 | Office, PDF, HTML, and image previews | Yes | Yes | No | W2 |
 | 48 | File editing and saving | Yes | Yes | Yes | — |
-| 49 | File upload and download | Yes | Yes | No | W2 |
+| 49 | File upload and download | Yes | Yes | Partial | W2 |
 | 50 | File drag and drop | Yes | Yes | No | W2 |
 | 51 | File actions and save original | Yes | Yes | No | W2 |
 | 52 | Native directory picker | Yes | Yes | Partial | W3 |

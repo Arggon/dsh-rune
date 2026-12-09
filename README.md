@@ -66,6 +66,10 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- | --- | --- |
 | ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) | ![Workspace file completion after @](docs/references.png) | ![Queued prompt with edit and remove actions](docs/queued.png) | ![Host skill inventory](docs/skills.png) |
 
+| Uploaded file attachment |
+| --- |
+| ![Uploaded file staged in the composer](docs/attachment-file.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -109,11 +113,12 @@ This is a community client, not an official DeepSeek product. See
   timeline reports and goals, the session event log, and an environment card with git facts,
   subagents, team tasks, and background jobs.
 - **Actions.** The composer's plus button and `Ctrl+K` open Model, Timeline and inspector,
-  Goal, Plan, Compact, Permission, Attach image, and Settings. Goal and permission prefill
-  the composer; Plan and Compact run through the native command path. Typing `/` lists the
-  session's live commands from `commands/list` and completes the selected name. Image paths
-  stage a PNG, JPEG, WebP, or GIF for the next prompt; typing `@` completes workspace-relative
-  file paths.
+  Goal, Plan, Compact, Permission, Attach image, Attach file, and Settings. Goal and
+  permission prefill the composer; Plan and Compact run through the native command path.
+  Typing `/` lists the session's live commands from `commands/list` and completes the
+  selected name. Image paths stage a PNG, JPEG, WebP, or GIF for the next prompt; typing `@`
+  completes workspace-relative file paths. Attach file uploads a non-image file to the Host
+  and stages its receipt for a durable file block.
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
   Multiple shell tabs can be opened, switched, and closed independently.

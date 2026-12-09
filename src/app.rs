@@ -292,6 +292,8 @@ pub enum Overlay {
     },
     /// Attach one image file to the next prompt.
     AttachImage,
+    /// Attach one non-image file to the next prompt.
+    AttachFile,
     /// Edit one queued prompt.
     EditQueued {
         /// Queued message identity.
@@ -335,6 +337,17 @@ pub struct ImageAttachment {
     pub mime: String,
     /// Canonical base64 bytes.
     pub data: String,
+}
+
+/// One uploaded non-image file staged for the next prompt.
+#[derive(Clone, Debug)]
+pub struct FileAttachment {
+    /// Display name.
+    pub name: String,
+    /// Staged upload receipt.
+    pub receipt_id: String,
+    /// Exact byte length.
+    pub bytes: u64,
 }
 
 /// One structured question batch from the runtime.
@@ -523,11 +536,20 @@ pub struct App {
     pub feedback_category: Option<String>,
     /// Image staged for the next prompt.
     pub attachment: Option<ImageAttachment>,
+    /// Uploaded file staged for the next prompt.
+    pub file_attachment: Option<FileAttachment>,
     /// Attach-image path draft.
     pub attachment_path: TextEdit,
     /// Attach-image validation error.
     pub attachment_error: Option<String>,
+    /// Attach-file path draft.
+    pub attach_file_path: TextEdit,
+    /// Attach-file validation error.
+    pub attach_file_error: Option<String>,
+    file_upload_request: Option<u64>,
+    pending_file_name: Option<String>,
     pending_attachment: Option<ImageAttachment>,
+    pending_file_attachment: Option<FileAttachment>,
     /// Identity of the displayed queued prompt.
     pub(crate) queued_id: Option<String>,
     /// Queued-prompt editor draft.
@@ -715,9 +737,15 @@ impl Default for App {
             feedback_note: TextEdit::new(""),
             feedback_category: None,
             attachment: None,
+            file_attachment: None,
             attachment_path: TextEdit::new(""),
             attachment_error: None,
+            attach_file_path: TextEdit::new(""),
+            attach_file_error: None,
+            file_upload_request: None,
+            pending_file_name: None,
             pending_attachment: None,
+            pending_file_attachment: None,
             queued_id: None,
             queued_edit: TextEdit::new(""),
             queued_edit_item: None,
@@ -838,6 +866,7 @@ impl App {
         self.pending_cwd = None;
         self.pending_prompt = None;
         self.pending_attachment = None;
+        self.pending_file_attachment = None;
         self.session_tab = SessionTab::Chat;
     }
 
@@ -1194,6 +1223,7 @@ impl App {
             mime: mime.to_string(),
             data: base64_encode(&bytes),
         });
+        self.file_attachment = None;
         self.attachment_error = None;
         self.overlay = Overlay::None;
         self.notify("Image attached", tx);
@@ -1203,7 +1233,56 @@ impl App {
     /// Drop the staged attachment.
     pub fn clear_attachment(&mut self, tx: &mut Tx) {
         self.attachment = None;
+        self.file_attachment = None;
         tx.instant();
+    }
+
+    /// Upload one non-image file for the next prompt.
+    pub fn attach_file(&mut self, tx: &mut Tx) {
+        let input = self.attach_file_path.text.trim();
+        if input.is_empty() {
+            self.attach_file_error = Some("Enter a file path".into());
+            return;
+        }
+        let path = input
+            .strip_prefix("~/")
+            .and_then(|rest| {
+                std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(rest))
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from(input));
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.attach_file_error = Some(format!("Could not read the file · {error}"));
+                return;
+            }
+        };
+        if bytes.len() > 10 * 1024 * 1024 {
+            self.attach_file_error = Some("Files must be 10 MiB or smaller".into());
+            return;
+        }
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("file")
+            .to_string();
+        if self.session.id.is_empty() {
+            self.session.id = crate::entry::mint_session_id();
+            self.session.workspace = self.config.workspace.display().to_string();
+            self.session.status = RunStatus::Idle;
+        }
+        if let Some(bridge) = &self.bridge {
+            let data = base64_encode(&bytes);
+            self.file_upload_request = Some(bridge.upload_file(&self.session.id, &name, &data));
+            self.pending_file_name = Some(name.clone());
+            self.attach_file_error = None;
+            self.attachment = None;
+            self.file_attachment = None;
+            self.overlay = Overlay::None;
+            self.notify("Uploading file…", tx);
+        } else {
+            self.attach_file_error = Some("The runtime is not running".into());
+        }
     }
 
     /// Refresh workspaces, automation tasks, and the profile inventory on a worker thread.
@@ -2107,7 +2186,7 @@ impl App {
     /// Send the composer contents as the next prompt.
     pub fn send(&mut self, tx: &mut Tx) {
         let text = self.draft.text.trim().to_string();
-        if text.is_empty() && self.attachment.is_none() {
+        if text.is_empty() && self.attachment.is_none() && self.file_attachment.is_none() {
             return;
         }
         if !self.phase.is_ready() {
@@ -2129,6 +2208,7 @@ impl App {
             self.cwd_request = Some(request);
             self.pending_prompt = Some(text.clone());
             self.pending_attachment = self.attachment.take();
+            self.pending_file_attachment = self.file_attachment.take();
             self.session.queued = Some(text);
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
@@ -2141,6 +2221,7 @@ impl App {
             self.resume_request = Some(request);
             self.pending_prompt = Some(text.clone());
             self.pending_attachment = self.attachment.take();
+            self.pending_file_attachment = self.file_attachment.take();
             self.session.queued = Some(text);
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
@@ -2149,7 +2230,8 @@ impl App {
             return;
         }
         let attachment = self.attachment.take();
-        self.dispatch_prompt(text.clone(), attachment, tx);
+        let file_attachment = self.file_attachment.take();
+        self.dispatch_prompt(text.clone(), attachment, file_attachment, tx);
         if busy {
             self.session.queued = Some(text);
         }
@@ -2159,19 +2241,24 @@ impl App {
     }
 
     /// Send an already-receipted prompt now.
-    fn dispatch_prompt(&mut self, text: String, attachment: Option<ImageAttachment>, tx: &mut Tx) {
+    fn dispatch_prompt(
+        &mut self,
+        text: String,
+        attachment: Option<ImageAttachment>,
+        file_attachment: Option<FileAttachment>,
+        tx: &mut Tx,
+    ) {
         if let Some(bridge) = &self.bridge {
-            self.prompt_request = Some(match &attachment {
-                Some(attachment) => bridge.prompt_with_image(
-                    &self.session.id,
-                    &text,
-                    &attachment.mime,
-                    &attachment.data,
-                    &attachment.name,
-                    None,
-                ),
-                None => bridge.prompt(&self.session.id, &text, None),
-            });
+            let image = attachment
+                .as_ref()
+                .map(|attachment| (attachment.mime.as_str(), attachment.data.as_str(), attachment.name.as_str()));
+            self.prompt_request = Some(bridge.prompt_blocks(
+                &self.session.id,
+                &text,
+                image,
+                file_attachment.as_ref().map(|file| file.receipt_id.as_str()),
+                None,
+            ));
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
         }
@@ -3115,6 +3202,7 @@ impl App {
                                 self.awaiting_turn = false;
                                 self.pending_prompt = None;
                                 self.pending_attachment = None;
+                                self.pending_file_attachment = None;
                                 self.overlay = Overlay::None;
                                 self.view = View::Session;
                                 self.fork_child = Some(child);
@@ -3146,13 +3234,51 @@ impl App {
                     }
                     return true;
                 }
+                if Some(id) == self.file_upload_request {
+                    self.file_upload_request = None;
+                    let pending = self.pending_file_name.take().unwrap_or_default();
+                    match result {
+                        Ok(value) => {
+                            let receipt = value
+                                .get("receiptId")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string();
+                            let file = value.get("file");
+                            let name = file
+                                .and_then(|file| file.get("name"))
+                                .and_then(Value::as_str)
+                                .unwrap_or(&pending)
+                                .to_string();
+                            let bytes = file
+                                .and_then(|file| file.get("bytes"))
+                                .and_then(Value::as_u64)
+                                .unwrap_or(0);
+                            if receipt.is_empty() {
+                                self.notify("File upload returned no receipt", tx);
+                            } else {
+                                self.file_attachment = Some(FileAttachment {
+                                    name: name.clone(),
+                                    receipt_id: receipt,
+                                    bytes,
+                                });
+                                self.notify(format!("{name} attached"), tx);
+                            }
+                        }
+                        Err(error) => {
+                            self.notify(format!("File upload · {error}"), tx);
+                        }
+                    }
+                    return true;
+                }
                 if Some(id) == self.cwd_request {
                     self.cwd_request = None;
                     match result {
                         Ok(_) => {
                             if let Some(text) = self.pending_prompt.take() {
                                 let attachment = self.pending_attachment.take();
-                                self.dispatch_prompt(text, attachment, tx);
+                                let file = self.pending_file_attachment.take();
+                                self.dispatch_prompt(text, attachment, file, tx);
                             }
                         }
                         Err(error) => {
@@ -3172,7 +3298,8 @@ impl App {
                             self.needs_resume = false;
                             if let Some(text) = self.pending_prompt.take() {
                                 let attachment = self.pending_attachment.take();
-                                self.dispatch_prompt(text, attachment, tx);
+                                let file = self.pending_file_attachment.take();
+                                self.dispatch_prompt(text, attachment, file, tx);
                             }
                         }
                         Err(error) => {

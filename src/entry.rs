@@ -309,6 +309,22 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             });
             app.phase = RuntimePhase::Idle;
         }),
+        ("attachment-file", |app| {
+            app.session = fixtures::chat();
+            app.draft = rune::TextEdit::new("Summarize this report");
+            app.file_attachment = Some(crate::app::FileAttachment {
+                name: "report.pdf".into(),
+                receipt_id: "receipt-fixture".into(),
+                bytes: 184_320,
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("attach-file", |app| {
+            app.session = fixtures::chat();
+            app.attach_file_path = rune::TextEdit::new("/home/me/report.pdf");
+            app.overlay = Overlay::AttachFile;
+            app.phase = RuntimePhase::Idle;
+        }),
         ("references", |app| {
             app.session = fixtures::chat();
             app.draft = rune::TextEdit::new("Review @comp");
