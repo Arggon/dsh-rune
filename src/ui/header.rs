@@ -3,8 +3,7 @@
 use rune::{Cursor, El, el, row};
 use rune_theme_opencode::icons;
 
-use crate::app::{App, Overlay, RuntimePhase, SettingsTab};
-use crate::model::RunStatus;
+use crate::app::{App, Overlay, SettingsTab, runtime_presentation};
 use crate::theme::{FONT_SMALL, FONT_UI_MED, HEADER_H, Theme};
 
 /// Header band: title, workspace, route, and status.
@@ -40,24 +39,14 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
         )
         .child(el().grow(1.0));
 
+    let presentation = runtime_presentation(Some(&app.phase), app.session.status, t);
     let dot = el()
         .size(7.0, 7.0)
         .radius(3.5)
-        .fill(match (&app.phase, app.session.status) {
-            (RuntimePhase::Failed { .. }, _) => t.danger,
-            (_, RunStatus::Running) => t.accent,
-            (RuntimePhase::Starting, _) => t.warning,
-            _ => t.success,
-        });
-    let status = rune::text(match (&app.phase, app.session.status) {
-        (RuntimePhase::Failed { .. }, _) => "Offline",
-        (RuntimePhase::Starting, _) => "Starting",
-        (RuntimePhase::Idle, _) => "Preview",
-        (_, RunStatus::Running) => "Working",
-        _ => "Ready",
-    })
-    .font(FONT_SMALL)
-    .color(t.text_tertiary);
+        .fill(presentation.dot.unwrap_or(t.success));
+    let status = rune::text(presentation.label)
+        .font(FONT_SMALL)
+        .color(t.text_tertiary);
     let route = app
         .session
         .route

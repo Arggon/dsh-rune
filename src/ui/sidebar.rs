@@ -3,8 +3,7 @@
 use rune::{Cursor, El, ScrollSpec, col, el, row};
 use rune_theme_opencode::icons;
 
-use crate::app::{App, SettingsTab, View};
-use crate::model::RunStatus;
+use crate::app::{App, SettingsTab, View, runtime_presentation};
 use crate::theme::{
     FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, SIDEBAR_W, Theme,
 };
@@ -329,14 +328,9 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
                 .single_line()
                 .truncate(),
         );
-    let dot = match status {
-        RunStatus::Running => Some(t.accent),
-        RunStatus::Failed => Some(t.danger),
-        RunStatus::Starting => Some(t.warning),
-        RunStatus::Idle => None,
-    };
+    let presentation = runtime_presentation(None, status, t);
     let mut el = row_el.child(text_col);
-    if let Some(color) = dot {
+    if let Some(color) = presentation.dot {
         el = el.child(rune::el().size(6.0, 6.0).radius(3.0).fill(color));
     }
     el
@@ -489,12 +483,9 @@ mod tests {
 }
 
 fn runtime_row(app: &App, t: &Theme) -> El {
-    let (color, label) = match &app.phase {
-        crate::app::RuntimePhase::Ready => (t.success, "Runtime ready".to_string()),
-        crate::app::RuntimePhase::Starting => (t.warning, "Starting runtime…".to_string()),
-        crate::app::RuntimePhase::Failed { .. } => (t.danger, "Runtime offline".to_string()),
-        crate::app::RuntimePhase::Idle => (t.text_faint, "No runtime".to_string()),
-    };
+    let presentation = runtime_presentation(Some(&app.phase), app.session.status, t);
+    let color = presentation.dot.unwrap_or(t.success);
+    let label = presentation.label;
     row()
         .key("runtime-status")
         .w_full()

@@ -2,7 +2,7 @@
 
 use rune::{Cursor, El, Phase, col, el, row, text};
 
-use crate::app::{App, SessionTab, View};
+use crate::app::{App, SessionTab, View, runtime_presentation};
 use crate::theme::{PAGE_GUTTER, RADIUS_XL, Theme};
 use crate::ui::{
     automation, browser, composer, dialogs, empty, header, inspector, plugins, review, session_tabs,
@@ -188,9 +188,18 @@ fn status_bar(app: &App, t: &Theme) -> El {
     } else {
         String::new()
     };
-    let right = row()
-        .center_y()
-        .gap(12.0)
+    let presentation = runtime_presentation(Some(&app.phase), app.session.status, t);
+    let mut right = row().center_y().gap(12.0);
+    if let Some(color) = presentation.dot {
+        right = right.child(
+            row()
+                .center_y()
+                .gap(6.0)
+                .child(el().size(6.0, 6.0).radius(3.0).fill(color))
+                .child(text_caption(t, presentation.label)),
+        );
+    }
+    right = right
         .child(text_caption(t, route))
         .child(if usage.is_empty() { el() } else { text_caption(t, usage) });
     row()

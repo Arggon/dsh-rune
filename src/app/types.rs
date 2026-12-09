@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::model::Session;
+use crate::model::{RunStatus, Session};
 use crate::runtime::RpcId;
+use crate::theme::Theme;
 
 /// Review page surfaces.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -251,6 +252,61 @@ impl RuntimePhase {
     }
 }
 
+/// Dot color and label for one runtime and session state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RuntimePresentation {
+    /// Dot color token, or `None` when no dot is drawn.
+    ///
+    /// `None` occurs only for a phase-less idle session row; every
+    /// presentation built with a phase carries a dot.
+    pub dot: Option<rune::Color>,
+    /// Sentence-case status label.
+    pub label: &'static str,
+}
+
+/// Map a runtime phase and session status to their shared dot and label.
+///
+/// `phase` is `None` for per-session rows, which carry a status but no
+/// global runtime phase. Precedence: failed, then running, then starting,
+/// then the phase itself (`Preview` when idle, otherwise `Ready`).
+pub fn runtime_presentation(
+    phase: Option<&RuntimePhase>,
+    status: RunStatus,
+    t: &Theme,
+) -> RuntimePresentation {
+    if matches!(phase, Some(RuntimePhase::Failed { .. })) || status == RunStatus::Failed {
+        RuntimePresentation {
+            dot: Some(t.danger),
+            label: "Offline",
+        }
+    } else if status == RunStatus::Running {
+        RuntimePresentation {
+            dot: Some(t.accent),
+            label: "Working",
+        }
+    } else if matches!(phase, Some(RuntimePhase::Starting)) || status == RunStatus::Starting {
+        RuntimePresentation {
+            dot: Some(t.warning),
+            label: "Starting",
+        }
+    } else if matches!(phase, Some(RuntimePhase::Idle)) {
+        RuntimePresentation {
+            dot: Some(t.success),
+            label: "Preview",
+        }
+    } else if matches!(phase, Some(RuntimePhase::Ready)) {
+        RuntimePresentation {
+            dot: Some(t.success),
+            label: "Ready",
+        }
+    } else {
+        RuntimePresentation {
+            dot: None,
+            label: "Ready",
+        }
+    }
+}
+
 /// The single modal surface that may be open, plus its data.
 #[derive(Clone, Debug, Default)]
 pub enum Overlay {
@@ -481,5 +537,97 @@ impl Default for RuntimeConfig {
             workspace,
             effort: std::env::var("DSH_RUNE_EFFORT").ok(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_phase_or_status_is_offline() {
+        let t = Theme::new(true);
+        let failed = RuntimePhase::Failed {
+            message: "boom".into(),
+        };
+        assert_eq!(
+            runtime_presentation(Some(&failed), RunStatus::Running, &t),
+            RuntimePresentation {
+                dot: Some(t.danger),
+                label: "Offline",
+            }
+        );
+        assert_eq!(
+            runtime_presentation(Some(&RuntimePhase::Ready), RunStatus::Failed, &t).label,
+            "Offline"
+        );
+        assert_eq!(
+            runtime_presentation(None, RunStatus::Failed, &t).dot,
+            Some(t.danger)
+        );
+    }
+
+    #[test]
+    fn running_status_is_working() {
+        let t = Theme::new(true);
+        for phase in [
+            RuntimePhase::Ready,
+            RuntimePhase::Starting,
+            RuntimePhase::Idle,
+        ] {
+            assert_eq!(
+                runtime_presentation(Some(&phase), RunStatus::Running, &t),
+                RuntimePresentation {
+                    dot: Some(t.accent),
+                    label: "Working",
+                }
+            );
+        }
+        assert_eq!(
+            runtime_presentation(None, RunStatus::Running, &t).dot,
+            Some(t.accent)
+        );
+    }
+
+    #[test]
+    fn starting_phase_or_status_is_starting() {
+        let t = Theme::new(true);
+        assert_eq!(
+            runtime_presentation(Some(&RuntimePhase::Starting), RunStatus::Idle, &t),
+            RuntimePresentation {
+                dot: Some(t.warning),
+                label: "Starting",
+            }
+        );
+        assert_eq!(
+            runtime_presentation(None, RunStatus::Starting, &t).label,
+            "Starting"
+        );
+    }
+
+    #[test]
+    fn idle_and_ready_phases_are_preview_and_ready() {
+        let t = Theme::new(true);
+        assert_eq!(
+            runtime_presentation(Some(&RuntimePhase::Idle), RunStatus::Idle, &t),
+            RuntimePresentation {
+                dot: Some(t.success),
+                label: "Preview",
+            }
+        );
+        assert_eq!(
+            runtime_presentation(Some(&RuntimePhase::Ready), RunStatus::Idle, &t),
+            RuntimePresentation {
+                dot: Some(t.success),
+                label: "Ready",
+            }
+        );
+    }
+
+    #[test]
+    fn phaseless_idle_session_row_has_no_dot() {
+        let t = Theme::new(true);
+        let presentation = runtime_presentation(None, RunStatus::Idle, &t);
+        assert_eq!(presentation.dot, None);
     }
 }

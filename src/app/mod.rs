@@ -19,7 +19,7 @@ pub use types::RuntimeConfig;
 pub use types::{
     ApprovalRequest, ConnectorAuth, ConnectorTransport, FileAttachment, FilePreview,
     ImageAttachment, InspectorTab, Overlay, Question, QuestionOption, QuestionRequest, ReviewTab,
-    RuntimePhase, SessionTab, SettingsTab, View,
+    RuntimePhase, RuntimePresentation, SessionTab, SettingsTab, View, runtime_presentation,
 };
 
 #[cfg(test)]
