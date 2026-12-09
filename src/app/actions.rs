@@ -1,0 +1,467 @@
+//! Attachments, plugin and market actions, and diagnostics.
+
+use std::collections::BTreeMap;
+use std::sync::mpsc;
+
+use rune::Tx;
+use serde_json::Value;
+
+use crate::model::RunStatus;
+
+use super::helpers::base64_encode;
+
+use super::types::*;
+
+use super::App;
+
+impl App {
+    /// Read one image path into a staged attachment.
+    pub fn attach_image(&mut self, tx: &mut Tx) {
+        let input = self.attachment_path.text.trim();
+        if input.is_empty() {
+            self.attachment_error = Some("Enter an image path".into());
+            return;
+        }
+        let path = input
+            .strip_prefix("~/")
+            .and_then(|rest| {
+                std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(rest))
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from(input));
+        let mime = match path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("png") => "image/png",
+            Some("jpg" | "jpeg") => "image/jpeg",
+            Some("webp") => "image/webp",
+            Some("gif") => "image/gif",
+            _ => {
+                self.attachment_error = Some("Use a PNG, JPEG, WebP, or GIF image".into());
+                return;
+            }
+        };
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.attachment_error = Some(format!("Could not read the image · {error}"));
+                return;
+            }
+        };
+        if bytes.len() > 10 * 1024 * 1024 {
+            self.attachment_error = Some("Images must be 10 MiB or smaller".into());
+            return;
+        }
+        self.attachment = Some(ImageAttachment {
+            name: path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("image")
+                .to_string(),
+            mime: mime.to_string(),
+            data: base64_encode(&bytes),
+        });
+        self.file_attachment = None;
+        self.attachment_error = None;
+        self.overlay = Overlay::None;
+        self.notify("Image attached", tx);
+        tx.focus("composer", true);
+    }
+
+    /// Drop the staged attachment.
+    pub fn clear_attachment(&mut self, tx: &mut Tx) {
+        self.attachment = None;
+        self.file_attachment = None;
+        tx.instant();
+    }
+
+    /// Upload one non-image file for the next prompt.
+    pub fn attach_file(&mut self, tx: &mut Tx) {
+        let input = self.attach_file_path.text.trim();
+        if input.is_empty() {
+            self.attach_file_error = Some("Enter a file path".into());
+            return;
+        }
+        let path = input
+            .strip_prefix("~/")
+            .and_then(|rest| {
+                std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(rest))
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from(input));
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.attach_file_error = Some(format!("Could not read the file · {error}"));
+                return;
+            }
+        };
+        if bytes.len() > 10 * 1024 * 1024 {
+            self.attach_file_error = Some("Files must be 10 MiB or smaller".into());
+            return;
+        }
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("file")
+            .to_string();
+        if self.session.id.is_empty() {
+            self.session.id = crate::entry::mint_session_id();
+            self.session.workspace = self.config.workspace.display().to_string();
+            self.session.status = RunStatus::Idle;
+        }
+        if let Some(bridge) = &self.bridge {
+            let data = base64_encode(&bytes);
+            self.file_upload_request = Some(bridge.upload_file(&self.session.id, &name, &data));
+            self.pending_file_name = Some(name.clone());
+            self.attach_file_error = None;
+            self.attachment = None;
+            self.file_attachment = None;
+            self.overlay = Overlay::None;
+            self.notify("Uploading file…", tx);
+        } else {
+            self.attach_file_error = Some("The runtime is not running".into());
+        }
+    }
+
+    /// Query the npm registry for the latest version of every installed plugin package.
+    pub fn check_plugin_updates(&mut self) {
+        if self.updates_busy {
+            return;
+        }
+        let Some(profile) = &self.profile else {
+            return;
+        };
+        let packages: Vec<String> = {
+            let mut names: Vec<String> = profile
+                .plugins
+                .iter()
+                .map(|plugin| plugin.package.clone())
+                .filter(|package| package.starts_with('@'))
+                .collect();
+            names.sort();
+            names.dedup();
+            names
+        };
+        if packages.is_empty() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.updates_rx = Some(rx);
+        self.updates_busy = true;
+        self.updates_error = None;
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        let payload = serde_json::to_string(&packages).unwrap_or_else(|_| "[]".into());
+        let script = r#"const pkgs=JSON.parse(process.argv[1]); const out={}; let index=0;
+async function worker(){ while(index<pkgs.length){ const name=pkgs[index++]; try { const response=await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}/latest`,{signal:AbortSignal.timeout(8000)}); if(!response.ok) continue; const body=await response.json(); if(typeof body.version==='string') out[name]=body.version; } catch {} } }
+await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringify(out));"#;
+        let _ = std::thread::Builder::new()
+            .name("dsh-plugin-updates".into())
+            .spawn(move || {
+                let output = std::process::Command::new("node")
+                    .args(["--input-type=module", "-e", script, "--", &payload])
+                    .output();
+                let map = match output {
+                    Ok(output) if output.status.success() => {
+                        serde_json::from_slice::<BTreeMap<String, String>>(&output.stdout)
+                            .unwrap_or_default()
+                    }
+                    _ => BTreeMap::new(),
+                };
+                let _ = tx.send(map);
+                wake();
+            });
+    }
+
+    /// Compare the checkout's CLI version with the npm registry latest.
+    pub fn check_update(&mut self) {
+        if self.update_busy || self.update_rx.is_some() {
+            return;
+        }
+        let local = std::fs::read_to_string(self.config.repo_root.join("apps/cli/package.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|value| {
+                value
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let (tx, rx) = mpsc::channel();
+        self.update_rx = Some(rx);
+        self.update_busy = true;
+        self.update_error = None;
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        let _ = std::thread::Builder::new()
+            .name("dsh-update-check".into())
+            .spawn(move || {
+                let output = std::process::Command::new("node")
+                    .args([
+                        "--input-type=module",
+                        "-e",
+                        "const r=await fetch('https://registry.npmjs.org/@deepseek-ai%2Fdsh/latest',{signal:AbortSignal.timeout(8000)});if(!r.ok){console.error('HTTP '+r.status);process.exit(1)}const b=await r.json();console.log(b.version??'')",
+                    ])
+                    .output();
+                let result = match output {
+                    Ok(output) if output.status.success() => {
+                        let latest = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                        if latest.is_empty() {
+                            Err("the registry returned no version".to_string())
+                        } else {
+                            Ok(latest)
+                        }
+                    }
+                    Ok(output) => Err(String::from_utf8_lossy(&output.stderr).trim().to_string()),
+                    Err(error) => Err(format!("cannot run node: {error}")),
+                };
+                let _ = tx.send(result.map(|latest| (local, latest)));
+                wake();
+            });
+    }
+
+    /// Install or repair a `dsh` launcher in the user's local bin directory.
+    pub fn install_cli_command(&mut self, tx: &mut Tx) {
+        let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+            self.notify("Cannot locate the home directory", tx);
+            return;
+        };
+        let bin = home.join(".local/bin");
+        if let Err(error) = std::fs::create_dir_all(&bin) {
+            self.notify(format!("CLI install · {error}"), tx);
+            return;
+        }
+        let path = bin.join("dsh");
+        if path.exists() {
+            let ours = std::fs::read_to_string(&path)
+                .map(|text| text.contains("apps/cli/src/bin.ts"))
+                .unwrap_or(false);
+            if !ours {
+                self.notify(
+                    format!(
+                        "{} already exists and is not Rune's launcher",
+                        path.display()
+                    ),
+                    tx,
+                );
+                return;
+            }
+        }
+        let repo = self.config.repo_root.display().to_string();
+        let script = format!(
+            "#!/bin/sh\n# Installed by DSH Rune.\nTSX_TSCONFIG_PATH=\"{repo}/apps/cli/tsconfig.json\" exec node --import tsx/esm \"{repo}/apps/cli/src/bin.ts\" \"$@\"\n"
+        );
+        if let Err(error) = std::fs::write(&path, script) {
+            self.notify(format!("CLI install · {error}"), tx);
+            return;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
+        }
+        self.notify(format!("Installed {}", path.display()), tx);
+    }
+
+    /// Copy a redacted diagnostics report to the clipboard.
+    pub fn copy_diagnostics(&mut self, tx: &mut Tx) {
+        let diagnostics = serde_json::json!({
+            "app": "DSH Rune",
+            "version": env!("CARGO_PKG_VERSION"),
+            "phase": match &self.phase {
+                RuntimePhase::Idle => "idle",
+                RuntimePhase::Starting => "starting",
+                RuntimePhase::Ready => "ready",
+                RuntimePhase::Failed { .. } => "failed",
+            },
+            "provider": self.config.provider,
+            "model": self.config.model,
+            "effort": self.config.effort,
+            "sessionId": self.session.id,
+            "workspace": self.session.workspace,
+            "repository": self.config.repo_root.display().to_string(),
+            "dshHome": crate::history::home().map(|home| home.display().to_string()),
+            "runtimeError": match &self.phase {
+                RuntimePhase::Failed { message } => Some(message.clone()),
+                _ => None,
+            },
+            "stderrTail": self.stderr_tail,
+        });
+        let text = serde_json::to_string_pretty(&diagnostics)
+            .unwrap_or_else(|_| "diagnostics unavailable".into());
+        tx.copy(text);
+        self.notify("Diagnostics copied", tx);
+    }
+
+    /// Register Rune as the desktop handler for `dsh://` links.
+    pub fn register_deep_links(&mut self, tx: &mut Tx) {
+        let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+            self.notify("Cannot locate the home directory", tx);
+            return;
+        };
+        let applications = home.join(".local/share/applications");
+        if let Err(error) = std::fs::create_dir_all(&applications) {
+            self.notify(format!("Link handler · {error}"), tx);
+            return;
+        }
+        let Ok(binary) = std::env::current_exe() else {
+            self.notify("Cannot locate the Rune binary", tx);
+            return;
+        };
+        let entry = format!(
+            "[Desktop Entry]\nType=Application\nName=DSH Rune\nComment=DeepSeek Harness desktop client\nExec=\"{}\" %u\nTerminal=false\nCategories=Development;\nMimeType=x-scheme-handler/dsh;\n",
+            binary.display()
+        );
+        let path = applications.join("dsh-rune.desktop");
+        if let Err(error) = std::fs::write(&path, entry) {
+            self.notify(format!("Link handler · {error}"), tx);
+            return;
+        }
+        let status = std::process::Command::new("xdg-mime")
+            .args(["default", "dsh-rune.desktop", "x-scheme-handler/dsh"])
+            .status();
+        match status {
+            Ok(status) if status.success() => {
+                self.notify("Registered dsh:// links", tx);
+            }
+            Ok(status) => {
+                self.notify(format!("xdg-mime exited with {status}"), tx);
+            }
+            Err(error) => self.notify(format!("Cannot run xdg-mime: {error}"), tx),
+        }
+    }
+
+    /// Load configured plugin market indexes.
+    pub fn request_market_indexes(&mut self) {
+        if self.market_indexes_request.is_some() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.market_busy = true;
+            self.market_error = None;
+            self.market_indexes_request = Some(bridge.market_indexes());
+        }
+    }
+
+    /// Search the selected index with the current query.
+    pub fn request_market_search(&mut self) {
+        let Some(url) = self.market_selected.clone() else {
+            return;
+        };
+        if self.market_search_request.is_some() {
+            return;
+        }
+        let text = self.market_query.text.trim().to_string();
+        if let Some(bridge) = &self.bridge {
+            self.market_busy = true;
+            self.market_error = None;
+            self.market_search_request =
+                Some(bridge.market_search(&url, &text, self.market_category.as_deref(), 0, 30));
+        }
+    }
+
+    /// Select an index and search it.
+    pub fn select_market_index(&mut self, url: &str) {
+        self.market_selected = Some(url.to_string());
+        self.market_category = None;
+        self.request_market_search();
+    }
+
+    /// Select or clear the category filter and search again.
+    pub fn select_market_category(&mut self, category: Option<String>) {
+        self.market_category = category;
+        self.request_market_search();
+    }
+
+    /// Open one market entry's long description.
+    pub fn open_market_detail(&mut self, name: &str, version: &str, tx: &mut Tx) {
+        let Some(url) = self.market_selected.clone() else {
+            return;
+        };
+        if let Some(bridge) = &self.bridge {
+            self.market_detail = None;
+            self.market_detail_name = Some(name.to_string());
+            self.market_detail_request = Some(bridge.market_detail(&url, name, version, "en"));
+            self.overlay = Overlay::MarketDetail;
+            self.notify(format!("Reading {name}…"), tx);
+        }
+    }
+
+    /// Add the drafted index URL to the configured sources.
+    pub fn add_market_index(&mut self, tx: &mut Tx) {
+        let url = self.market_index_draft.text.trim().to_string();
+        if url.is_empty() {
+            self.notify("Enter an index URL", tx);
+            return;
+        }
+        if !url.starts_with("https://") && !url.starts_with("http://") && !url.starts_with("git+") {
+            self.notify("Index URLs use https://, http://, or git+", tx);
+            return;
+        }
+        let mut urls: Vec<String> = self
+            .market_indexes
+            .as_ref()
+            .map(|indexes| indexes.iter().map(|index| index.url.clone()).collect())
+            .unwrap_or_default();
+        if urls.iter().any(|existing| existing == &url) {
+            self.notify("That index is already configured", tx);
+            return;
+        }
+        urls.push(url);
+        if let Some(bridge) = &self.bridge {
+            self.market_set_request = Some(bridge.market_set_indexes(&urls));
+            self.market_busy = true;
+        }
+    }
+
+    /// Remove one configured index source.
+    pub fn remove_market_index(&mut self, url: &str, _tx: &mut Tx) {
+        let mut urls: Vec<String> = self
+            .market_indexes
+            .as_ref()
+            .map(|indexes| {
+                indexes
+                    .iter()
+                    .map(|index| index.url.clone())
+                    .filter(|existing| existing != url)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if urls.len()
+            == self
+                .market_indexes
+                .as_ref()
+                .map(Vec::len)
+                .unwrap_or_default()
+        {
+            return;
+        }
+        if self.market_selected.as_deref() == Some(url) {
+            self.market_selected = None;
+        }
+        urls.shrink_to_fit();
+        if let Some(bridge) = &self.bridge {
+            self.market_set_request = Some(bridge.market_set_indexes(&urls));
+            self.market_busy = true;
+        }
+    }
+
+    /// Install one market entry at its default version.
+    pub fn install_market_entry(&mut self, spec: &str, tx: &mut Tx) {
+        if self.phase.is_ready() {
+            if let Some(bridge) = &self.bridge {
+                self.plugin_install_request = Some(bridge.install_plugin(spec, true));
+                self.panel_busy = true;
+                self.plugin_busy = Some(spec.to_string());
+                self.notify(format!("Installing {spec}"), tx);
+                return;
+            }
+        }
+        self.notify("The runtime is not ready yet", tx);
+    }
+}

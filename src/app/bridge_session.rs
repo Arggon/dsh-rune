@@ -1,0 +1,409 @@
+//! Session and prompt responses to runtime requests.
+
+use rune::Tx;
+use serde_json::Value;
+
+use crate::model::{RunStatus, Session};
+
+use super::types::*;
+
+use super::App;
+
+impl App {
+    /// Handle session, account, and prompt responses from the runtime.
+    pub(super) fn handle_session_response(
+        &mut self,
+        id: u64,
+        result: Result<Value, crate::runtime::RpcError>,
+        tx: &mut Tx,
+    ) -> bool {
+        if Some(id) == self.rename_request {
+            self.rename_request = None;
+            match result {
+                Ok(value) => {
+                    let title = value
+                        .get("title")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    if let Some(target) = self.rename_target.take() {
+                        if target == self.session.id {
+                            self.session.title = title.clone();
+                        }
+                    }
+                    self.overlay = Overlay::None;
+                    self.start_history();
+                    self.notify(format!("Renamed session to {title}"), tx);
+                }
+                Err(error) => self.notify(format!("Rename session · {error}"), tx),
+            }
+            return true;
+        }
+        if Some(id) == self.account_state_request {
+            self.account_state_request = None;
+            self.account_busy = false;
+            match result {
+                Ok(value) => {
+                    self.account_state = crate::host_state::parse_account_state(&value);
+                    self.account_error = None;
+                    if self
+                        .account_state
+                        .as_ref()
+                        .is_some_and(|state| state.status == "credential-stored")
+                    {
+                        self.request_account_details();
+                    } else {
+                        self.account_profile = None;
+                        self.account_balance = None;
+                        self.account_notifications.clear();
+                    }
+                }
+                Err(error) => {
+                    self.account_error = Some(format!("Account status · {error}"));
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.account_profile_request {
+            self.account_profile_request = None;
+            match result {
+                Ok(value) => {
+                    self.account_profile = crate::host_state::parse_account_profile(&value);
+                }
+                Err(error) => {
+                    self.account_error = Some(format!("Account profile · {error}"));
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.account_balance_request {
+            self.account_balance_request = None;
+            match result {
+                Ok(value) => {
+                    self.account_balance = crate::host_state::parse_account_balance(&value);
+                }
+                Err(error) => {
+                    self.account_error = Some(format!("Account balance · {error}"));
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.account_notifications_request {
+            self.account_notifications_request = None;
+            match result {
+                Ok(value) => {
+                    self.account_notifications =
+                        crate::host_state::parse_account_notifications(&value);
+                }
+                Err(error) => {
+                    self.account_error = Some(format!("Account notifications · {error}"));
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.account_signout_request {
+            self.account_signout_request = None;
+            self.account_busy = false;
+            match result {
+                Ok(value) => {
+                    self.account_state = crate::host_state::parse_account_state(&value);
+                    self.account_profile = None;
+                    self.account_balance = None;
+                    self.account_notifications.clear();
+                    self.account_error = None;
+                    self.notify("Signed out of DeepSeek account", tx);
+                }
+                Err(error) => {
+                    self.account_error = Some(format!("Sign out · {error}"));
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.account_signin_request {
+            self.account_signin_request = None;
+            self.account_busy = false;
+            match result {
+                Ok(value) => {
+                    self.account_state = crate::host_state::parse_account_state(&value);
+                    self.account_error = None;
+                    if self
+                        .account_state
+                        .as_ref()
+                        .and_then(|state| state.attempt_url.as_deref())
+                        .is_some()
+                    {
+                        self.notify("Complete sign-in in the browser", tx);
+                    }
+                }
+                Err(error) => {
+                    self.account_error = Some(format!("Sign in · {error}"));
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.account_cancel_request {
+            self.account_cancel_request = None;
+            self.account_busy = false;
+            match result {
+                Ok(value) => {
+                    self.account_state = crate::host_state::parse_account_state(&value);
+                }
+                Err(error) => {
+                    self.account_error = Some(format!("Cancel sign-in · {error}"));
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.commands_request {
+            self.commands_request = None;
+            match result {
+                Ok(value) => {
+                    self.commands = crate::host_state::parse_commands(&value);
+                    self.commands_session = Some(self.session.id.clone());
+                }
+                Err(error) => {
+                    self.notify(format!("Commands · {error}"), tx);
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.feedback_list_request {
+            self.feedback_list_request = None;
+            if let Ok(value) = &result {
+                self.feedback.clear();
+                for item in crate::host_state::parse_feedback_list(value) {
+                    self.feedback.insert(item.message_id.clone(), item);
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.feedback_action_request {
+            self.feedback_action_request = None;
+            match result {
+                Ok(value) => {
+                    if let Some(item) = crate::host_state::parse_feedback_item(&value) {
+                        self.feedback.insert(item.message_id.clone(), item);
+                    } else if let Some(message_id) = value.get("messageId").and_then(Value::as_str)
+                    {
+                        self.feedback.remove(message_id);
+                    } else {
+                        self.request_feedback();
+                    }
+                }
+                Err(error) => self.notify(format!("Feedback · {error}"), tx),
+            }
+            return true;
+        }
+        if self
+            .action_card_request
+            .as_ref()
+            .is_some_and(|(request, _, _)| *request == id)
+        {
+            let (_, _card, verb) = self.action_card_request.take().unwrap_or_default();
+            match result {
+                Ok(value) => match value.get("status").and_then(Value::as_str) {
+                    Some("accepted") | Some("settled") => {
+                        if verb == "enable" {
+                            self.request_host_state();
+                        }
+                        self.notify("Recommendation updated", tx);
+                    }
+                    Some("refused") | Some("unconfirmed") => {
+                        let reason = value
+                            .get("reason")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unavailable");
+                        self.notify(format!("Recommendation · {reason}"), tx);
+                    }
+                    _ => self.notify("Recommendation · unexpected result", tx),
+                },
+                Err(error) => self.notify(format!("Recommendation · {error}"), tx),
+            }
+            return true;
+        }
+        if Some(id) == self.fork_request {
+            self.fork_request = None;
+            match result {
+                Ok(value) => {
+                    let child = value
+                        .get("sessionId")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    if child.is_empty() {
+                        self.notify("Fork returned no session", tx);
+                    } else {
+                        let parent_title = self.session.title.clone();
+                        let workspace = self.session.workspace.clone();
+                        let mut next = Session::default();
+                        next.id = child.clone();
+                        next.workspace = workspace;
+                        next.title = format!("{parent_title} (fork)");
+                        next.status = RunStatus::Idle;
+                        self.session = next;
+                        self.needs_resume = false;
+                        self.awaiting_turn = false;
+                        self.pending_prompt = None;
+                        self.pending_attachment = None;
+                        self.pending_file_attachment = None;
+                        self.overlay = Overlay::None;
+                        self.view = View::Session;
+                        self.fork_child = Some(child.clone());
+                        self.start_history();
+                        if let Some(prompt) = self.fork_prompt.take() {
+                            if let Some(bridge) = &self.bridge {
+                                self.prompt_request = Some(bridge.prompt(&child, &prompt, None));
+                                self.session.status = RunStatus::Running;
+                                self.awaiting_turn = true;
+                                self.notify("Replaying the edited prompt", tx);
+                            }
+                        } else {
+                            self.notify("Session forked", tx);
+                        }
+                    }
+                }
+                Err(error) => {
+                    self.fork_prompt = None;
+                    self.notify(format!("Fork · {error}"), tx);
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.queued_request {
+            self.queued_request = None;
+            if let Err(error) = result {
+                self.notify(format!("Queued prompt · {error}"), tx);
+            }
+            return true;
+        }
+        if Some(id) == self.skills_request {
+            self.skills_request = None;
+            match result {
+                Ok(value) => {
+                    self.skills = Some(crate::host_state::parse_skills(&value));
+                }
+                Err(error) => {
+                    self.skills = Some(Vec::new());
+                    self.notify(format!("Skills · {error}"), tx);
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.retry_request {
+            self.retry_request = None;
+            if let Err(error) = result {
+                self.session.status = RunStatus::Idle;
+                self.awaiting_turn = false;
+                self.notify(format!("Retry · {error}"), tx);
+            }
+            return true;
+        }
+        if Some(id) == self.file_upload_request {
+            self.file_upload_request = None;
+            let pending = self.pending_file_name.take().unwrap_or_default();
+            match result {
+                Ok(value) => {
+                    let receipt = value
+                        .get("receiptId")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    let file = value.get("file");
+                    let name = file
+                        .and_then(|file| file.get("name"))
+                        .and_then(Value::as_str)
+                        .unwrap_or(&pending)
+                        .to_string();
+                    let bytes = file
+                        .and_then(|file| file.get("bytes"))
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    if receipt.is_empty() {
+                        self.notify("File upload returned no receipt", tx);
+                    } else {
+                        self.file_attachment = Some(FileAttachment {
+                            name: name.clone(),
+                            receipt_id: receipt,
+                            bytes,
+                        });
+                        self.notify(format!("{name} attached"), tx);
+                    }
+                }
+                Err(error) => {
+                    self.notify(format!("File upload · {error}"), tx);
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.cwd_request {
+            self.cwd_request = None;
+            match result {
+                Ok(_) => {
+                    if let Some(text) = self.pending_prompt.take() {
+                        let attachment = self.pending_attachment.take();
+                        let file = self.pending_file_attachment.take();
+                        self.dispatch_prompt(text, attachment, file, tx);
+                    }
+                }
+                Err(error) => {
+                    self.pending_prompt = None;
+                    self.session.queued = None;
+                    self.session.status = RunStatus::Idle;
+                    self.awaiting_turn = false;
+                    self.notify(format!("Could not open the workspace · {error}"), tx);
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.resume_request {
+            self.resume_request = None;
+            match result {
+                Ok(_) => {
+                    self.needs_resume = false;
+                    if let Some(text) = self.pending_prompt.take() {
+                        let attachment = self.pending_attachment.take();
+                        let file = self.pending_file_attachment.take();
+                        self.dispatch_prompt(text, attachment, file, tx);
+                    }
+                }
+                Err(error) => {
+                    self.pending_prompt = None;
+                    self.session.queued = None;
+                    self.session.status = RunStatus::Idle;
+                    self.awaiting_turn = false;
+                    self.notify(format!("Could not resume the session · {error}"), tx);
+                }
+            }
+            return true;
+        }
+        if Some(id) == self.init_request {
+            self.init_request = None;
+            if let Err(error) = result {
+                self.phase = RuntimePhase::Failed {
+                    message: error.to_string(),
+                };
+                tx.instant();
+                return true;
+            }
+            return false;
+        }
+        if Some(id) == self.prompt_request {
+            self.prompt_request = None;
+            match result {
+                Ok(value) => {
+                    if let Some(message_id) = value.get("messageId").and_then(Value::as_str) {
+                        self.queued_id = Some(message_id.to_string());
+                    }
+                }
+                Err(error) => {
+                    self.session.queued = None;
+                    self.session.status = RunStatus::Idle;
+                    self.awaiting_turn = false;
+                    self.notify(format!("Prompt failed · {error}"), tx);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}

@@ -1,0 +1,395 @@
+//! Host and panel responses to runtime requests.
+
+use rune::{TextEdit, Tx};
+use serde_json::Value;
+
+use super::types::*;
+
+use super::App;
+
+impl App {
+    /// Handle host-inventory and panel responses from the runtime.
+    pub(super) fn handle_response_host(
+        &mut self,
+        id: u64,
+        result: Result<Value, crate::runtime::RpcError>,
+        tx: &mut Tx,
+    ) -> Result<bool, Result<Value, crate::runtime::RpcError>> {
+        if Some(id) == self.plugins_request {
+            self.plugins_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_plugins(&value) {
+                    Ok(plugins) => self.sdk_plugins = Some(plugins),
+                    Err(error) => self.notify(error, tx),
+                },
+                Err(error) => self.notify(format!("Plugins inventory · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.connectors_request {
+            self.connectors_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_connectors(&value) {
+                    Ok(connectors) => self.sdk_connectors = Some(connectors),
+                    Err(error) => self.notify(error, tx),
+                },
+                Err(error) => self.notify(format!("Connectors inventory · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.bundles_request {
+            self.bundles_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_bundles(&value) {
+                    Ok(bundles) => self.sdk_bundles = Some(bundles),
+                    Err(error) => self.notify(error, tx),
+                },
+                Err(error) => self.notify(format!("Bundles inventory · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.presets_request {
+            self.presets_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_presets(&value) {
+                    Ok(presets) => self.sdk_presets = Some(presets),
+                    Err(error) => self.notify(error, tx),
+                },
+                Err(error) => self.notify(format!("Preset inventory · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.bundle_toggle_request {
+            self.bundle_toggle_request = None;
+            match result {
+                Ok(value) => {
+                    let application = value
+                        .get("application")
+                        .and_then(Value::as_str)
+                        .unwrap_or("applied");
+                    self.notify(format!("Bundle updated · {application}"), tx);
+                    self.request_host_state();
+                    self.refresh_panels();
+                    self.restart_runtime(tx);
+                }
+                Err(error) => self.notify(format!("Bundle change · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.plugin_toggle_request {
+            self.plugin_toggle_request = None;
+            match result {
+                Ok(value) => {
+                    let application = value
+                        .get("application")
+                        .and_then(Value::as_str)
+                        .unwrap_or("applied");
+                    let enabled = value
+                        .get("enabled")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    self.notify(
+                        format!(
+                            "Plugin {} · {application}",
+                            if enabled { "enabled" } else { "disabled" }
+                        ),
+                        tx,
+                    );
+                    self.request_host_state();
+                    self.refresh_panels();
+                }
+                Err(error) => self.notify(format!("Plugin change · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.plugin_install_request || Some(id) == self.plugin_remove_request {
+            let installed = Some(id) == self.plugin_install_request;
+            if installed {
+                self.plugin_install_request = None;
+            } else {
+                self.plugin_remove_request = None;
+            }
+            self.plugin_busy = None;
+            self.panel_busy = false;
+            match result {
+                Ok(value) => {
+                    let application = value
+                        .get("application")
+                        .and_then(Value::as_str)
+                        .unwrap_or("applied");
+                    let bundle = value
+                        .get("bundle")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    self.notify(
+                        if installed {
+                            format!("Installed {bundle} · {application}")
+                        } else {
+                            format!("Removed bundle · {application}")
+                        },
+                        tx,
+                    );
+                    self.request_host_state();
+                    self.refresh_panels();
+                    self.restart_runtime(tx);
+                }
+                Err(error) => self.notify(format!("Plugin change · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.connector_restart_request {
+            self.connector_restart_request = None;
+            match result {
+                Ok(_) => {
+                    self.notify("Restarting connector…", tx);
+                    self.request_host_state();
+                }
+                Err(error) => self.notify(format!("Connector restart · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.connector_auth_request {
+            self.connector_auth_request = None;
+            match result {
+                Ok(value) => {
+                    if let Some(auth) = &mut self.connector_auth {
+                        if let Some(attempt) = value.get("id").and_then(Value::as_str) {
+                            auth.attempt = attempt.to_string();
+                        }
+                        if let Some(phase) = value.get("phase").and_then(Value::as_str) {
+                            auth.phase = phase.to_string();
+                        }
+                        auth.url = value.get("url").and_then(Value::as_str).map(str::to_string);
+                        auth.error = value
+                            .get("error")
+                            .and_then(Value::as_str)
+                            .map(str::to_string);
+                    }
+                    self.request_host_state();
+                }
+                Err(error) => {
+                    if let Some(auth) = &mut self.connector_auth {
+                        auth.phase = "failed".into();
+                        auth.error = Some(error.to_string());
+                    }
+                }
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.connector_auth_cancel_request {
+            self.connector_auth_cancel_request = None;
+            match result {
+                Ok(_) => {
+                    self.connector_auth = None;
+                    self.overlay = Overlay::None;
+                    self.notify("Authorization cancelled", tx);
+                    self.request_host_state();
+                }
+                Err(error) => self.notify(format!("Cancel authorization · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.connector_signout_request {
+            self.connector_signout_request = None;
+            match result {
+                Ok(_) => {
+                    self.connector_auth = None;
+                    self.overlay = Overlay::None;
+                    self.notify("Connector signed out", tx);
+                    self.request_host_state();
+                    self.refresh_panels();
+                }
+                Err(error) => self.notify(format!("Connector sign-out · {error}"), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.market_indexes_request {
+            self.market_indexes_request = None;
+            self.market_busy = false;
+            match result {
+                Ok(value) => {
+                    let indexes = crate::market::parse_indexes(&value);
+                    let selected = self
+                        .market_selected
+                        .clone()
+                        .filter(|url| indexes.iter().any(|index| &index.url == url))
+                        .or_else(|| indexes.first().map(|index| index.url.clone()));
+                    self.market_indexes = Some(indexes);
+                    self.market_selected = selected;
+                    self.market_busy = false;
+                    if self.market_selected.is_some() {
+                        self.request_market_search();
+                    }
+                }
+                Err(error) => {
+                    self.market_error = Some(format!("Market indexes · {error}"));
+                }
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.market_detail_request {
+            self.market_detail_request = None;
+            let name = self.market_detail_name.take().unwrap_or_default();
+            match result {
+                Ok(value) => {
+                    if let Some(detail) = crate::market::parse_detail(&value, &name) {
+                        self.market_detail = Some(detail);
+                    } else {
+                        self.overlay = Overlay::None;
+                        self.notify("No long description is available", tx);
+                    }
+                }
+                Err(error) => {
+                    self.overlay = Overlay::None;
+                    self.notify(format!("Market detail · {error}"), tx);
+                }
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.market_search_request {
+            self.market_search_request = None;
+            self.market_busy = false;
+            match result {
+                Ok(value) => {
+                    self.market_page = Some(crate::market::parse_search(&value));
+                    self.market_error = None;
+                }
+                Err(error) => {
+                    self.market_error = Some(format!("Market search · {error}"));
+                }
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.market_set_request {
+            self.market_set_request = None;
+            self.market_busy = false;
+            match result {
+                Ok(_) => {
+                    self.market_index_draft = TextEdit::new("");
+                    self.market_indexes_request = None;
+                    self.request_market_indexes();
+                }
+                Err(error) => {
+                    self.market_error = Some(format!("Market index · {error}"));
+                }
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.credential_describe_request {
+            self.credential_describe_request = None;
+            if let Ok(value) = result {
+                self.credential_info = Some(crate::host_state::parse_credentials(&value));
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.credential_write_request {
+            self.credential_write_request = None;
+            if let Err(error) = result {
+                self.notify(format!("Credential · {error}"), tx);
+            } else {
+                self.credential_describe_request = None;
+                self.request_credentials();
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.settings_describe_request {
+            self.settings_describe_request = None;
+            match result {
+                Ok(value) => match crate::settings_form::parse_describe(&value) {
+                    Ok(rows) => {
+                        self.settings_namespaces = Some(rows);
+                        self.settings_selected = 0;
+                        self.seed_settings_edits();
+                        self.settings_error = None;
+                        self.request_credentials();
+                    }
+                    Err(error) => self.settings_error = Some(error),
+                },
+                Err(error) => {
+                    self.settings_error = Some(format!("Plugin settings · {error}"));
+                }
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.settings_save_request {
+            self.settings_save_request = None;
+            self.settings_busy = false;
+            match result {
+                Ok(value) => match crate::settings_form::parse_namespace(&value) {
+                    Some(namespace) => {
+                        if let Some(rows) = &mut self.settings_namespaces {
+                            if let Some(row) = rows.get_mut(self.settings_selected) {
+                                *row = namespace;
+                            }
+                        }
+                        self.seed_settings_edits();
+                        self.settings_error = None;
+                        self.notify("Plugin settings saved", tx);
+                    }
+                    None => {
+                        self.settings_error = Some("settings/mutate returned no namespace".into());
+                    }
+                },
+                Err(error) => {
+                    self.settings_error = Some(format!("Save settings · {error}"));
+                }
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.schedule_catalog_request {
+            self.schedule_catalog_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_schedule(&value) {
+                    Ok(rows) => {
+                        self.automation = rows
+                            .into_iter()
+                            .map(|row| crate::dsh_state::AutomationTask {
+                                id: row.id,
+                                title: row.title,
+                                prompt: row.prompt,
+                                kind: row.kind,
+                                status: row.status,
+                                scheduled_at: row.scheduled_at,
+                                target: row.target.unwrap_or_else(|| "session".into()),
+                                updated_at: row.updated_at,
+                            })
+                            .collect();
+                        self.schedule_error = None;
+                    }
+                    Err(error) => self.schedule_error = Some(error),
+                },
+                Err(error) => {
+                    self.schedule_error = Some(format!("Schedule catalog · {error}"));
+                }
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.schedule_action_request {
+            self.schedule_action_request = None;
+            self.schedule_busy = false;
+            match result {
+                Ok(value) => {
+                    let code = value.get("code").and_then(Value::as_str);
+                    self.notify(
+                        match code {
+                            Some("schedule_conflict") => {
+                                "Schedule changed elsewhere; refreshed".to_string()
+                            }
+                            Some("schedule_not_found") => "Schedule no longer exists".to_string(),
+                            Some("schedule_execution_pending") => {
+                                "A run is already in progress".to_string()
+                            }
+                            _ => "Schedule updated".to_string(),
+                        },
+                        tx,
+                    );
+                    self.request_host_state();
+                    self.refresh_panels();
+                }
+                Err(error) => self.schedule_error = Some(format!("Schedule action · {error}")),
+            }
+            return Ok(true);
+        }
+        Err(result)
+    }
+}

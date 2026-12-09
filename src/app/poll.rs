@@ -1,0 +1,309 @@
+//! Frame polling: drain worker channels and bridge events.
+
+use rune::{TextEdit, Tx};
+
+use crate::model::RunStatus;
+
+use super::types::*;
+
+use super::App;
+
+impl App {
+    pub fn poll(&mut self, time: f64, tx: &mut Tx) -> bool {
+        self.now = time;
+        let mut changed = self.sync_draft();
+        if let Some((_, until)) = &self.toast {
+            if time >= *until {
+                self.toast = None;
+                changed = true;
+            }
+        }
+        for terminal in &self.terminals {
+            if terminal.take_dirty() {
+                changed = true;
+            }
+        }
+        if let Some(host) = self.browser.as_mut() {
+            let visible: Vec<u64> = if self.view == View::Browser {
+                self.browser_tab.into_iter().collect()
+            } else {
+                Vec::new()
+            };
+            host.set_visible_tabs(&visible);
+            if host.poll() {
+                changed = true;
+            }
+        }
+        let mut events = Vec::new();
+        if let Some(bridge) = &self.bridge {
+            while let Some(event) = bridge.try_recv() {
+                events.push(event);
+            }
+        }
+        for event in events {
+            changed |= self.handle_bridge(event, tx);
+        }
+        let mut history = Vec::new();
+        if let Some(rx) = &self.history_rx {
+            while let Ok(event) = rx.try_recv() {
+                history.push(event);
+            }
+        }
+        for event in history {
+            match event {
+                HistoryEvent::Scanned(summaries) => {
+                    self.history = summaries;
+                    if let Some(child) = self.fork_child.clone() {
+                        if let Some(index) =
+                            self.history.iter().position(|summary| summary.id == child)
+                        {
+                            self.fork_child = None;
+                            self.open_history(index);
+                        }
+                    }
+                    self.try_open_pending_session();
+                    changed = true;
+                }
+                HistoryEvent::Loaded(session) => {
+                    let mut session = *session;
+                    for turn in &mut session.turns {
+                        if turn.is_running() {
+                            turn.status = crate::model::TurnStatus::Interrupted;
+                        }
+                    }
+                    session.status = RunStatus::Idle;
+                    self.session = session;
+                    self.needs_resume = true;
+                    self.awaiting_turn = false;
+                    self.prompt_request = None;
+                    self.overlay = Overlay::None;
+                    self.view = View::Session;
+                    self.session_tab = SessionTab::Chat;
+                    self.pending_cwd = None;
+                    self.inspector_root = None;
+                    self.files.clear();
+                    self.file_preview = None;
+                    self.selected_file = None;
+                    self.terminals.clear();
+                    self.terminal_active = 0;
+                    self.terminal_screen = None;
+                    self.terminal_error = None;
+                    self.feedback.clear();
+                    self.feedback_list_request = None;
+                    self.feedback_action_request = None;
+                    tx.scroll_to_bottom("transcript");
+                    tx.focus("composer", true);
+                    changed = true;
+                    self.request_feedback();
+                    if self.inspector_open {
+                        self.refresh_inspector();
+                    }
+                }
+                HistoryEvent::Failed(message) => {
+                    self.notify(message, tx);
+                    changed = true;
+                }
+            }
+        }
+        let mut panels = Vec::new();
+        if let Some(rx) = &self.panel_rx {
+            while let Ok(event) = rx.try_recv() {
+                panels.push(event);
+            }
+        }
+        for event in panels {
+            match event {
+                PanelEvent::Loaded {
+                    workspaces,
+                    automation,
+                    profile,
+                    plugin_versions,
+                    connectors,
+                    profile_files,
+                } => {
+                    self.workspaces = workspaces;
+                    self.automation = automation;
+                    self.profile = profile;
+                    self.plugin_versions = plugin_versions;
+                    self.connectors = connectors;
+                    self.profile_files = profile_files;
+                    self.panel_busy = false;
+                    changed = true;
+                }
+                PanelEvent::PluginFinished {
+                    action,
+                    package,
+                    result,
+                } => {
+                    self.panel_busy = false;
+                    self.plugin_busy = None;
+                    match result {
+                        Ok(_) => {
+                            let verb = match action {
+                                crate::dsh_state::PluginAction::Add => "Installed",
+                                crate::dsh_state::PluginAction::Remove => "Removed",
+                            };
+                            self.notify(format!("{verb} {package}"), tx);
+                            self.refresh_panels();
+                            self.restart_runtime(tx);
+                        }
+                        Err(error) => {
+                            self.notify(format!("{package}: {error}"), tx);
+                        }
+                    }
+                    changed = true;
+                }
+                PanelEvent::Failed(error) => {
+                    self.panel_error = Some(error);
+                    self.panel_busy = false;
+                    changed = true;
+                }
+            }
+        }
+        if let Some(rx) = &self.update_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.update_rx = None;
+                self.update_busy = false;
+                match result {
+                    Ok((local, latest)) => self.update_check = Some((local, latest)),
+                    Err(error) => self.update_error = Some(error),
+                }
+                changed = true;
+            }
+        }
+        if let Some(rx) = &self.prs_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.prs_busy = false;
+                self.prs_rx = None;
+                match result {
+                    Ok(prs) => self.pull_requests = Some(prs),
+                    Err(error) => self.prs_error = Some(error),
+                }
+                changed = true;
+            }
+        }
+        if let Some(rx) = &self.pr_diff_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.pr_diff_rx = None;
+                match result {
+                    Ok(diff) => self.pr_diff = Some(diff),
+                    Err(error) => {
+                        self.pr_diff_error = Some(error);
+                        self.overlay = Overlay::None;
+                    }
+                }
+                changed = true;
+            }
+        }
+        if let Some(rx) = &self.pr_review_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.pr_review_rx = None;
+                self.pr_review_busy = false;
+                match result {
+                    Ok(()) => {
+                        self.notify("Pull-request review submitted", tx);
+                        self.load_pull_requests();
+                    }
+                    Err(error) => self.notify(format!("PR review · {error}"), tx),
+                }
+                changed = true;
+            }
+        }
+        if let Some(rx) = &self.pr_inline_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.pr_inline_rx = None;
+                self.pr_inline_busy = false;
+                match result {
+                    Ok(()) => {
+                        self.notify("Inline review comment added", tx);
+                        self.load_pull_requests();
+                    }
+                    Err(error) => self.notify(format!("Inline review · {error}"), tx),
+                }
+                changed = true;
+            }
+        }
+        if let Some(rx) = &self.updates_rx {
+            if let Ok(updates) = rx.try_recv() {
+                self.plugin_updates = Some(updates);
+                self.updates_busy = false;
+                self.updates_rx = None;
+                changed = true;
+            }
+        }
+        let mut inspector = Vec::new();
+        if let Some(rx) = &self.inspector_rx {
+            while let Ok(event) = rx.try_recv() {
+                inspector.push(event);
+            }
+        }
+        for event in inspector {
+            match event {
+                InspectorEvent::Loaded {
+                    root,
+                    files,
+                    environment,
+                } => {
+                    self.inspector_root = Some(root);
+                    self.files = files;
+                    self.environment = environment;
+                    self.inspector_busy = false;
+                    changed = true;
+                }
+                InspectorEvent::Preview { relative, result } => match result {
+                    Ok((preview, image)) => {
+                        if let (Some(cache), Some(bytes)) = (&self.image_cache, &image) {
+                            let _ = cache.load(bytes.clone());
+                        }
+                        self.file_image = image;
+                        self.file_preview = Some(FilePreview {
+                            relative,
+                            text: preview.text,
+                            truncated: preview.truncated,
+                        });
+                    }
+                    Err(error) => self.notify(error, tx),
+                },
+            }
+        }
+        let mut profile_events = Vec::new();
+        if let Some(rx) = &self.profile_rx {
+            while let Ok(event) = rx.try_recv() {
+                profile_events.push(event);
+            }
+        }
+        for event in profile_events {
+            match event {
+                ProfileEvent::Loaded(result) => {
+                    self.profile_busy = false;
+                    match result {
+                        Ok(patch) => {
+                            self.profile_draft = TextEdit::new(patch.text);
+                            self.profile_error = None;
+                        }
+                        Err(error) => self.profile_error = Some(error),
+                    }
+                    changed = true;
+                }
+                ProfileEvent::Applied(result) => {
+                    self.profile_busy = false;
+                    match result {
+                        Ok(_) => {
+                            self.profile_error = None;
+                            self.overlay = Overlay::None;
+                            self.notify("Profile updated · restarting the runtime", tx);
+                            self.refresh_panels();
+                            self.restart_runtime(tx);
+                        }
+                        Err(error) => {
+                            self.profile_error = Some(error.clone());
+                            self.notify(error, tx);
+                        }
+                    }
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+}

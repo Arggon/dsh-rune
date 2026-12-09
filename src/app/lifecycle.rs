@@ -1,0 +1,553 @@
+//! Session lifecycle, history loading, and early actions.
+
+use std::path::PathBuf;
+use std::sync::mpsc;
+
+use rune::{TextEdit, Tx};
+
+use crate::model::{RunStatus, Session};
+use crate::runtime::{Bridge, Options};
+use crate::theme::Theme;
+
+use super::types::*;
+
+use super::App;
+
+impl App {
+    /// The appearance for this frame.
+    pub fn theme(&self, system_dark: bool) -> Theme {
+        let mut theme = Theme::resolve(self.scheme, system_dark);
+        let accent = match self.session_state.accent {
+            1 => Some(("#8b5cf6", "#7c3aed")),
+            2 => Some(("#10b981", "#059669")),
+            3 => Some(("#f59e0b", "#d97706")),
+            _ => None,
+        };
+        if let Some((accent, hover)) = accent {
+            if let Some(accent) = rune::color::hex(accent) {
+                theme.accent = accent;
+            }
+            if let Some(hover) = rune::color::hex(hover) {
+                theme.accent_hover = hover;
+            }
+        }
+        theme
+    }
+
+    /// Switch the accent preset and persist it.
+    pub fn set_accent(&mut self, accent: u8, tx: &mut Tx) {
+        self.session_state.accent = accent;
+        self.session_state.save();
+        tx.instant();
+    }
+
+    /// Open a fresh session, keeping the current one when it has content.
+    pub fn new_session(&mut self) {
+        if !self.session.turns.is_empty() {
+            let previous = std::mem::replace(&mut self.session, Session::default());
+            self.saved.insert(0, previous);
+        } else {
+            self.session = Session::default();
+        }
+        self.session.workspace = self.config.workspace.display().to_string();
+        self.session.status = if self.phase.is_ready() {
+            RunStatus::Idle
+        } else {
+            RunStatus::Starting
+        };
+        self.draft = TextEdit::new("");
+        self.feedback.clear();
+        self.feedback_list_request = None;
+        self.feedback_action_request = None;
+        self.overlay = Overlay::None;
+        self.awaiting_turn = false;
+        self.needs_resume = false;
+        self.feedback.clear();
+        self.feedback_list_request = None;
+        self.feedback_action_request = None;
+        self.pending_cwd = None;
+        self.pending_prompt = None;
+        self.pending_attachment = None;
+        self.pending_file_attachment = None;
+        self.session_tab = SessionTab::Chat;
+    }
+
+    /// Switch to a session from this process's history.
+    pub fn open_saved(&mut self, index: usize) {
+        if index >= self.saved.len() {
+            return;
+        }
+        let mut next = self.saved.remove(index);
+        std::mem::swap(&mut self.session, &mut next);
+        if !next.turns.is_empty() {
+            self.saved.insert(0, next);
+        }
+        self.overlay = Overlay::None;
+        self.awaiting_turn = false;
+        self.needs_resume = false;
+    }
+
+    /// Start the SDK runtime (called from `setup`, never from the view).
+    pub fn start_runtime(&mut self) {
+        let Some(wake) = self.wake.clone() else {
+            self.phase = RuntimePhase::Failed {
+                message: "No UI waker was installed".into(),
+            };
+            return;
+        };
+        let opts = Options {
+            repo_root: self.config.repo_root.clone(),
+            provider: self.config.provider.clone(),
+            model: self.config.model.clone(),
+            cwd: self.config.workspace.clone(),
+            reasoning_effort: self.config.effort.clone(),
+            dsh_home: std::env::var_os("DSH_HOME").map(PathBuf::from),
+        };
+        match Bridge::spawn(opts, Box::new(move || wake())) {
+            Ok(bridge) => {
+                let init = bridge.initialize(true, true);
+                self.bridge = Some(bridge);
+                self.init_request = Some(init);
+                self.phase = RuntimePhase::Starting;
+            }
+            Err(error) => {
+                self.phase = RuntimePhase::Failed {
+                    message: error.to_string(),
+                };
+            }
+        }
+    }
+
+    /// Scan persisted sessions on a worker thread; the sidebar fills in when it lands.
+    pub fn start_history(&mut self) {
+        let Some(home) = crate::history::home() else {
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        self.history_tx = Some(tx.clone());
+        self.history_rx = Some(rx);
+        let wake = self.wake.clone();
+        let _ = std::thread::Builder::new()
+            .name("dsh-history-scan".into())
+            .spawn(move || {
+                let summaries = crate::history::scan(&home);
+                let _ = tx.send(HistoryEvent::Scanned(summaries));
+                if let Some(wake) = wake {
+                    wake();
+                }
+            });
+    }
+
+    /// Open a `dsh://session/<id>` launch link once the history scan reaches it.
+    pub fn open_deep_link(&mut self, link: &str) {
+        let id = link
+            .strip_prefix("dsh://session/")
+            .or_else(|| link.strip_prefix("dsh://sessions/"))
+            .unwrap_or(link)
+            .trim();
+        if id.is_empty() {
+            return;
+        }
+        self.pending_session = Some(id.to_string());
+        self.try_open_pending_session();
+    }
+
+    pub(super) fn try_open_pending_session(&mut self) {
+        let Some(id) = self.pending_session.clone() else {
+            return;
+        };
+        if let Some(index) = self.history.iter().position(|summary| summary.id == id) {
+            self.pending_session = None;
+            self.open_history(index);
+        } else if let Some(index) = self.saved.iter().position(|session| session.id == id) {
+            self.pending_session = None;
+            self.open_saved(index);
+        }
+    }
+
+    /// Load one persisted session on a worker thread.
+    pub fn open_history(&mut self, index: usize) {
+        let Some(summary) = self.history.get(index) else {
+            return;
+        };
+        self.session_state
+            .mark_read(&summary.id, summary.modified_at);
+        let (Some(tx), Some(wake)) = (self.history_tx.clone(), self.wake.clone()) else {
+            return;
+        };
+        let path = summary.path.clone();
+        let _ = std::thread::Builder::new()
+            .name("dsh-history-load".into())
+            .spawn(move || {
+                let event = match crate::history::load(&path) {
+                    Ok(session) => HistoryEvent::Loaded(Box::new(session)),
+                    Err(error) => HistoryEvent::Failed(error.to_string()),
+                };
+                let _ = tx.send(event);
+                wake();
+            });
+    }
+
+    /// Open one persisted session in a separate Rune process.
+    pub fn open_session_window(&mut self, id: &str) {
+        if id.is_empty() {
+            return;
+        }
+        if let Ok(executable) = std::env::current_exe() {
+            let _ = std::process::Command::new(executable)
+                .arg("--session")
+                .arg(id)
+                .spawn();
+        }
+    }
+
+    /// Toggle a session pin.
+    pub fn toggle_session_pin(&mut self, id: &str) {
+        self.session_state.toggle_pin(id);
+    }
+
+    /// Toggle a session archive mark; the active session cannot be archived.
+    pub fn toggle_session_archive(&mut self, id: &str) {
+        if id == self.session.id {
+            return;
+        }
+        self.session_state.toggle_archive(id);
+    }
+
+    /// Write the active session to a Markdown export.
+    pub fn export_session(&mut self, tx: &mut Tx) {
+        if self.session.id.is_empty() {
+            self.notify("There is no session to export yet", tx);
+            return;
+        }
+        match crate::export::write(&self.session) {
+            Ok(path) => self.notify(format!("Exported to {}", path.display()), tx),
+            Err(error) => self.notify(format!("Export · {error}"), tx),
+        }
+    }
+
+    /// Copy the persisted session log into the export directory.
+    pub fn export_session_archive(&mut self, tx: &mut Tx) {
+        if self.session.id.is_empty() {
+            self.notify("There is no session to export yet", tx);
+            return;
+        }
+        match crate::export::archive(&self.session.id) {
+            Ok(path) => self.notify(format!("Archive exported to {}", path.display()), tx),
+            Err(error) => self.notify(format!("Archive export · {error}"), tx),
+        }
+    }
+
+    /// Toggle desktop notifications and persist the choice.
+    pub fn toggle_notifications(&mut self) {
+        self.session_state.notifications = !self.session_state.notifications;
+        self.session_state.save();
+    }
+
+    /// Dismiss the first-run onboarding card.
+    pub fn dismiss_onboarding(&mut self) {
+        self.session_state.onboarding_done = true;
+        self.session_state.save();
+    }
+
+    /// Toggle attention sounds and persist the choice.
+    pub fn toggle_sounds(&mut self) {
+        self.session_state.sounds = !self.session_state.sounds;
+        self.session_state.save();
+    }
+
+    /// Persist terminal shell and scrollback settings for new tabs.
+    pub fn save_terminal_settings(&mut self, tx: &mut Tx) {
+        let shell = self.terminal_shell_draft.text.trim().to_string();
+        let scrollback = self
+            .terminal_scrollback_draft
+            .text
+            .trim()
+            .parse::<usize>()
+            .unwrap_or(self.session_state.terminal_scrollback)
+            .clamp(500, 50_000);
+        self.session_state.terminal_shell = shell;
+        self.session_state.terminal_scrollback = scrollback;
+        self.session_state.save();
+        self.notify("Terminal settings saved for new tabs", tx);
+    }
+
+    pub(super) fn desktop_notification(&self, summary: &str, body: &str) {
+        if !self.session_state.notifications {
+            return;
+        }
+        let _ = std::process::Command::new("notify-send")
+            .args([summary, body])
+            .spawn();
+        if self.session_state.sounds {
+            let _ = std::process::Command::new("canberra-gtk-play")
+                .args(["--id=message-new-instant"])
+                .spawn();
+        }
+    }
+
+    /// Open the rename dialog for one session.
+    pub fn open_rename_session(&mut self, id: &str, title: &str, tx: &mut Tx) {
+        self.rename_field = TextEdit::new(title);
+        self.rename_target = Some(id.to_string());
+        self.overlay = Overlay::RenameSession { id: id.to_string() };
+        tx.focus("rename-session", true);
+    }
+
+    /// Submit the rename dialog.
+    pub fn save_rename_session(&mut self, tx: &mut Tx) {
+        let Some(id) = self.rename_target.clone() else {
+            return;
+        };
+        let title = self.rename_field.text.trim().to_string();
+        if title.is_empty() {
+            self.notify("A session title is required", tx);
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.rename_request = Some(bridge.rename_session(&id, &title));
+        }
+    }
+
+    /// Fork the active session and prepare to open its persisted prefix.
+    pub fn fork_session(&mut self, tx: &mut Tx) {
+        if self.session.id.is_empty() {
+            self.notify("Start a session before forking it", tx);
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.fork_request = Some(bridge.fork_session(&self.session.id));
+            self.notify("Forking session…", tx);
+        }
+    }
+
+    /// Boundary seq before one turn: the prior turn's closing event, or 0.
+    pub(super) fn turn_boundary(&self, position: usize) -> Option<u64> {
+        let turn = self.session.turns.get(position)?;
+        if turn.is_running() {
+            return None;
+        }
+        Some(
+            position
+                .checked_sub(1)
+                .and_then(|previous| self.session.turns.get(previous))
+                .and_then(|previous| previous.end_seq)
+                .unwrap_or(0),
+        )
+    }
+
+    /// Edit one turn's prompt and replay it on a fork of the prior prefix.
+    pub fn edit_prompt_at(&mut self, position: usize, tx: &mut Tx) {
+        let Some(text) = self
+            .session
+            .turns
+            .get(position)
+            .and_then(|turn| turn.prompt.clone())
+        else {
+            self.notify("This turn has no editable prompt", tx);
+            return;
+        };
+        let Some(boundary) = self.turn_boundary(position) else {
+            self.notify("Wait for the current turn to finish", tx);
+            return;
+        };
+        self.prompt_edit = TextEdit::new(&text);
+        self.fork_boundary = Some(boundary);
+        self.overlay = Overlay::EditPrompt;
+        tx.focus("prompt-edit", true);
+    }
+
+    /// Regenerate one completed turn on a fork of the prior prefix.
+    pub fn regenerate_turn_at(&mut self, position: usize, tx: &mut Tx) {
+        let Some(text) = self
+            .session
+            .turns
+            .get(position)
+            .and_then(|turn| turn.prompt.clone())
+        else {
+            self.notify("This turn has no prompt to regenerate", tx);
+            return;
+        };
+        let Some(boundary) = self.turn_boundary(position) else {
+            self.notify("Wait for the current turn to finish", tx);
+            return;
+        };
+        self.start_fork_prompt(text, boundary, tx);
+    }
+
+    /// Submit the edited latest prompt on a fork.
+    pub fn submit_prompt_edit(&mut self, tx: &mut Tx) {
+        let text = self.prompt_edit.text.trim().to_string();
+        if text.is_empty() {
+            self.notify("Enter a prompt", tx);
+            return;
+        }
+        let Some(boundary) = self.fork_boundary else {
+            return;
+        };
+        self.overlay = Overlay::None;
+        self.start_fork_prompt(text, boundary, tx);
+    }
+
+    pub(super) fn start_fork_prompt(&mut self, text: String, boundary: u64, tx: &mut Tx) {
+        let session_id = self.session.id.clone();
+        if session_id.is_empty() {
+            self.notify("Start a session before editing its prompt", tx);
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.fork_prompt = Some(text);
+            self.fork_request = Some(bridge.fork_session_at(&session_id, boundary));
+            self.notify("Forking before the latest turn…", tx);
+        }
+    }
+
+    /// Open the queued-prompt editor.
+    pub fn open_edit_queued(&mut self, tx: &mut Tx) {
+        let (Some(item), Some(text)) = (self.queued_id.clone(), self.session.queued.clone()) else {
+            return;
+        };
+        self.queued_edit = TextEdit::new(text);
+        self.queued_edit_item = Some(item.clone());
+        self.overlay = Overlay::EditQueued { item };
+        tx.focus("queued-edit", true);
+    }
+
+    /// Save the edited queued prompt.
+    pub fn save_queued_edit(&mut self, tx: &mut Tx) {
+        let Some(item) = self.queued_edit_item.clone() else {
+            return;
+        };
+        let text = self.queued_edit.text.trim().to_string();
+        if text.is_empty() {
+            self.notify("Queued text cannot be empty", tx);
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.queued_request = Some(bridge.queued_edit(&self.session.id, &item, &text));
+        }
+        self.session.queued = Some(text);
+        self.overlay = Overlay::None;
+    }
+
+    /// Remove the queued prompt.
+    pub fn remove_queued(&mut self, tx: &mut Tx) {
+        let Some(item) = self.queued_id.clone() else {
+            return;
+        };
+        if let Some(bridge) = &self.bridge {
+            self.queued_request = Some(bridge.queued_remove(&self.session.id, &item));
+        }
+        self.session.queued = None;
+        self.queued_id = None;
+        self.overlay = Overlay::None;
+        self.notify("Queued prompt removed", tx);
+    }
+
+    /// Ask the Host to steer the running turn toward the queued prompt.
+    pub fn steer_queued(&mut self, tx: &mut Tx) {
+        let Some(item) = self.queued_id.clone() else {
+            return;
+        };
+        if let Some(bridge) = &self.bridge {
+            self.queued_request = Some(bridge.queued_steer(&self.session.id, &item));
+            self.notify("Steering the current turn…", tx);
+        }
+    }
+
+    /// Refresh account status, then profile and balances when a grant is stored.
+    pub fn request_account(&mut self) {
+        if !self.phase.is_ready() || self.account_state_request.is_some() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.account_state_request = Some(bridge.account_state());
+            self.account_busy = true;
+            self.account_error = None;
+        }
+    }
+
+    pub(super) fn request_account_details(&mut self) {
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        if self.account_profile_request.is_none() {
+            self.account_profile_request = Some(bridge.account_profile("en", 0));
+        }
+        if self.account_balance_request.is_none() {
+            self.account_balance_request = Some(bridge.account_balance("en", 0));
+        }
+        if self.account_notifications_request.is_none() {
+            self.account_notifications_request = Some(bridge.account_notifications("en", 0));
+        }
+    }
+
+    /// Remove the local account grant.
+    pub fn sign_out_account(&mut self) {
+        if let Some(bridge) = &self.bridge {
+            self.account_signout_request = Some(bridge.account_sign_out("en", 0));
+            self.account_busy = true;
+        }
+    }
+
+    /// Start browser sign-in for the DeepSeek account.
+    pub fn sign_in_account(&mut self) {
+        if let Some(bridge) = &self.bridge {
+            self.account_signin_request = Some(bridge.account_sign_in("en", 0));
+            self.account_busy = true;
+            self.account_error = None;
+        }
+    }
+
+    /// Cancel the pending sign-in attempt.
+    pub fn cancel_account_signin(&mut self) {
+        let Some(attempt) = self
+            .account_state
+            .as_ref()
+            .and_then(|state| state.attempt_id.as_deref())
+        else {
+            return;
+        };
+        let attempt = attempt.to_string();
+        if let Some(bridge) = &self.bridge {
+            self.account_cancel_request = Some(bridge.account_cancel_sign_in(&attempt));
+            self.account_busy = true;
+        }
+    }
+
+    /// Dismiss one account notification and report it.
+    pub fn dismiss_account_notification(&mut self, id: &str) {
+        if let Some(bridge) = &self.bridge {
+            let _ = bridge.account_notification_event(id, "dismissed", "en", 0);
+        }
+        self.account_notifications
+            .retain(|notification| notification.id != id);
+    }
+
+    /// Report one notification action and consume it locally.
+    pub fn act_account_notification(&mut self, id: &str, target: &str, tx: &mut Tx) {
+        if let Some(bridge) = &self.bridge {
+            let event = if target == "dismiss" {
+                "dismissed"
+            } else {
+                "cta_clicked"
+            };
+            let _ = bridge.account_notification_event(id, event, "en", 0);
+        }
+        self.account_notifications
+            .retain(|notification| notification.id != id);
+        if target == "account" {
+            self.settings_tab = SettingsTab::Account;
+            self.overlay = Overlay::Settings;
+            self.notify("Opened account settings", tx);
+        }
+    }
+
+    /// Open an external URL in the desktop browser.
+    pub fn open_url(&mut self, url: &str, tx: &mut Tx) {
+        match std::process::Command::new("xdg-open").arg(url).spawn() {
+            Ok(_) => self.notify("Opened in the browser", tx),
+            Err(error) => self.notify(format!("Could not open the browser · {error}"), tx),
+        }
+    }
+}

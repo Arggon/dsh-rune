@@ -1,0 +1,569 @@
+//! Prompt dispatch, runtime control, browser, and dialogs state.
+
+use std::sync::mpsc;
+
+use rune::{TextEdit, Tx};
+
+use crate::model::RunStatus;
+use serde_json::{Value, json};
+
+use super::types::*;
+
+use super::App;
+
+impl App {
+    /// Apply a provider route and restart the runtime so new sessions use it.
+    pub fn apply_route(
+        &mut self,
+        provider: String,
+        model: String,
+        effort: Option<String>,
+        tx: &mut Tx,
+    ) {
+        self.config.provider = provider;
+        self.config.model = model;
+        self.config.effort = effort;
+        self.overlay = Overlay::None;
+        self.restart_runtime(tx);
+    }
+
+    /// Install or remove a profile plugin, then restart the runtime when it lands.
+    pub fn change_plugin(
+        &mut self,
+        action: crate::dsh_state::PluginAction,
+        package: String,
+        tx: &mut Tx,
+    ) {
+        if package.trim().is_empty() {
+            self.notify("Enter a package name first", tx);
+            return;
+        }
+        if self.phase.is_ready() {
+            let request = self.bridge.as_ref().map(|bridge| match action {
+                crate::dsh_state::PluginAction::Add => bridge.install_plugin(&package, true),
+                crate::dsh_state::PluginAction::Remove => bridge.remove_plugin(&package),
+            });
+            if let Some(request) = request {
+                match action {
+                    crate::dsh_state::PluginAction::Add => {
+                        self.plugin_install_request = Some(request);
+                    }
+                    crate::dsh_state::PluginAction::Remove => {
+                        self.plugin_remove_request = Some(request);
+                    }
+                }
+                self.panel_busy = true;
+                self.plugin_busy = Some(package);
+                self.overlay = Overlay::None;
+                return;
+            }
+        }
+        let (Some(tx_panel), Some(wake)) = (self.panel_tx.clone(), self.wake.clone()) else {
+            self.notify("Panel channel is not ready", tx);
+            return;
+        };
+        let repo_root = self.config.repo_root.clone();
+        self.panel_busy = true;
+        self.plugin_busy = Some(package.clone());
+        self.overlay = Overlay::None;
+        let _ = std::thread::Builder::new()
+            .name("dsh-plugin-change".into())
+            .spawn(move || {
+                let result = crate::dsh_state::change_plugin(&repo_root, "sdk", action, &package);
+                let _ = tx_panel.send(PanelEvent::PluginFinished {
+                    action,
+                    package,
+                    result,
+                });
+                wake();
+            });
+    }
+
+    /// Open the raw profile patch editor and load the current patch.
+    pub fn open_profile_editor(&mut self) {
+        self.overlay = Overlay::ProfileEditor;
+        self.profile_error = None;
+        if self.profile_rx.is_none() {
+            let (tx, rx) = mpsc::channel();
+            self.profile_tx = Some(tx);
+            self.profile_rx = Some(rx);
+        }
+        let (Some(tx), Some(wake)) = (self.profile_tx.clone(), self.wake.clone()) else {
+            self.profile_error = Some("Profile channel is not ready".into());
+            return;
+        };
+        let home = crate::history::home();
+        self.profile_busy = true;
+        let _ = std::thread::Builder::new()
+            .name("dsh-profile-read".into())
+            .spawn(move || {
+                let result = match home {
+                    Some(home) => crate::profile_config::read_patch(&home, "sdk"),
+                    None => Err("DSH home is unavailable".to_string()),
+                };
+                let _ = tx.send(ProfileEvent::Loaded(result));
+                wake();
+            });
+    }
+
+    /// Write the draft, validate the profile, and restart the runtime.
+    pub fn save_profile(&mut self) {
+        let text = self.profile_draft.text.clone();
+        self.spawn_profile_job(ProfileJob::Save(text));
+    }
+
+    /// Append an id-targeted enable/disable override for one plugin.
+    pub fn toggle_plugin(&mut self, id: String, package: String, enabled: bool) {
+        self.spawn_profile_job(ProfileJob::Override {
+            id,
+            package,
+            enabled,
+        });
+    }
+
+    /// Open the connector form with empty fields.
+    pub fn open_connector_form(&mut self) {
+        self.connector_server = TextEdit::new("");
+        self.connector_command = TextEdit::new("");
+        self.connector_args = TextEdit::new("");
+        self.connector_url = TextEdit::new("");
+        self.connector_env = TextEdit::new("");
+        self.connector_transport = ConnectorTransport::Stdio;
+        self.profile_error = None;
+        self.overlay = Overlay::AddConnector;
+    }
+
+    /// Append the connector described by the form and validate the profile.
+    pub fn add_connector(&mut self) {
+        let env = self
+            .connector_env
+            .text
+            .split(',')
+            .filter_map(|pair| pair.split_once('='))
+            .map(|(key, value)| (key.trim().to_string(), value.trim().to_string()))
+            .filter(|(key, _)| !key.is_empty())
+            .collect();
+        let spec = crate::profile_config::ConnectorSpec {
+            server: self.connector_server.text.trim().to_string(),
+            transport: match self.connector_transport {
+                ConnectorTransport::Stdio => "stdio".into(),
+                ConnectorTransport::Http => "streamable-http".into(),
+            },
+            command: Some(self.connector_command.text.trim().to_string())
+                .filter(|command| !command.is_empty()),
+            args: self
+                .connector_args
+                .text
+                .split_whitespace()
+                .map(str::to_string)
+                .collect(),
+            url: Some(self.connector_url.text.trim().to_string()).filter(|url| !url.is_empty()),
+            env,
+        };
+        self.spawn_profile_job(ProfileJob::Connector(spec));
+    }
+
+    pub(super) fn spawn_profile_job(&mut self, job: ProfileJob) {
+        if self.profile_rx.is_none() {
+            let (tx, rx) = mpsc::channel();
+            self.profile_tx = Some(tx);
+            self.profile_rx = Some(rx);
+        }
+        let (Some(tx), Some(wake)) = (self.profile_tx.clone(), self.wake.clone()) else {
+            self.profile_error = Some("Profile channel is not ready".into());
+            return;
+        };
+        let Some(home) = crate::history::home() else {
+            self.profile_error = Some("DSH home is unavailable".into());
+            return;
+        };
+        let repo_root = self.config.repo_root.clone();
+        self.profile_busy = true;
+        self.profile_error = None;
+        let _ = std::thread::Builder::new()
+            .name("dsh-profile-apply".into())
+            .spawn(move || {
+                let result = (|| {
+                    let patch = crate::profile_config::read_patch(&home, "sdk")?;
+                    let text = match job {
+                        ProfileJob::Save(text) => text,
+                        ProfileJob::Override {
+                            id,
+                            package,
+                            enabled,
+                        } => crate::profile_config::append_plugin_override(
+                            &patch.text,
+                            &id,
+                            &package,
+                            enabled,
+                        )?,
+                        ProfileJob::Connector(spec) => {
+                            crate::profile_config::append_connector(&patch.text, &spec)?
+                        }
+                    };
+                    crate::profile_config::apply(&repo_root, &home, "sdk", &text)
+                })();
+                let _ = tx.send(ProfileEvent::Applied(result));
+                wake();
+            });
+    }
+
+    /// Send the composer contents as the next prompt.
+    pub fn send(&mut self, tx: &mut Tx) {
+        let text = self.draft.text.trim().to_string();
+        if text.is_empty() && self.attachment.is_none() && self.file_attachment.is_none() {
+            return;
+        }
+        if !self.phase.is_ready() {
+            self.notify("The runtime is not ready yet", tx);
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
+            self.notify("The runtime is not running", tx);
+            return;
+        };
+        if self.session.id.is_empty() {
+            self.session.id = crate::entry::mint_session_id();
+            self.session.workspace = self.config.workspace.display().to_string();
+            self.session.status = RunStatus::Idle;
+        }
+        let busy = matches!(self.session.status, RunStatus::Running) || self.awaiting_turn;
+        if let Some(cwd) = self.pending_cwd.take() {
+            let request = bridge.set_working_directory(&self.session.id, &cwd);
+            self.cwd_request = Some(request);
+            self.pending_prompt = Some(text.clone());
+            self.pending_attachment = self.attachment.take();
+            self.pending_file_attachment = self.file_attachment.take();
+            self.session.queued = Some(text);
+            self.session.status = RunStatus::Running;
+            self.awaiting_turn = true;
+            self.draft.clear();
+            tx.scroll_to_bottom("transcript");
+            return;
+        }
+        if self.needs_resume {
+            let request = bridge.resume(&self.session.id);
+            self.resume_request = Some(request);
+            self.pending_prompt = Some(text.clone());
+            self.pending_attachment = self.attachment.take();
+            self.pending_file_attachment = self.file_attachment.take();
+            self.session.queued = Some(text);
+            self.session.status = RunStatus::Running;
+            self.awaiting_turn = true;
+            self.draft.clear();
+            tx.scroll_to_bottom("transcript");
+            return;
+        }
+        let attachment = self.attachment.take();
+        let file_attachment = self.file_attachment.take();
+        self.dispatch_prompt(text.clone(), attachment, file_attachment, tx);
+        if busy {
+            self.session.queued = Some(text);
+        }
+        self.draft.clear();
+        tx.focus("composer", true);
+        tx.scroll_to_bottom("transcript");
+    }
+
+    /// Retry the latest failed generation by submitting an empty prompt.
+    pub fn retry_turn(&mut self, tx: &mut Tx) {
+        if !self.phase.is_ready() || self.bridge.is_none() {
+            self.notify("The runtime is not ready yet", tx);
+            return;
+        }
+        let session_id = self.session.id.clone();
+        if session_id.is_empty() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.retry_request = Some(bridge.retry_session(&session_id));
+            self.session.status = RunStatus::Running;
+            self.awaiting_turn = true;
+        }
+        tx.scroll_to_bottom("transcript");
+    }
+
+    /// Send an already-receipted prompt now.
+    pub(super) fn dispatch_prompt(
+        &mut self,
+        text: String,
+        attachment: Option<ImageAttachment>,
+        file_attachment: Option<FileAttachment>,
+        tx: &mut Tx,
+    ) {
+        if let Some(bridge) = &self.bridge {
+            let image = attachment.as_ref().map(|attachment| {
+                (
+                    attachment.mime.as_str(),
+                    attachment.data.as_str(),
+                    attachment.name.as_str(),
+                )
+            });
+            self.prompt_request = Some(
+                bridge.prompt_blocks(
+                    &self.session.id,
+                    &text,
+                    image,
+                    file_attachment
+                        .as_ref()
+                        .map(|file| file.receipt_id.as_str()),
+                    None,
+                ),
+            );
+            self.session.status = RunStatus::Running;
+            self.awaiting_turn = true;
+        }
+        tx.scroll_to_bottom("transcript");
+    }
+
+    /// Stop the running turn by restarting the runtime; the session is resumed afterwards.
+    pub fn stop(&mut self, tx: &mut Tx) {
+        let Some(bridge) = self.bridge.take() else {
+            return;
+        };
+        let resume = (!self.session.id.is_empty()).then(|| self.session.id.clone());
+        bridge.shutdown();
+        self.resume_on_ready = resume;
+        self.phase = RuntimePhase::Starting;
+        self.init_request = None;
+        self.prompt_request = None;
+        self.notify("Restarting the runtime to stop the turn…", tx);
+        self.start_runtime();
+    }
+
+    /// Restart the runtime so a changed route or profile takes effect.
+    pub fn restart_runtime(&mut self, tx: &mut Tx) {
+        if let Some(bridge) = self.bridge.take() {
+            bridge.shutdown();
+        }
+        self.resume_on_ready = (!self.session.id.is_empty()).then(|| self.session.id.clone());
+        self.init_request = None;
+        self.prompt_request = None;
+        self.phase = RuntimePhase::Starting;
+        self.start_runtime();
+        self.notify("Runtime restarted", tx);
+    }
+
+    /// Open a transient toast.
+    pub fn notify(&mut self, message: impl Into<String>, tx: &mut Tx) {
+        self.toast = Some((message.into(), self.now + 4.0));
+        tx.instant();
+    }
+
+    /// Open the embedded browser, creating its host on first use.
+    pub fn open_browser(&mut self, tx: &mut Tx) {
+        self.ensure_browser();
+        self.view = View::Browser;
+        if self.browser_tab.is_none() {
+            self.new_browser_tab(tx);
+        }
+        tx.instant();
+    }
+
+    pub(super) fn ensure_browser(&mut self) {
+        if self.browser.is_some() {
+            return;
+        }
+        let mut host = browser_pane::BrowserHost::new();
+        if let Some(wake) = &self.wake {
+            host.set_waker(wake.clone());
+        }
+        host.fetch_in_background();
+        self.browser = Some(host);
+    }
+
+    /// Open a URL in the embedded browser.
+    pub fn open_browser_url(&mut self, url: &str, tx: &mut Tx) {
+        self.open_browser_at(url);
+        tx.focus("browser-url", true);
+        tx.instant();
+    }
+
+    /// Navigate the browser without touching focus or the frame clock.
+    pub fn open_browser_at(&mut self, url: &str) {
+        self.ensure_browser();
+        let Some(host) = self.browser.as_mut() else {
+            return;
+        };
+        let tab = match self.browser_tab.filter(|id| host.tab(*id).is_some()) {
+            Some(tab) => {
+                host.navigate(tab, url);
+                tab
+            }
+            None => {
+                let tab = host.open_tab(url);
+                self.browser_tab = Some(tab);
+                tab
+            }
+        };
+        host.set_visible_tabs(&[tab]);
+        self.browser_url = TextEdit::new(url);
+        self.view = View::Browser;
+    }
+
+    /// Open a fresh browser tab.
+    pub fn new_browser_tab(&mut self, tx: &mut Tx) {
+        self.ensure_browser();
+        let Some(host) = self.browser.as_mut() else {
+            return;
+        };
+        let tab = host.open_tab("about:blank");
+        self.browser_tab = Some(tab);
+        self.browser_url = TextEdit::new("");
+        self.view = View::Browser;
+        host.set_visible_tabs(&[tab]);
+        tx.focus("browser-url", true);
+        tx.instant();
+    }
+
+    /// Navigate the active tab from the address field.
+    pub fn navigate_browser(&mut self, tx: &mut Tx) {
+        let url = self.browser_url.text.trim().to_string();
+        if url.is_empty() {
+            return;
+        }
+        self.open_browser_url(&url, tx);
+    }
+
+    /// Select one browser tab.
+    pub fn select_browser_tab(&mut self, id: u64, tx: &mut Tx) {
+        if let Some(host) = self.browser.as_mut()
+            && let Some(tab) = host.tab(id)
+        {
+            self.browser_url = TextEdit::new(tab.url.clone());
+            self.browser_tab = Some(id);
+            host.set_visible_tabs(&[id]);
+            tx.instant();
+        }
+    }
+
+    /// Close one browser tab.
+    pub fn close_browser_tab(&mut self, id: u64, tx: &mut Tx) {
+        let Some(host) = self.browser.as_mut() else {
+            return;
+        };
+        host.close_tab(id);
+        let next = host.tabs().last().map(|tab| tab.id);
+        self.browser_tab = next;
+        if let Some(tab) = next.and_then(|id| host.tab(id)) {
+            self.browser_url = TextEdit::new(tab.url.clone());
+        }
+        tx.instant();
+    }
+
+    /// Quit immediately when idle; confirm first while a turn is active.
+    pub fn request_quit(&mut self, tx: &mut Tx) {
+        if matches!(self.session.status, RunStatus::Running) || self.awaiting_turn {
+            self.overlay = Overlay::ConfirmQuit;
+            tx.instant();
+        } else {
+            self.allow_quit = true;
+            tx.quit();
+        }
+    }
+
+    /// Answer the open approval and show the next queued one.
+    pub fn resolve_approval(&mut self, outcome: &str) {
+        if let Overlay::Approval(request) = std::mem::take(&mut self.overlay) {
+            if let Some(bridge) = &self.bridge {
+                bridge.respond(request.rpc.clone(), json!({ "outcome": outcome }));
+            }
+        }
+        self.open_next_approval();
+    }
+
+    /// Show the next queued approval when no overlay is open.
+    pub fn open_next_approval(&mut self) {
+        if matches!(self.overlay, Overlay::None) {
+            if let Some(next) = self.approval_queue.pop() {
+                self.overlay = Overlay::Approval(next);
+            }
+        }
+    }
+
+    /// Submit the open question batch, one answer per question.
+    pub fn submit_questions(&mut self) {
+        let Overlay::Question(request) = std::mem::take(&mut self.overlay) else {
+            return;
+        };
+        let complete = request
+            .questions
+            .iter()
+            .all(|question| !question.selected.is_empty());
+        if !complete {
+            self.overlay = Overlay::Question(request);
+            return;
+        }
+        let answers: Vec<Value> = request
+            .questions
+            .iter()
+            .map(|question| json!({ "id": question.id, "selected": question.selected }))
+            .collect();
+        if let Some(bridge) = &self.bridge {
+            bridge.respond(request.rpc, json!({ "answers": answers }));
+        }
+    }
+
+    /// Cancel the open question batch.
+    pub fn cancel_questions(&mut self) {
+        if let Overlay::Question(request) = std::mem::take(&mut self.overlay) {
+            if let Some(bridge) = &self.bridge {
+                bridge.respond(request.rpc, json!({ "cancelled": true }));
+            }
+        }
+    }
+
+    /// Toggle a disclosure row.
+    pub fn toggle(&mut self, key: impl Into<String>) {
+        let key = key.into();
+        if !self.expanded.remove(&key) {
+            self.expanded.insert(key);
+        }
+    }
+
+    /// Drain bridge events and land them in state. Returns true when the view changed.
+
+    /// Persist the composer draft per Session and restore it after navigation.
+    pub(super) fn sync_draft(&mut self) -> bool {
+        let key = self.session.id.clone();
+        let mut changed = false;
+        if self.draft_owner != key {
+            if !self.draft_owner.is_empty() && self.draft.text != self.draft_seen {
+                if self.draft.text.is_empty() {
+                    self.session_state.drafts.remove(&self.draft_owner);
+                } else {
+                    self.session_state
+                        .drafts
+                        .insert(self.draft_owner.clone(), self.draft.text.clone());
+                }
+                self.session_state.save();
+            }
+            self.draft_owner = key.clone();
+            let restored = self
+                .session_state
+                .drafts
+                .get(&key)
+                .cloned()
+                .unwrap_or_default();
+            if self.draft.text != restored {
+                self.draft = TextEdit::new(restored.clone());
+                changed = true;
+            }
+            self.draft_seen = restored;
+            return changed;
+        }
+        if self.draft.text != self.draft_seen {
+            self.draft_seen = self.draft.text.clone();
+            if self.draft_seen.is_empty() {
+                self.session_state.drafts.remove(&key);
+            } else {
+                self.session_state
+                    .drafts
+                    .insert(key, self.draft_seen.clone());
+            }
+            self.session_state.save();
+            changed = true;
+        }
+        changed
+    }
+}

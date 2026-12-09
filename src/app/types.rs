@@ -1,0 +1,485 @@
+//! Shared enums and value types for application state.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use crate::model::Session;
+use crate::runtime::RpcId;
+
+/// Review page surfaces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReviewTab {
+    /// Local session changes.
+    #[default]
+    Changes,
+    /// GitHub pull requests from the workspace repository.
+    PullRequests,
+}
+
+/// The main surface shown inside the content card.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    /// The active session transcript and composer.
+    #[default]
+    Session,
+    /// Host workspace registry.
+    Workspaces,
+    /// Host automation (schedule) tasks.
+    Automation,
+    /// Composed profile plugins.
+    Plugins,
+    /// Configured plugin market indexes and search.
+    Discover,
+    /// Host skill inventory.
+    Skills,
+    /// File changes announced by the active session.
+    Review,
+    /// Embedded Chromium browser.
+    Browser,
+}
+
+impl View {
+    /// Sentence-case title for the panel header.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Session => "Session",
+            Self::Workspaces => "Workspaces",
+            Self::Automation => "Automation tasks",
+            Self::Plugins => "Plugins",
+            Self::Discover => "Discover",
+            Self::Skills => "Skills",
+            Self::Review => "Review changes",
+            Self::Browser => "Browser",
+        }
+    }
+}
+
+/// Body shown under the session tabs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SessionTab {
+    /// Transcript and composer.
+    #[default]
+    Chat,
+    /// Turns, steps, and tool calls.
+    Trajectory,
+    /// Per-turn token, time, and speed table.
+    Statistics,
+}
+
+impl SessionTab {
+    /// Tab label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Chat => "Chat",
+            Self::Trajectory => "Trajectory",
+            Self::Statistics => "Statistics",
+        }
+    }
+}
+
+/// Panel selected inside the right inspector.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InspectorTab {
+    /// Workspace file tree and preview.
+    #[default]
+    Files,
+    /// Goals and timeline reports.
+    Timeline,
+    /// Raw session event log.
+    Log,
+    /// Git facts, subagents, team tasks, and jobs.
+    Environment,
+    /// Interactive shell in the session workspace.
+    Terminal,
+}
+
+impl InspectorTab {
+    /// Tab label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Files => "Files",
+            Self::Timeline => "Timeline",
+            Self::Log => "Log",
+            Self::Environment => "Env",
+            Self::Terminal => "Term",
+        }
+    }
+}
+
+/// Selected page in the Settings dialog.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SettingsTab {
+    /// Appearance and paths.
+    #[default]
+    General,
+    /// Provider routes and reasoning.
+    Models,
+    /// Permission, sandbox, and plan state.
+    Permissions,
+    /// Profile plugin summary.
+    Plugins,
+    /// Host plugin configuration forms.
+    Config,
+    /// DeepSeek account state and profile.
+    Account,
+    /// Runtime and launch details.
+    Runtime,
+    /// Profile patch and connectors.
+    Profile,
+}
+
+impl SettingsTab {
+    /// Tab label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Models => "Models",
+            Self::Permissions => "Permissions",
+            Self::Plugins => "Plugins",
+            Self::Config => "Config",
+            Self::Account => "Account",
+            Self::Runtime => "Runtime",
+            Self::Profile => "Profile",
+        }
+    }
+}
+
+/// One loaded file preview.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilePreview {
+    /// Workspace-relative path.
+    pub relative: String,
+    /// Decoded text.
+    pub text: String,
+    /// Whether the preview was cut at the size cap.
+    pub truncated: bool,
+}
+
+/// Results produced by the background session-history reader.
+pub(super) enum HistoryEvent {
+    Scanned(Vec<crate::history::SessionSummary>),
+    Loaded(Box<Session>),
+    Failed(String),
+}
+
+/// Results produced by the inspector reader.
+pub(super) enum InspectorEvent {
+    Loaded {
+        root: PathBuf,
+        files: Vec<crate::workspace_files::FileEntry>,
+        environment: crate::workspace_files::Environment,
+    },
+    Preview {
+        relative: String,
+        result: Result<
+            (
+                crate::workspace_files::Preview,
+                Option<std::sync::Arc<[u8]>>,
+            ),
+            String,
+        >,
+    },
+}
+
+/// Results produced by the background panel reader and plugin commands.
+pub(super) enum PanelEvent {
+    Loaded {
+        workspaces: Vec<crate::dsh_state::Workspace>,
+        automation: Vec<crate::dsh_state::AutomationTask>,
+        profile: Option<crate::dsh_state::ProfileInventory>,
+        plugin_versions: BTreeMap<String, String>,
+        connectors: Vec<crate::connectors::Connector>,
+        profile_files: Option<crate::connectors::ProfileFiles>,
+    },
+    PluginFinished {
+        action: crate::dsh_state::PluginAction,
+        package: String,
+        result: Result<String, String>,
+    },
+    /// The profile inventory could not be read.
+    Failed(String),
+}
+
+/// Results produced by profile patch workers.
+pub(super) enum ProfileEvent {
+    Loaded(Result<crate::profile_config::Patch, String>),
+    Applied(Result<Option<PathBuf>, String>),
+}
+
+/// One profile patch operation executed on a worker thread.
+pub(super) enum ProfileJob {
+    Save(String),
+    Override {
+        id: String,
+        package: String,
+        enabled: bool,
+    },
+    Connector(crate::profile_config::ConnectorSpec),
+}
+
+/// Transport selected in the connector dialog.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConnectorTransport {
+    /// Local command over stdio.
+    #[default]
+    Stdio,
+    /// Streamable HTTP endpoint.
+    Http,
+}
+
+/// Lifecycle of the SDK runtime process.
+#[derive(Clone, Debug, Default)]
+pub enum RuntimePhase {
+    /// No runtime was started (scenes, or a headless run).
+    #[default]
+    Idle,
+    /// The process is spawning or completing `initialize`.
+    Starting,
+    /// The handshake succeeded; requests may be sent.
+    Ready,
+    /// The process could not start, or the transport closed.
+    Failed {
+        /// User-facing reason, including the stderr tail when available.
+        message: String,
+    },
+}
+
+impl RuntimePhase {
+    /// Whether prompts can be sent.
+    pub fn is_ready(&self) -> bool {
+        matches!(self, Self::Ready)
+    }
+}
+
+/// The single modal surface that may be open, plus its data.
+#[derive(Clone, Debug, Default)]
+pub enum Overlay {
+    /// No overlay.
+    #[default]
+    None,
+    /// A tool operation is waiting for one decision.
+    Approval(ApprovalRequest),
+    /// The agent asked the user a structured question.
+    Question(QuestionRequest),
+    /// Model route picker.
+    Model,
+    /// Appearance and runtime details.
+    Settings,
+    /// Composer action list.
+    Actions,
+    /// Install or remove a profile plugin by package name.
+    InstallPlugin {
+        /// Whether the confirmed command adds or removes the package.
+        action: crate::dsh_state::PluginAction,
+    },
+    /// Raw profile patch editor.
+    ProfileEditor,
+    /// Add an MCP connector to the profile patch.
+    AddConnector,
+    /// Browser authorization progress for one MCP connector.
+    ConnectorAuth,
+    /// Confirm deletion of one scheduled task.
+    DeleteSchedule {
+        /// Task identity.
+        id: String,
+        /// Task title.
+        title: String,
+        /// Stored revision to send with the delete.
+        updated_at: Option<String>,
+    },
+    /// Edit the selected workspace file.
+    FileEditor,
+    /// Context actions for one session.
+    SessionMenu {
+        /// Session identity.
+        id: String,
+        /// Display title.
+        title: String,
+    },
+    /// Rename one session.
+    RenameSession {
+        /// Session identity.
+        id: String,
+    },
+    /// Rename one workspace.
+    RenameWorkspace {
+        /// Workspace identity.
+        id: String,
+    },
+    /// Confirm DeepSeek account sign-out.
+    SignOutAccount,
+    /// Optional details for one message rating.
+    Feedback {
+        /// `positive` or `negative`.
+        rating: String,
+    },
+    /// Attach one image file to the next prompt.
+    AttachImage,
+    /// Attach one non-image file to the next prompt.
+    AttachFile,
+    /// About DSH Rune and the active runtime.
+    About,
+    /// Confirm quitting while work is active.
+    ConfirmQuit,
+    /// Set one credential reference.
+    Credential {
+        /// Reference name.
+        reference: String,
+    },
+    /// Edit the latest prompt and replay it on a fork of the prior prefix.
+    EditPrompt,
+    /// Market entry long description.
+    MarketDetail,
+    /// One pull request's unified diff.
+    PullDiff,
+    /// Submit an approve or comment review for one pull request.
+    PrReview {
+        /// Pull request number.
+        number: u64,
+        /// Whether this is an approval.
+        approve: bool,
+    },
+    /// Add one line-level review comment to a pull request.
+    PrInline {
+        /// Pull request number.
+        number: u64,
+    },
+    /// Edit one queued prompt.
+    EditQueued {
+        /// Queued message identity.
+        item: String,
+    },
+}
+
+/// Live OAuth attempt shown by the connector authorization dialog.
+pub struct ConnectorAuth {
+    /// Connector server key.
+    pub server: String,
+    /// Attempt identity used for cancellation, empty before the runtime answers.
+    pub attempt: String,
+    /// Current attempt phase.
+    pub phase: String,
+    /// Authorization page, present while waiting for the browser.
+    pub url: Option<String>,
+    /// Redacted failure, present when the attempt failed.
+    pub error: Option<String>,
+}
+
+/// One approval request from the runtime.
+#[derive(Clone, Debug)]
+pub struct ApprovalRequest {
+    /// JSON-RPC id to answer.
+    pub rpc: RpcId,
+    /// Tool name.
+    pub tool_name: String,
+    /// Correlated tool call, when the runtime reported one.
+    pub call_id: Option<String>,
+    /// Why the tool needs approval.
+    pub reason: Option<String>,
+}
+
+/// One image staged for the next prompt.
+#[derive(Clone, Debug)]
+pub struct ImageAttachment {
+    /// Display name (file name only).
+    pub name: String,
+    /// Verified raster MIME type.
+    pub mime: String,
+    /// Canonical base64 bytes.
+    pub data: String,
+}
+
+/// One uploaded non-image file staged for the next prompt.
+#[derive(Clone, Debug)]
+pub struct FileAttachment {
+    /// Display name.
+    pub name: String,
+    /// Staged upload receipt.
+    pub receipt_id: String,
+    /// Exact byte length.
+    pub bytes: u64,
+}
+
+/// One structured question batch from the runtime.
+#[derive(Clone, Debug)]
+pub struct QuestionRequest {
+    /// JSON-RPC id to answer.
+    pub rpc: RpcId,
+    /// Correlates cancellation.
+    pub request_id: String,
+    /// Questions in the batch.
+    pub questions: Vec<Question>,
+}
+
+/// One question and the selected option labels.
+#[derive(Clone, Debug)]
+pub struct Question {
+    /// Question id echoed in the answer.
+    pub id: String,
+    /// Question text.
+    pub question: String,
+    /// Supporting detail.
+    pub detail: Option<String>,
+    /// Short header.
+    pub header: Option<String>,
+    /// Selectable options.
+    pub options: Vec<QuestionOption>,
+    /// Whether more than one option may be selected.
+    pub multi: bool,
+    /// Selected labels.
+    pub selected: Vec<String>,
+}
+
+/// One selectable answer.
+#[derive(Clone, Debug)]
+pub struct QuestionOption {
+    /// Label returned to the runtime.
+    pub label: String,
+    /// Explanation shown under the label.
+    pub description: Option<String>,
+}
+
+/// The resolved runtime launch configuration.
+#[derive(Clone, Debug)]
+pub struct RuntimeConfig {
+    /// Repository root that contains `apps/cli` and `node_modules`.
+    pub repo_root: PathBuf,
+    /// Provider route id.
+    pub provider: String,
+    /// Model id.
+    pub model: String,
+    /// Session working directory.
+    pub workspace: PathBuf,
+    /// Provider-owned reasoning effort, when selected.
+    pub effort: Option<String>,
+}
+
+impl Default for RuntimeConfig {
+    fn default() -> Self {
+        let repo_root = std::env::var_os("DSH_RUNE_REPO")
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("DSH_INSTALL_DIR")
+                    .map(PathBuf::from)
+                    .and_then(|install| {
+                        install
+                            .parent()
+                            .and_then(|apps| apps.parent())
+                            .map(PathBuf::from)
+                    })
+            })
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        let workspace = std::env::var_os("DSH_RUNE_WORKSPACE")
+            .map(PathBuf::from)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_else(|| repo_root.clone());
+        Self {
+            repo_root,
+            provider: std::env::var("DSH_RUNE_PROVIDER")
+                .unwrap_or_else(|_| "deepseek-official".into()),
+            model: std::env::var("DSH_RUNE_MODEL").unwrap_or_else(|_| "deepseek-flash".into()),
+            workspace,
+            effort: std::env::var("DSH_RUNE_EFFORT").ok(),
+        }
+    }
+}
