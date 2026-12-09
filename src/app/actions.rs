@@ -15,6 +15,12 @@ use super::types::*;
 use super::App;
 
 impl App {
+    /// Open Settings on the given tab.
+    pub fn open_settings(&mut self, tab: SettingsTab) {
+        self.settings_tab = tab;
+        self.overlay = Overlay::Settings;
+    }
+
     /// Read one image path into a staged attachment.
     pub fn attach_image(&mut self, tx: &mut Tx) {
         let input = self.attachment_path.text.trim();

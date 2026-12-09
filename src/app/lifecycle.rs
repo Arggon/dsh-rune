@@ -537,8 +537,7 @@ impl App {
         self.account_notifications
             .retain(|notification| notification.id != id);
         if target == "account" {
-            self.settings_tab = SettingsTab::Account;
-            self.overlay = Overlay::Settings;
+            self.open_settings(SettingsTab::Account);
             self.notify("Opened account settings", tx);
         }
     }

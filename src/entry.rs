@@ -160,7 +160,7 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         app.sidebar_open = !app.sidebar_open;
         true
     } else if event.is_command(',') {
-        app.overlay = Overlay::Settings;
+        app.open_settings(crate::app::SettingsTab::General);
         true
     } else if event.is_command('i') {
         app.toggle_inspector();
@@ -184,13 +184,11 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
             's' => app.session_tab = crate::app::SessionTab::Statistics,
             'c' => app.session_tab = crate::app::SessionTab::Chat,
             'f' => {
-                app.settings_tab = crate::app::SettingsTab::Config;
-                app.overlay = Overlay::Settings;
+                app.open_settings(crate::app::SettingsTab::Config);
                 app.request_settings();
             }
             'a' => {
-                app.settings_tab = crate::app::SettingsTab::Account;
-                app.overlay = Overlay::Settings;
+                app.open_settings(crate::app::SettingsTab::Account);
                 app.request_account();
             }
             'i' => app.toggle_inspector(),

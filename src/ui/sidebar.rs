@@ -3,7 +3,7 @@
 use rune::{Cursor, El, ScrollSpec, col, el, row};
 use rune_theme_opencode::icons;
 
-use crate::app::{App, View};
+use crate::app::{App, SettingsTab, View};
 use crate::model::RunStatus;
 use crate::theme::{
     FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, SIDEBAR_W, Theme,
@@ -508,7 +508,7 @@ fn runtime_row(app: &App, t: &Theme) -> El {
         .role("button")
         .label("Runtime settings")
         .focusable(true).press_on_return()
-        .on_press(|app: &mut App| app.overlay = crate::app::Overlay::Settings)
+        .on_press(|app: &mut App| app.open_settings(SettingsTab::Runtime))
         .child(rune::el().size(6.0, 6.0).radius(3.0).fill(color))
         .child(rune::text(label).font(FONT_SMALL).color(t.text_faint))
 }

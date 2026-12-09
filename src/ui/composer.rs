@@ -3,7 +3,7 @@
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_theme_opencode::icons;
 
-use crate::app::{App, Overlay, RuntimePhase};
+use crate::app::{App, Overlay, RuntimePhase, SettingsTab};
 use crate::model::RunStatus;
 use crate::theme::{
     COMPOSER_MAX_H, DOCK_W, FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, RADIUS_XL,
@@ -263,7 +263,7 @@ fn permission_chip(app: &App, t: &Theme) -> El {
         .key("composer-permission")
         .role("button")
         .label("Permission mode")
-        .on_press(|app: &mut App| app.overlay = Overlay::Settings)
+        .on_press(|app: &mut App| app.open_settings(SettingsTab::Permissions))
         .child(rune::icon(&icons::SHIELD, 14.0).color(t.text_faint))
         .child(text(label).font(FONT_UI).color(t.text_secondary))
 }

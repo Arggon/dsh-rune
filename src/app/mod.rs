@@ -27,7 +27,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::helpers::base64_encode;
-    use super::{App, View};
+    use super::{App, Overlay, SettingsTab, View};
 
     #[test]
     fn starting_in_a_workspace_sets_the_session_directory() {
@@ -44,6 +44,17 @@ mod tests {
         assert_eq!(app.config.workspace, PathBuf::from("/work/lumen"));
         assert_eq!(app.session.workspace, "/work/lumen");
         assert_eq!(app.pending_cwd.as_deref(), Some("/work/lumen"));
+    }
+
+    #[test]
+    fn open_settings_sets_the_tab_and_overlay_together() {
+        let mut app = App::default();
+        app.open_settings(SettingsTab::Runtime);
+        assert_eq!(app.settings_tab, SettingsTab::Runtime);
+        assert!(matches!(app.overlay, Overlay::Settings));
+        app.open_settings(SettingsTab::Permissions);
+        assert_eq!(app.settings_tab, SettingsTab::Permissions);
+        assert!(matches!(app.overlay, Overlay::Settings));
     }
 
     #[test]

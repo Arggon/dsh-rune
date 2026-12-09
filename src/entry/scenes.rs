@@ -41,6 +41,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
         ("settings", |app| {
             app.session = fixtures::chat();
             app.phase = RuntimePhase::Idle;
+            app.settings_tab = crate::app::SettingsTab::General;
             app.overlay = Overlay::Settings;
         }),
         ("offline", |app| {

@@ -3,7 +3,7 @@
 use rune::{Cursor, El, el, row};
 use rune_theme_opencode::icons;
 
-use crate::app::{App, Overlay, RuntimePhase};
+use crate::app::{App, Overlay, RuntimePhase, SettingsTab};
 use crate::model::RunStatus;
 use crate::theme::{FONT_SMALL, FONT_UI_MED, HEADER_H, Theme};
 
@@ -87,7 +87,7 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
         )
         .child(rune::icon(&icons::CHEVRON_DOWN, 12.0).color(t.text_faint));
     let settings = icon_button(t, &icons::SETTINGS_GEAR, "Settings", "open-settings", |app| {
-        app.overlay = Overlay::Settings;
+        app.open_settings(SettingsTab::General);
     });
     let mut right = row().center_y().gap(if narrow { 6.0 } else { 10.0 }).child(dot);
     if !narrow {

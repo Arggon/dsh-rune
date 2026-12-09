@@ -3,7 +3,7 @@
 use rune::{Cursor, El, col, el, row, text};
 use rune_kit::Dialog;
 use rune_theme_opencode::icons;
-use crate::app::{App, Overlay};
+use crate::app::{App, Overlay, SettingsTab};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, RADIUS_MD, Theme};
 
 use super::button;
@@ -290,7 +290,7 @@ pub(super) fn actions(app: &App, t: &Theme, layer: &mut Vec<El>) {
             &icons::SETTINGS_GEAR,
             "Settings",
             "Appearance, model routes, plugins, and runtime details",
-            |app: &mut App, _tx: &mut rune::Tx| app.overlay = Overlay::Settings,
+            |app: &mut App, _tx: &mut rune::Tx| app.open_settings(SettingsTab::General),
         ))
         .child(action_row(
             t,
