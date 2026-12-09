@@ -131,7 +131,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   操作；评分通过 message-feedback 服务写入共享会话日志，并可在反馈对话框中添加类别与备注。
   排队中的提示词可以在开始前编辑、移除，或 steer 到当前轮次。
   `todo/write` 投影会在输入区上方显示 Plan 条，包含完成计数与每项状态。`action-card` fence
-  会渲染为推荐插件卡片，并提供 Enable plugin 操作。失败的轮次会显示 Retry，提交 Host 的空续写提示词。每个已完成的轮次都会显示 Edit prompt 与
+  会渲染为推荐插件卡片，Enable 与 Dismiss 通过 `action-cards/act` 执行，决策记录由 Host 负责。失败的轮次会显示 Retry，提交 Host 的空续写提示词。每个已完成的轮次都会显示 Edit prompt 与
   Regenerate：二者在上一轮结束 seq 处分叉，并在子会话中重放编辑后或原始提示词。
 - **审批与提问。** `approval/request` 显示一次性的 Allow/Reject；`ask_user_question` 工具显示
   结构化选项。未回答的对话框按失败关闭处理。

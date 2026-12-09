@@ -453,6 +453,21 @@ impl Bridge {
         id
     }
 
+    /// Act on one action card.
+    pub fn action_card_act(&self, session_id: &str, card_id: &str, verb: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "action-cards/act",
+            json!({
+                "sessionId": session_id,
+                "cardId": card_id,
+                "verb": verb,
+            }),
+        );
+        id
+    }
+
     /// Request the Host schedule catalog.
     pub fn schedule_catalog(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

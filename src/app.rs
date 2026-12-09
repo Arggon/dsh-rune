@@ -479,6 +479,9 @@ impl Default for RuntimeConfig {
 pub struct App {
     /// Active transcript.
     pub session: Session,
+    /// Action-card ids already acted on in this view.
+    pub acted_cards: std::collections::BTreeSet<String>,
+    action_card_request: Option<(u64, String, String)>,
     /// Selected review surface.
     pub review_tab: ReviewTab,
     /// Pull requests loaded from `gh`.
@@ -814,6 +817,8 @@ impl Default for App {
         session.workspace = config.workspace.display().to_string();
         Self {
             session,
+            acted_cards: std::collections::BTreeSet::new(),
+            action_card_request: None,
             review_tab: ReviewTab::Changes,
             pull_requests: None,
             prs_busy: false,
@@ -2421,17 +2426,24 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     }
 
     /// Enable one plugin recommended by an action card.
-    pub fn enable_recommended_plugin(&mut self, name: &str, tx: &mut Tx) {
-        let known_bundle = self
-            .sdk_bundles
-            .as_ref()
-            .is_some_and(|bundles| bundles.iter().any(|bundle| bundle.name == name));
-        if known_bundle {
-            self.toggle_bundle(name, true);
-            self.notify(format!("Enabling {name}…"), tx);
-        } else {
-            self.change_plugin(crate::dsh_state::PluginAction::Add, name.to_string(), tx);
+    pub fn act_action_card(&mut self, card_id: &str, verb: &str, tx: &mut Tx) {
+        if self.action_card_request.is_some() {
+            return;
         }
+        let Some(bridge) = &self.bridge else {
+            self.notify("The runtime is not ready yet", tx);
+            return;
+        };
+        let request = bridge.action_card_act(&self.session.id, card_id, verb);
+        self.action_card_request = Some((request, card_id.to_string(), verb.to_string()));
+        self.notify(
+            if verb == "enable" {
+                "Enabling the recommended plugin…"
+            } else {
+                "Dismissing the recommendation…"
+            },
+            tx,
+        );
     }
 
     /// Request the Host's redacted settings namespaces.
@@ -4421,6 +4433,34 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                             }
                         }
                         Err(error) => self.notify(format!("Feedback · {error}"), tx),
+                    }
+                    return true;
+                }
+                if self
+                    .action_card_request
+                    .as_ref()
+                    .is_some_and(|(request, _, _)| *request == id)
+                {
+                    let (_, card, verb) = self.action_card_request.take().unwrap_or_default();
+                    match result {
+                        Ok(value) => match value.get("status").and_then(Value::as_str) {
+                            Some("accepted") | Some("settled") => {
+                                self.acted_cards.insert(card);
+                                if verb == "enable" {
+                                    self.request_host_state();
+                                }
+                                self.notify("Recommendation updated", tx);
+                            }
+                            Some("refused") | Some("unconfirmed") => {
+                                let reason = value
+                                    .get("reason")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("unavailable");
+                                self.notify(format!("Recommendation · {reason}"), tx);
+                            }
+                            _ => self.notify("Recommendation · unexpected result", tx),
+                        },
+                        Err(error) => self.notify(format!("Recommendation · {error}"), tx),
                     }
                     return true;
                 }

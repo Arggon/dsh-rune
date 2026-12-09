@@ -253,8 +253,10 @@ fn assistant_block(
                 ),
         );
     }
-    for card in cards {
-        block = block.child(action_card(t, &card));
+    if !app.acted_cards.contains(message_id) {
+        for card in cards {
+            block = block.child(action_card(t, &card, message_id));
+        }
     }
     if interrupted {
         block = block.child(
@@ -268,8 +270,8 @@ fn assistant_block(
 }
 
 
-fn action_card(t: &Theme, card: &crate::action_card::ActionCard) -> El {
-    let mut body = col()
+fn action_card(t: &Theme, card: &crate::action_card::ActionCard, card_id: &str) -> El {
+    let body = col()
         .w_full()
         .padding(12.0)
         .gap(6.0)
@@ -283,21 +285,26 @@ fn action_card(t: &Theme, card: &crate::action_card::ActionCard) -> El {
                 .color(t.text_secondary)
                 .wrap(),
         );
-    if card.action == "enable_official_plugin"
-        && let Some(name) = card.details.get("name").and_then(serde_json::Value::as_str)
-    {
-        let name = name.to_string();
-        body = body.child(
-            row().w_full().justify_end().child(
-                button(t, "Enable plugin", false, false).on_press_tx(
-                    move |app: &mut App, tx: &mut rune::Tx| {
-                        app.enable_recommended_plugin(&name, tx);
-                    },
-                ),
+    let mut actions = row().w_full().justify_end().gap(6.0);
+    if card.action == "enable_official_plugin" {
+        let id = card_id.to_string();
+        actions = actions.child(
+            button(t, "Enable plugin", false, false).on_press_tx(
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    app.act_action_card(&id, "enable", tx);
+                },
             ),
         );
     }
-    body
+    let id = card_id.to_string();
+    actions = actions.child(
+        button(t, "Dismiss", false, false).on_press_tx(
+            move |app: &mut App, tx: &mut rune::Tx| {
+                app.act_action_card(&id, "dismiss", tx);
+            },
+        ),
+    );
+    body.child(actions)
 }
 
 fn feedback_button(app: &App, t: &Theme, key: &str, message_id: &str, rating: &str) -> El {
