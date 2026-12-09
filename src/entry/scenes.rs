@@ -289,6 +289,15 @@ pub fn scenes() -> &'static [Scene] {
             app.attachments = vec![crate::app::StagedAttachment::File(crate::app::FileAttachment { name: "report.pdf".into(), receipt_id: "receipt-fixture".into(), bytes: 184_320 })];
             app.phase = RuntimePhase::Idle;
         }),
+        ("file-drop", |app| {
+            app.session = fixtures::chat();
+            app.draft = rune::TextEdit::new("Explain this diagram");
+            let dropped = std::env::temp_dir().join("dsh-rune-dropped-diagram.png");
+            let _ = std::fs::write(&dropped, [137, 80, 78, 71]);
+            let mut tx = rune::Tx::default();
+            app.accept_dropped_paths(&[dropped], &mut tx);
+            app.phase = RuntimePhase::Idle;
+        }),
         ("attach-file", |app| {
             app.session = fixtures::chat();
             app.attach_file_path = rune::TextEdit::new("/home/me/report.pdf");

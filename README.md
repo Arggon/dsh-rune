@@ -237,6 +237,8 @@ This is a community client, not an official DeepSeek product. See
   completes workspace-relative file paths. Attach file uploads a non-image file to the Host
   and stages its receipt for a durable file block. Several images and files can be staged
   together, each with its own remove control, and Browse… opens the native Zenity chooser.
+  Dropping files on the composer stages them the same way, and dropping them on the
+  workspace file tree copies them into the workspace.
 - **System tray.** A tray icon exposes Show window, Hide to tray, New window, and Quit.
   Closing the main window hides it instead of exiting, and activating the icon restores it.
   Quitting while a turn is active asks for confirmation first.
@@ -303,7 +305,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 85 Yes / 25 Partial / 10 No across 120 rows.
+Parity counts: 86 Yes / 25 Partial / 9 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |

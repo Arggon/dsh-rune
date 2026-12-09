@@ -123,6 +123,23 @@ impl App {
         }
     }
 
+    /// Stage files dropped on the composer: images inline, other files queued for upload.
+    pub fn accept_dropped_paths(&mut self, paths: &[std::path::PathBuf], tx: &mut Tx) {
+        let dropped = classify_dropped_paths(paths);
+        for path in &dropped.images {
+            self.attach_image_path(path, tx);
+        }
+        for path in &dropped.files {
+            self.attach_file_path(path, tx);
+        }
+        if !dropped.folders.is_empty() {
+            self.notify(
+                format!("Ignored {} folder(s); drop individual files", dropped.folders.len()),
+                tx,
+            );
+        }
+    }
+
     /// Drop one staged attachment by position.
     pub fn remove_attachment(&mut self, index: usize, tx: &mut Tx) {
         if index < self.attachments.len() {
@@ -570,14 +587,48 @@ fn pick_paths(single_image: bool) -> Result<Vec<std::path::PathBuf>, String> {
     Ok(picked.lines().filter(|line| !line.trim().is_empty()).map(std::path::PathBuf::from).collect())
 }
 
+/// MIME type for an image path by extension, or None for other files.
+fn image_mime(path: &std::path::Path) -> Option<&'static str> {
+    match path.extension().and_then(|ext| ext.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("png") => Some("image/png"),
+        Some("jpg" | "jpeg") => Some("image/jpeg"),
+        Some("webp") => Some("image/webp"),
+        Some("gif") => Some("image/gif"),
+        _ => None,
+    }
+}
+
+/// Dropped paths split by how the attach handling treats them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct DroppedPaths {
+    /// Image files to stage inline.
+    pub images: Vec<std::path::PathBuf>,
+    /// Other files to upload or copy.
+    pub files: Vec<std::path::PathBuf>,
+    /// Directories, which attach handling skips.
+    pub folders: Vec<std::path::PathBuf>,
+}
+
+/// Split dropped paths into images, other files, and folders.
+pub(super) fn classify_dropped_paths(paths: &[std::path::PathBuf]) -> DroppedPaths {
+    let mut dropped = DroppedPaths::default();
+    for path in paths {
+        if path.is_dir() {
+            dropped.folders.push(path.clone());
+        } else if image_mime(path).is_some() {
+            dropped.images.push(path.clone());
+        } else {
+            dropped.files.push(path.clone());
+        }
+    }
+    dropped
+}
+
 /// Validate and stage image bytes read from `path`.
 pub(super) fn stage_image_bytes(path: &std::path::Path, bytes: &[u8]) -> Result<ImageAttachment, String> {
-    let mime = match path.extension().and_then(|ext| ext.to_str()).map(str::to_ascii_lowercase).as_deref() {
-        Some("png") => "image/png",
-        Some("jpg" | "jpeg") => "image/jpeg",
-        Some("webp") => "image/webp",
-        Some("gif") => "image/gif",
-        _ => return Err("Use a PNG, JPEG, WebP, or GIF image".to_string()),
+    let mime = match image_mime(path) {
+        Some(mime) => mime,
+        None => return Err("Use a PNG, JPEG, WebP, or GIF image".to_string()),
     };
     if bytes.len() > 10 * 1024 * 1024 {
         return Err("Images must be 10 MiB or smaller".to_string());
@@ -598,6 +649,36 @@ mod tests {
         assert!(!png.data.is_empty());
         assert!(stage_image_bytes(std::path::Path::new("notes.txt"), &[1]).is_err());
         assert!(stage_image_bytes(std::path::Path::new("big.jpg"), &vec![0u8; 10 * 1024 * 1024 + 1]).is_err());
+    }
+
+    #[test]
+    fn classify_dropped_paths_splits_images_files_and_folders() {
+        let paths = vec![
+            std::path::PathBuf::from("/tmp/diagram.PNG"),
+            std::path::PathBuf::from("/tmp/report.pdf"),
+            std::path::PathBuf::from("/tmp"),
+        ];
+        let dropped = classify_dropped_paths(&paths);
+        assert_eq!(dropped.images, vec![std::path::PathBuf::from("/tmp/diagram.PNG")]);
+        assert_eq!(dropped.files, vec![std::path::PathBuf::from("/tmp/report.pdf")]);
+        assert_eq!(dropped.folders, vec![std::path::PathBuf::from("/tmp")]);
+    }
+
+    #[test]
+    fn accept_dropped_paths_stages_images_and_skips_folders() {
+        let dir = std::env::temp_dir().join(format!("dsh-rune-drop-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let image = dir.join("dropped.png");
+        std::fs::write(&image, [1, 2, 3]).expect("drop image");
+        let mut app = App::default();
+        let mut tx = rune::Tx::default();
+        app.accept_dropped_paths(&[image.clone(), dir.clone()], &mut tx);
+        assert_eq!(app.attachments.len(), 1);
+        match &app.attachments[0] {
+            StagedAttachment::Image(staged) => assert_eq!(staged.name, "dropped.png"),
+            StagedAttachment::File(_) => panic!("dropped image must stage inline"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

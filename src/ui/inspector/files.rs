@@ -100,6 +100,9 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                 .w_full()
                 .h(240.0)
                 .scroll(ScrollSpec::default())
+                .on_drop_files(|app: &mut App, paths: &[std::path::PathBuf], tx: &mut rune::Tx| {
+                    app.accept_dropped_workspace_paths(paths, tx)
+                })
                 .child(tree),
         )
         .child(el().h(1.0).w_full().fill(t.hairline_weak))

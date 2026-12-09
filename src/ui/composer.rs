@@ -55,7 +55,10 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
             .gap(6.0)
             .fill(t.raised)
             .radius(RADIUS_XL)
-            .border(1.0, t.hairline_weak);
+            .border(1.0, t.hairline_weak)
+            .on_drop_files(|app: &mut App, paths: &[std::path::PathBuf], tx: &mut Tx| {
+                app.accept_dropped_paths(paths, tx)
+            });
     if let Some(menu) = commands {
         card = card.child(menu);
     }

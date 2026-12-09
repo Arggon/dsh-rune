@@ -122,10 +122,10 @@ impl App {
 
     /// Pick files with the native chooser and copy them into the workspace.
     pub fn upload_files(&mut self, tx: &mut Tx) {
-        let Some(root) = self.inspector_root.clone() else {
+        if self.inspector_root.is_none() {
             self.notify("The workspace file tree is not loaded", tx);
             return;
-        };
+        }
         let output = std::process::Command::new("zenity")
             .args(["--file-selection", "--multiple", "--title=Upload to workspace"])
             .output();
@@ -138,6 +138,29 @@ impl App {
             }
         };
         let sources: Vec<PathBuf> = text.lines().filter(|line| !line.trim().is_empty()).map(PathBuf::from).collect();
+        self.start_workspace_upload(sources, tx);
+    }
+
+    /// Copy files dropped on the workspace tree into the workspace root.
+    pub fn accept_dropped_workspace_paths(&mut self, paths: &[PathBuf], tx: &mut Tx) {
+        let dropped = super::actions::classify_dropped_paths(paths);
+        let mut sources = dropped.images;
+        sources.extend(dropped.files);
+        if !dropped.folders.is_empty() {
+            self.notify(
+                format!("Ignored {} folder(s); drop individual files", dropped.folders.len()),
+                tx,
+            );
+        }
+        self.start_workspace_upload(sources, tx);
+    }
+
+    /// Copy `sources` into the workspace root on the upload thread.
+    pub fn start_workspace_upload(&mut self, sources: Vec<PathBuf>, tx: &mut Tx) {
+        let Some(root) = self.inspector_root.clone() else {
+            self.notify("The workspace file tree is not loaded", tx);
+            return;
+        };
         if sources.is_empty() {
             return;
         }
