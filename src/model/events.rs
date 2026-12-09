@@ -135,6 +135,7 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             if session.queued.is_some() && !status.is_running() {
                 session.queued = None;
             }
+            session.provisional.settle_turn(turn);
             true
         }
         "step/start" => {
@@ -171,6 +172,7 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
         }
         "assistant/message" => {
             let turn = turn_index(data);
+            let step = data.get("step").and_then(Value::as_u64).unwrap_or(0) as u32;
             let message = data.get("message").unwrap_or(&Value::Null);
             let (text, reasoning) = assistant_blocks(message.get("content"));
             if let Some(usage) = parse_usage(data.get("usage")) {
@@ -192,14 +194,17 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 interrupted,
                 at_ms: at,
             });
+            session.provisional.settle_step(turn, step);
             true
         }
         "assistant/attempt" => {
             let turn = turn_index(data);
+            let step = data.get("step").and_then(Value::as_u64).unwrap_or(0) as u32;
             session
                 .turn_mut(turn, at)
                 .items
                 .push(Item::Attempt { text: "An attempt ended without a reply".to_string() });
+            session.provisional.settle_step(turn, step);
             true
         }
         "tool/call" => {

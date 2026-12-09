@@ -11,6 +11,7 @@ pub mod inspector;
 pub mod extensions;
 pub mod panel;
 pub mod profile;
+pub mod provisional;
 pub mod review;
 pub mod session_tabs;
 pub mod settings;

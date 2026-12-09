@@ -287,6 +287,8 @@ pub struct Session {
     pub trajectory: crate::trajectory::Trajectory,
     /// Bounded event log shown in the Activity drill-down and filtered there.
     pub log: Vec<LogEntry>,
+    /// Transient live assistant-stream state; never part of committed items.
+    pub provisional: super::provisional::ProvisionalAttempt,
 }
 
 /// Lifecycle state of one todo.

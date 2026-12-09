@@ -333,6 +333,10 @@ pub(crate) fn notification_event(method: &str, params: &Value) -> Option<Event> 
             session_id: string_field(params, "sessionId")?,
             event: params.get("event")?.clone(),
         }),
+        "session.assistant-stream" => {
+            let (session_id, frame) = super::assistant_stream::parse(params)?;
+            Some(Event::AssistantStream { session_id, frame })
+        }
         "session.status" => Some(Event::SessionStatus {
             session_id: string_field(params, "sessionId")?,
             status: string_field(params, "status")?,

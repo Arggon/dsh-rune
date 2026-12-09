@@ -32,6 +32,8 @@
 // This surface is consumed by the app shell in a separate change, so nothing in
 // the current `main.rs` exercises it and the compiler reports it as dead code.
 #[allow(dead_code)]
+mod assistant_stream;
+#[allow(dead_code)]
 mod client;
 #[allow(dead_code)]
 mod launch;
@@ -110,6 +112,16 @@ pub enum Event {
         session_id: String,
         /// Raw session event envelope.
         event: serde_json::Value,
+    },
+    /// One transient live assistant-stream frame for `session_id`.
+    ///
+    /// Frames are presentational only and are never persisted; the durable
+    /// settlement remains the only source of committed assistant items.
+    AssistantStream {
+        /// Session the frame belongs to (any session in the runtime).
+        session_id: String,
+        /// Typed live frame, already validated at the wire boundary.
+        frame: crate::model::provisional::AssistantStreamFrame,
     },
     /// Whole-agent lifecycle transition (`idle` or `running`).
     SessionStatus {

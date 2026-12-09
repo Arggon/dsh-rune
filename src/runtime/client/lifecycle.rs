@@ -85,7 +85,7 @@ impl Bridge {
             "provider": self.provider,
             "model": self.model,
             "approvalRequests": approval_requests,
-            "capabilities": { "userQuestions": user_questions },
+            "capabilities": { "userQuestions": user_questions, "assistantStream": true },
         });
         if let Some(effort) = &self.reasoning_effort {
             params["reasoningEffort"] = json!(effort);

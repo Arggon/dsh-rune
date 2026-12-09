@@ -40,6 +40,7 @@ impl App {
             Event::StartFailed { message } => {
                 self.phase = RuntimePhase::Failed { message };
                 self.session.status = RunStatus::Failed;
+                self.session.provisional.clear();
                 tx.instant();
                 true
             }
@@ -66,6 +67,17 @@ impl App {
                         == Some("error")
                 {
                     self.desktop_notification("Turn failed", &self.session.title);
+                }
+                changed
+            }
+            Event::AssistantStream { session_id, frame } => {
+                if session_id != self.session.id {
+                    return false;
+                }
+                let changed =
+                    crate::model::provisional::apply_frame(&mut self.session.provisional, &frame);
+                if changed {
+                    tx.scroll_to_bottom("transcript");
                 }
                 changed
             }
@@ -157,6 +169,7 @@ impl App {
             } => {
                 self.stderr_tail = stderr_tail;
                 self.session.status = RunStatus::Failed;
+                self.session.provisional.clear();
                 self.phase = RuntimePhase::Failed { message };
                 self.queued_stop();
                 tx.instant();

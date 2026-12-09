@@ -45,6 +45,11 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         items = items.child(item_row(app, t, turn, item));
     }
     if turn.is_running() {
+        if let Some(live) = app.session.provisional.live_for_turn(turn.index)
+            && let Some(row) = crate::ui::provisional::provisional_row(t, live)
+        {
+            items = items.child(row);
+        }
         items = items.child(working_row(t));
     }
     if matches!(turn.status, TurnStatus::Error(_)) {
