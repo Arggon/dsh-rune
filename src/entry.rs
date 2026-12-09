@@ -153,6 +153,18 @@ pub fn launch_link() -> Option<String> {
 
 /// Keyboard commands that are not owned by a focused control.
 pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    if app.recording_shortcut.is_some() {
+        if matches!(event.key, rune::Key::Escape) {
+            app.recording_shortcut = None;
+            app.shortcut_error = None;
+            tx.instant();
+            return true;
+        }
+        if let Some(binding) = crate::keymap::Binding::from_event(event) {
+            app.complete_recording_shortcut(binding, tx);
+        }
+        return true;
+    }
     if matches!(event.key, rune::Key::Escape)
         && app.inspector_open
         && matches!(app.overlay, Overlay::None)
@@ -161,108 +173,145 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         tx.focus("inspector-toggle", true);
         return true;
     }
-    if event.is_command('n') {
-        app.new_session();
-        tx.instant();
-        true
-    } else if event.is_command('q') {
-        app.request_quit(tx);
-        true
-    } else if event.is_command('b') {
-        app.sidebar_open = !app.sidebar_open;
-        true
-    } else if event.is_command(',') {
-        app.open_settings(crate::app::SettingsTab::General);
-        true
-    } else if event.is_command('i') {
-        app.toggle_inspector();
-        true
-    } else if event.is_command('k') {
+    if event.is_command('k') {
         app.open_attach_chooser();
-        true
-    } else if event.is_command('s') {
-        if matches!(app.overlay, Overlay::FileEditor) {
-            app.save_file_editor(tx);
-            true
-        } else {
-            false
-        }
-    } else if event.is_command('f') {
-        tx.focus("session-search", true);
-        true
-    } else if let Some(letter) = command_shift_letter(event) {
-        match letter {
-            't' => app.session_tab = crate::app::SessionTab::Activity,
-            's' => app.session_tab = crate::app::SessionTab::Activity,
-            'c' => app.session_tab = crate::app::SessionTab::Chat,
-            'f' => {
-                app.open_settings(crate::app::SettingsTab::Config);
-                app.request_settings();
-            }
-            'a' => {
-                app.open_settings(crate::app::SettingsTab::Account);
-                app.request_account();
-            }
-            'i' => app.toggle_inspector(),
-            'k' => app.fork_session(tx),
-            'l' => {
-                app.open_extensions(crate::app::ExtensionsTab::Skills);
-            }
-            'u' => {
-                app.open_extensions(crate::app::ExtensionsTab::Installed);
-                app.check_plugin_updates();
-            }
-            'x' => {
-                app.inspector_open = true;
-                app.set_inspector_tab(crate::app::InspectorTab::Terminal);
-            }
-            _ => return false,
-        }
-        true
-    } else if let Some(digit) = command_digit(event) {
-        match digit {
+        return true;
+    }
+    if event.is_command('q') {
+        app.request_quit(tx);
+        return true;
+    }
+    let Some(binding) = crate::keymap::Binding::from_event(event) else {
+        return false;
+    };
+    if crate::keymap::FIXED_VIEW_KEYS.contains(&binding.key) {
+        match binding.key {
             '1' => app.view = View::Session,
             '2' => app.view = View::Workspaces,
             '3' => app.view = View::Automation,
             '4' => app.open_extensions(crate::app::ExtensionsTab::Installed),
-            '6' => {
-                app.open_extensions(crate::app::ExtensionsTab::Discover);
-            }
             '5' => app.view = View::Review,
+            '6' => app.open_extensions(crate::app::ExtensionsTab::Discover),
             _ => return false,
         }
-        true
-    } else {
-        false
+        return true;
     }
-}
-
-/// Match Ctrl+Shift+letter through either the command key or its text form.
-fn command_shift_letter(event: &rune::KeyEvent) -> Option<char> {
-    if !event.mods.cmd || !event.mods.shift {
-        return None;
-    }
-    let letter = match &event.key {
-        rune::Key::Command(letter) => *letter,
-        rune::Key::Text(text) if text.len() == 1 => text.chars().next()?,
-        _ => return None,
-    };
-    letter
-        .is_ascii_alphabetic()
-        .then(|| letter.to_ascii_lowercase())
-}
-
-/// Match Ctrl+1..5 whether the platform reports a command key or its text.
-fn command_digit(event: &rune::KeyEvent) -> Option<char> {
-    if !event.mods.cmd {
-        return None;
-    }
-    match &event.key {
-        rune::Key::Command(digit) if digit.is_ascii_digit() => Some(*digit),
-        rune::Key::Text(text) if text.len() == 1 => {
-            let digit = text.chars().next()?;
-            digit.is_ascii_digit().then_some(digit)
+    for spec in crate::keymap::COMMANDS {
+        if app.session_state.shortcut_binding(spec.id) == Some(binding) {
+            return dispatch_command(app, spec.id, tx);
         }
-        _ => None,
+    }
+    false
+}
+
+/// Run one catalog command by id.
+fn dispatch_command(app: &mut App, id: &str, tx: &mut rune::Tx) -> bool {
+    match id {
+        "new-session" => {
+            app.new_session();
+            tx.instant();
+        }
+        "toggle-sidebar" => app.sidebar_open = !app.sidebar_open,
+        "open-settings" => app.open_settings(crate::app::SettingsTab::General),
+        "toggle-inspector" | "toggle-inspector-alt" => app.toggle_inspector(),
+        "focus-search" => tx.focus("session-search", true),
+        "save-file" => {
+            if matches!(app.overlay, Overlay::FileEditor) {
+                app.save_file_editor(tx);
+            } else {
+                return false;
+            }
+        }
+        "chat-tab" => app.session_tab = crate::app::SessionTab::Chat,
+        "activity-tab" | "activity-tab-alt" => app.session_tab = crate::app::SessionTab::Activity,
+        "settings-config" => {
+            app.open_settings(crate::app::SettingsTab::Config);
+            app.request_settings();
+        }
+        "settings-account" => {
+            app.open_settings(crate::app::SettingsTab::Account);
+            app.request_account();
+        }
+        "fork-session" => app.fork_session(tx),
+        "extensions-skills" => app.open_extensions(crate::app::ExtensionsTab::Skills),
+        "extensions-installed" => {
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
+            app.check_plugin_updates();
+        }
+        "terminal-tab" => {
+            app.inspector_open = true;
+            app.set_inspector_tab(crate::app::InspectorTab::Terminal);
+        }
+        _ => return false,
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(app: &mut App, key: rune::Key, shift: bool) -> bool {
+        let event = rune::KeyEvent { key, mods: rune::Mods { cmd: true, shift, ..Default::default() } };
+        let mut tx = rune::Tx::default();
+        on_key(app, &event, &mut tx)
+    }
+
+    #[test]
+    fn ctrl_digit_view_keys_still_switch_views() {
+        let mut app = App::default();
+        assert!(press(&mut app, rune::Key::Command('2'), false));
+        assert_eq!(app.view, View::Workspaces);
+        assert!(press(&mut app, rune::Key::Command('3'), false));
+        assert_eq!(app.view, View::Automation);
+        assert!(press(&mut app, rune::Key::Command('4'), false));
+        assert_eq!(app.view, View::Extensions);
+        assert_eq!(app.extensions_tab, crate::app::ExtensionsTab::Installed);
+        assert!(press(&mut app, rune::Key::Command('5'), false));
+        assert_eq!(app.view, View::Review);
+        assert!(press(&mut app, rune::Key::Command('6'), false));
+        assert_eq!(app.extensions_tab, crate::app::ExtensionsTab::Discover);
+        assert!(press(&mut app, rune::Key::Command('1'), false));
+        assert_eq!(app.view, View::Session);
+    }
+
+    #[test]
+    fn ctrl_shift_t_and_s_open_the_activity_tab() {
+        let mut app = App::default();
+        assert!(press(&mut app, rune::Key::Command('t'), true));
+        assert_eq!(app.session_tab, crate::app::SessionTab::Activity);
+        app.session_tab = crate::app::SessionTab::Chat;
+        assert!(press(&mut app, rune::Key::Text("S".to_string()), true));
+        assert_eq!(app.session_tab, crate::app::SessionTab::Activity);
+    }
+
+    #[test]
+    fn ctrl_k_attach_and_ctrl_q_quit_stay_fixed() {
+        let mut app = App::default();
+        assert!(press(&mut app, rune::Key::Command('k'), false));
+        assert!(matches!(app.overlay, Overlay::AttachChooser));
+        app.overlay = Overlay::None;
+        assert!(press(&mut app, rune::Key::Command('q'), false));
+        assert!(app.allow_quit);
+    }
+
+    #[test]
+    fn recording_assigns_rejects_conflicts_and_esc_cancels() {
+        let mut app = App::default();
+        let mut tx = rune::Tx::default();
+        app.begin_recording_shortcut("new-session", &mut tx);
+        assert!(press(&mut app, rune::Key::Command('n'), true));
+        assert_eq!(app.session_state.shortcut_binding("new-session"), Some(crate::keymap::Binding::primary_shift('n')));
+        assert!(app.recording_shortcut.is_none());
+        assert!(!press(&mut app, rune::Key::Command('n'), false));
+        assert!(press(&mut app, rune::Key::Command('n'), true));
+        app.begin_recording_shortcut("new-session", &mut tx);
+        assert!(press(&mut app, rune::Key::Command('k'), false));
+        assert!(app.shortcut_error.is_some());
+        assert_eq!(app.session_state.shortcut_binding("new-session"), Some(crate::keymap::Binding::primary_shift('n')));
+        assert!(press(&mut app, rune::Key::Escape, false));
+        assert!(app.recording_shortcut.is_none());
+        app.session_state.keymap.remove("new-session");
+        app.session_state.save();
     }
 }

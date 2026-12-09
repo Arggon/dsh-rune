@@ -188,6 +188,8 @@ pub enum SettingsTab {
     Account,
     /// Runtime and launch details.
     Runtime,
+    /// Keyboard shortcut assignments.
+    Shortcuts,
 }
 
 impl SettingsTab {
@@ -200,6 +202,7 @@ impl SettingsTab {
             Self::Config => "Config",
             Self::Account => "Account",
             Self::Runtime => "Runtime",
+            Self::Shortcuts => "Shortcuts",
         }
     }
 }

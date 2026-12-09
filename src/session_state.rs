@@ -62,6 +62,10 @@ pub struct SessionState {
     /// Sidebar terminal family choice; empty keeps the built-in mono.
     #[serde(default)]
     pub font_terminal_family: String,
+    /// Shortcut overrides by command id, serialized bindings; an empty
+    /// value means the command was cleared and has no binding.
+    #[serde(default)]
+    pub keymap: BTreeMap<String, String>,
 }
 
 /// One configurable font role: conversation text, code, or the sidebar terminal.
@@ -166,6 +170,7 @@ impl Default for SessionState {
             font_text_family: String::new(),
             font_code_family: String::new(),
             font_terminal_family: String::new(),
+            keymap: BTreeMap::new(),
         }
     }
 }
@@ -282,6 +287,39 @@ impl SessionState {
             FontRole::Code => self.font_code_family = next,
             FontRole::Terminal => self.font_terminal_family = next,
         }
+        self.save();
+    }
+
+    /// Effective shortcut binding for one catalog command.
+    pub fn shortcut_binding(&self, id: &str) -> Option<crate::keymap::Binding> {
+        crate::keymap::effective_binding(&self.keymap, id)
+    }
+
+    /// Assign a binding to one catalog command and persist it.
+    ///
+    /// Fails when the command is unknown or the binding conflicts with
+    /// another effective binding or a fixed key.
+    pub fn set_shortcut(&mut self, id: &str, binding: crate::keymap::Binding) -> Result<(), String> {
+        if crate::keymap::spec(id).is_none() {
+            return Err(format!("Unknown shortcut command {id}"));
+        }
+        if let Some(holder) = crate::keymap::binding_conflict(&self.keymap, id, binding) {
+            return Err(format!("{} already uses {}", holder, binding.display()));
+        }
+        self.keymap.insert(id.to_string(), binding.format());
+        self.save();
+        Ok(())
+    }
+
+    /// Drop one command override, restoring its catalog default, and persist.
+    pub fn reset_shortcut(&mut self, id: &str) {
+        self.keymap.remove(id);
+        self.save();
+    }
+
+    /// Clear one command binding entirely and persist.
+    pub fn clear_shortcut(&mut self, id: &str) {
+        self.keymap.insert(id.to_string(), String::new());
         self.save();
     }
 

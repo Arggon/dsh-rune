@@ -6,6 +6,7 @@ pub mod general;
 pub mod models;
 pub mod permissions;
 pub mod runtime;
+pub mod shortcuts;
 pub mod shared;
 
 use crate::app::{App, Overlay};
@@ -20,6 +21,7 @@ use self::general::settings_general;
 use self::models::settings_models;
 use self::permissions::settings_permissions;
 use self::runtime::settings_runtime;
+use self::shortcuts::settings_shortcuts;
 
 /// Mount the Settings dialog into the root layer.
 pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
@@ -36,6 +38,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::Config,
         crate::app::SettingsTab::Account,
         crate::app::SettingsTab::Runtime,
+        crate::app::SettingsTab::Shortcuts,
     ] {
         tabs = tabs.child(settings_tab_button(t, app.settings_tab, tab));
     }
@@ -47,6 +50,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::Config => settings_config(app, t),
         crate::app::SettingsTab::Account => settings_account(app, t),
         crate::app::SettingsTab::Runtime => settings_runtime(app, t),
+        crate::app::SettingsTab::Shortcuts => settings_shortcuts(app, t),
     };
     body = body.child(page.key(format!("settings-page-{}", app.settings_tab.label())));
     let footer = row()

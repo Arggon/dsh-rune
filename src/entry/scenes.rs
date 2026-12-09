@@ -541,6 +541,12 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;
         }),
+        ("settings-shortcuts", |app| {
+            app.session = fixtures::chat();
+            app.settings_tab = crate::app::SettingsTab::Shortcuts;
+            app.overlay = Overlay::Settings;
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-runtime", |app| {
             app.session = fixtures::chat();
             app.settings_tab = crate::app::SettingsTab::Runtime;

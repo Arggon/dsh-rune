@@ -91,6 +91,10 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | --- |
 | ![Chat 与 Activity 标签上方的打开会话标签页](docs/session-tabs.png) |
 
+| 快捷键设置 |
+| --- |
+| ![带固定附加与退出键的快捷键分配](docs/settings-shortcuts.png) |
+
 | Plan 与 todos |
 | --- |
 | ![输入区上方的 todo 进度](docs/todos.png) |
@@ -278,7 +282,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
 部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 
-对齐计数：92 Yes / 19 Partial / 9 No，共 120 行。
+对齐计数：93 Yes / 19 Partial / 8 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |

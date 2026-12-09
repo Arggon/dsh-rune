@@ -280,6 +280,10 @@ pub struct App {
     pub profile_files: Option<crate::connectors::ProfileFiles>,
     /// Selected Settings page.
     pub settings_tab: SettingsTab,
+    /// Shortcut command currently capturing its next key press, if any.
+    pub recording_shortcut: Option<String>,
+    /// Last shortcut assignment rejection, shown on the Shortcuts page.
+    pub shortcut_error: Option<String>,
     /// Settings namespace to select once the next describe result lands.
     pub(super) settings_pending_ns: Option<String>,
     /// Live PTY sessions.
@@ -570,6 +574,8 @@ impl Default for App {
             connectors: Vec::new(),
             profile_files: None,
             settings_tab: SettingsTab::General,
+            recording_shortcut: None,
+            shortcut_error: None,
             settings_pending_ns: None,
             terminals: Vec::new(),
             terminal_active: 0,

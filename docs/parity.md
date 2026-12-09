@@ -83,7 +83,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 61 | Embedded document preview sidebar | Yes | Yes | Yes | W2 |
 | 62 | Browser tabs | Yes | Yes | Yes | W6 |
 | 63 | Left-session tree grouping | Yes | Yes | Yes | S1 |
-| 64 | Keyboard shortcut customization | Yes | Yes | No | W7 |
+| 64 | Keyboard shortcut customization | Yes | Yes | Yes | W7 |
 
 ## Settings and configuration
 

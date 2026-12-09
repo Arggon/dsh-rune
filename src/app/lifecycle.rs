@@ -409,6 +409,51 @@ impl App {
         }
     }
 
+    /// Start capturing the next key press for one shortcut command.
+    pub fn begin_recording_shortcut(&mut self, id: &str, tx: &mut Tx) {
+        self.recording_shortcut = Some(id.to_string());
+        self.shortcut_error = None;
+        tx.instant();
+    }
+
+    /// Finish shortcut capture with the captured binding.
+    ///
+    /// A conflicting binding is rejected with `shortcut_error` and capture
+    /// stays active so another chord can be pressed.
+    pub fn complete_recording_shortcut(&mut self, binding: crate::keymap::Binding, tx: &mut Tx) {
+        let Some(id) = self.recording_shortcut.clone() else {
+            return;
+        };
+        match self.session_state.set_shortcut(&id, binding) {
+            Ok(()) => {
+                self.recording_shortcut = None;
+                self.shortcut_error = None;
+            }
+            Err(error) => self.shortcut_error = Some(error),
+        }
+        tx.instant();
+    }
+
+    /// Restore one shortcut to its catalog default and persist.
+    pub fn reset_shortcut(&mut self, id: &str, tx: &mut Tx) {
+        self.session_state.reset_shortcut(id);
+        if self.recording_shortcut.as_deref() == Some(id) {
+            self.recording_shortcut = None;
+        }
+        self.shortcut_error = None;
+        tx.instant();
+    }
+
+    /// Clear one shortcut binding and persist.
+    pub fn clear_shortcut(&mut self, id: &str, tx: &mut Tx) {
+        self.session_state.clear_shortcut(id);
+        if self.recording_shortcut.as_deref() == Some(id) {
+            self.recording_shortcut = None;
+        }
+        self.shortcut_error = None;
+        tx.instant();
+    }
+
     /// Toggle desktop notifications and persist the choice.
     pub fn toggle_notifications(&mut self) {
         self.session_state.notifications = !self.session_state.notifications;
