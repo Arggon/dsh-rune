@@ -455,6 +455,26 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.files = fixtures::panel_files();
             app.phase = RuntimePhase::Idle;
         }),
+        ("terminal-tabs", |app| {
+            app.session = fixtures::chat();
+            app.inspector_open = true;
+            app.inspector_tab = crate::app::InspectorTab::Terminal;
+            let wake: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::new(|| {});
+            for _ in 0..3 {
+                if let Ok(terminal) = crate::terminal::TerminalSession::spawn(
+                    std::path::Path::new("."),
+                    Some("sh"),
+                    80,
+                    24,
+                    wake.clone(),
+                ) {
+                    app.terminals.push(terminal);
+                }
+            }
+            app.terminal_active = 1;
+            app.terminal_screen = Some(fixtures::panel_terminal());
+            app.phase = RuntimePhase::Idle;
+        }),
         ("profile-editor", |app| {
             app.session = fixtures::chat();
             app.profile_files = Some(fixtures::panel_profile_files());

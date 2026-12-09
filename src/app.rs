@@ -535,8 +535,10 @@ pub struct App {
     pub profile_files: Option<crate::connectors::ProfileFiles>,
     /// Selected Settings page.
     pub settings_tab: SettingsTab,
-    /// Live PTY session, when started.
-    pub terminal: Option<crate::terminal::TerminalSession>,
+    /// Live PTY sessions.
+    pub terminals: Vec<crate::terminal::TerminalSession>,
+    /// Active terminal tab.
+    pub terminal_active: usize,
     /// Static terminal screen for scenes.
     pub terminal_screen: Option<crate::terminal::Screen>,
     /// Terminal spawn failure.
@@ -706,7 +708,8 @@ impl Default for App {
             connectors: Vec::new(),
             profile_files: None,
             settings_tab: SettingsTab::General,
-            terminal: None,
+            terminals: Vec::new(),
+            terminal_active: 0,
             terminal_screen: None,
             terminal_error: None,
             sdk_plugins: None,
@@ -1420,7 +1423,8 @@ impl App {
         self.new_session();
         self.session.workspace = self.config.workspace.display().to_string();
         self.pending_cwd = Some(self.session.workspace.clone());
-        self.terminal = None;
+        self.terminals.clear();
+        self.terminal_active = 0;
         self.terminal_screen = None;
         self.terminal_error = None;
         self.view = View::Session;
@@ -1476,9 +1480,14 @@ impl App {
 
     /// Start the PTY shell for the session workspace when it is not running yet.
     pub fn ensure_terminal(&mut self) {
-        if self.terminal.is_some() || self.terminal_screen.is_some() {
+        if !self.terminals.is_empty() || self.terminal_screen.is_some() {
             return;
         }
+        self.new_terminal();
+    }
+
+    /// Open one more PTY tab in the session workspace.
+    pub fn new_terminal(&mut self) {
         let cwd = PathBuf::from(if self.session.workspace.is_empty() {
             self.config.workspace.display().to_string()
         } else {
@@ -1491,13 +1500,33 @@ impl App {
         match crate::terminal::TerminalSession::spawn(&cwd, None, 48, 28, wake_fn) {
             Ok(terminal) => {
                 terminal.resize(48, 28);
-                self.terminal = Some(terminal);
+                self.terminals.push(terminal);
+                self.terminal_active = self.terminals.len() - 1;
+                self.terminal_screen = None;
                 self.terminal_error = None;
             }
             Err(error) => {
                 self.terminal_error = Some(error);
             }
         }
+    }
+
+    /// Close one terminal tab and keep the active index in range.
+    pub fn close_terminal(&mut self, index: usize) {
+        if index >= self.terminals.len() {
+            return;
+        }
+        self.terminals.remove(index);
+        if index < self.terminal_active {
+            self.terminal_active -= 1;
+        } else if self.terminal_active >= self.terminals.len() {
+            self.terminal_active = self.terminals.len().saturating_sub(1);
+        }
+    }
+
+    /// Active terminal tab, when one is open.
+    pub fn active_terminal(&self) -> Option<&crate::terminal::TerminalSession> {
+        self.terminals.get(self.terminal_active)
     }
 
     /// Show or hide the right inspector.
@@ -2145,7 +2174,7 @@ impl App {
                 changed = true;
             }
         }
-        if let Some(terminal) = &self.terminal {
+        for terminal in &self.terminals {
             if terminal.take_dirty() {
                 changed = true;
             }
@@ -2191,7 +2220,8 @@ impl App {
                     self.files.clear();
                     self.file_preview = None;
                     self.selected_file = None;
-                    self.terminal = None;
+                    self.terminals.clear();
+                    self.terminal_active = 0;
                     self.terminal_screen = None;
                     self.terminal_error = None;
                     self.feedback.clear();

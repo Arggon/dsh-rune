@@ -116,6 +116,7 @@ This is a community client, not an official DeepSeek product. See
   file paths.
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
+  Multiple shell tabs can be opened, switched, and closed independently.
 - **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile
   pages cover appearance, paths, active route, the read-only agent preset roster from
   `presets/list`, policy state, plugin counts, generated configuration forms, account status

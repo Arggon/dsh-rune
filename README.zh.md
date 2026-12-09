@@ -102,7 +102,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   补全选中的名称。图片路径会把 PNG、JPEG、WebP 或 GIF 暂存给下一条提示词；输入 `@`
   会补全工作区相对路径。
 - **终端。** 检查器的 Term 标签在会话工作区打开交互式 PTY，用 Rune 渲染 shell 屏幕，并把
-  键盘输入转发给子进程。
+  键盘输入转发给子进程。可以打开、切换和关闭多个独立的 shell 标签。
 - **设置。** General、Models、Permissions、Plugins、Config、Account、Runtime 与 Profile
   页面覆盖外观、路径、当前路由、来自 `presets/list` 的只读 agent preset 清单、权限状态、
   插件计数、生成的配置表单、账户状态与余额、浏览器登录、本地登出、账户通知，以及启动诊断。

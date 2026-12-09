@@ -479,6 +479,70 @@ fn environment(app: &App, t: &Theme) -> El {
     scroll_body(t, body)
 }
 
+fn terminal_tabs(app: &App, t: &Theme) -> El {
+    let mut bar = row()
+        .w_full()
+        .h(28.0)
+        .px(6.0)
+        .gap(2.0)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
+    for (index, _) in app.terminals.iter().enumerate() {
+        let active = index == app.terminal_active;
+        bar = bar.child(
+            row()
+                .key(format!("terminal-tab-{index}"))
+                .h(22.0)
+                .px(7.0)
+                .gap(4.0)
+                .center_y()
+                .radius(4.0)
+                .fill(if active { t.selected } else { rune::Color::TRANSPARENT })
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("tab")
+                .label(format!("Shell {}", index + 1))
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App| app.terminal_active = index)
+                .child(
+                    text(format!("Shell {}", index + 1))
+                        .font(FONT_CAPTION)
+                        .color(if active { t.text } else { t.text_tertiary }),
+                )
+                .child(
+                    rune::el()
+                        .key(format!("terminal-tab-close-{index}"))
+                        .size(14.0, 14.0)
+                        .center()
+                        .radius(3.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label("Close terminal")
+                        .on_press(move |app: &mut App| app.close_terminal(index))
+                        .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
+                ),
+        );
+    }
+    bar = bar.child(
+        rune::el()
+            .key("terminal-tab-new")
+            .size(22.0, 22.0)
+            .center()
+            .radius(4.0)
+            .hover(t.hover)
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label("New terminal")
+            .focusable(true)
+            .press_on_return()
+            .on_press(|app: &mut App| app.new_terminal())
+            .child(text("+").font(FONT_UI).color(t.text_faint)),
+    );
+    bar
+}
+
 fn terminal(app: &App, t: &Theme) -> El {
     if let Some(error) = &app.terminal_error {
         return scroll_body(
@@ -511,7 +575,7 @@ fn terminal(app: &App, t: &Theme) -> El {
     let screen = app
         .terminal_screen
         .clone()
-        .or_else(|| app.terminal.as_ref().map(|terminal| terminal.screen()));
+        .or_else(|| app.active_terminal().map(|terminal| terminal.screen()));
     let Some(screen) = screen else {
         return scroll_body(
             t,
@@ -579,6 +643,7 @@ fn terminal(app: &App, t: &Theme) -> El {
                         .color(t.text_faint),
                 ),
         )
+        .child(terminal_tabs(app, t))
         .child(
             col()
                 .key("terminal-screen")
@@ -589,11 +654,11 @@ fn terminal(app: &App, t: &Theme) -> El {
                 .focusable(true)
                 .on_physical_input(
                     |app: &mut App, input: &rune::PhysicalInput, _tx: &mut rune::Tx| {
-                        if app.terminal.is_none() {
+                        if app.active_terminal().is_none() {
                             return false;
                         }
                         if let Some(bytes) = terminal_bytes(input) {
-                            if let Some(terminal) = &app.terminal {
+                            if let Some(terminal) = app.active_terminal() {
                                 let _ = terminal.write(&bytes);
                             }
                             true
