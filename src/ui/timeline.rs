@@ -158,6 +158,31 @@ fn assistant_block(
                 .w_full()
                 .child(Markdown::new(prose.to_string()).selectable(true).wrap_anywhere(true).build(t.kit())),
         );
+        let copy = prose.to_string();
+        block = block.child(
+            row()
+                .w_full()
+                .justify_end()
+                .child(
+                    rune::el()
+                        .key(format!("{key}-copy"))
+                        .h(22.0)
+                        .px(7.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label("Copy reply")
+                        .focusable(true)
+                        .press_on_return()
+                        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                            tx.copy(copy.clone());
+                            app.notify("Copied reply", tx);
+                        })
+                        .child(text("Copy").font(FONT_CAPTION).color(t.text_faint)),
+                ),
+        );
     }
     if interrupted {
         block = block.child(
