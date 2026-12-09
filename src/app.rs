@@ -1649,6 +1649,48 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         self.notify(format!("Installed {}", path.display()), tx);
     }
 
+    /// Register Rune as the desktop handler for `dsh://` links.
+    pub fn register_deep_links(&mut self, tx: &mut Tx) {
+        let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+            self.notify("Cannot locate the home directory", tx);
+            return;
+        };
+        let applications = home.join(".local/share/applications");
+        if let Err(error) = std::fs::create_dir_all(&applications) {
+            self.notify(format!("Link handler · {error}"), tx);
+            return;
+        }
+        let Ok(binary) = std::env::current_exe() else {
+            self.notify("Cannot locate the Rune binary", tx);
+            return;
+        };
+        let entry = format!(
+            "[Desktop Entry]\nType=Application\nName=DSH Rune\nComment=DeepSeek Harness desktop client\nExec=\"{}\" %u\nTerminal=false\nCategories=Development;\nMimeType=x-scheme-handler/dsh;\n",
+            binary.display()
+        );
+        let path = applications.join("dsh-rune.desktop");
+        if let Err(error) = std::fs::write(&path, entry) {
+            self.notify(format!("Link handler · {error}"), tx);
+            return;
+        }
+        let status = std::process::Command::new("xdg-mime")
+            .args([
+                "default",
+                "dsh-rune.desktop",
+                "x-scheme-handler/dsh",
+            ])
+            .status();
+        match status {
+            Ok(status) if status.success() => {
+                self.notify("Registered dsh:// links", tx);
+            }
+            Ok(status) => {
+                self.notify(format!("xdg-mime exited with {status}"), tx);
+            }
+            Err(error) => self.notify(format!("Cannot run xdg-mime: {error}"), tx),
+        }
+    }
+
     /// Load configured plugin market indexes.
     pub fn request_market_indexes(&mut self) {
         if self.market_indexes_request.is_some() {

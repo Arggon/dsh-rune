@@ -110,7 +110,8 @@ This is a community client, not an official DeepSeek product. See
   The rail supports search, pinning, local archive, unread marks, renaming, Markdown and
   persisted-archive export, forking at the latest completed turn, and a right-click menu.
 - **Deep links.** Launch with `dsh-rune --session <id>` or `dsh-rune dsh://session/<id>`;
-  once the history scan finishes, that persisted session opens directly.
+  once the history scan finishes, that persisted session opens directly. General registers Rune as
+  the desktop `x-scheme-handler/dsh` through a `.desktop` entry and `xdg-mime`.
 - **Live turns.** Prompt, queued input, step activity, tool calls and results, reasoning,
   token usage, retries, compactions, commands, subagent notices, and turn-end failures.
   Completed replies expose Copy and Helpful / Not helpful actions; ratings are stored in the

@@ -266,6 +266,41 @@ fn settings_general(app: &App, t: &Theme) -> El {
                 .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.install_cli_command(tx)),
             ),
     );
+    let handler_path = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .map(|home| home.join(".local/share/applications/dsh-rune.desktop"))
+        .unwrap_or_default();
+    let handler_installed = handler_path.exists();
+    page = page.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                col()
+                    .gap(1.0)
+                    .grow(1.0)
+                    .child(text("dsh:// links").font(FONT_UI_MED).color(t.text))
+                    .child(
+                        text(if handler_installed {
+                            "Registered desktop handler".to_string()
+                        } else {
+                            "No desktop handler registered".to_string()
+                        })
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                    ),
+            )
+            .child(
+                button(
+                    t,
+                    if handler_installed { "Repair" } else { "Register" },
+                    false,
+                    false,
+                )
+                .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.register_deep_links(tx)),
+            ),
+    );
     page = page.child(
         row()
             .w_full()
