@@ -8,6 +8,7 @@ Living inventory of the DSH Web and Desktop surfaces. `Rune` records the current
 
 Everything marked No or Partial is in scope. The wave column names the implementation
 group; a row closes only when its behavior, tests, scenes, and docs land together.
+Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md).
 
 ## Sessions and conversation
 
@@ -15,7 +16,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | --- | --- | --- | --- | --- | --- |
 | 1 | Create and resume sessions | Yes | Yes | Yes | — |
 | 2 | Persisted session replay from disk | Yes | Yes | Yes | — |
-| 3 | Multiple session tabs | Yes | Yes | Yes | — |
+| 3 | Multiple session tabs | Yes | Yes | Partial | — |
 | 4 | Session search and filtering | Yes | Yes | Yes | — |
 | 5 | Session rename | Yes | Yes | Yes | — |
 | 5a | Session fork | Yes | Yes | Yes | — |
@@ -74,7 +75,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 53 | Open file or directory in app | Yes | Yes | Yes | — |
 | 54 | Sidebar terminal | Yes | Yes | Yes | W4 |
 | 55 | Multiple terminal tabs | Yes | Yes | Yes | — |
-| 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Yes | — |
+| 56 | Terminal colors, copy/paste, scrollback | Yes | Yes | Partial | — |
 | 57 | Session terminal settings | Yes | Yes | Partial | W4 |
 | 58 | Right-sidebar docking and resizing | Yes | Yes | Yes | — |
 | 59 | Floating session panel | Yes | Yes | Yes | W5 |
@@ -128,7 +129,7 @@ group; a row closes only when its behavior, tests, scenes, and docs land togethe
 | 97 | Schedule edit, pause, and delete | Yes | Yes | Yes | A3 |
 | 98 | Reminders and notifications | Yes | Yes | No | A3 |
 | 99 | Local change review | Yes | Yes | Yes | — |
-| 100 | Hunk apply and revert | Yes | Yes | Partial | R1 |
+| 100 | Hunk apply and revert | Yes | Yes | No | R1 |
 | 101 | GitHub pull-request review | Yes | Yes | Yes | — |
 | 102 | Forge authentication and connections | Yes | Yes | Partial | R2 |
 
