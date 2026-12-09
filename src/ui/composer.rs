@@ -38,6 +38,7 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .gap(6.0)
         .child(add_button(t))
         .child(model_chip(app, t))
+        .child(preset_chip(app, t))
         .child(permission_chip(app, t))
         .child(attachment_chip(app, t))
         .child(if compact { el() } else { spacer_hint(t) })
@@ -250,6 +251,53 @@ fn model_chip(app: &App, t: &Theme) -> El {
         .child(rune::icon(&icons::MODELS, 14.0).color(t.text_faint))
         .child(text(label).font(FONT_UI).color(t.text_secondary))
         .child(rune::icon(&icons::CHEVRON_DOWN, 11.0).color(t.text_faint))
+}
+
+fn preset_chip(app: &App, t: &Theme) -> El {
+    let Some(presets) = &app.sdk_presets else {
+        return el();
+    };
+    if presets.is_empty() {
+        return el();
+    }
+    let blank = app.session.turns.is_empty();
+    let effective = app
+        .staged_preset
+        .clone()
+        .or_else(|| app.session.preset.clone())
+        .or_else(|| {
+            if blank {
+                presets.iter().find(|preset| preset.is_default).map(|preset| preset.id.clone())
+            } else {
+                None
+            }
+        });
+    let label = effective
+        .as_deref()
+        .map(crate::host_state::preset_label)
+        .unwrap_or_else(|| if blank { "Preset".to_string() } else { "Host plane".to_string() });
+    if blank {
+        chip(t)
+            .key("composer-preset")
+            .role("button")
+            .label("Choose agent preset")
+            .on_press(|app: &mut App| app.overlay = Overlay::Preset)
+            .child(rune::icon(&icons::BRAIN, 14.0).color(t.text_faint))
+            .child(text(label).font(FONT_UI).color(t.text_secondary))
+            .child(rune::icon(&icons::CHEVRON_DOWN, 11.0).color(t.text_faint))
+    } else {
+        row()
+            .key("composer-preset")
+            .h(26.0)
+            .px(8.0)
+            .center_y()
+            .gap(6.0)
+            .radius(RADIUS_MD)
+            .border(1.0, t.hairline_weak)
+            .label(format!("Agent preset {label}"))
+            .child(rune::icon(&icons::BRAIN, 14.0).color(t.text_faint))
+            .child(text(label).font(FONT_UI).color(t.text_secondary))
+    }
 }
 
 fn permission_chip(app: &App, t: &Theme) -> El {

@@ -72,6 +72,18 @@ pub struct SdkPreset {
     pub broken: Option<String>,
 }
 
+/// Display label for one preset identity, falling back to the id itself.
+pub fn preset_label(id: &str) -> String {
+    match id {
+        "standard" => "Standard",
+        "ptc" => "Programmatic tool calling",
+        "minimal" => "Minimal",
+        "cordis" => "Cordis",
+        _ => id,
+    }
+    .to_string()
+}
+
 /// One scheduled task returned by `schedule/catalog`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkScheduleTask {
@@ -350,6 +362,15 @@ pub fn parse_presets(value: &Value) -> Result<Vec<SdkPreset>, String> {
         });
     }
     Ok(presets)
+}
+
+/// Parse the `presets/select` or `presets/set-default` result: the committed preset id.
+pub fn parse_preset_selection(value: &Value) -> Result<String, String> {
+    value
+        .get("agentPreset")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| "preset selection returned no agentPreset".to_string())
 }
 
 /// Parse the `schedule/catalog` result.
@@ -689,6 +710,9 @@ mod tests {
         assert!(parse_connectors(&json!({})).is_err());
         assert!(parse_bundles(&json!({})).is_err());
         assert!(parse_presets(&json!({})).is_err());
+        assert!(parse_preset_selection(&json!({})).is_err());
+        assert_eq!(preset_label("standard"), "Standard");
+        assert_eq!(preset_label("custom-x"), "custom-x");
     }
 
     #[test]

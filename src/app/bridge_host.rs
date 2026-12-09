@@ -59,6 +59,41 @@ impl App {
             }
             return Ok(true);
         }
+        if Some(id) == self.preset_select_request {
+            self.preset_select_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_preset_selection(&value) {
+                    Ok(preset) => {
+                        self.session.preset = Some(preset.clone());
+                        if self.staged_preset.as_deref() == Some(preset.as_str()) {
+                            self.staged_preset = None;
+                        }
+                    }
+                    Err(error) => self.notify(error, tx),
+                },
+                Err(error) => {
+                    self.staged_preset = None;
+                    self.notify(format!("Preset selection · {error}"), tx);
+                }
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.preset_default_request {
+            self.preset_default_request = None;
+            match result {
+                Ok(value) => match crate::host_state::parse_preset_selection(&value) {
+                    Ok(preset) => {
+                        self.notify(format!("Default preset · {}", crate::host_state::preset_label(&preset)), tx);
+                        if let Some(bridge) = &self.bridge {
+                            self.presets_request = Some(bridge.presets_list());
+                        }
+                    }
+                    Err(error) => self.notify(error, tx),
+                },
+                Err(error) => self.notify(format!("Default preset · {error}"), tx),
+            }
+            return Ok(true);
+        }
         if Some(id) == self.bundle_toggle_request {
             self.bundle_toggle_request = None;
             match result {

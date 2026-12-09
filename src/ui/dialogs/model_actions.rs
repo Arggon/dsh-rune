@@ -167,6 +167,102 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .build(t.kit(), layer);
 }
 
+pub(super) fn preset(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let presets = app.sdk_presets.clone().unwrap_or_default();
+    let current = app
+        .staged_preset
+        .clone()
+        .or_else(|| app.session.preset.clone())
+        .or_else(|| presets.iter().find(|preset| preset.is_default).map(|preset| preset.id.clone()));
+    let mut body = col().w_full().padding(16.0).gap(4.0);
+    body = body.child(
+        text("Applies to the next prompt while this session is blank.")
+            .font(FONT_SMALL)
+            .color(t.text_faint)
+            .px(4.0)
+            .pb(6.0),
+    );
+    let mut any_usable = false;
+    for preset in &presets {
+        if preset.broken.is_some() {
+            continue;
+        }
+        any_usable = true;
+        let selected = current.as_deref() == Some(preset.id.as_str());
+        let label = preset
+            .name
+            .clone()
+            .unwrap_or_else(|| crate::host_state::preset_label(&preset.id));
+        let id = preset.id.clone();
+        let click_id = id.clone();
+        let description = preset.description.clone();
+        let is_default = preset.is_default;
+        body = body.child(
+            row()
+                .w_full()
+                .padding(10.0)
+                .gap(10.0)
+                .radius(RADIUS_MD)
+                .fill(if selected { t.selected } else { t.raised })
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(label.clone())
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.choose_preset(click_id.clone(), tx);
+                })
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(1.0)
+                        .child(text(label).font(FONT_UI).color(t.text))
+                        .child(
+                            text(description.unwrap_or_else(|| id.clone()))
+                                .font(FONT_SMALL)
+                                .color(t.text_faint),
+                        ),
+                )
+                .child(
+                    text(if is_default { "Default" } else { "" })
+                        .font(FONT_CAPTION)
+                        .color(t.success),
+                )
+                .child(if selected {
+                    rune::icon(&icons::CHECK, 14.0).color(t.accent)
+                } else {
+                    el().size(14.0, 14.0)
+                }),
+        );
+    }
+    if !any_usable {
+        body = body.child(
+            text("No usable presets. Broken presets cannot compose a session.")
+                .font(FONT_SMALL)
+                .color(t.text_faint)
+                .px(4.0),
+        );
+    }
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .child(
+            button(t, "Close", false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        );
+    Dialog::new("preset-dialog", "Agent preset")
+        .open(true)
+        .modal(true)
+        .width(460.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
 pub(super) fn install_plugin(
     app: &App,
     t: &Theme,

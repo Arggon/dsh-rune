@@ -289,6 +289,8 @@ pub struct Session {
     pub log: Vec<LogEntry>,
     /// Transient live assistant-stream state; never part of committed items.
     pub provisional: super::provisional::ProvisionalAttempt,
+    /// Agent preset this session composes, when one was named or selected.
+    pub preset: Option<String>,
 }
 
 /// Lifecycle state of one todo.

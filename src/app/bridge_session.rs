@@ -254,7 +254,7 @@ impl App {
                         self.start_history();
                         if let Some(prompt) = self.fork_prompt.take() {
                             if let Some(bridge) = &self.bridge {
-                                self.prompt_request = Some(bridge.prompt(&child, &prompt, None));
+                                self.prompt_request = Some(bridge.prompt(&child, &prompt, None, None));
                                 self.session.status = RunStatus::Running;
                                 self.awaiting_turn = true;
                                 self.notify("Replaying the edited prompt", tx);

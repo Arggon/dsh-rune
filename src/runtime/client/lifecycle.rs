@@ -112,13 +112,22 @@ impl Bridge {
     /// messageId}` or `{kind:"command", execution}`; it is an enqueue receipt,
     /// not completion — completion arrives as session events and
     /// [`Event::SessionStatus`].
-    pub fn prompt(&self, session_id: &str, text: &str, time_zone: Option<&str>) -> u64 {
+    pub fn prompt(
+        &self,
+        session_id: &str,
+        text: &str,
+        time_zone: Option<&str>,
+        agent_preset: Option<&str>,
+    ) -> u64 {
         let mut params = json!({
             "sessionId": session_id,
             "contentBlocks": [{ "type": "text", "text": text }],
         });
         if let Some(zone) = time_zone {
             params["timeZone"] = json!(zone);
+        }
+        if let Some(preset) = agent_preset {
+            params["agentPreset"] = json!(preset);
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         self.send(id, "session/query", params);
@@ -135,7 +144,7 @@ impl Bridge {
         name: &str,
         time_zone: Option<&str>,
     ) -> u64 {
-        self.prompt_blocks(session_id, text, Some((mime, data, name)), None, time_zone)
+        self.prompt_blocks(session_id, text, Some((mime, data, name)), None, time_zone, None)
     }
 
     /// Submit a prompt with either or both attachment kinds.
@@ -146,6 +155,7 @@ impl Bridge {
         image: Option<(&str, &str, &str)>,
         file_receipt: Option<&str>,
         time_zone: Option<&str>,
+        agent_preset: Option<&str>,
     ) -> u64 {
         let mut blocks = vec![json!({ "type": "text", "text": text })];
         if let Some((mime, data, name)) = image {
@@ -160,6 +170,9 @@ impl Bridge {
         });
         if let Some(zone) = time_zone {
             params["timeZone"] = json!(zone);
+        }
+        if let Some(preset) = agent_preset {
+            params["agentPreset"] = json!(preset);
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         self.send(id, "session/query", params);
@@ -282,6 +295,24 @@ impl Bridge {
     pub fn presets_list(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         self.send(id, "presets/list", json!({}));
+        id
+    }
+
+    /// Select a preset on one live blank session (`presets/select`).
+    pub fn presets_select(&self, session_id: &str, agent_preset: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(
+            id,
+            "presets/select",
+            json!({ "sessionId": session_id, "agentPreset": agent_preset }),
+        );
+        id
+    }
+
+    /// Persist one preset as the default (`presets/set-default`).
+    pub fn presets_set_default(&self, agent_preset: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "presets/set-default", json!({ "agentPreset": agent_preset }));
         id
     }
 

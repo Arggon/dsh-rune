@@ -32,6 +32,14 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
     });
 
     match kind {
+        "agent-preset/selected" => {
+            let preset = data.get("agentPreset").and_then(Value::as_str).unwrap_or_default();
+            if !preset.is_empty() && session.preset.as_deref() != Some(preset) {
+                session.preset = Some(preset.to_string());
+                return true;
+            }
+            false
+        }
         "session/title" => {
             let title = data.get("title").and_then(Value::as_str).unwrap_or_default();
             if !title.trim().is_empty() && title != session.title {
@@ -580,6 +588,25 @@ mod tests {
 
     fn event(kind: &str, data: Value) -> Value {
         json!({"type": kind, "seq": 1, "time": 1_000, "data": data})
+    }
+
+    #[test]
+    fn a_preset_selection_event_records_the_session_preset() {
+        let mut session = Session::new("s", "/work");
+        assert!(apply_event(
+            &mut session,
+            &event("agent-preset/selected", json!({"agentPreset": "minimal"}))
+        ));
+        assert_eq!(session.preset.as_deref(), Some("minimal"));
+        assert!(!apply_event(
+            &mut session,
+            &event("agent-preset/selected", json!({"agentPreset": "minimal"}))
+        ));
+        assert!(apply_event(
+            &mut session,
+            &event("agent-preset/selected", json!({"agentPreset": "standard"}))
+        ));
+        assert_eq!(session.preset.as_deref(), Some("standard"));
     }
 
     #[test]

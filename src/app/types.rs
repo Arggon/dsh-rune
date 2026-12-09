@@ -379,6 +379,8 @@ pub enum Overlay {
     Question(QuestionRequest),
     /// Model route picker.
     Model,
+    /// Agent preset picker for the next prompt on a blank session.
+    Preset,
     /// Appearance and runtime details.
     Settings,
     /// Attach choices for the next prompt.

@@ -3,7 +3,7 @@
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
-use rune::{El, col, el, row, text};
+use rune::{El, Tx, col, el, row, text};
 
 pub(super) fn settings_models(app: &App, t: &Theme) -> El {
     let mut page = col().w_full().gap(8.0);
@@ -89,16 +89,10 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
             );
         }
         for preset in presets {
-            let label = preset.name.clone().unwrap_or_else(|| {
-                match preset.id.as_str() {
-                    "standard" => "Standard",
-                    "ptc" => "Programmatic tool calling",
-                    "minimal" => "Minimal",
-                    "cordis" => "Cordis",
-                    _ => preset.id.as_str(),
-                }
-                .to_string()
-            });
+            let label = preset
+                .name
+                .clone()
+                .unwrap_or_else(|| crate::host_state::preset_label(&preset.id));
             let mut row_el = row()
                 .key(format!("settings-preset-{}", preset.id))
                 .w_full()
@@ -118,6 +112,15 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
             }
             if let Some(broken) = &preset.broken {
                 row_el = row_el.child(text(broken.clone()).font(FONT_CAPTION).color(t.danger));
+            } else if !preset.is_default {
+                let preset_id = preset.id.clone();
+                row_el = row_el.child(
+                    button(t, "Make default", false, false).on_press(
+                        move |app: &mut App, tx: &mut Tx| {
+                            app.set_default_preset(preset_id.clone(), tx);
+                        },
+                    ),
+                );
             }
             page = page.child(row_el);
         }

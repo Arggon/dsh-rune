@@ -208,6 +208,28 @@ impl App {
             });
     }
 
+    /// Stage one preset for the current blank session, selecting it at once when the runtime already owns the session.
+    pub fn choose_preset(&mut self, preset: String, _tx: &mut Tx) {
+        if !self.session.turns.is_empty() {
+            return;
+        }
+        self.staged_preset = Some(preset.clone());
+        self.overlay = Overlay::None;
+        if self.needs_resume || self.session.id.is_empty() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.preset_select_request = Some(bridge.presets_select(&self.session.id, &preset));
+        }
+    }
+
+    /// Persist one preset as the roster default.
+    pub fn set_default_preset(&mut self, preset: String, _tx: &mut Tx) {
+        if let Some(bridge) = &self.bridge {
+            self.preset_default_request = Some(bridge.presets_set_default(&preset));
+        }
+    }
+
     /// Send the composer contents as the next prompt.
     pub fn send(&mut self, tx: &mut Tx) {
         let text = self.draft.text.trim().to_string();
@@ -299,6 +321,11 @@ impl App {
                     attachment.name.as_str(),
                 )
             });
+            let preset = if self.session.turns.is_empty() {
+                self.staged_preset.clone()
+            } else {
+                None
+            };
             self.prompt_request = Some(
                 bridge.prompt_blocks(
                     &self.session.id,
@@ -308,8 +335,13 @@ impl App {
                         .as_ref()
                         .map(|file| file.receipt_id.as_str()),
                     None,
+                    preset.as_deref(),
                 ),
             );
+            if let Some(preset) = preset {
+                self.session.preset = Some(preset);
+                self.staged_preset = None;
+            }
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
         }
