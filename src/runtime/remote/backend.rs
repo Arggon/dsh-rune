@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::super::backend::{Backend, Route};
-use super::events::{DownlinkFrame, next_outcome, parse_downlink, result_outcome};
+use super::events::{DownlinkFrame, next_outcome, parse_downlink, rejected_outcome, result_outcome};
 use super::mapping::{Plan, plan};
 use super::mux::{MuxHandle, ServerFrame, cancel_frame, new_stream_id, open_frame, parse_server_frame};
 use super::rpc::{UnaryError, agent, post_unary};
@@ -32,7 +32,7 @@ const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(20);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PendingKind {
+pub(super) enum PendingKind {
     Approval,
     Question,
 }
@@ -366,8 +366,12 @@ impl RemoteInner {
 
     fn on_waterfall_cancel(&self, event_id: &str) {
         let pending = self.pending.lock().ok().and_then(|mut map| map.remove(event_id));
-        if let Some(pending) = pending && pending.kind == PendingKind::Question {
-            self.emit(Event::UserQuestionCancelled { request_id: pending.request_id });
+        match pending {
+            Some(pending) if pending.kind == PendingKind::Question => {
+                self.emit(Event::UserQuestionCancelled { request_id: pending.request_id });
+            }
+            Some(_) => self.emit(Event::ApprovalCancelled { id: RpcId::Str(event_id.to_owned()) }),
+            None => {}
         }
     }
 
@@ -386,10 +390,8 @@ impl RemoteInner {
     fn respond(self: &Arc<Self>, id: RpcId, result: Value) {
         let RpcId::Str(event_id) = id else { return };
         let pending = self.pending.lock().ok().and_then(|mut map| map.remove(&event_id));
-        if pending.is_none() {
-            return;
-        }
-        self.post_event_result(event_id, result_outcome(result));
+        let Some(pending) = pending else { return };
+        self.post_event_result(event_id, waterfall_outcome(pending.kind, result));
     }
 
     fn dispatch(self: &Arc<Self>, id: u64, method: &str, params: Value) {
@@ -470,7 +472,7 @@ impl RemoteInner {
             if self.shutting_down.load(Ordering::SeqCst) { return; }
             let failed = self.follow_errors.lock().ok().and_then(|errors| errors.get(&session_id).cloned());
             if let Some(message) = failed {
-                self.emit_response(id, Err(RpcError::local(message)));
+                self.emit_response(id, Err(follow_response_error(&session_id, &message)));
                 return;
             }
             let seen = self.snapshot_seen.lock().map(|seen| seen.contains(&session_id)).unwrap_or(false);
@@ -500,6 +502,47 @@ impl RemoteInner {
 
 fn spawn_worker(name: &str, job: impl FnOnce() + Send + 'static) {
     let _ = std::thread::Builder::new().name(name.to_owned()).spawn(job);
+}
+
+/// Translate the UI's stdio answer shape into a gateway waterfall outcome.
+///
+/// Approvals: the stdio answer is {outcome:<string>}; the gateway listener
+/// returns the bare outcome string. Questions: {answers:[...]} passes
+/// through; {cancelled:true} becomes a rejection, because the host asker
+/// has no cancelled value in its answer type.
+pub(super) fn waterfall_outcome(kind: PendingKind, result: Value) -> Value {
+    match kind {
+        PendingKind::Approval => {
+            let outcome = result
+                .get("outcome")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+                .or_else(|| result.as_str().map(ToOwned::to_owned))
+                .unwrap_or_else(|| "cancelled".to_owned());
+            result_outcome(json!(outcome))
+        }
+        PendingKind::Question => {
+            if result.get("cancelled").and_then(Value::as_bool) == Some(true) {
+                rejected_outcome("Error", "user question cancelled", None, None)
+            } else {
+                result_outcome(result)
+            }
+        }
+    }
+}
+
+/// Map a follow-stream failure (stored as "<code>: <message>") onto a
+/// Response error, preserving writer-held as structured data.
+pub(super) fn follow_response_error(session_id: &str, message: &str) -> RpcError {
+    let code = message.split_once(": ").map(|(code, _)| code).filter(|code| code.contains('/'));
+    match code {
+        Some(code) => RpcError {
+            code: None,
+            message: message.to_owned(),
+            data: Some(json!({ "remoteCode": code, "sessionId": session_id })),
+        },
+        None => RpcError::local(message.to_owned()),
+    }
 }
 
 /// Map a unary failure onto the Response error the UI already renders and
@@ -560,6 +603,30 @@ mod tests {
         let error = unsupported_error("session/working-directory/set");
         assert_eq!(error.data, Some(json!({ "remoteUnsupported": "session/working-directory/set" })));
         assert_eq!(error.code, Some(-32601));
+    }
+
+    #[test]
+    fn approval_answer_unwraps_outcome_string() {
+        assert_eq!(
+            waterfall_outcome(PendingKind::Approval, json!({ "outcome": "allowed-once" })),
+            json!({ "kind": "result", "value": "allowed-once" })
+        );
+    }
+
+    #[test]
+    fn question_cancel_becomes_rejection_and_answers_pass_through() {
+        let cancelled = waterfall_outcome(PendingKind::Question, json!({ "cancelled": true }));
+        assert_eq!(cancelled["kind"], "rejected");
+        assert_eq!(
+            waterfall_outcome(PendingKind::Question, json!({ "answers": [{ "id": "q1", "selected": ["Yes"] }] })),
+            json!({ "kind": "result", "value": { "answers": [{ "id": "q1", "selected": ["Yes"] }] } })
+        );
+    }
+
+    #[test]
+    fn follow_writer_held_keeps_remote_code() {
+        let error = follow_response_error("s1", "session/writer-held: held elsewhere");
+        assert_eq!(error.data, Some(json!({ "remoteCode": "session/writer-held", "sessionId": "s1" })));
     }
 
     #[test]

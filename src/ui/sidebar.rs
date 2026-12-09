@@ -358,7 +358,11 @@ fn history_row(
     } else {
         summary.title.clone()
     };
-    let workspace = workspace_label(&summary.workspace);
+    let workspace = if app.held_sessions.contains(&summary.id) {
+        format!("{} · held by another host", workspace_label(&summary.workspace))
+    } else {
+        workspace_label(&summary.workspace)
+    };
     let active = summary.id == app.session.id;
     let unread = app
         .session_state

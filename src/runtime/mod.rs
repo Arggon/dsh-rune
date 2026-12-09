@@ -157,6 +157,12 @@ pub enum Event {
         /// Question items: `{id, question, detail?, header?, options?, multiSelect?, intent?}`.
         questions: Vec<serde_json::Value>,
     },
+    /// Another answering client settled this approval first; drop the dialog
+    /// without answering. Mirrors [`Event::UserQuestionCancelled`].
+    ApprovalCancelled {
+        /// JSON-RPC request id from the original [`Event::ApprovalRequest`].
+        id: RpcId,
+    },
     /// The runtime stopped waiting for a question; drop the dialog.
     UserQuestionCancelled {
         /// Identity from the original [`Event::UserQuestion`].

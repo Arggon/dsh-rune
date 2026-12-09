@@ -142,6 +142,16 @@ impl App {
                     }
                 false
             }
+            Event::ApprovalCancelled { id } => {
+                let mut cleared = false;
+                if let Overlay::Approval(open) = &self.overlay && open.rpc == id {
+                    self.overlay = Overlay::None;
+                    cleared = true;
+                }
+                let before = self.approval_queue.len();
+                self.approval_queue.retain(|queued| queued.rpc != id);
+                cleared || self.approval_queue.len() != before
+            }
             Event::QueryCompleted { .. } => false,
             Event::SubagentStarted {
                 child_session_id, ..
@@ -162,10 +172,15 @@ impl App {
                 self.push_notice(label, Some(&child_session_id));
                 true
             }
-            Event::Response { id, result } => match self.handle_response_host(id, result, tx) {
-                Ok(changed) => changed,
-                Err(result) => self.handle_session_response(id, result, tx),
-            },
+            Event::Response { id, result } => {
+                if let Err(error) = &result {
+                    self.note_writer_held(error, tx);
+                }
+                match self.handle_response_host(id, result, tx) {
+                    Ok(changed) => changed,
+                    Err(result) => self.handle_session_response(id, result, tx),
+                }
+            }
             Event::Disconnected {
                 message,
                 stderr_tail,
@@ -194,8 +209,88 @@ impl App {
         }
     }
 
+    /// Record a session/writer-held failure: the session stays readable but
+    /// prompt, rename, and queue actions refuse locally from now on.
+    pub(super) fn note_writer_held(&mut self, error: &crate::runtime::RpcError, tx: &mut Tx) {
+        let Some(session_id) = writer_held_session(error, &self.session.id) else {
+            return;
+        };
+        if self.held_sessions.contains(&session_id) {
+            return;
+        }
+        self.held_sessions.push(session_id);
+        self.notify(
+            "This session is held by another host process. Reading still works; prompting is disabled.",
+            tx,
+        );
+    }
+
+    /// Whether session_id is writer-held on a remote host.
+    pub(super) fn session_held(&self, session_id: &str) -> bool {
+        self.held_sessions.iter().any(|held| held == session_id)
+    }
+
+    /// Refuse a mutating action on a held session with an explanation.
+    /// Returns true when the action was refused.
+    pub(super) fn block_if_held(&mut self, session_id: &str, tx: &mut Tx) -> bool {
+        if self.session_held(session_id) {
+            self.notify("This session is held by another host process; reading still works", tx);
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn queued_stop(&mut self) {
         self.awaiting_turn = false;
         self.session.queued = None;
+    }
+}
+
+/// Extract the held session id from a writer-held Response error, if any.
+/// Gateway failures carry data.remoteCode=session/writer-held (plus
+/// data.sessionId); follow-stream failures carry the code as message prefix.
+pub(super) fn writer_held_session(error: &crate::runtime::RpcError, current: &str) -> Option<String> {
+    let data = error.data.as_ref();
+    let remote_code = data.and_then(|value| value.get("remoteCode")).and_then(Value::as_str);
+    let is_held = remote_code == Some("session/writer-held")
+        || error.message.starts_with("session/writer-held");
+    if !is_held {
+        return None;
+    }
+    let from_data = data.and_then(|value| value.get("sessionId")).and_then(Value::as_str).filter(|id| !id.is_empty());
+    match from_data {
+        Some(id) => Some(id.to_owned()),
+        None if !current.is_empty() => Some(current.to_owned()),
+        None => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn error(message: &str, data: Option<Value>) -> crate::runtime::RpcError {
+        crate::runtime::RpcError { code: None, message: message.to_owned(), data }
+    }
+
+    #[test]
+    fn detects_writer_held_from_remote_code_data() {
+        let held = error("session/writer-held: held", Some(json!({ "remoteCode": "session/writer-held", "sessionId": "s9" })));
+        assert_eq!(writer_held_session(&held, "current"), Some("s9".to_owned()));
+    }
+
+    #[test]
+    fn detects_writer_held_from_message_prefix_and_falls_back_to_current() {
+        let held = error("session/writer-held: held elsewhere", None);
+        assert_eq!(writer_held_session(&held, "cur"), Some("cur".to_owned()));
+        assert_eq!(writer_held_session(&held, ""), None);
+    }
+
+    #[test]
+    fn ignores_other_errors() {
+        assert_eq!(writer_held_session(&error("boom", None), "s1"), None);
+        assert_eq!(writer_held_session(&error("nope", Some(json!({ "remoteCode": "gateway/http-401" }))), "s1"), None);
     }
 }

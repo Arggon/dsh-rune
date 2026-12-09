@@ -339,6 +339,9 @@ impl App {
         if session_id.is_empty() {
             return;
         }
+        if self.block_if_held(&session_id.clone(), tx) {
+            return;
+        }
         if let Some(bridge) = &self.bridge {
             self.retry_request = Some(bridge.retry_session(&session_id));
             self.session.status = RunStatus::Running;
@@ -355,6 +358,10 @@ impl App {
         file_attachment: Option<FileAttachment>,
         tx: &mut Tx,
     ) {
+        let current_id = self.session.id.clone();
+        if self.block_if_held(&current_id, tx) {
+            return;
+        }
         if let Some(bridge) = &self.bridge {
             let image = attachment.as_ref().map(|attachment| {
                 (

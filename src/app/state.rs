@@ -79,6 +79,9 @@ pub struct App {
     pub overlay: Overlay,
     /// Approvals waiting behind the current overlay.
     pub approval_queue: Vec<ApprovalRequest>,
+    /// Sessions a remote host reported as writer-held; prompting, rename,
+    /// and queue actions are disabled for these while reading still works.
+    pub held_sessions: Vec<String>,
     /// Expanded disclosure rows, keyed by item id.
     pub expanded: BTreeSet<String>,
     /// Transient message and the runtime clock when it should disappear.
@@ -433,6 +436,7 @@ impl Default for App {
             config,
             overlay: Overlay::None,
             approval_queue: Vec::new(),
+            held_sessions: Vec::new(),
             expanded: BTreeSet::new(),
             toast: None,
             awaiting_turn: false,

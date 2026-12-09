@@ -312,6 +312,9 @@ impl App {
 
     /// Open the rename dialog for one session.
     pub fn open_rename_session(&mut self, id: &str, title: &str, tx: &mut Tx) {
+        if self.block_if_held(id, tx) {
+            return;
+        }
         self.rename_field = TextEdit::new(title);
         self.rename_target = Some(id.to_string());
         self.overlay = Overlay::RenameSession { id: id.to_string() };
@@ -326,6 +329,9 @@ impl App {
         let title = self.rename_field.text.trim().to_string();
         if title.is_empty() {
             self.notify("A session title is required", tx);
+            return;
+        }
+        if self.block_if_held(&id.clone(), tx) {
             return;
         }
         if let Some(bridge) = &self.bridge {
@@ -439,6 +445,10 @@ impl App {
 
     /// Save the edited queued prompt.
     pub fn save_queued_edit(&mut self, tx: &mut Tx) {
+        let current_id = self.session.id.clone();
+        if self.block_if_held(&current_id, tx) {
+            return;
+        }
         let Some(item) = self.queued_edit_item.clone() else {
             return;
         };
@@ -456,6 +466,10 @@ impl App {
 
     /// Remove the queued prompt.
     pub fn remove_queued(&mut self, tx: &mut Tx) {
+        let current_id = self.session.id.clone();
+        if self.block_if_held(&current_id, tx) {
+            return;
+        }
         let Some(item) = self.queued_id.clone() else {
             return;
         };
@@ -470,6 +484,10 @@ impl App {
 
     /// Ask the Host to steer the running turn toward the queued prompt.
     pub fn steer_queued(&mut self, tx: &mut Tx) {
+        let current_id = self.session.id.clone();
+        if self.block_if_held(&current_id, tx) {
+            return;
+        }
         let Some(item) = self.queued_id.clone() else {
             return;
         };
