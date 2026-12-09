@@ -1,12 +1,10 @@
-//! Settings dialog pages: general, models, permissions, plugins, and runtime.
+//! Settings dialog pages: general, models, permissions, config, account, and runtime.
 
 pub mod account;
 pub mod config;
 pub mod general;
 pub mod models;
 pub mod permissions;
-pub mod plugins;
-pub mod profile;
 pub mod runtime;
 pub mod shared;
 
@@ -21,8 +19,6 @@ use self::config::settings_config;
 use self::general::settings_general;
 use self::models::settings_models;
 use self::permissions::settings_permissions;
-use self::plugins::settings_plugins;
-use self::profile::settings_profile;
 use self::runtime::settings_runtime;
 
 /// Mount the Settings dialog into the root layer.
@@ -38,11 +34,9 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::General,
         crate::app::SettingsTab::Models,
         crate::app::SettingsTab::Permissions,
-        crate::app::SettingsTab::Plugins,
         crate::app::SettingsTab::Config,
         crate::app::SettingsTab::Account,
         crate::app::SettingsTab::Runtime,
-        crate::app::SettingsTab::Profile,
     ] {
         tabs = tabs.child(settings_tab_button(t, app.settings_tab, tab));
     }
@@ -51,11 +45,9 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::General => settings_general(app, t),
         crate::app::SettingsTab::Models => settings_models(app, t),
         crate::app::SettingsTab::Permissions => settings_permissions(app, t),
-        crate::app::SettingsTab::Plugins => settings_plugins(app, t),
         crate::app::SettingsTab::Config => settings_config(app, t),
         crate::app::SettingsTab::Account => settings_account(app, t),
         crate::app::SettingsTab::Runtime => settings_runtime(app, t),
-        crate::app::SettingsTab::Profile => settings_profile(app, t),
     };
     body = body.child(page.key(format!("settings-page-{}", app.settings_tab.label())));
     let footer = row()

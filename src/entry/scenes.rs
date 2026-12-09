@@ -434,8 +434,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.profile = Some(fixtures::panel_profile());
             app.connectors = fixtures::panel_connectors();
             app.profile_files = Some(fixtures::panel_profile_files());
-            app.settings_tab = crate::app::SettingsTab::Profile;
-            app.overlay = Overlay::Settings;
+            app.open_extensions(crate::app::ExtensionsTab::Profile);
             app.phase = RuntimePhase::Idle;
         }),
         ("changes", |app| {

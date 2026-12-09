@@ -175,16 +175,12 @@ pub enum SettingsTab {
     Models,
     /// Permission, sandbox, and plan state.
     Permissions,
-    /// Profile plugin summary.
-    Plugins,
-    /// Host plugin configuration forms.
+    /// Host plugin configuration forms and credentials.
     Config,
     /// DeepSeek account state and profile.
     Account,
     /// Runtime and launch details.
     Runtime,
-    /// Profile patch and connectors.
-    Profile,
 }
 
 impl SettingsTab {
@@ -194,11 +190,9 @@ impl SettingsTab {
             Self::General => "General",
             Self::Models => "Models",
             Self::Permissions => "Permissions",
-            Self::Plugins => "Plugins",
             Self::Config => "Config",
             Self::Account => "Account",
             Self::Runtime => "Runtime",
-            Self::Profile => "Profile",
         }
     }
 }
