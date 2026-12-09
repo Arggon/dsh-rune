@@ -8,6 +8,8 @@
 //! that use them so they stay unit-testable without a host.
 
 pub(super) mod connect;
+pub(super) mod events;
+pub(super) mod mux;
 pub(super) mod rpc;
 
 #[cfg(test)]
