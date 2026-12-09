@@ -25,6 +25,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "91e2fb895f8d14243879a
     "wayland-csd-title",
     "x11",
 ] }
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "91e2fb895f8d14243879a495ba23579ce3c38906" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "91e2fb895f8d14243879a495ba23579ce3c38906", features = ["markdown", "syntax"] }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "91e2fb895f8d14243879a495ba23579ce3c38906" }
 rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "91e2fb895f8d14243879a495ba23579ce3c38906" }
@@ -37,6 +38,9 @@ tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 ureq = "3.6"
 uuid = { version = "1", features = ["v4"] }
 vt100 = "0.18"
+
+[build-dependencies]
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "91e2fb895f8d14243879a495ba23579ce3c38906", features = ["codegen"] }
 
 [profile.dev.package."*"]
 debug = false

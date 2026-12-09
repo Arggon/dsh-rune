@@ -1,0 +1,625 @@
+{
+  "files": {
+    "src/ui/action_card.rs": {
+      "literals": [
+        "Approve install",
+        "Bundle {bundle}",
+        "Cancel creation",
+        "Catalog details unavailable ({reason})",
+        "Connect",
+        "Custom placement",
+        "Describe where the page should live…",
+        "Dismiss",
+        "Enable plugin",
+        "Install scripts awaiting approval: {}",
+        "Location",
+        "Location · {placement}",
+        "Restore",
+        "Undo",
+        "View in Extensions"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/activity.rs": {
+      "literals": [
+        "Details",
+        "No events cover this step",
+        "No steps completed",
+        "No tool calls in this step",
+        "Step not found",
+        "Step {}",
+        "Turn {}",
+        "Turn {} · Step {}",
+        "View turn {turn_no} step {step_no} details",
+        "{} in · {} out",
+        "{} tokens"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/automation.rs": {
+      "literals": [
+        "Delete",
+        "Recommended",
+        "Run now"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/browser.rs": {
+      "literals": [
+        "Address",
+        "Browser is not running",
+        "Browser tab: {}",
+        "Close browser tab",
+        "Go",
+        "Host UI",
+        "New browser tab",
+        "Open Host Web UI",
+        "Open a page to start browsing.",
+        "https://…"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/composer.rs": {
+      "literals": [
+        "Agent preset {label}",
+        "Ask anything…",
+        "Attach",
+        "Choose agent preset",
+        "Choose model",
+        "Compact",
+        "Compact earlier context",
+        "Message",
+        "Permission mode",
+        "Plan mode on. Click to turn off.",
+        "Plan ×",
+        "Preview",
+        "Preview {}",
+        "Reconnect",
+        "Remove attachment",
+        "Runtime offline · {message}",
+        "Send message",
+        "Stop the turn",
+        "{} B",
+        "↵ send · ⇧↵ new line"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/deliverables.rs": {
+      "literals": [
+        "Deliverables · {total} {}",
+        "Open {path} in Review"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/dialogs/account.rs": {
+      "literals": [
+        "Cancel",
+        "Feedback note",
+        "Optional details",
+        "Remove the local DeepSeek account grant? API keys stay configured.",
+        "Save",
+        "Save feedback",
+        "Sign out",
+        "Skip details",
+        "The value is sent to the Host once and never read back.",
+        "Value for {reference}"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/dialogs/files.rs": {
+      "literals": [
+        "/home/me/picture.png",
+        "/home/me/report.pdf",
+        "Attach",
+        "Browse…",
+        "Cancel",
+        "Close",
+        "Ctrl+S saves. Saves replace the file in place after a workspace path check.",
+        "File contents",
+        "File path",
+        "Image path",
+        "Images are inlined into the next prompt and shared with the session.",
+        "Save",
+        "The file is uploaded to the Host and sent as a durable file handle.",
+        "Upload"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/dialogs/general.rs": {
+      "literals": [
+        "A turn is still running. Quitting abandons the active work.",
+        "Built on DeepSeek Harness · drawn with Rune",
+        "Cancel",
+        "Close",
+        "Delete",
+        "Delete “{title}” and its delivery history?",
+        "Quit"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/dialogs/model_actions.rs": {
+      "literals": [
+        "Applies to the next prompt while this session is blank.",
+        "Cancel",
+        "Changing the route restarts the runtime. The current session resumes on the new route.",
+        "Close",
+        "Current · {} · {}",
+        "Dismiss failure",
+        "Enabled after install",
+        "Install",
+        "No catalog for this provider. Set the model in the runtime profile.",
+        "No usable presets. Broken presets cannot compose a session.",
+        "Package, e.g. @scope/dsh-plugin",
+        "Plugin package",
+        "Reasoning",
+        "Reasoning {effort}",
+        "Remove",
+        "Remove this package from the sdk profile? Confirm to continue.",
+        "The package is installed into the sdk profile with pnpm. The runtime restarts when the command finishes, and the session resumes."
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/dialogs/plan.rs": {
+      "literals": [
+        "Close"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/dialogs/prompt.rs": {
+      "literals": [
+        "Allow once",
+        "Allowing covers this one operation. Nothing is remembered for next time.",
+        "Authorize in the browser, then close this dialog and refresh the connector list.",
+        "Cancel",
+        "Cancel attempt",
+        "Close",
+        "Edit the latest prompt",
+        "Open browser",
+        "Reject",
+        "Send on a fork",
+        "Sign out",
+        "Submit",
+        "wants to run once"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/dialogs/review.rs": {
+      "literals": [
+        "Approve pull request #{number}?",
+        "Cancel",
+        "Close",
+        "Comment",
+        "Comment on this line",
+        "Leave a review comment",
+        "Line",
+        "Line comment for #{number}",
+        "Loading the diff…",
+        "Reading the long description…",
+        "Review comment",
+        "Review comment for #{number}",
+        "This writes the workspace file. {} refuses when the recorded text is missing or ambiguous, and writes nothing in that case.",
+        "src/stream.ts",
+        "{} {} in this file?"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/dialogs/schedule_create.rs": {
+      "literals": [
+        "Cancel",
+        "Create task",
+        "Creation options such as a preset for new sessions use the Host defaults."
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/dialogs/session.rs": {
+      "literals": [
+        "Cancel",
+        "Close",
+        "Copy session link",
+        "Editing replaces the pending prompt before it starts.",
+        "Export archive",
+        "Export session",
+        "Fork session",
+        "Open in new window",
+        "Queued prompt",
+        "Remove",
+        "Rename",
+        "Rename session",
+        "Renaming resumes a persisted session and appends a title event.",
+        "Save",
+        "Session title",
+        "The active session cannot be archived.",
+        "Workspace title"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/empty.rs": {
+      "literals": [
+        "Built on DeepSeek Harness · drawn with Rune",
+        "Ctrl+K opens attach options, Ctrl+Enter sends, right-click a session for actions, and Extensions browses installed plugins, connectors, and skills.",
+        "DSH Rune",
+        "Got it",
+        "Welcome to DSH Rune"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/extensions/connectors.rs": {
+      "literals": [
+        "Authorize",
+        "Authorize connector",
+        "Install",
+        "Install connector",
+        "Installed",
+        "No MCP servers configured. Add a dsh-mcp-client entry to the sdk profile, then refresh.",
+        "Official connectors",
+        "Restart connector"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/extensions/discover.rs": {
+      "literals": [
+        "Add index",
+        "All",
+        "Details",
+        "Install",
+        "Installed {installed}",
+        "No indexes configured yet. Paste an https:// index URL above.",
+        "No plugins match this search.",
+        "Remove",
+        "Search plugins",
+        "https://example.com/index.json"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/extensions/installed.rs": {
+      "literals": [
+        "Changing {package} · the runtime restarts when pnpm finishes",
+        "Configure",
+        "Configure plugin",
+        "Installs and removals run the official dsh plugin command against the sdk profile."
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/extensions/profile.rs": {
+      "literals": [
+        "Add connector",
+        "Agent presets",
+        "Choose a preset to view and edit its composition.",
+        "Edit patch",
+        "Loading composition…",
+        "Loading presets…",
+        "Loading preset…",
+        "Plugins for preset-{selected} (whole-list replacement on save)",
+        "Preset plugins",
+        "Save plugins override",
+        "Saving validates the composed profile with dsh --dump-config. A .bak copy is kept, and the runtime restarts on success.",
+        "The runtime reports no presets.",
+        "This preset cannot compose a session: {broken}",
+        "Validating…",
+        "Working…",
+        "disabled when: {condition}"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/extensions/skills.rs": {
+      "literals": [
+        "Back to skills",
+        "Reading skill…",
+        "Retry",
+        "Search skills",
+        "Search skills by name, description, or source…",
+        "Use when: {when}"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/header.rs": {
+      "literals": [
+        "Review changes",
+        "Workspaces · {workspace_label}",
+        "{changes} change(s)"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/inspector/environment.rs": {
+      "literals": [
+        "Goal",
+        "No goals or timeline reports",
+        "Open subagent {label}",
+        "Timeline",
+        "{done}/{} completed",
+        "{ready}{}",
+        "{} tools"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/inspector/files.rs": {
+      "literals": [
+        "Copy image",
+        "Edit",
+        "Edit file",
+        "Files",
+        "Open",
+        "Open file",
+        "Preview {}",
+        "Render",
+        "Render in browser",
+        "Save",
+        "Save a copy",
+        "truncated"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/inspector/mod.rs": {
+      "literals": [
+        "Close inspector",
+        "Inspector",
+        "reading…"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/inspector/shared.rs": {
+      "literals": [
+        "None in this session"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/inspector/terminal.rs": {
+      "literals": [
+        "Close terminal",
+        "Copy",
+        "Copy terminal screen",
+        "Live",
+        "New terminal",
+        "Newer",
+        "Older",
+        "PTY 48×28",
+        "Paste",
+        "Paste into terminal",
+        "Shell {}",
+        "Start terminal",
+        "Try again"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/profile.rs": {
+      "literals": [
+        "-y @modelcontextprotocol/server-github",
+        "Arguments",
+        "Cancel",
+        "Close",
+        "Command",
+        "Confirm remove",
+        "Environment",
+        "KEY=VALUE, KEY2=VALUE2",
+        "Keep connector",
+        "Profile patch",
+        "Reload",
+        "Remove",
+        "Save and validate",
+        "Server name",
+        "The entry is written to cordis.patch.yml and validated with dsh --dump-config before the runtime restarts. Secrets entered here are written to the profile in plain YAML.",
+        "URL",
+        "github",
+        "https://mcp.example.com/mcp",
+        "npx",
+        "validating…"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/review.rs": {
+      "literals": [
+        "Apply",
+        "Apply all hunks",
+        "Approve",
+        "Changes",
+        "Comment",
+        "Diff",
+        "GitHub sign-in",
+        "Hunk {}",
+        "Inline",
+        "Open",
+        "Pull requests",
+        "Revert",
+        "Revert all hunks",
+        "Review",
+        "Review {path}",
+        "{prefix}{}"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/session_tabs.rs": {
+      "literals": [
+        "Close session tab",
+        "Toggle inspector",
+        "{} steps · {} tools"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/settings/account.rs": {
+      "literals": [
+        "Account state is shared with DSH Web/Desktop. Sign-in opens the DeepSeek browser flow through the loopback callback.",
+        "Cancel sign-in",
+        "Dismiss",
+        "Notifications",
+        "Open sign-in page",
+        "Refresh",
+        "Sign in",
+        "Sign out",
+        "Top up",
+        "Usage"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/settings/config.rs": {
+      "literals": [
+        "API keys",
+        "Next",
+        "No plugin entries expose configurable volatile fields.",
+        "Overridden",
+        "Previous",
+        "Reload",
+        "Remove",
+        "Required",
+        "Revision {} · values are the redacted effective configuration",
+        "Save changes",
+        "This entry has no editable fields.",
+        "Values are write-only; the Host reports only presence and a masked preview.",
+        "{} of {count}"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/settings/mod.rs": {
+      "literals": [
+        "Close",
+        "Reconnect runtime"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/settings/models.rs": {
+      "literals": [
+        "Agent presets",
+        "Applying a route restarts the runtime and resumes the active session.",
+        "Change model…",
+        "Current route",
+        "Default",
+        "Delegations that name no route use {unnamed}.",
+        "Edit",
+        "Loading presets…",
+        "Make default",
+        "Reasoning: {}",
+        "Remove",
+        "Saved route · not in catalog",
+        "Subagent models",
+        "The composed profile is not loaded. Refresh the Extensions panel.",
+        "The runtime reports no presets.",
+        "Use as default",
+        "{} model(s)"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/settings/permissions.rs": {
+      "literals": [
+        "Applies when a new session is created; the current session keeps its preset.",
+        "Cancel",
+        "Change the current session preset from the composer with /permission.",
+        "Confirm danger-full-access",
+        "Current session",
+        "Default for new sessions · {current}",
+        "New sessions",
+        "Overridden",
+        "Prefill /permission",
+        "danger-full-access removes approval prompts. Confirm to use it as the default for new sessions."
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/settings/runtime.rs": {
+      "literals": [
+        "Add profile",
+        "Copy report",
+        "DSH Rune · a DeepSeek Harness client built on Rune",
+        "DSH_RUNE_REMOTE_URL overrides the stored profile for this launch.",
+        "Diagnostics",
+        "Disconnect",
+        "Host URL",
+        "Paste the full dsh web URL (with its token) to pair a host. The token is exchanged once and never stored. After a host restart, paste a fresh URL and choose Re-pair.",
+        "Profile store · {error}",
+        "Re-pair active",
+        "Remote host",
+        "Remove",
+        "Set active",
+        "Switching restarts the runtime.",
+        "Update check"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/settings/shortcuts.rs": {
+      "literals": [
+        "Assign a shortcut, then press the new keys. Conflicts with other commands and fixed keys are rejected.",
+        "Clear",
+        "Reset"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/shell.rs": {
+      "literals": [
+        "Blocked: {reason}",
+        "Clear",
+        "Close inspector",
+        "Close sidebar",
+        "Edit",
+        "Plan · {done}/{total} done",
+        "and {} more"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/sidebar.rs": {
+      "literals": [
+        "Ctrl N",
+        "Hide sidebar",
+        "New session",
+        "Runtime settings",
+        "Search sessions",
+        "Workspaces · {label}"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/timeline.rs": {
+      "literals": [
+        "@{path}",
+        "Compaction",
+        "Compaction {status}",
+        "Copy",
+        "Copy code",
+        "Copy reply",
+        "Edit",
+        "Edit prompt",
+        "Edit queued prompt",
+        "Edit this prompt",
+        "Open {path}",
+        "Plan",
+        "Preview",
+        "Queued",
+        "Regenerate",
+        "Regenerate this turn",
+        "Remove",
+        "Remove queued prompt",
+        "Reply stopped",
+        "Retry",
+        "Retry failed generation",
+        "Steer",
+        "Steer the running turn",
+        "Submitted plan: {title}",
+        "Working",
+        "{shadowed_messages} messages · {shadowed_tokens} tokens"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/tool_card.rs": {
+      "literals": [
+        "Copy result",
+        "Open file",
+        "Open {path}",
+        "{name} {status_label}",
+        "{prefix}{line}"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/workflow_card.rs": {
+      "literals": [
+        "No agents started",
+        "Open child session {child_id}",
+        "{} agents"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    },
+    "src/ui/workspaces.rs": {
+      "literals": [
+        "New session",
+        "Start a session in {}"
+      ],
+      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
+    }
+  },
+  "global_literals": [],
+  "max_files": 43
+}

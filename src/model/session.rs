@@ -15,16 +15,6 @@ pub enum ColorScheme {
     Dark,
 }
 
-impl ColorScheme {
-    /// Sentence-case label for settings and menus.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Auto => "Auto",
-            Self::Light => "Light",
-            Self::Dark => "Dark",
-        }
-    }
-}
 
 /// Whole-agent activity for one session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -144,6 +144,16 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::Model;
         }),
         ("settings", |app| {
+            crate::i18n::set_locale("en");
+            app.session = fixtures::chat();
+            app.settings_namespaces = Some(fixtures::general_namespaces());
+            app.phase = RuntimePhase::Idle;
+            app.settings_tab = crate::app::SettingsTab::General;
+            app.overlay = Overlay::Settings;
+        }),
+        ("settings-zh", |app| {
+            app.session_state.language = Some("zh".into());
+            crate::i18n::activate_saved(Some("zh"));
             app.session = fixtures::chat();
             app.settings_namespaces = Some(fixtures::general_namespaces());
             app.phase = RuntimePhase::Idle;

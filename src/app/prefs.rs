@@ -15,6 +15,14 @@ impl App {
             .and_then(|rows| settings_form::general_namespace(rows, ns))
     }
 
+    /// Persist the interface language, switch the catalog, and repaint.
+    pub fn set_language(&mut self, id: &str, tx: &mut Tx) {
+        self.session_state.language = Some(id.to_string());
+        self.session_state.save();
+        crate::i18n::activate_saved(Some(id));
+        tx.instant();
+    }
+
     /// Whether developer tools are enabled; absent namespace keeps them
     /// visible until a describe lands.
     pub fn developer_tools_enabled(&self) -> bool {

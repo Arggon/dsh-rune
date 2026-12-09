@@ -1046,6 +1046,7 @@ dependencies = [
  "ignore",
  "portable-pty",
  "rune",
+ "rune-i18n",
  "rune-kit",
  "rune-notify",
  "rune-theme-opencode",

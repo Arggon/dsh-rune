@@ -62,6 +62,10 @@ pub struct SessionState {
     /// Sidebar terminal family choice; empty keeps the built-in mono.
     #[serde(default)]
     pub font_terminal_family: String,
+    /// Interface language catalog id (for example `en` or `zh`);
+    /// absent means detect from the system at startup.
+    #[serde(default)]
+    pub language: Option<String>,
     /// Shortcut overrides by command id, serialized bindings; an empty
     /// value means the command was cleared and has no binding.
     #[serde(default)]
@@ -80,15 +84,6 @@ pub enum FontRole {
 }
 
 impl FontRole {
-    /// Settings row label.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Text => "Text font",
-            Self::Code => "Code font",
-            Self::Terminal => "Terminal font",
-        }
-    }
-
     /// Accepted size range in points, mirroring the Web ui-theme ranges.
     pub fn range(self) -> (f32, f32) {
         match self {
@@ -170,6 +165,7 @@ impl Default for SessionState {
             font_text_family: String::new(),
             font_code_family: String::new(),
             font_terminal_family: String::new(),
+            language: None,
             keymap: BTreeMap::new(),
         }
     }
@@ -448,6 +444,18 @@ mod tests {
         assert_eq!(state.font_code_size, 13.0);
         assert_eq!(state.font_terminal_size, 10.5);
         assert!(state.font_text_family.is_empty());
+    }
+
+    #[test]
+    fn language_round_trips_and_absent_field_means_detect() {
+        let mut state = SessionState::default();
+        assert_eq!(state.language, None);
+        state.language = Some("zh".into());
+        let text = serde_json::to_string(&state).expect("serialize");
+        let loaded: SessionState = serde_json::from_str(&text).expect("round trip");
+        assert_eq!(loaded.language.as_deref(), Some("zh"));
+        let legacy: SessionState = serde_json::from_str("{\"pinned\":[\"s\"]}").expect("legacy state");
+        assert_eq!(legacy.language, None);
     }
 
     #[test]

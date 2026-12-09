@@ -11,6 +11,7 @@ mod entry;
 mod export;
 mod history;
 mod hunk;
+mod i18n;
 mod keymap;
 mod host_state;
 mod market;
@@ -39,6 +40,7 @@ fn init() -> App {
 /// The first-frame setup: install the waker and start the SDK runtime. Headless
 /// snapshot runs never spawn a process.
 fn setup(app: &mut App, waker: Waker) {
+    crate::i18n::activate_saved(app.session_state.language.as_deref());
     app.wake = Some(waker.clone());
     app.image_cache = Some(std::sync::Arc::new(rune::ImageCache::new(waker.clone())));
     if !entry::is_headless_run() {

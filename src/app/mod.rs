@@ -66,6 +66,22 @@ mod tests {
     }
 
     #[test]
+    fn language_row_persists_and_switches_the_catalog() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        let mut app = App::default();
+        let mut tx = rune::Tx::default();
+        app.set_language("zh", &mut tx);
+        assert_eq!(app.session_state.language.as_deref(), Some("zh"));
+        assert_eq!(crate::t!("language.title"), "语言");
+        app.set_language("en", &mut tx);
+        assert_eq!(crate::t!("language.title"), "Language");
+        // Persisted tests above wrote the real state file; restore detect.
+        app.session_state.language = None;
+        app.session_state.save();
+        crate::i18n::set_locale("en");
+    }
+
+    #[test]
     fn open_attach_chooser_opens_the_chooser() {
         let mut app = App::default();
         app.open_attach_chooser();
