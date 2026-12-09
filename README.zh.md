@@ -125,7 +125,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   Rune 窗口中打开已保存会话。
 - **深链接。** 使用 `dsh-rune --session <id>` 或 `dsh-rune dsh://session/<id>` 启动；历史扫描
   完成后会直接打开该持久化会话。General 会通过 `.desktop` 条目与 `xdg-mime` 将 Rune 注册为
-  桌面 `x-scheme-handler/dsh`。
+  桌面 `x-scheme-handler/dsh`。会话右键菜单可复制该链接，用于本地分享。
   可在最近完成的轮次处分叉会话。
 - **实时轮次。** 提示词、排队输入、步骤活动、工具调用与结果、推理、token 用量、重试、上下文
   压缩、命令、子代理通知，以及轮次失败。已完成回复提供 Copy 与 Helpful / Not helpful

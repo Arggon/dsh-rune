@@ -78,6 +78,16 @@ fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &mut Vec<El>
             app.overlay = Overlay::None;
         }),
     );
+    let link_id = id.to_string();
+    body = body.child(
+        button(t, "Copy session link", false, false).on_press_tx(
+            move |app: &mut App, tx: &mut rune::Tx| {
+                tx.copy(format!("dsh://session/{link_id}"));
+                app.notify("Copied session link", tx);
+                app.overlay = Overlay::None;
+            },
+        ),
+    );
     if active {
         body = body.child(
             button(t, "Fork session", false, false).on_press_tx(
