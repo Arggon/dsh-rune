@@ -76,6 +76,14 @@ fn render_turn(turn: &Turn, out: &mut String) {
                 }
                 out.push('\n');
             }
+            Item::Compaction { status, summary, shadowed_messages, shadowed_tokens, .. } => {
+                out.push_str(&format!("#### Compaction ({status})\n\n"));
+                out.push_str(&format!("{shadowed_messages} messages · {shadowed_tokens} tokens shadowed\n\n"));
+                if let Some(summary) = summary {
+                    out.push_str(summary.trim());
+                    out.push_str("\n\n");
+                }
+            }
             Item::Notice { text, .. } | Item::Attempt { text } => {
                 out.push_str(&format!("> {}\n\n", text.trim()));
             }

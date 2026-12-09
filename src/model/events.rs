@@ -338,22 +338,8 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 .push(notice(NoticeLevel::Warning, format!("Retrying · attempt {retry}")));
             true
         }
-        "compaction/start" => {
-            let turn = current_turn(session, at);
-            session.turn_mut(turn, at).items.push(notice(
-                NoticeLevel::Info,
-                "Compacting earlier context".to_string(),
-            ));
-            true
-        }
-        "compaction/end" => {
-            let turn = current_turn(session, at);
-            let failed = data.get("error").map(|error| !error.is_null()).unwrap_or(false);
-            session.turn_mut(turn, at).items.push(notice(
-                if failed { NoticeLevel::Warning } else { NoticeLevel::Info },
-                if failed { "Compaction failed" } else { "Earlier context compacted" }.to_string(),
-            ));
-            true
+        "compaction/start" | "compaction/summary" | "compaction/end" => {
+            super::compaction::apply_compaction(session, kind, data, current_turn(session, at), at)
         }
         "command/run" => {
             let name = data.get("name").and_then(Value::as_str).unwrap_or("command");

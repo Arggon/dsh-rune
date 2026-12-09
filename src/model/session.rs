@@ -213,6 +213,19 @@ pub enum Item {
         /// Folded run state keyed by run_id.
         run: WorkflowRun,
     },
+    /// One context compaction and its summary.
+    Compaction {
+        /// Compaction identity from the events.
+        compaction_id: String,
+        /// Lifecycle label: running, compacted, or failed.
+        status: String,
+        /// Summary text from the summary event, when it arrived.
+        summary: Option<String>,
+        /// Messages shadowed by the summary.
+        shadowed_messages: usize,
+        /// Tokens shadowed by the summary.
+        shadowed_tokens: u64,
+    },
 }
 
 /// Token counts for one assistant step.

@@ -1,5 +1,6 @@
 //! Session model and the reducer that turns DSH session events into timeline items.
 
+pub mod compaction;
 pub mod deliverables;
 pub mod events;
 pub mod fixtures;

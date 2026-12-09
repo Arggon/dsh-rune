@@ -41,6 +41,7 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .child(preset_chip(app, t))
         .child(permission_chip(app, t))
         .child(plan_chip(app, t))
+        .child(compact_chip(app, t))
         .child(attachment_chip(app, t))
         .child(if compact { el() } else { spacer_hint(t) })
         .child(el().grow(1.0))
@@ -311,6 +312,18 @@ fn plan_chip(app: &App, t: &Theme) -> El {
         .label("Plan mode on. Click to turn off.")
         .on_press(|app: &mut App, tx: &mut Tx| app.run_slash_command("/plan off", tx))
         .child(text("Plan ×").font(FONT_UI).color(t.accent_text))
+}
+
+fn compact_chip(app: &App, t: &Theme) -> El {
+    if app.session.turns.is_empty() {
+        return el();
+    }
+    chip(t)
+        .key("composer-compact")
+        .role("button")
+        .label("Compact earlier context")
+        .on_press(|app: &mut App, tx: &mut Tx| app.run_slash_command("/compact", tx))
+        .child(text("Compact").font(FONT_UI).color(t.text_secondary))
 }
 
 fn permission_chip(app: &App, t: &Theme) -> El {

@@ -49,6 +49,14 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::PlanPreview { title: "Ship the watchdog".into(), markdown: "# Ship the watchdog\n\n1. Add the silence timer.\n2. Reconnect with backoff.\n3. Cover it with a regression test.".into() };
             app.phase = RuntimePhase::Idle;
         }),
+        ("compaction", |app| {
+            app.session = fixtures::chat();
+            if let Some(turn) = app.session.turns.last_mut() {
+                turn.items.push(crate::model::Item::Compaction { compaction_id: "compact-1".into(), status: "compacted".into(), summary: Some("Earlier turns were summarized: the reconnect fix and its regression test.".into()), shadowed_messages: 14, shadowed_tokens: 31_200 });
+            }
+            app.expanded.insert("compaction-compact-1".to_string());
+            app.phase = RuntimePhase::Idle;
+        }),
         ("deliverables", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.last_mut() {

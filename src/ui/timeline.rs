@@ -179,6 +179,41 @@ fn plan_card(t: &Theme, title: &str, markdown: String) -> El {
         .child(text("Preview").font(FONT_CAPTION).color(t.text_faint))
 }
 
+fn compaction_card(app: &App, t: &Theme, compaction_id: &str, status: &str, summary: Option<&str>, shadowed_messages: usize, shadowed_tokens: u64) -> El {
+    let toggle = format!("compaction-{compaction_id}");
+    let open = app.expanded.contains(&toggle);
+    let color = match status { "failed" => t.danger, "running" => t.accent_text, _ => t.success };
+    let mut card = col()
+        .key(format!("compaction-{compaction_id}"))
+        .w_full()
+        .gap(4.0)
+        .padding(10.0)
+        .radius(RADIUS_MD)
+        .border(1.0, t.hairline_weak)
+        .fill(t.panel)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .cursor(Cursor::Pointer)
+                .hover(t.hover)
+                .role("button")
+                .label(format!("Compaction {status}"))
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| { app.toggle(toggle.clone()); tx.instant(); })
+                .child(text("Compaction").font(FONT_CAPTION).color(color))
+                .child(text(status.to_string()).font(FONT_CAPTION).color(t.text_faint))
+                .child(text(format!("{shadowed_messages} messages · {shadowed_tokens} tokens")).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().grow(1.0))
+                .child(rune::icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(t.text_faint)),
+        );
+    if open && let Some(summary) = summary {
+        card = card.child(text(summary.to_string()).font(FONT_SMALL).color(t.text_secondary).wrap());
+    }
+    card
+}
+
 fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
     match item {
         Item::User { id, text: prompt } => user_bubble(t, id, prompt),
@@ -210,6 +245,7 @@ fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
             error.as_deref(),
         ),
         Item::WorkflowRun { run } => crate::ui::workflow_card::view(t, run),
+        Item::Compaction { compaction_id, status, summary, shadowed_messages, shadowed_tokens } => compaction_card(app, t, compaction_id, status, summary.as_deref(), *shadowed_messages, *shadowed_tokens),
         Item::Notice { level, text: line } => notice(t, *level, line),
         Item::Attempt { text: line } => row()
             .w_full()
