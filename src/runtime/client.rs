@@ -393,6 +393,13 @@ impl Bridge {
         id
     }
 
+    /// Fork one session at its latest completed-turn boundary.
+    pub fn fork_session(&self, session_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session/fork", json!({ "sessionId": session_id }));
+        id
+    }
+
     /// Read DeepSeek account status and links.
     pub fn account_state(&self) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

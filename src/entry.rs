@@ -85,6 +85,7 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
                 app.request_account();
             }
             'i' => app.toggle_inspector(),
+            'k' => app.fork_session(tx),
             'x' => {
                 app.inspector_open = true;
                 app.set_inspector_tab(crate::app::InspectorTab::Terminal);

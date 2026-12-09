@@ -72,7 +72,7 @@ This is a community client, not an official DeepSeek product. See
   decoded on a worker thread (multi-frame zstd included) and replayed through the same event
   reducer the live runtime uses. Opening a persisted session and sending resumes it first.
   The rail supports search, pinning, local archive, unread marks, renaming, Markdown and
-  persisted-archive export, and a right-click menu.
+  persisted-archive export, forking at the latest completed turn, and a right-click menu.
 - **Live turns.** Prompt, queued input, step activity, tool calls and results, reasoning,
   token usage, retries, compactions, commands, subagent notices, and turn-end failures.
   Completed replies expose Copy and Helpful / Not helpful actions; ratings are stored in the
@@ -247,6 +247,7 @@ shown in the transcript with actionable copy; the raw provider detail is not hid
 | `Ctrl+Shift+A` | Account settings |
 | `Ctrl+Shift+F` | Plugin configuration forms |
 | `Ctrl+Shift+T` | Trajectory tab |
+| `Ctrl+Shift+K` | Fork the current session |
 | `Ctrl+Shift+S` | Statistics tab |
 | `Ctrl+Shift+X` | Terminal tab |
 | `Enter` | Send |

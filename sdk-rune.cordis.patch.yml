@@ -8,6 +8,8 @@
         port: 0
     - id: settings-controller
       name: '@deepseek-ai/dsh-api-settings-controller'
+    - id: session-controller
+      name: '@deepseek-ai/dsh-api-session-controller'
     - id: message-feedback
       name: '@deepseek-ai/dsh-message-feedback'
       config:

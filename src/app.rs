@@ -612,6 +612,8 @@ pub struct App {
     commands_session: Option<String>,
     feedback_list_request: Option<u64>,
     feedback_action_request: Option<u64>,
+    fork_request: Option<u64>,
+    fork_child: Option<String>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.
@@ -760,6 +762,8 @@ impl Default for App {
             commands_session: None,
             feedback_list_request: None,
             feedback_action_request: None,
+            fork_request: None,
+            fork_child: None,
             connector_auth: None,
             profile_draft: TextEdit::new(""),
             profile_error: None,
@@ -974,6 +978,18 @@ impl App {
         }
         if let Some(bridge) = &self.bridge {
             self.rename_request = Some(bridge.rename_session(&id, &title));
+        }
+    }
+
+    /// Fork the active session and prepare to open its persisted prefix.
+    pub fn fork_session(&mut self, tx: &mut Tx) {
+        if self.session.id.is_empty() {
+            self.notify("Start a session before forking it", tx);
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.fork_request = Some(bridge.fork_session(&self.session.id));
+            self.notify("Forking session…", tx);
         }
     }
 
@@ -2198,6 +2214,14 @@ impl App {
             match event {
                 HistoryEvent::Scanned(summaries) => {
                     self.history = summaries;
+                    if let Some(child) = self.fork_child.clone() {
+                        if let Some(index) =
+                            self.history.iter().position(|summary| summary.id == child)
+                        {
+                            self.fork_child = None;
+                            self.open_history(index);
+                        }
+                    }
                     changed = true;
                 }
                 HistoryEvent::Loaded(session) => {
@@ -2970,6 +2994,41 @@ impl App {
                             }
                         }
                         Err(error) => self.notify(format!("Feedback · {error}"), tx),
+                    }
+                    return true;
+                }
+                if Some(id) == self.fork_request {
+                    self.fork_request = None;
+                    match result {
+                        Ok(value) => {
+                            let child = value
+                                .get("sessionId")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string();
+                            if child.is_empty() {
+                                self.notify("Fork returned no session", tx);
+                            } else {
+                                let parent_title = self.session.title.clone();
+                                let workspace = self.session.workspace.clone();
+                                let mut next = Session::default();
+                                next.id = child.clone();
+                                next.workspace = workspace;
+                                next.title = format!("{parent_title} (fork)");
+                                next.status = RunStatus::Idle;
+                                self.session = next;
+                                self.needs_resume = false;
+                                self.awaiting_turn = false;
+                                self.pending_prompt = None;
+                                self.pending_attachment = None;
+                                self.overlay = Overlay::None;
+                                self.view = View::Session;
+                                self.fork_child = Some(child);
+                                self.start_history();
+                                self.notify("Session forked", tx);
+                            }
+                        }
+                        Err(error) => self.notify(format!("Fork · {error}"), tx),
                     }
                     return true;
                 }

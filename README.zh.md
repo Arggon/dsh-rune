@@ -69,6 +69,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd`（支持多帧 zstd），并通过与实时
   运行时相同的事件归约器重放。打开已有会话后发送消息会先执行 resume。侧栏支持搜索、固定、
   本地归档、未读标记、重命名、Markdown 与持久化归档导出，以及右键菜单。
+  可在最近完成的轮次处分叉会话。
 - **实时轮次。** 提示词、排队输入、步骤活动、工具调用与结果、推理、token 用量、重试、上下文
   压缩、命令、子代理通知，以及轮次失败。已完成回复提供 Copy 与 Helpful / Not helpful
   操作；评分通过 message-feedback 服务写入共享会话日志，并可在反馈对话框中添加类别与备注。
@@ -222,6 +223,7 @@ node --import tsx/esm apps/cli/src/bin.ts --profile sdk \
 | `Ctrl+Shift+A` | 账户设置 |
 | `Ctrl+Shift+F` | 插件配置表单 |
 | `Ctrl+Shift+T` | Trajectory 标签 |
+| `Ctrl+Shift+K` | 分叉当前会话 |
 | `Ctrl+Shift+S` | Statistics 标签 |
 | `Ctrl+Shift+X` | 终端标签 |
 | `Enter` | 发送 |
