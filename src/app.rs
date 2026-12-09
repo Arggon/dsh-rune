@@ -1556,6 +1556,14 @@ impl App {
     /// Request the command inventory when the composer enters slash-command mode.
     pub fn on_composer_changed(&mut self) {
         let text = self.draft.text.trim_start();
+        if text
+            .split_whitespace()
+            .last()
+            .is_some_and(|token| token.starts_with('@') && token.len() > 1)
+        {
+            self.refresh_inspector();
+            return;
+        }
         if !text.starts_with('/') || text.contains(char::is_whitespace) {
             return;
         }
@@ -1571,6 +1579,46 @@ impl App {
     pub fn complete_command(&mut self, name: &str, tx: &mut Tx) {
         self.draft = TextEdit::new(format!("/{name} "));
         self.commands = Vec::new();
+        tx.focus("composer", true);
+    }
+
+    /// Files matching the active `@` reference prefix.
+    pub fn matching_files(&self) -> Vec<&crate::workspace_files::FileEntry> {
+        let Some(token) = self.draft.text.split_whitespace().last() else {
+            return Vec::new();
+        };
+        let Some(prefix) = token.strip_prefix('@') else {
+            return Vec::new();
+        };
+        if prefix.is_empty() {
+            return Vec::new();
+        }
+        let prefix = prefix.to_lowercase();
+        self.files
+            .iter()
+            .filter(|file| !file.dir)
+            .filter(|file| {
+                file.relative.to_lowercase().contains(&prefix)
+                    || file.name.to_lowercase().starts_with(&prefix)
+            })
+            .take(6)
+            .collect()
+    }
+
+    /// Replace the active `@` token with a workspace-relative path.
+    pub fn complete_reference(&mut self, relative: &str, tx: &mut Tx) {
+        let mut parts: Vec<String> = self
+            .draft
+            .text
+            .split_whitespace()
+            .map(str::to_string)
+            .collect();
+        if let Some(last) = parts.last_mut() {
+            if last.starts_with('@') {
+                *last = format!("@{relative}");
+            }
+        }
+        self.draft = TextEdit::new(format!("{} ", parts.join(" ")));
         tx.focus("composer", true);
     }
 

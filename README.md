@@ -62,9 +62,9 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- | --- |
 | ![Validated profile patch editor](docs/profile-editor.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
 
-| Feedback dialog | Image attachment |
-| --- | --- |
-| ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) |
+| Feedback dialog | Image attachment | File references |
+| --- | --- | --- |
+| ![Category and optional note for a reply rating](docs/feedback-dialog.png) | ![Staged image chip in the composer](docs/attachment.png) | ![Workspace file completion after @](docs/references.png) |
 
 ## What works
 
@@ -111,7 +111,8 @@ This is a community client, not an official DeepSeek product. See
   Goal, Plan, Compact, Permission, Attach image, and Settings. Goal and permission prefill
   the composer; Plan and Compact run through the native command path. Typing `/` lists the
   session's live commands from `commands/list` and completes the selected name. Image paths
-  stage a PNG, JPEG, WebP, or GIF for the next prompt.
+  stage a PNG, JPEG, WebP, or GIF for the next prompt; typing `@` completes workspace-relative
+  file paths.
 - **Terminal.** The inspector's Term tab opens an interactive PTY in the session workspace,
   with the shell's screen rendered in Rune and keyboard input forwarded to the child.
 - **Settings.** General, Models, Permissions, Plugins, Config, Account, Runtime, and Profile

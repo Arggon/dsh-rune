@@ -304,6 +304,27 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             });
             app.phase = RuntimePhase::Idle;
         }),
+        ("references", |app| {
+            app.session = fixtures::chat();
+            app.draft = rune::TextEdit::new("Review @comp");
+            app.files = vec![
+                crate::workspace_files::FileEntry {
+                    name: "composer.rs".into(),
+                    relative: "apps/rune/src/ui/composer.rs".into(),
+                    dir: false,
+                    depth: 4,
+                    bytes: 9_800,
+                },
+                crate::workspace_files::FileEntry {
+                    name: "compare.ts".into(),
+                    relative: "packages/util/compare.ts".into(),
+                    dir: false,
+                    depth: 3,
+                    bytes: 2_100,
+                },
+            ];
+            app.phase = RuntimePhase::Idle;
+        }),
         ("settings-account", |app| {
             app.session = fixtures::chat();
             app.account_state = Some(crate::host_state::AccountState {

@@ -43,7 +43,7 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .child(if compact { el() } else { spacer_hint(t) })
         .child(el().grow(1.0))
         .child(send_or_stop(app, t));
-    let commands = command_menu(app, t);
+    let commands = command_menu(app, t).or_else(|| reference_menu(app, t));
     let mut card = col()
             .w_full()
             .max_w(DOCK_W)
@@ -100,6 +100,51 @@ fn command_menu(app: &App, t: &Theme) -> Option<El> {
                         .color(t.text_faint)
                         .single_line()
                         .truncate(),
+                ),
+        );
+    }
+    Some(
+        col()
+            .w_full()
+            .padding(4.0)
+            .radius(RADIUS_MD)
+            .fill(t.code_bg)
+            .border(1.0, t.hairline_weak)
+            .child(menu),
+    )
+}
+
+fn reference_menu(app: &App, t: &Theme) -> Option<El> {
+    let matches = app.matching_files();
+    if matches.is_empty() {
+        return None;
+    }
+    let mut menu = col().w_full().gap(1.0);
+    for file in matches {
+        let relative = file.relative.clone();
+        let label = format!("@{}", file.relative);
+        menu = menu.child(
+            row()
+                .key(format!("reference-{}", file.relative))
+                .w_full()
+                .min_h(30.0)
+                .px(8.0)
+                .gap(8.0)
+                .radius(5.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("option")
+                .label(label.clone())
+                .focusable(true)
+                .press_on_return()
+                .on_press_tx(move |app: &mut App, tx: &mut Tx| {
+                    app.complete_reference(&relative, tx);
+                })
+                .child(text(label).font(FONT_UI_MED).color(t.text))
+                .child(
+                    text(format!("{} B", file.bytes))
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
                 ),
         );
     }
