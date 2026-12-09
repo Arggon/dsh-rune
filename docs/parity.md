@@ -159,3 +159,25 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 117 | Accessibility and focus semantics | Yes | Yes | Partial | X2 |
 | 118 | Full keyboard navigation | Yes | Yes | Partial | X2 |
 | 119 | Session lock and multi-client coordination | Yes | Yes | Partial | X2 |
+## Row notes
+
+- Row 8 stays Partial: manual unread, the session-menu item, and the unified
+  sidebar dot (failed > running > unread) are client-local in `SessionState`;
+  the remainder is Host-shared read records visible to every client.
+- Row 32 stays Partial: compaction cards fold counts and the expandable summary
+  and the composer Compact chip dispatches `/compact`; the remainder is the
+  context occupancy meter, which needs a Host projection of current context use.
+- Row 47 is Yes under this definition: a rendered preview is full-fidelity
+  rendering in the embedded Browser view. PDF, HTML, and image files open as
+  `file://` tabs rooted at the workspace (`render_source` refuses paths
+  outside it); Office documents convert to PDF on a worker thread and open
+  from their temp directory root. The inspector extracted-text preview is the
+  fallback, and images also render inline through the image cache. An inline
+  rendered document pane inside the inspector is a stricter reading that is
+  not claimed.
+- Row 10 stays Partial: sharing needs either an SDK remote-connection program
+  (a gateway share endpoint plus client flow) or an owner equivalence
+  definition for what a Rune share link must do; neither exists yet.
+- Row 60 stays No: split and dock layout customization is an open fork between
+  porting a dock framework (`dockkit`-style) and keeping the fixed layout with
+  more presets; no toggle is faked in the meantime.
