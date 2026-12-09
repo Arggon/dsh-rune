@@ -146,6 +146,32 @@ mod tests {
     }
 
     #[test]
+    fn session_tab_close_parks_saved_and_open_saved_swaps() {
+        let mut app = App::default();
+        let mut current = crate::model::Session::new("session-a", "/work");
+        current.title = "A".into();
+        current.turn_mut(1, 100);
+        let mut saved_b = crate::model::Session::new("session-b", "/work");
+        saved_b.title = "B".into();
+        saved_b.turn_mut(1, 100);
+        let mut saved_c = crate::model::Session::new("session-c", "/work");
+        saved_c.title = "C".into();
+        saved_c.turn_mut(1, 100);
+        app.session = current;
+        app.saved = vec![saved_b, saved_c];
+        app.close_session_tab(0);
+        assert_eq!(app.saved.len(), 1);
+        assert_eq!(app.saved[0].id, "session-c");
+        app.close_session_tab(9);
+        assert_eq!(app.saved.len(), 1);
+        app.open_saved(0);
+        assert_eq!(app.session.id, "session-c");
+        assert_eq!(app.saved[0].id, "session-a");
+        app.open_saved(0);
+        assert_eq!(app.session.id, "session-a");
+    }
+
+    #[test]
     fn open_extensions_sets_view_and_tab_together() {
         let mut app = App::default();
         for tab in [

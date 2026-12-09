@@ -114,6 +114,16 @@ impl App {
         self.set_activity_drill_down(ActivityDrillDown::Overview);
     }
 
+    /// Close one saved-session tab, parking it back to the history list.
+    ///
+    /// Only saved sessions render a close control; the current session
+    /// stays open until another tab or history row replaces it.
+    pub fn close_session_tab(&mut self, index: usize) {
+        if index < self.saved.len() {
+            self.saved.remove(index);
+        }
+    }
+
     /// Start the SDK runtime (called from `setup`, never from the view).
     pub fn start_runtime(&mut self) {
         let Some(wake) = self.wake.clone() else {

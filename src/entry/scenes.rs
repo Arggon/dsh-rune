@@ -626,6 +626,18 @@ pub fn scenes() -> &'static [Scene] {
             });
             app.phase = RuntimePhase::Idle;
         }),
+        ("session-tabs", |app| {
+            app.session = fixtures::chat();
+            let mut first = fixtures::chat();
+            first.id = "session-watchdog".into();
+            first.title = "Watchdog timer fix".into();
+            let mut second = fixtures::chat();
+            second.id = "session-reconnect".into();
+            second.title = "Reconnect regression".into();
+            second.status = RunStatus::Running;
+            app.saved = vec![first, second];
+            app.phase = RuntimePhase::Idle;
+        }),
         ("inspector-overlay", |app| {
             app.session = fixtures::trajectory_session();
             app.inspector_open = true;

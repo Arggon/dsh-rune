@@ -16,7 +16,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | --- | --- | --- | --- | --- | --- |
 | 1 | Create and resume sessions | Yes | Yes | Yes | — |
 | 2 | Persisted session replay from disk | Yes | Yes | Yes | — |
-| 3 | Multiple session tabs | Yes | Yes | Partial | — |
+| 3 | Multiple session tabs | Yes | Yes | Yes | — |
 | 4 | Session search and filtering | Yes | Yes | Yes | — |
 | 5 | Session rename | Yes | Yes | Yes | — |
 | 5a | Session fork | Yes | Yes | Yes | — |
