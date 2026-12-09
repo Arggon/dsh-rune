@@ -556,6 +556,7 @@ pub struct App {
     pub queued_edit: TextEdit,
     queued_edit_item: Option<String>,
     queued_request: Option<u64>,
+    retry_request: Option<u64>,
     pub(crate) feedback_target: Option<(String, String)>,
     rename_target: Option<String>,
     rename_request: Option<u64>,
@@ -750,6 +751,7 @@ impl Default for App {
             queued_edit: TextEdit::new(""),
             queued_edit_item: None,
             queued_request: None,
+            retry_request: None,
             feedback_target: None,
             rename_target: None,
             rename_request: None,
@@ -2240,6 +2242,24 @@ impl App {
         tx.scroll_to_bottom("transcript");
     }
 
+    /// Retry the latest failed generation by submitting an empty prompt.
+    pub fn retry_turn(&mut self, tx: &mut Tx) {
+        if !self.phase.is_ready() || self.bridge.is_none() {
+            self.notify("The runtime is not ready yet", tx);
+            return;
+        }
+        let session_id = self.session.id.clone();
+        if session_id.is_empty() {
+            return;
+        }
+        if let Some(bridge) = &self.bridge {
+            self.retry_request = Some(bridge.retry_session(&session_id));
+            self.session.status = RunStatus::Running;
+            self.awaiting_turn = true;
+        }
+        tx.scroll_to_bottom("transcript");
+    }
+
     /// Send an already-receipted prompt now.
     fn dispatch_prompt(
         &mut self,
@@ -3231,6 +3251,15 @@ impl App {
                             self.skills = Some(Vec::new());
                             self.notify(format!("Skills · {error}"), tx);
                         }
+                    }
+                    return true;
+                }
+                if Some(id) == self.retry_request {
+                    self.retry_request = None;
+                    if let Err(error) = result {
+                        self.session.status = RunStatus::Idle;
+                        self.awaiting_turn = false;
+                        self.notify(format!("Retry · {error}"), tx);
                     }
                     return true;
                 }

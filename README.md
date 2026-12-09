@@ -70,6 +70,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Uploaded file staged in the composer](docs/attachment-file.png) |
 
+| Failed turn retry |
+| --- |
+| ![Retry action on a failed turn](docs/retry.png) |
+
 ## What works
 
 - **Sessions from disk.** `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` is
@@ -82,6 +86,7 @@ This is a community client, not an official DeepSeek product. See
   Completed replies expose Copy and Helpful / Not helpful actions; ratings are stored in the
   shared session log through the message-feedback service, with a category and optional note
   in the feedback dialog. Queued prompts can be edited or removed before they start.
+  A failed turn exposes Retry, which submits the Host's empty continuation prompt.
 - **Approvals and questions.** `approval/request` renders one-operation Allow/Reject; the
   `ask_user_question` tool renders structured options. Unanswered dialogs fail closed.
 - **Model routes.** `deepseek-flash` and `deepseek-v4-pro` are offered; changing the route

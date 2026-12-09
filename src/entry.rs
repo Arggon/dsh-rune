@@ -346,6 +346,17 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             ];
             app.phase = RuntimePhase::Idle;
         }),
+        ("failed-turn", |app| {
+            app.session = fixtures::chat();
+            if let Some(turn) = app.session.turns.first_mut() {
+                turn.status = crate::model::TurnStatus::Error("connection reset".into());
+                turn.items.push(crate::model::Item::Notice {
+                    level: crate::model::NoticeLevel::Error,
+                    text: "The model request failed: connection reset".into(),
+                });
+            }
+            app.phase = RuntimePhase::Idle;
+        }),
         ("queued", |app| {
             app.session = fixtures::chat();
             app.session.queued = Some("Also update the changelog and docs.".into());

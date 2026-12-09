@@ -46,6 +46,27 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool) -> El {
     if turn.is_running() {
         items = items.child(working_row(t));
     }
+    if matches!(turn.status, TurnStatus::Error(_)) {
+        items = items.child(
+            row().w_full().child(
+                rune::el()
+                    .h(24.0)
+                    .px(8.0)
+                    .center()
+                    .radius(5.0)
+                    .border(1.0, t.hairline_weak)
+                    .fill(t.raised)
+                    .hover(t.hover)
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label("Retry failed generation")
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press_tx(|app: &mut App, tx: &mut rune::Tx| app.retry_turn(tx))
+                    .child(text("Retry").font(FONT_CAPTION).color(t.text_secondary)),
+            ),
+        );
+    }
     let spine = match &turn.status {
         TurnStatus::Running => t.accent.alpha(0.40),
         TurnStatus::Error(_) => t.danger.alpha(0.40),

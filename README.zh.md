@@ -67,6 +67,10 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 | --- |
 | ![输入区中暂存的已上传文件](docs/attachment-file.png) |
 
+| 失败轮次重试 |
+| --- |
+| ![失败轮次上的 Retry 操作](docs/retry.png) |
+
 ## 已实现
 
 - **磁盘上的会话。** 在后台线程解码
@@ -78,6 +82,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
   压缩、命令、子代理通知，以及轮次失败。已完成回复提供 Copy 与 Helpful / Not helpful
   操作；评分通过 message-feedback 服务写入共享会话日志，并可在反馈对话框中添加类别与备注。
   排队中的提示词可以在开始前编辑或移除。
+  失败的轮次会显示 Retry，提交 Host 的空续写提示词。
 - **审批与提问。** `approval/request` 显示一次性的 Allow/Reject；`ask_user_question` 工具显示
   结构化选项。未回答的对话框按失败关闭处理。
 - **模型路由。** 可选择 `deepseek-flash` 与 `deepseek-v4-pro`；切换路由会重启运行时，并在新
