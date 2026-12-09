@@ -26,6 +26,14 @@ pub fn scenes() -> &'static [Scene] {
             app.session = fixtures::streaming();
             app.phase = RuntimePhase::Idle;
         }),
+        ("presets", |app| {
+            app.session = Session::default();
+            app.session.workspace = app.config.workspace.display().to_string();
+            app.sdk_presets = Some(fixtures::sdk_presets());
+            app.staged_preset = Some("minimal".into());
+            app.overlay = Overlay::Preset;
+            app.phase = RuntimePhase::Idle;
+        }),
         ("review", |app| {
             app.session = fixtures::review();
             app.phase = RuntimePhase::Idle;

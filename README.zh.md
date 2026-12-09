@@ -35,6 +35,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | 实时流式输出 |
 | --- |
 | ![Working 行之前的临时 assistant 文本](docs/streaming.png) |
+| ![已暂存 Minimal 预设的 agent preset 选择器](docs/presets.png) |
 
 | 空状态 | 提问 | 窄窗口 |
 | --- | --- | --- |
@@ -216,7 +217,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
   Older/Newer/Live 可在保留的回滚缓冲中移动。General 可为新标签设置 shell 路径与保留行数。
 - **设置。** General、Models、Permissions、Config、Account 与 Runtime 页面覆盖外观
   （配色方案与四种强调色）、路径、当前路由、Config 中可实时切换的 product-analytics
-  `enabled` 偏好、来自 `presets/list` 的只读 agent preset 清单、权限状态、生成的配置表单、
+  `enabled` 偏好、来自 `presets/list` 的 agent preset 清单（含设为默认操作）、权限状态、生成的配置表单、
   账户状态与余额、浏览器登录、本地登出、可操作与忽略的账户通知、带掩码状态的已声明
   API Key 凭据，以及启动诊断。没有独立的 Plugins 或 Profile 设置页：插件管理与 Profile
   编辑位于 Extensions。
@@ -261,7 +262,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
 部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 
-对齐计数：72 Yes / 33 Partial / 15 No，共 120 行。
+对齐计数：73 Yes / 33 Partial / 14 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |
@@ -476,9 +477,10 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   侧撤销 token。回调服务器只绑定临时回环端口，并随 Rune 启动的运行时退出。
 - DeepSeek 账户登录会打开 Platform 浏览器流程，并通过同一个回环服务器返回；账户登出
   只删除本地授权并保留 API key。
-- preset 清单只用于展示：运行时为盘点启用 preset registry，但 SDK server 仍按已配置的
-  路由组合会话，而不是按选中的 preset。standard、PTC、minimal 与 Cordis 声明通过额外
-  patch 传入，registry 默认选择 standard。
+- preset 选择是显式-only：composer 的 preset 芯片为下一个提示词在空白会话上暂存预设，以
+  `agentPreset` 发送并记录到会话头部或 `agent-preset/selected` 事件中；恢复时挂载已记录的预设，
+  Settings > Models 可持久化新的默认预设。未命名的新会话保留主机平面组合，不挂载 registry 默认。
+  standard、PTC、minimal 与 Cordis 声明通过额外 patch 传入。
 - 不支持文件拖放。图片与文件通过路径附加：图片内联到下一条提示词，文件上传到 Host 并生成
   持久化文件块。内嵌浏览器面板需要配置其 Chromium 引擎 sidecar，见
   [browser-engine.md](docs/browser-engine.md)。工作区编辑器、PTY 与文件预览以文本为主，PDF 与

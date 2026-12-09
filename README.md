@@ -39,6 +39,7 @@ This is a community client, not an official DeepSeek product. See
 | Live streaming |
 | --- |
 | ![Provisional assistant text before the Working row](docs/streaming.png) |
+| ![Agent preset picker with the staged Minimal preset](docs/presets.png) |
 
 | Empty | Question | Narrow |
 | --- | --- | --- |
@@ -242,7 +243,7 @@ This is a community client, not an official DeepSeek product. See
   Older/Newer/Live move through the retained scrollback. General sets the shell path and
   retained line count for new tabs.
 - **Settings.** General, Models, Permissions, Config, Account, and Runtime pages cover
-  appearance, paths, the active route, the read-only agent preset roster from `presets/list`,
+  appearance, paths, the active route, the agent preset roster from `presets/list` with a Make default action,
   policy state, generated configuration forms, account status and balances, browser sign-in,
   local sign-out, account notifications with actions and dismiss, declared API-key credentials
   with masked presence, and launch diagnostics. There are no separate Plugins or Profile
@@ -297,7 +298,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 72 Yes / 33 Partial / 15 No across 120 rows.
+Parity counts: 73 Yes / 33 Partial / 14 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
@@ -534,10 +535,12 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   ephemeral loopback port and exists only while the Rune-owned runtime runs.
 - DeepSeek account sign-in opens the Platform browser flow and returns through the same
   loopback server; account sign-out removes only the local grant and keeps API keys.
-- The preset roster is informational: the runtime enables the preset registry for inventory,
-  but the SDK server still composes each session from its configured route rather than a
-  selected preset. The shipped standard, PTC, minimal, and Cordis declarations ride as extra
-  patches, with standard as the registry default.
+- Preset selection is explicit-only: the composer preset chip stages a preset for the next
+  prompt on a blank session, sent as `agentPreset` and recorded in the session header or an
+  `agent-preset/selected` event; resume mounts the recorded preset, and Settings > Models
+  persists a new default. Unnamed new sessions keep the host-plane composition and do not
+  mount the registry default. The shipped standard, PTC, minimal, and Cordis declarations
+  ride as extra patches.
 - File drag and drop is not supported. Images and files attach from a path: images inline
   into the next prompt and files upload to the Host for a durable file block. The embedded
   browser pane needs its Chromium engine sidecar configured; see
