@@ -617,6 +617,7 @@ fn terminal(app: &App, t: &Theme) -> El {
     } else {
         app.session.workspace.clone()
     };
+    let copy_text = screen.lines.join("\n");
     col()
         .w_full()
         .h_full()
@@ -636,6 +637,41 @@ fn terminal(app: &App, t: &Theme) -> El {
                         .single_line()
                         .truncate()
                         .grow(1.0),
+                )
+                .child(
+                    rune::el()
+                        .h(20.0)
+                        .px(5.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label("Copy terminal screen")
+                        .on_press_tx(move |app: &mut App, tx: &mut rune::Tx| {
+                            tx.copy(copy_text.clone());
+                            app.notify("Copied terminal screen", tx);
+                        })
+                        .child(text("Copy").font(FONT_CAPTION).color(t.text_faint)),
+                )
+                .child(
+                    rune::el()
+                        .h(20.0)
+                        .px(5.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label("Paste into terminal")
+                        .on_press_tx(|_app: &mut App, tx: &mut rune::Tx| {
+                            tx.read_clipboard(|app: &mut App, content: &rune::ClipboardContent, _tx: &mut rune::Tx| {
+                                if let Some(terminal) = app.active_terminal() {
+                                    let _ = terminal.write(content.text().as_bytes());
+                                }
+                            });
+                        })
+                        .child(text("Paste").font(FONT_CAPTION).color(t.text_faint)),
                 )
                 .child(
                     text("PTY 48×28")
