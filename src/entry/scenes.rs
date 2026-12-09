@@ -66,7 +66,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.view = View::Automation;
             app.phase = RuntimePhase::Idle;
         }),
-        ("plugins", |app| {
+        ("extensions-installed", |app| {
             app.profile = Some(fixtures::panel_profile());
             app.connectors = fixtures::panel_connectors();
             app.sdk_plugins = Some(fixtures::sdk_plugins());
@@ -87,6 +87,13 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
                 error: None,
             });
             app.overlay = Overlay::ConnectorAuth;
+            app.open_extensions(crate::app::ExtensionsTab::Connectors);
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("extensions-connectors", |app| {
+            app.session = fixtures::chat();
+            app.connectors = fixtures::panel_connectors();
+            app.sdk_connectors = Some(fixtures::sdk_connectors());
             app.open_extensions(crate::app::ExtensionsTab::Connectors);
             app.phase = RuntimePhase::Idle;
         }),
@@ -217,7 +224,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             ];
             app.phase = RuntimePhase::Idle;
         }),
-        ("discover", |app| {
+        ("extensions-discover", |app| {
             app.session = fixtures::chat();
             app.open_extensions(crate::app::ExtensionsTab::Discover);
             app.market_indexes = Some(fixtures::market_indexes());
@@ -225,7 +232,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.market_selected = Some("https://example.com/index.json".into());
             app.phase = RuntimePhase::Idle;
         }),
-        ("discover-detail", |app| {
+        ("extensions-discover-detail", |app| {
             app.session = fixtures::chat();
             app.open_extensions(crate::app::ExtensionsTab::Discover);
             app.market_indexes = Some(fixtures::market_indexes());
@@ -341,7 +348,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.queued_id = Some("queued-fixture".into());
             app.phase = RuntimePhase::Idle;
         }),
-        ("skills", |app| {
+        ("extensions-skills", |app| {
             app.session = fixtures::chat();
             app.open_extensions(crate::app::ExtensionsTab::Skills);
             app.skills = Some(vec![
@@ -429,7 +436,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;
         }),
-        ("settings-profile", |app| {
+        ("extensions-profile", |app| {
             app.session = fixtures::chat();
             app.profile = Some(fixtures::panel_profile());
             app.connectors = fixtures::panel_connectors();
@@ -457,14 +464,19 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             };
             app.phase = RuntimePhase::Idle;
         }),
-        ("trajectory", |app| {
+        ("activity", |app| {
             app.session = fixtures::trajectory_session();
             app.session_tab = crate::app::SessionTab::Activity;
+            app.set_activity_drill_down(crate::app::ActivityDrillDown::Overview);
             app.phase = RuntimePhase::Idle;
         }),
-        ("statistics", |app| {
+        ("activity-drilldown", |app| {
             app.session = fixtures::trajectory_session();
-            app.session_tab = crate::app::SessionTab::Activity;
+            app.log_filter = rune::TextEdit::new("tool");
+            app.set_activity_drill_down(crate::app::ActivityDrillDown::Step {
+                turn: 1,
+                step: 1,
+            });
             app.phase = RuntimePhase::Idle;
         }),
         ("inspector", |app| {
@@ -508,7 +520,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut App))] {
             app.files = fixtures::panel_files();
             app.phase = RuntimePhase::Idle;
         }),
-        ("actions", |app| {
+        ("attach-chooser", |app| {
             app.session = fixtures::chat();
             app.overlay = Overlay::AttachChooser;
             app.phase = RuntimePhase::Idle;
