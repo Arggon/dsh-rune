@@ -330,6 +330,7 @@ impl App {
             self.files.clear();
             self.file_preview = None;
             self.selected_file = None;
+            self.file_tree_expanded.clear();
             self.terminals.clear();
             self.terminal_active = 0;
             self.terminal_screen = None;

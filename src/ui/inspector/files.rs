@@ -19,7 +19,10 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
             },
         ));
     } else {
-        for (index, file) in app.files.iter().enumerate() {
+        let visible = crate::workspace_files::visible_entries(&app.files, &app.file_tree_expanded);
+        for (index, visible) in visible.iter().enumerate() {
+            let file = visible.entry;
+            let expanded = visible.expanded;
             let selected = app.selected_file.as_deref() == Some(file.relative.as_str());
             let relative = file.relative.clone();
             let name = file.name.clone();
@@ -40,6 +43,11 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                     rune::Color::TRANSPARENT
                 })
                 .hover(t.hover)
+                .child(if dir {
+                    rune::icon(if expanded { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(t.text_faint)
+                } else {
+                    el().w(12.0).h(12.0)
+                })
                 .child(
                     rune::icon(
                         if dir { &icons::FOLDER } else { &icons::FILE_DOCUMENT },
@@ -72,19 +80,31 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
             // Every visible row is a focus-group item: arrows land on
             // folders too, and focus-follows presses the landed row, so a
             // folder press selects it (clearing any preview) and a file
-            // press loads its preview.
+            // press loads its preview. A pointer press is the exception:
+            // press_point is Some only for pointer activation, so a click
+            // toggles a folder while keyboard activation only selects it.
             row_el = row_el
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label(if dir {
-                    crate::t!("inspector.files.folder_label", path = relative.clone())
+                    if expanded {
+                        crate::t!("inspector.files.folder_expanded_label", path = relative.clone())
+                    } else {
+                        crate::t!("inspector.files.folder_collapsed_label", path = relative.clone())
+                    }
                 } else {
                     crate::t!("inspector.files.preview_label", path = relative)
                 })
                 .focusable(true)
                 .focus_selected(selected)
                 .press_on_return()
-                .on_press(move |app: &mut App| app.open_file(&relative));
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    if dir && tx.press_point().is_some() {
+                        app.toggle_file_folder(&relative);
+                    } else {
+                        app.open_file(&relative);
+                    }
+                });
             tree = tree.child(row_el);
         }
     }

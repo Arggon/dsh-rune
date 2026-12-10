@@ -64,6 +64,7 @@ impl App {
         self.files.clear();
         self.file_preview = None;
         self.selected_file = None;
+        self.file_tree_expanded.clear();
         if self.inspector_open {
             self.refresh_inspector();
         }
@@ -461,6 +462,21 @@ impl App {
         }
         self.review_tab = ReviewTab::Changes;
         self.view = View::Review;
+    }
+
+    /// Toggle one inspector folder between expanded and collapsed.
+    ///
+    /// Selection lands on the folder either way, so collapsing a folder
+    /// that contains the selected file moves selection to the folder row
+    /// and clears any preview through open_file.
+    pub fn toggle_file_folder(&mut self, relative: &str) {
+        if !self.files.iter().any(|file| file.dir && file.relative == relative) {
+            return;
+        }
+        if !self.file_tree_expanded.remove(relative) {
+            self.file_tree_expanded.insert(relative.to_string());
+        }
+        self.open_file(relative);
     }
 
     /// Select one workspace tree row and load its preview.

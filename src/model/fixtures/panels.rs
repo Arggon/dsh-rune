@@ -167,6 +167,15 @@ pub fn panel_files() -> Vec<crate::workspace_files::FileEntry> {
         .collect()
 }
 
+/// Expanded folders for scenes that show the full panel_files tree.
+pub fn panel_expanded_folders() -> std::collections::BTreeSet<String> {
+    panel_files()
+        .into_iter()
+        .filter(|entry| entry.dir)
+        .map(|entry| entry.relative)
+        .collect()
+}
+
 /// Sample preview for the inspector scene.
 pub fn panel_preview() -> crate::workspace_files::Preview {
     crate::workspace_files::Preview {

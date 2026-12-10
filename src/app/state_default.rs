@@ -146,6 +146,7 @@ impl Default for App {
             inspector_open: false,
             inspector_tab: InspectorTab::Files,
             files: Vec::new(),
+            file_tree_expanded: BTreeSet::new(),
             environment: crate::workspace_files::Environment::default(),
             file_preview: None,
             browser: None,

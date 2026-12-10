@@ -157,6 +157,10 @@ enum TreeStep {
     PageUp,
     /// Ten visible rows down.
     PageDown,
+    /// Expand a collapsed folder, or descend from an expanded one.
+    Right,
+    /// Collapse an expanded folder, or ascend to the parent folder.
+    Left,
 }
 
 /// Rows per PageUp/PageDown step: the tree viewport is 240pt of 22pt rows.
@@ -180,26 +184,31 @@ fn tree_step(event: &rune::KeyEvent) -> Option<TreeStep> {
         rune::Key::End => Some(TreeStep::End),
         rune::Key::PageDown => Some(TreeStep::PageDown),
         rune::Key::PageUp => Some(TreeStep::PageUp),
+        rune::Key::Right => Some(TreeStep::Right),
+        rune::Key::Left => Some(TreeStep::Left),
         _ => None,
     }
 }
 
-/// Target row index for one step over the visible flattened tree rows.
+/// Target row index for one vertical step over the visible tree rows.
 ///
-/// Rows are app.files in display order (folders already expanded over their
-/// children). One Down/Up moves exactly one visible row and clamps at both
-/// ends. With no selection, Down enters at the first row, Up and PageDown at
-/// the last, PageUp at the first, mirroring the focus group entry points.
+/// Visible rows are the flattened tree (see visible_entries) in display
+/// order, so hidden children of collapsed folders are skipped. One
+/// Down/Up moves exactly one visible row and clamps at both ends. With
+/// no selection, Down enters at the first row, Up and PageDown at the
+/// last, PageUp at the first, mirroring the focus group entry points.
+/// Left and Right are horizontal steps handled by the caller; their
+/// target here is the current row.
 fn tree_nav_target(
-    files: &[crate::workspace_files::FileEntry],
+    visible: &[&str],
     selected: Option<&str>,
     step: TreeStep,
 ) -> Option<usize> {
-    if files.is_empty() {
+    if visible.is_empty() {
         return None;
     }
-    let last = files.len() - 1;
-    let current = selected.and_then(|relative| files.iter().position(|file| file.relative == relative));
+    let last = visible.len() - 1;
+    let current = selected.and_then(|relative| visible.iter().position(|row| *row == relative));
     match step {
         TreeStep::Home => Some(0),
         TreeStep::End => Some(last),
@@ -207,7 +216,79 @@ fn tree_nav_target(
         TreeStep::Up => Some(current.map_or(last, |index| index.saturating_sub(1))),
         TreeStep::PageDown => Some(current.map_or(last, |index| (index + TREE_PAGE_ROWS).min(last))),
         TreeStep::PageUp => Some(current.map_or(0, |index| index.saturating_sub(TREE_PAGE_ROWS))),
+        TreeStep::Left | TreeStep::Right => Some(current.unwrap_or(0)),
     }
+}
+
+/// Parent folder relative path, or None at the root level.
+fn parent_relative(relative: &str) -> Option<&str> {
+    relative.rsplit_once('/').map(|(parent, _)| parent)
+}
+
+/// Left/Right for the inspector Files tree over the visible rows.
+///
+/// Right expands a collapsed folder or, on an expanded folder, moves to
+/// its first visible child. Left collapses an expanded folder or, on a
+/// file or collapsed folder, moves to the parent folder row. Root rows
+/// and files under Right stay put. The key is consumed whenever a
+/// visible row is selected, mirroring the clamped vertical steps.
+fn inspector_tree_horizontal(app: &mut App, tx: &mut rune::Tx, right: bool) -> bool {
+    enum HorizontalPlan {
+        Toggle { relative: String, index: usize },
+        Move { relative: String, index: usize },
+        Stay,
+    }
+    let Some(selected) = app.selected_file.clone() else {
+        return false;
+    };
+    // Plan against the borrowed visible rows first; the owned plan is
+    // applied after that borrow ends.
+    let plan = {
+        let visible = crate::workspace_files::visible_entries(&app.files, &app.file_tree_expanded);
+        let Some(index) = visible.iter().position(|row| row.entry.relative == selected) else {
+            return false;
+        };
+        let current = visible[index].entry.clone();
+        let expanded = visible[index].expanded;
+        if right {
+            if current.dir && expanded {
+                match visible.get(index + 1) {
+                    Some(child) if parent_relative(&child.entry.relative) == Some(current.relative.as_str()) => HorizontalPlan::Move {
+                        relative: child.entry.relative.clone(),
+                        index: index + 1,
+                    },
+                    _ => HorizontalPlan::Stay,
+                }
+            } else if current.dir {
+                HorizontalPlan::Toggle { relative: current.relative, index }
+            } else {
+                HorizontalPlan::Stay
+            }
+        } else if current.dir && expanded {
+            HorizontalPlan::Toggle { relative: current.relative, index }
+        } else {
+            match parent_relative(&selected).and_then(|parent| visible.iter().position(|row| row.entry.relative == parent)) {
+                Some(parent_index) => HorizontalPlan::Move {
+                    relative: visible[parent_index].entry.relative.clone(),
+                    index: parent_index,
+                },
+                None => HorizontalPlan::Stay,
+            }
+        }
+    };
+    match plan {
+        HorizontalPlan::Toggle { relative, index } => {
+            app.toggle_file_folder(&relative);
+            tx.focus(format!("file-{index}"), true);
+        }
+        HorizontalPlan::Move { relative, index } => {
+            app.open_file(&relative);
+            tx.focus(format!("file-{index}"), true);
+        }
+        HorizontalPlan::Stay => {}
+    }
+    tx.instant();
+    true
 }
 
 /// Arrow/Home/End/Page navigation for the inspector Files tree.
@@ -219,7 +300,9 @@ fn tree_nav_target(
 /// tree role is not paged by the focus group). Either way a discrete press
 /// selects exactly one visible row (clamped), loads its preview through the
 /// same path as a click, returns focus to the selected row, and repaints
-/// instantly. A focused text field keeps its arrows for the caret.
+/// instantly. Left and Right expand, collapse, descend, and ascend over
+/// the same visible rows. A focused text field keeps its arrows for the
+/// caret.
 fn inspector_tree_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
     if !app.inspector_open
         || !matches!(app.inspector_tab, InspectorTab::Files)
@@ -235,15 +318,26 @@ fn inspector_tree_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) 
     if matches!(tx.focused(), Some(key) if TREE_CARAT_KEYS.contains(&key)) {
         return false;
     }
-    let selected = app.selected_file.as_deref().map(str::to_string);
-    let Some(target) = tree_nav_target(&app.files, selected.as_deref(), step) else {
+    let visible = crate::workspace_files::visible_entries(&app.files, &app.file_tree_expanded);
+    if visible.is_empty() {
         return false;
-    };
-    let relative = app.files[target].relative.clone();
-    app.open_file(&relative);
-    tx.focus(format!("file-{target}"), true);
-    tx.instant();
-    true
+    }
+    match step {
+        TreeStep::Left => inspector_tree_horizontal(app, tx, false),
+        TreeStep::Right => inspector_tree_horizontal(app, tx, true),
+        _ => {
+            let relatives: Vec<&str> = visible.iter().map(|row| row.entry.relative.as_str()).collect();
+            let selected = app.selected_file.as_deref().map(str::to_string);
+            let Some(target) = tree_nav_target(&relatives, selected.as_deref(), step) else {
+                return false;
+            };
+            let relative = visible[target].entry.relative.clone();
+            app.open_file(&relative);
+            tx.focus(format!("file-{target}"), true);
+            tx.instant();
+            true
+        }
+    }
 }
 
 #[cfg(test)]
@@ -277,7 +371,16 @@ mod tests {
         app.inspector_open = true;
         app.inspector_tab = InspectorTab::Files;
         app.files = tree_files();
+        // Seed both folders expanded so the visible rows are tree_files
+        // in full, as the pre-collapse tests assumed.
+        app.file_tree_expanded = ["docs", "src"].into_iter().map(str::to_string).collect();
         app.selected_file = selected.map(str::to_string);
+        app
+    }
+
+    fn collapsed_tree_app(selected: Option<&str>) -> App {
+        let mut app = tree_app(selected);
+        app.file_tree_expanded.clear();
         app
     }
 
@@ -291,7 +394,10 @@ mod tests {
     #[test]
     fn tree_step_moves_one_visible_row_and_clamps() {
         let files = tree_files();
-        let target = |selected: Option<&str>, step: TreeStep| tree_nav_target(&files, selected, step);
+        let expanded: std::collections::BTreeSet<String> = ["docs", "src"].into_iter().map(str::to_string).collect();
+        let visible = crate::workspace_files::visible_entries(&files, &expanded);
+        let relatives: Vec<&str> = visible.iter().map(|row| row.entry.relative.as_str()).collect();
+        let target = |selected: Option<&str>, step: TreeStep| tree_nav_target(&relatives, selected, step);
         // One press = exactly one visible row, folders included.
         assert_eq!(target(Some("docs"), TreeStep::Down), Some(1));
         assert_eq!(target(Some("docs/a.txt"), TreeStep::Down), Some(2));
@@ -415,6 +521,140 @@ mod tests {
     }
 
     #[test]
+    fn up_down_skip_hidden_children() {
+        let mut app = collapsed_tree_app(Some("docs"));
+        let (handled, _tx) = plain(&mut app, rune::Key::Down);
+        assert!(handled);
+        assert_eq!(app.selected_file.as_deref(), Some("root.txt"), "hidden docs children are skipped");
+        let (handled, _tx) = plain(&mut app, rune::Key::Down);
+        assert!(handled);
+        assert_eq!(app.selected_file.as_deref(), Some("src"));
+        let (handled, _tx) = plain(&mut app, rune::Key::Up);
+        assert!(handled);
+        assert_eq!(app.selected_file.as_deref(), Some("root.txt"));
+        let (handled, _tx) = plain(&mut app, rune::Key::Up);
+        assert!(handled);
+        assert_eq!(app.selected_file.as_deref(), Some("docs"));
+        assert!(app.file_tree_expanded.is_empty());
+    }
+
+    #[test]
+    fn right_on_collapsed_folder_expands_and_keeps_selection() {
+        let mut app = collapsed_tree_app(Some("docs"));
+        let (handled, _tx) = plain(&mut app, rune::Key::Right);
+        assert!(handled);
+        assert!(app.file_tree_expanded.contains("docs"));
+        assert_eq!(app.selected_file.as_deref(), Some("docs"));
+        // The revealed child sits directly beneath the folder.
+        let (handled, _tx) = plain(&mut app, rune::Key::Down);
+        assert!(handled);
+        assert_eq!(app.selected_file.as_deref(), Some("docs/a.txt"));
+    }
+
+    #[test]
+    fn right_on_expanded_folder_descends_to_first_child() {
+        let mut app = tree_app(Some("docs"));
+        let (handled, _tx) = plain(&mut app, rune::Key::Right);
+        assert!(handled);
+        assert_eq!(app.selected_file.as_deref(), Some("docs/a.txt"));
+        assert!(app.file_tree_expanded.contains("docs"), "descending does not collapse");
+    }
+
+    #[test]
+    fn left_on_expanded_folder_collapses_and_keeps_selection() {
+        let mut app = tree_app(Some("docs"));
+        let (handled, _tx) = plain(&mut app, rune::Key::Left);
+        assert!(handled);
+        assert!(!app.file_tree_expanded.contains("docs"));
+        assert_eq!(app.selected_file.as_deref(), Some("docs"));
+        let (handled, _tx) = plain(&mut app, rune::Key::Down);
+        assert!(handled);
+        assert_eq!(app.selected_file.as_deref(), Some("root.txt"), "collapsed children are hidden");
+    }
+
+    #[test]
+    fn left_on_file_ascends_to_parent_folder() {
+        let mut app = tree_app(Some("docs/a.txt"));
+        let (handled, _tx) = plain(&mut app, rune::Key::Left);
+        assert!(handled);
+        assert_eq!(app.selected_file.as_deref(), Some("docs"));
+        assert!(app.file_tree_expanded.contains("docs"), "ascending does not collapse the parent");
+    }
+
+    #[test]
+    fn left_on_collapsed_folder_ascends_to_parent_folder() {
+        let mut app = collapsed_tree_app(Some("docs/sub"));
+        app.files = vec![
+            entry("docs", "docs", true, 0),
+            entry("sub", "docs/sub", true, 1),
+            entry("deep.txt", "docs/sub/deep.txt", false, 2),
+            entry("a.txt", "docs/a.txt", false, 1),
+        ];
+        app.file_tree_expanded = ["docs"].into_iter().map(str::to_string).collect();
+        let (handled, _tx) = plain(&mut app, rune::Key::Left);
+        assert!(handled);
+        assert_eq!(app.selected_file.as_deref(), Some("docs"));
+        assert_eq!(app.file_tree_expanded, ["docs"].into_iter().map(str::to_string).collect::<std::collections::BTreeSet<String>>());
+    }
+
+    #[test]
+    fn collapsing_ancestor_of_selected_file_moves_selection_to_folder() {
+        let mut app = tree_app(Some("docs/a.txt"));
+        app.file_preview = Some(crate::app::FilePreview {
+            relative: "docs/a.txt".to_string(),
+            text: "a".to_string(),
+            truncated: false,
+        });
+        app.toggle_file_folder("docs");
+        assert!(!app.file_tree_expanded.contains("docs"));
+        assert_eq!(app.selected_file.as_deref(), Some("docs"));
+        assert!(app.file_preview.is_none(), "the folder row carries no preview");
+    }
+
+    #[test]
+    fn clicking_folder_toggles_expansion_and_selects_it() {
+        let mut rt = runtime_with(collapsed_tree_app(None));
+        rt.try_click("file-0").expect("docs folder row present");
+        rt.frame(0.1);
+        assert!(rt.state.file_tree_expanded.contains("docs"), "first click expands");
+        assert_eq!(rt.state.selected_file.as_deref(), Some("docs"));
+        rt.try_click("file-0").expect("docs folder row still first");
+        rt.frame(0.1);
+        assert!(!rt.state.file_tree_expanded.contains("docs"), "second click collapses");
+        assert_eq!(rt.state.selected_file.as_deref(), Some("docs"));
+    }
+
+    #[test]
+    fn left_right_arrows_expand_descend_ascend_and_collapse_from_a_clicked_row() {
+        let mut rt = runtime_with(collapsed_tree_app(Some("root.txt")));
+        // Visible rows collapsed: docs file-0, root.txt file-1, src file-2.
+        rt.try_click("file-1").expect("root.txt row present");
+        rt.frame(0.1);
+        assert_eq!(rt.state.selected_file.as_deref(), Some("root.txt"));
+        // Arrow-landing on the folder sole selects it; expansion is
+        // unchanged until Right.
+        press_key(&mut rt, rune::Key::Up);
+        assert_eq!(rt.state.selected_file.as_deref(), Some("docs"));
+        assert!(rt.state.file_tree_expanded.is_empty(), "arrow landing must not toggle");
+        press_key(&mut rt, rune::Key::Right);
+        assert!(rt.state.file_tree_expanded.contains("docs"));
+        assert_eq!(rt.state.selected_file.as_deref(), Some("docs"));
+        assert_eq!(rt.presented_focus_key(), Some("file-0"));
+        press_key(&mut rt, rune::Key::Right);
+        assert_eq!(rt.state.selected_file.as_deref(), Some("docs/a.txt"));
+        assert_eq!(rt.presented_focus_key(), Some("file-1"));
+        press_key(&mut rt, rune::Key::Left);
+        assert_eq!(rt.state.selected_file.as_deref(), Some("docs"));
+        assert_eq!(rt.presented_focus_key(), Some("file-0"));
+        assert!(rt.state.file_tree_expanded.contains("docs"));
+        press_key(&mut rt, rune::Key::Left);
+        assert!(!rt.state.file_tree_expanded.contains("docs"));
+        assert_eq!(rt.state.selected_file.as_deref(), Some("docs"));
+        press_key(&mut rt, rune::Key::Down);
+        assert_eq!(rt.state.selected_file.as_deref(), Some("root.txt"), "collapsed children stay hidden");
+    }
+
+    #[test]
     fn composer_arrows_keep_the_caret_and_do_not_move_the_tree() {
         let mut app = tree_app(Some("docs/a.txt"));
         app.draft = rune::TextEdit::new("one\ntwo");
@@ -424,6 +664,12 @@ mod tests {
         assert_eq!(rt.presented_focus_key(), Some("composer"));
         press_key(&mut rt, rune::Key::Down);
         assert_eq!(rt.state.selected_file.as_deref(), Some("docs/a.txt"), "the caret owns arrows in a text field");
+        press_key(&mut rt, rune::Key::Right);
+        assert_eq!(rt.state.selected_file.as_deref(), Some("docs/a.txt"), "the caret owns Left/Right in a text field");
+        assert_eq!(rt.presented_focus_key(), Some("composer"));
+        press_key(&mut rt, rune::Key::Left);
+        assert_eq!(rt.state.selected_file.as_deref(), Some("docs/a.txt"));
+        assert_eq!(rt.presented_focus_key(), Some("composer"));
         assert_eq!(rt.presented_focus_key(), Some("composer"));
         assert_eq!(rt.state.draft.text, "one\ntwo");
     }

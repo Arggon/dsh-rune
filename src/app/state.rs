@@ -238,6 +238,9 @@ pub struct App {
     pub inspector_tab: InspectorTab,
     /// Workspace tree for the inspector.
     pub files: Vec<crate::workspace_files::FileEntry>,
+    /// Expanded folder relative paths in the inspector tree; empty means
+    /// every folder is collapsed. In-memory only.
+    pub file_tree_expanded: BTreeSet<String>,
     /// Git environment for the inspector.
     pub environment: crate::workspace_files::Environment,
     /// Loaded preview, when a file is selected.

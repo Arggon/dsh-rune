@@ -49,6 +49,7 @@ fn worst_case_composer(app: &mut App, inspector: bool) {
     if inspector {
         app.inspector_open = true;
         app.files = fixtures::panel_files();
+        app.file_tree_expanded = fixtures::panel_expanded_folders();
         app.environment = fixtures::panel_environment();
     }
     app.phase = RuntimePhase::Idle;
@@ -113,6 +114,7 @@ fn inspector_files_tree_scene(app: &mut App) {
         entry("Cargo.toml", "apps/rune/Cargo.toml", false, 2),
         entry("README.md", "apps/rune/README.md", false, 2),
     ];
+    app.file_tree_expanded = ["apps", "apps/rune", "apps/rune/docs", "apps/rune/src", "apps/rune/src/ui"].into_iter().map(str::to_string).collect();
     app.selected_file = Some("apps/rune/src/ui/timeline.rs".into());
     let preview = fixtures::panel_preview();
     app.file_preview = Some(crate::app::FilePreview {
@@ -121,6 +123,42 @@ fn inspector_files_tree_scene(app: &mut App) {
         truncated: preview.truncated,
     });
     app.phase = RuntimePhase::Idle;
+}
+
+/// Inspector Files tree over a root-level mix, for the collapsed and
+/// one-folder-expanded states. The expanded set is seeded explicitly.
+fn inspector_files_tree_roots_scene(app: &mut App, expanded: &[&str]) {
+    app.session = fixtures::chat();
+    app.inspector_open = true;
+    app.inspector_tab = crate::app::InspectorTab::Files;
+    app.environment = fixtures::panel_environment();
+    let entry = |name: &str, relative: &str, dir: bool, depth: usize| crate::workspace_files::FileEntry {
+        name: name.into(),
+        relative: relative.into(),
+        dir,
+        depth,
+        bytes: 0,
+    };
+    app.files = vec![
+        entry("apps", "apps", true, 0),
+        entry("rune", "apps/rune", true, 1),
+        entry("main.rs", "apps/rune/main.rs", false, 2),
+        entry("docs", "docs", true, 0),
+        entry("guide.md", "docs/guide.md", false, 1),
+        entry("src", "src", true, 0),
+        entry("main.rs", "src/main.rs", false, 1),
+        entry("README.md", "README.md", false, 0),
+    ];
+    app.file_tree_expanded = expanded.iter().map(|path| path.to_string()).collect();
+    app.phase = RuntimePhase::Idle;
+}
+
+fn inspector_files_tree_collapsed_scene(app: &mut App) {
+    inspector_files_tree_roots_scene(app, &[]);
+}
+
+fn inspector_files_tree_expanded_scene(app: &mut App) {
+    inspector_files_tree_roots_scene(app, &["apps"]);
 }
 
 /// Inspector narrowed to about 180pt with a preview whose long tokens have
@@ -132,6 +170,7 @@ fn inspector_preview_narrow_scene(app: &mut App) {
     app.inspector_width = 180.0;
     app.environment = fixtures::panel_environment();
     app.files = fixtures::panel_files();
+    app.file_tree_expanded = fixtures::panel_expanded_folders();
     app.selected_file = Some("AGENTS.md".into());
     app.file_preview = Some(crate::app::FilePreview {
         relative: "AGENTS.md".into(),
@@ -540,5 +579,7 @@ pub static EXTRA_SCENES: &[Scene] = &[
             extensions_search_scene(app, "does-not-exist");
         }),
         ("inspector-files-tree", inspector_files_tree_scene),
+        ("inspector-files-tree-collapsed", inspector_files_tree_collapsed_scene),
+        ("inspector-files-tree-expanded", inspector_files_tree_expanded_scene),
         ("inspector-preview-narrow", inspector_preview_narrow_scene),
 ];

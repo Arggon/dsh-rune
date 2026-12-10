@@ -230,7 +230,7 @@ mod tree;
 
 pub use self::environment::read_environment;
 pub use self::preview::{read_image, read_preview, write_file};
-pub use self::tree::scan;
+pub use self::tree::{scan, visible_entries};
 
 #[cfg(test)]
 mod tests {
@@ -373,6 +373,59 @@ mod tests {
         );
         let depths: Vec<usize> = entries.iter().map(|entry| entry.depth).collect();
         assert_eq!(depths, vec![0, 1, 2, 1, 0, 0]);
+    }
+
+    fn flatten_fixture() -> Vec<FileEntry> {
+        let entry = |name: &str, relative: &str, dir: bool, depth: usize| FileEntry {
+            name: name.to_string(),
+            relative: relative.to_string(),
+            dir,
+            depth,
+            bytes: 0,
+        };
+        vec![
+            entry("b-dir", "b-dir", true, 0),
+            entry("sub", "b-dir/sub", true, 1),
+            entry("deep.txt", "b-dir/sub/deep.txt", false, 2),
+            entry("a.txt", "b-dir/a.txt", false, 1),
+            entry("c-dir", "c-dir", true, 0),
+            entry("a-file.txt", "a-file.txt", false, 0),
+        ]
+    }
+
+    fn visible_relatives<'a>(entries: &'a [FileEntry], expanded: &std::collections::BTreeSet<String>) -> Vec<&'a str> {
+        visible_entries(entries, expanded).iter().map(|row| row.entry.relative.as_str()).collect()
+    }
+
+    #[test]
+    fn flatten_default_collapsed_shows_only_root_rows() {
+        let entries = flatten_fixture();
+        let visible = visible_entries(&entries, &std::collections::BTreeSet::new());
+        let relatives: Vec<&str> = visible.iter().map(|row| row.entry.relative.as_str()).collect();
+        assert_eq!(relatives, vec!["b-dir", "c-dir", "a-file.txt"]);
+        assert!(visible.iter().all(|row| !row.expanded));
+    }
+
+    #[test]
+    fn flatten_expand_reveals_children_directly_beneath_folder() {
+        let entries = flatten_fixture();
+        let expanded: std::collections::BTreeSet<String> = ["b-dir"].into_iter().map(str::to_string).collect();
+        let visible = visible_entries(&entries, &expanded);
+        let relatives: Vec<&str> = visible.iter().map(|row| row.entry.relative.as_str()).collect();
+        // sub is revealed beneath b-dir; deep.txt stays hidden under sub.
+        assert_eq!(relatives, vec!["b-dir", "b-dir/sub", "b-dir/a.txt", "c-dir", "a-file.txt"]);
+        assert!(visible[0].expanded);
+        assert!(!visible[1].expanded);
+        assert_eq!(visible[1].entry.depth, 1);
+    }
+
+    #[test]
+    fn flatten_collapse_hides_children() {
+        let entries = flatten_fixture();
+        let mut expanded: std::collections::BTreeSet<String> = ["b-dir", "b-dir/sub"].into_iter().map(str::to_string).collect();
+        assert_eq!(visible_relatives(&entries, &expanded).len(), entries.len());
+        expanded.remove("b-dir");
+        assert_eq!(visible_relatives(&entries, &expanded), vec!["b-dir", "c-dir", "a-file.txt"]);
     }
 
     #[test]

@@ -61,7 +61,7 @@ pub fn scenes() -> &'static [Scene] {
         ("document-preview", |app| {
             app.session = fixtures::chat();
             app.inspector_open = true;
-            app.files = fixtures::panel_files();
+            app.files = fixtures::panel_files(); app.file_tree_expanded = fixtures::panel_expanded_folders();
             app.file_preview = Some(crate::app::FilePreview { relative: "docs/report.pdf".into(), text: "Quarterly report\nRevenue grew 12 percent.\n".into(), truncated: false });
             app.phase = RuntimePhase::Idle;
         }),
@@ -671,7 +671,7 @@ pub fn scenes() -> &'static [Scene] {
         ("inspector-overlay", |app| {
             app.session = fixtures::trajectory_session();
             app.inspector_open = true;
-            app.files = fixtures::panel_files();
+            app.files = fixtures::panel_files(); app.file_tree_expanded = fixtures::panel_expanded_folders();
             app.environment = fixtures::panel_environment();
             app.selected_file = Some("apps/rune/src/ui/timeline.rs".into());
             let preview = fixtures::panel_preview();
@@ -685,7 +685,7 @@ pub fn scenes() -> &'static [Scene] {
         ("narrow-inspector", |app| {
             app.session = fixtures::trajectory_session();
             app.inspector_open = true;
-            app.files = fixtures::panel_files();
+            app.files = fixtures::panel_files(); app.file_tree_expanded = fixtures::panel_expanded_folders();
             app.environment = fixtures::panel_environment();
             app.selected_file = Some("apps/rune/src/ui/timeline.rs".into());
             let preview = fixtures::panel_preview();
@@ -699,7 +699,7 @@ pub fn scenes() -> &'static [Scene] {
         ("inspector", |app| {
             app.session = fixtures::trajectory_session();
             app.inspector_open = true;
-            app.files = fixtures::panel_files();
+            app.files = fixtures::panel_files(); app.file_tree_expanded = fixtures::panel_expanded_folders();
             app.environment = fixtures::panel_environment();
             app.selected_file = Some("apps/rune/src/ui/timeline.rs".into());
             let preview = fixtures::panel_preview();
@@ -713,7 +713,7 @@ pub fn scenes() -> &'static [Scene] {
         ("inspector-image", |app| {
             app.session = fixtures::trajectory_session();
             app.inspector_open = true;
-            app.files = fixtures::panel_files();
+            app.files = fixtures::panel_files(); app.file_tree_expanded = fixtures::panel_expanded_folders();
             app.environment = fixtures::panel_environment();
             app.selected_file = Some("docs/action-card.png".into());
             app.file_preview = Some(crate::app::FilePreview {

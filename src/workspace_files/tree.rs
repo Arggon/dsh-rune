@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::*;
 
 /// Walk `root`, respecting `.gitignore`, `.ignore`, global git excludes, and
@@ -79,6 +81,56 @@ pub fn scan(root: &Path, max: usize) -> Vec<FileEntry> {
     entries.sort_by(display_order);
     entries.truncate(max);
     entries
+}
+
+/// One row the inspector tree shows for an expanded folder set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VisibleEntry<'a> {
+    /// The underlying tree row.
+    pub entry: &'a FileEntry,
+    /// Whether this row is a folder in the expanded set.
+    pub expanded: bool,
+}
+
+/// Flatten scanned entries to the rows visible for an expanded folder set.
+///
+/// Entries arrive in depth-first pre-order from scan. A row is visible
+/// when every ancestor folder is in the expanded set, so the empty set
+/// shows only root-level rows. Visible order is the input order.
+///
+/// # Arguments
+///
+/// * entries - scanned rows in display order.
+/// * expanded - relative paths of expanded folders.
+///
+/// # Returns
+///
+/// Visible rows with their expansion state, in display order.
+pub fn visible_entries<'a>(entries: &'a [FileEntry], expanded: &BTreeSet<String>) -> Vec<VisibleEntry<'a>> {
+    entries
+        .iter()
+        .filter(|entry| ancestors_expanded(&entry.relative, expanded))
+        .map(|entry| VisibleEntry {
+            entry,
+            expanded: entry.dir && expanded.contains(&entry.relative),
+        })
+        .collect()
+}
+
+/// Whether every ancestor folder of relative is expanded.
+fn ancestors_expanded(relative: &str, expanded: &BTreeSet<String>) -> bool {
+    let mut prefix = String::new();
+    let parts: Vec<&str> = relative.split('/').collect();
+    for part in parts.iter().take(parts.len().saturating_sub(1)) {
+        if !prefix.is_empty() {
+            prefix.push('/');
+        }
+        prefix.push_str(part);
+        if !expanded.contains(&prefix) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Depth-first pre-order comparison of two tree rows.
