@@ -13,9 +13,9 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
         tree = tree.child(empty_hint(
             t,
             if app.inspector_busy {
-                "Scanning the workspace…"
+                crate::t!("inspector.files.scanning")
             } else {
-                "No files found"
+                crate::t!("inspector.files.no_files")
             },
         ));
     } else {
@@ -61,19 +61,19 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                 let save_relative = relative.clone();
                 let copy_absolute = app.inspector_root.as_ref().and_then(|root| crate::workspace_files::join_inside(root, &relative).ok()).map(|path| path.display().to_string()).unwrap_or_else(|| relative.clone());
                 row_el = row_el
-                    .child(file_action(t, "Open", &format!("file-open-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.open_inspector_file(&open_relative.clone(), tx)))
-                    .child(file_action(t, "Save original", &format!("file-save-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.save_inspector_file_as(&save_relative.clone(), tx)))
-                    .child(file_action(t, "Copy path", &format!("file-copy-path-{index}"), move |app: &mut App, tx: &mut rune::Tx| { tx.copy(copy_absolute.clone()); app.notify("Copied path", tx); }));
+                    .child(file_action(t, crate::t!("inspector.files.open"), &format!("file-open-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.open_inspector_file(&open_relative.clone(), tx)))
+                    .child(file_action(t, crate::t!("inspector.files.save_original"), &format!("file-save-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.save_inspector_file_as(&save_relative.clone(), tx)))
+                    .child(file_action(t, crate::t!("inspector.files.copy_path"), &format!("file-copy-path-{index}"), move |app: &mut App, tx: &mut rune::Tx| { tx.copy(copy_absolute.clone()); app.notify(crate::t!("inspector.files.copied_path"), tx); }));
                 if is_image_relative(&relative) {
                     let image_relative = relative.clone();
-                    row_el = row_el.child(file_action(t, "Copy image", &format!("file-copy-image-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.copy_inspector_image(&image_relative.clone(), tx)));
+                    row_el = row_el.child(file_action(t, crate::t!("inspector.files.copy_image"), &format!("file-copy-image-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.copy_inspector_image(&image_relative.clone(), tx)));
                 }
             }
             if !dir {
                 row_el = row_el
                     .cursor(Cursor::Pointer)
                     .role("button")
-                    .label(format!("Preview {}", relative))
+                    .label(crate::t!("inspector.files.preview_label", path = relative))
                     .focusable(true)
                     .press_on_return()
                     .on_press(move |app: &mut App| app.open_file(&relative));
@@ -94,9 +94,9 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                 .gap(6.0)
                 .center_y()
                 .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
-                .child(text("Files").font(FONT_CAPTION).color(t.text_faint))
+                .child(text(crate::t!("inspector.files.header")).font(FONT_CAPTION).color(t.text_faint))
                 .child(el().grow(1.0))
-                .child(file_action(t, "Upload", "workspace-upload", |app: &mut App, tx: &mut rune::Tx| app.upload_files(tx))),
+                .child(file_action(t, crate::t!("inspector.files.upload"), "workspace-upload", |app: &mut App, tx: &mut rune::Tx| app.upload_files(tx))),
         )
         .child(
             col()
@@ -143,7 +143,7 @@ fn preview(app: &App, t: &Theme) -> El {
             .w_full()
             .grow(1.0)
             .padding(16.0)
-            .child(empty_hint(t, "Select a file to preview"));
+            .child(empty_hint(t, crate::t!("inspector.files.select_hint")));
     };
     let mut header = row()
         .w_full()
@@ -162,7 +162,7 @@ fn preview(app: &App, t: &Theme) -> El {
         );
     if preview.truncated {
         header = header.child(
-            text("truncated")
+            text(crate::t!("inspector.files.truncated"))
                 .font(FONT_CAPTION)
                 .color(t.warning),
         );
@@ -178,13 +178,13 @@ fn preview(app: &App, t: &Theme) -> El {
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label("Open file")
+            .label(crate::t!("inspector.files.open_label"))
             .focusable(true)
             .press_on_return()
             .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 app.open_inspector_file(&open_relative, tx);
             })
-            .child(text("Open").font(FONT_CAPTION).color(t.text_tertiary)),
+            .child(text(crate::t!("inspector.files.open")).font(FONT_CAPTION).color(t.text_tertiary)),
     );
     if crate::workspace_files::render_kind(std::path::Path::new(&preview.relative)).is_some() {
         let render_relative = preview.relative.clone();
@@ -199,11 +199,11 @@ fn preview(app: &App, t: &Theme) -> El {
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label("Render in browser")
+                .label(crate::t!("inspector.files.render_label"))
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App, tx: &mut rune::Tx| app.render_inspector_file(&render_relative, tx))
-                .child(text("Render").font(FONT_CAPTION).color(t.text_tertiary)),
+                .child(text(crate::t!("inspector.files.render")).font(FONT_CAPTION).color(t.text_tertiary)),
         );
     }
     let save_relative = preview.relative.clone();
@@ -217,13 +217,13 @@ fn preview(app: &App, t: &Theme) -> El {
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label("Save a copy")
+            .label(crate::t!("inspector.files.save_label"))
             .focusable(true)
             .press_on_return()
             .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 app.save_inspector_file_as(&save_relative, tx);
             })
-            .child(text("Save").font(FONT_CAPTION).color(t.text_tertiary)),
+            .child(text(crate::t!("inspector.files.save")).font(FONT_CAPTION).color(t.text_tertiary)),
     );
     if app.file_image.is_some() {
         header = header.child(
@@ -237,11 +237,11 @@ fn preview(app: &App, t: &Theme) -> El {
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label("Copy image")
+                .label(crate::t!("inspector.files.copy_image"))
                 .focusable(true)
                 .press_on_return()
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.copy_preview_image(tx))
-                .child(text("Copy image").font(FONT_CAPTION).color(t.text_tertiary)),
+                .child(text(crate::t!("inspector.files.copy_image")).font(FONT_CAPTION).color(t.text_tertiary)),
         );
     }
     header = header.child(
@@ -254,11 +254,11 @@ fn preview(app: &App, t: &Theme) -> El {
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label("Edit file")
+            .label(crate::t!("inspector.files.edit_label"))
             .focusable(true)
             .press_on_return()
             .on_press(|app: &mut App, tx: &mut rune::Tx| app.open_file_editor(tx))
-            .child(text("Edit").font(FONT_CAPTION).color(t.text_tertiary)),
+            .child(text(crate::t!("inspector.files.edit")).font(FONT_CAPTION).color(t.text_tertiary)),
     );
     let mut body = col()
         .key("inspector-preview")

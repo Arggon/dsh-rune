@@ -23,14 +23,14 @@ pub fn view(app: &App, t: &Theme) -> El {
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
         .child(
-            text("Inspector")
+            text(crate::t!("inspector.title"))
                 .font(FONT_UI_MED)
                 .color(t.text)
                 .grow(1.0),
         );
     if app.inspector_busy {
         header = header.child(
-            text("reading…")
+            text(crate::t!("inspector.reading"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
@@ -44,7 +44,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label("Close inspector")
+            .label(crate::t!("inspector.close_label"))
             .focusable(true)
             .press_on_return()
             .on_press(|app: &mut App, tx: &mut rune::Tx| {

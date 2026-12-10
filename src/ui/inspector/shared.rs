@@ -23,7 +23,7 @@ pub(super) fn list_section(t: &Theme, title: &str, count: usize, rows: Vec<El>) 
         );
     if rows.is_empty() {
         column = column.child(
-            text("None in this session")
+            text(crate::t!("inspector.shared.none"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );

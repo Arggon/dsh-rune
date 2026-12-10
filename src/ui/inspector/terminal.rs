@@ -29,12 +29,12 @@ fn terminal_tabs(app: &App, t: &Theme) -> El {
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("tab")
-                .label(format!("Shell {}", index + 1))
+                .label(crate::t!("inspector.terminal.shell_label", number = index + 1))
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App| app.terminal_active = index)
                 .child(
-                    text(format!("Shell {}", index + 1))
+                    text(crate::t!("inspector.terminal.shell_label", number = index + 1))
                         .font(FONT_CAPTION)
                         .color(if active { t.text } else { t.text_tertiary }),
                 )
@@ -47,7 +47,9 @@ fn terminal_tabs(app: &App, t: &Theme) -> El {
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
-                        .label("Close terminal")
+                        .label(crate::t!("inspector.terminal.close_label"))
+                        .focusable(true)
+                        .press_on_return()
                         .on_press(move |app: &mut App| app.close_terminal(index))
                         .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
                 ),
@@ -62,7 +64,7 @@ fn terminal_tabs(app: &App, t: &Theme) -> El {
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label("New terminal")
+            .label(crate::t!("inspector.terminal.new_label"))
             .focusable(true)
             .press_on_return()
             .on_press(|app: &mut App| app.new_terminal())
@@ -81,6 +83,8 @@ fn terminal_scroll_button(t: &Theme, label: &'static str, delta: i32) -> El {
         .cursor(Cursor::Pointer)
         .role("button")
         .label(label)
+        .focusable(true)
+        .press_on_return()
         .on_press(move |app: &mut App| {
             if let Some(terminal) = app.active_terminal() {
                 let screen = terminal.screen();
@@ -105,7 +109,7 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                 .w_full()
                 .padding(16.0)
                 .gap(8.0)
-                .child(empty_hint(t, "The shell could not start"))
+                .child(empty_hint(t, crate::t!("inspector.terminal.could_not_start")))
                 .child(
                     text(error.clone())
                         .font(FONT_SMALL)
@@ -114,12 +118,17 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                 )
                 .child(
                     rune::el()
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label(crate::t!("inspector.terminal.try_again"))
+                        .focusable(true)
+                        .press_on_return()
                         .on_press(|app: &mut App| {
                             app.terminal_error = None;
                             app.ensure_terminal();
                         })
                         .child(
-                            text("Try again")
+                            text(crate::t!("inspector.terminal.try_again"))
                                 .font(FONT_UI)
                                 .color(t.accent),
                         ),
@@ -137,7 +146,7 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                 .w_full()
                 .padding(16.0)
                 .gap(8.0)
-                .child(empty_hint(t, "No shell running"))
+                .child(empty_hint(t, crate::t!("inspector.terminal.no_shell")))
                 .child(
                     rune::el()
                         .h(28.0)
@@ -147,10 +156,12 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                         .fill(t.accent)
                         .cursor(Cursor::Pointer)
                         .role("button")
-                        .label("Start terminal")
+                        .label(crate::t!("inspector.terminal.start_label"))
+                        .focusable(true)
+                        .press_on_return()
                         .on_press(|app: &mut App| app.ensure_terminal())
                         .child(
-                            text("Start terminal")
+                            text(crate::t!("inspector.terminal.start_label"))
                                 .font(FONT_UI_MED)
                                 .color(t.on_accent),
                         ),
@@ -202,12 +213,14 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
-                        .label("Copy terminal screen")
+                        .label(crate::t!("inspector.terminal.copy_label"))
+                        .focusable(true)
+                        .press_on_return()
                         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                             tx.copy(copy_text.clone());
-                            app.notify("Copied terminal screen", tx);
+                            app.notify(crate::t!("inspector.terminal.copied_screen"), tx);
                         })
-                        .child(text("Copy").font(FONT_CAPTION).color(t.text_faint)),
+                        .child(text(crate::t!("inspector.terminal.copy")).font(FONT_CAPTION).color(t.text_faint)),
                 )
                 .child(
                     rune::el()
@@ -218,7 +231,9 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
-                        .label("Paste into terminal")
+                        .label(crate::t!("inspector.terminal.paste_label"))
+                        .focusable(true)
+                        .press_on_return()
                         .on_press(|_app: &mut App, tx: &mut rune::Tx| {
                             tx.read_clipboard(|app: &mut App, content: &rune::ClipboardContent, _tx: &mut rune::Tx| {
                                 if let Some(terminal) = app.active_terminal() {
@@ -226,13 +241,13 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                                 }
                             });
                         })
-                        .child(text("Paste").font(FONT_CAPTION).color(t.text_faint)),
+                        .child(text(crate::t!("inspector.terminal.paste")).font(FONT_CAPTION).color(t.text_faint)),
                 )
-                .child(terminal_scroll_button(t, "Older", -10))
-                .child(terminal_scroll_button(t, "Newer", 10))
-                .child(terminal_scroll_button(t, "Live", 0))
+                .child(terminal_scroll_button(t, crate::t!("inspector.terminal.older"), -10))
+                .child(terminal_scroll_button(t, crate::t!("inspector.terminal.newer"), 10))
+                .child(terminal_scroll_button(t, crate::t!("inspector.terminal.live"), 0))
                 .child(
-                    text("PTY 48×28")
+                    text(crate::t!("inspector.terminal.pty_badge"))
                         .font(FONT_CAPTION)
                         .color(t.text_faint),
                 ),
@@ -246,6 +261,7 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                 .min_h(0.0)
                 .fill(t.code_bg)
                 .focusable(true)
+                .label(crate::t!("inspector.terminal.screen_label"))
                 .on_physical_input(
                     |app: &mut App, input: &rune::PhysicalInput, _tx: &mut rune::Tx| {
                         if app.active_terminal().is_none() {

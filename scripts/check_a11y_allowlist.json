@@ -1,5 +1,5 @@
 {
-  "max_exceptions": 19,
+  "max_exceptions": 12,
   "exceptions": [
     {
       "file": "src/ui/automation.rs",
@@ -54,48 +54,6 @@
       "rule": "b",
       "snippet": "row()",
       "reason": "chip helper root is focusable without a label; every call site supplies the label. Label-in-helper fix deferred to Part 2."
-    },
-    {
-      "file": "src/ui/inspector/terminal.rs",
-      "rule": "a",
-      "snippet": "rune::el()",
-      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
-    },
-    {
-      "file": "src/ui/inspector/terminal.rs",
-      "rule": "a",
-      "snippet": "rune::el()",
-      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
-    },
-    {
-      "file": "src/ui/inspector/terminal.rs",
-      "rule": "a",
-      "snippet": "rune::el()",
-      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
-    },
-    {
-      "file": "src/ui/inspector/terminal.rs",
-      "rule": "a",
-      "snippet": "rune::el()",
-      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
-    },
-    {
-      "file": "src/ui/inspector/terminal.rs",
-      "rule": "a",
-      "snippet": "rune::el()",
-      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
-    },
-    {
-      "file": "src/ui/inspector/terminal.rs",
-      "rule": "a",
-      "snippet": "rune::el()",
-      "reason": "Icon-only terminal tab controls are pressable without focusable; per-surface fix deferred to Part 2."
-    },
-    {
-      "file": "src/ui/inspector/terminal.rs",
-      "rule": "b",
-      "snippet": "col()",
-      "reason": "PTY screen is focusable for physical input without a label; label fix deferred to Part 2."
     },
     {
       "file": "src/ui/session_tabs.rs",

@@ -109,67 +109,6 @@
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
-    "src/ui/inspector/environment.rs": {
-      "literals": [
-        "Goal",
-        "No goals or timeline reports",
-        "Open subagent {label}",
-        "Timeline",
-        "{done}/{} completed",
-        "{ready}{}",
-        "{} tools"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/inspector/files.rs": {
-      "literals": [
-        "Copy image",
-        "Edit",
-        "Edit file",
-        "Files",
-        "Open",
-        "Open file",
-        "Preview {}",
-        "Render",
-        "Render in browser",
-        "Save",
-        "Save a copy",
-        "truncated"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/inspector/mod.rs": {
-      "literals": [
-        "Close inspector",
-        "Inspector",
-        "reading…"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/inspector/shared.rs": {
-      "literals": [
-        "None in this session"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/inspector/terminal.rs": {
-      "literals": [
-        "Close terminal",
-        "Copy",
-        "Copy terminal screen",
-        "Live",
-        "New terminal",
-        "Newer",
-        "Older",
-        "PTY 48×28",
-        "Paste",
-        "Paste into terminal",
-        "Shell {}",
-        "Start terminal",
-        "Try again"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
     "src/ui/profile.rs": {
       "literals": [
         "-y @modelcontextprotocol/server-github",
@@ -305,5 +244,5 @@
     }
   },
   "global_literals": [],
-  "max_files": 22
+  "max_files": 17
 }
