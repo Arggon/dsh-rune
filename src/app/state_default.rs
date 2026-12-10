@@ -116,6 +116,7 @@ impl Default for App {
             market_busy: false,
             market_indexes_request: None,
             market_search_request: None,
+            market_search_snapshot: None,
             market_set_request: None,
             market_detail_request: None,
             market_detail_name: None,

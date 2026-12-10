@@ -410,8 +410,18 @@ impl App {
             return Ok(true);
         }
         if Some(id) == self.market_search_request {
+            let snapshot = self.market_search_snapshot.take();
             self.market_search_request = None;
             self.market_busy = false;
+            if super::actions::market_snapshot_stale(
+                snapshot.as_ref(),
+                self.market_selected.as_deref(),
+                &self.extensions_query.text,
+                self.market_category.as_deref(),
+            ) {
+                self.request_market_search();
+                return Ok(true);
+            }
             match result {
                 Ok(value) => {
                     self.market_page = Some(crate::market::parse_search(&value));
@@ -728,5 +738,45 @@ impl App {
             let request = bridge.action_card_describe(&session_id, &card_id);
             self.card_describe_requests.insert(request, card_id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::actions::market_snapshot_stale;
+
+    fn market_stale(url: Option<&str>, query: &str, category: Option<&str>) -> bool {
+        let snap = ("https://example.com/index".to_string(), "foo".to_string(), Some("tools".to_string()));
+        market_snapshot_stale(Some(&snap), url, query, category)
+    }
+
+    #[test]
+    fn market_snapshot_stale_identical_is_fresh() {
+        assert!(!market_stale(Some("https://example.com/index"), "foo", Some("tools")));
+    }
+
+    #[test]
+    fn market_snapshot_stale_query_changed() {
+        assert!(market_stale(Some("https://example.com/index"), "bar", Some("tools")));
+    }
+
+    #[test]
+    fn market_snapshot_stale_url_changed() {
+        assert!(market_stale(Some("https://example.com/other"), "foo", Some("tools")));
+    }
+
+    #[test]
+    fn market_snapshot_stale_category_changed() {
+        assert!(market_stale(Some("https://example.com/index"), "foo", Some("other")));
+    }
+
+    #[test]
+    fn market_snapshot_stale_none_snapshot() {
+        assert!(market_snapshot_stale(None, Some("https://example.com/index"), "foo", Some("tools")));
+    }
+
+    #[test]
+    fn market_snapshot_stale_whitespace_only_difference_is_fresh() {
+        assert!(!market_stale(Some("https://example.com/index"), "  foo  ", Some("tools")));
     }
 }

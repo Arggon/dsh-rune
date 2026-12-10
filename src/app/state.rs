@@ -189,6 +189,8 @@ pub struct App {
     pub market_busy: bool,
     pub(super) market_indexes_request: Option<u64>,
     pub(super) market_search_request: Option<u64>,
+    /// (index url, trimmed query, category) of the in-flight market search.
+    pub(super) market_search_snapshot: Option<(String, String, Option<String>)>,
     pub(super) market_set_request: Option<u64>,
     pub(super) market_detail_request: Option<u64>,
     pub(super) market_detail_name: Option<String>,
