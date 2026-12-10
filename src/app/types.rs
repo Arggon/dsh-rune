@@ -379,7 +379,7 @@ pub(super) enum ProfileEvent {
 /// What a finished provider job did to the patch.
 pub(super) enum ProviderApplyOutcome {
     /// The patch was applied through the validated path.
-    Applied(Option<PathBuf>),
+    Applied,
     /// A merge-add found every submitted model already on the entry,
     /// so the patch is unchanged and nothing was applied.
     AlreadyConnected(String),

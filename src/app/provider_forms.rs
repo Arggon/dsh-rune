@@ -145,7 +145,7 @@ impl App {
             // reference (the stored-ref path detection_key resolves).
             let request = crate::model_detection::ModelDetectionRequest {
                 protocol: "openai-completions".to_string(),
-                base_url: crate::provider_templates::GO_LIVE_BASE_URL.to_string(),
+                base_url: crate::provider_templates::GO_LIVE_MODELS_URL.to_string(),
                 api_key: self.detection_key(),
             };
             let wake = self.wake.clone();
@@ -665,7 +665,7 @@ impl App {
                                 {
                                     return Ok(ProviderApplyOutcome::AlreadyConnected(provider));
                                 }
-                                let applied =
+                                let _applied =
                                     crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
                                 if enable_zen_proxy {
                                     crate::profile_config::apply_rune_override(
@@ -677,10 +677,10 @@ impl App {
                                         true,
                                     )?;
                                 }
-                                return Ok(ProviderApplyOutcome::Applied(applied));
+                                return Ok(ProviderApplyOutcome::Applied);
                             }
                             let text = crate::profile_config::append_provider(&patch.text, &spec)?;
-                            let applied =
+                            let _applied =
                                 crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
                             if enable_zen_proxy {
                                 crate::profile_config::apply_rune_override(
@@ -692,20 +692,20 @@ impl App {
                                     true,
                                 )?;
                             }
-                            Ok(ProviderApplyOutcome::Applied(applied))
+                            Ok(ProviderApplyOutcome::Applied)
                         }
                         ProviderJob::Edit { original, spec } => {
                             let text =
                                 crate::profile_config::replace_provider(&patch.text, &original, &spec)?;
-                            let applied =
+                            let _applied =
                                 crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
-                            Ok(ProviderApplyOutcome::Applied(applied))
+                            Ok(ProviderApplyOutcome::Applied)
                         }
                         ProviderJob::Remove { provider } => {
                             let text = crate::profile_config::remove_provider(&patch.text, &provider)?;
-                            let applied =
+                            let _applied =
                                 crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
-                            Ok(ProviderApplyOutcome::Applied(applied))
+                            Ok(ProviderApplyOutcome::Applied)
                         }
                     }
                 })();
