@@ -402,14 +402,16 @@ mod tests {
     }
 
     fn rename_pending_app(field_title: &str) -> App {
-        let mut app = App::default();
-        app.session = crate::model::Session::new("session-a", "/work");
-        app.session.title = "Old title".into();
-        app.rename_field = rune::TextEdit::new(field_title);
-        app.rename_target = Some("session-a".into());
-        app.rename_request = Some(7);
-        app.overlay = Overlay::RenameSession { id: "session-a".into() };
-        app
+        let mut session = crate::model::Session::new("session-a", "/work");
+        session.title = "Old title".into();
+        App {
+            session,
+            rename_field: rune::TextEdit::new(field_title),
+            rename_target: Some("session-a".into()),
+            rename_request: Some(7),
+            overlay: Overlay::RenameSession { id: "session-a".into() },
+            ..App::default()
+        }
     }
 
     #[test]
