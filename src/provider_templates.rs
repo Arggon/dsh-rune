@@ -840,6 +840,18 @@ mod tests {
     }
 
     #[test]
+    fn catalog_unknown_go_model_resolves_via_the_live_derivation() {
+        let spec = opencode_go(&["some-model-with-no-catalog-entry"], None);
+        let resolution = resolve_route(&spec, None).expect("the live derivation serves it per model");
+        assert_eq!(resolution.api, None, "the route itself names no single protocol");
+        assert_eq!(
+            live_model_route("opencode-go", "some-model-with-no-catalog-entry"),
+            Some(("openai-completions", "https://opencode.ai/inference/go/openai/v1"))
+        );
+        assert_eq!(live_model_route("opencode-go", "muse-ember-1.1-free"), Some(("openai-completions", "https://opencode.ai/inference/go/openai/v1")));
+    }
+
+    #[test]
     fn templates_stay_inside_the_pi_ai_repertoire() {
         // OAuth-only and multi-env providers the profile shape cannot
         // express must never be listed as addable.

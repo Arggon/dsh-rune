@@ -324,6 +324,7 @@
   "dialogs.integrations.detect_selected_count": "{{count}} selected",
   "dialogs.integrations.detect_zen_not_running": "Zen proxy plugin is not enabled or running",
   "dialogs.integrations.already_configured": "{{provider}} is already configured.",
+  "dialogs.integrations.already_connected": "{{provider}} is already connected.",
   "dialogs.integrations.connected": "Connected",
   "dialogs.integrations.custom_hint": "Hand-declare a gateway: protocol, endpoint, and models.",
   "dialogs.integrations.custom_provider": "Custom provider",

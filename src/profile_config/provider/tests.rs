@@ -175,6 +175,105 @@
         assert!(!removal_refused("moonshotai", ""));
     }
 
+
+    fn shipped_go() -> ProviderSpec {
+        ProviderSpec {
+            provider: "opencode-go".to_owned(),
+            display_name: "OpenCode Go".to_owned(),
+            api: None,
+            base_url: Some("https://opencode.ai/zen/go/v1".to_owned()),
+            api_key_env: "OPENCODE_API_KEY".to_owned(),
+            models: vec!["deepseek-v4.1-flash".to_owned(), "hy4-flash".to_owned()],
+        }
+    }
+
+    fn go_template_spec(models: &[&str]) -> ProviderSpec {
+        ProviderSpec {
+            provider: "opencode-go".to_owned(),
+            display_name: "OpenCode Go".to_owned(),
+            api: None,
+            base_url: None,
+            api_key_env: "OPENCODE_GO_API_KEY".to_owned(),
+            models: models.iter().map(|model| model.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn merge_adds_models_and_preserves_the_existing_entry() {
+        let text = append_provider("# header\n[]\n", &shipped_go()).expect("append shipped");
+        let (out, outcome) = merge_provider(
+            &text,
+            &go_template_spec(&["deepseek-v4.1-flash", "muse-ember-1.1-free"]),
+        )
+        .expect("merge muse");
+        assert_eq!(
+            outcome,
+            ProviderMergeOutcome::Added {
+                provider: "opencode-go".to_owned(),
+                added_models: vec!["muse-ember-1.1-free".to_owned()],
+            }
+        );
+        assert!(out.starts_with("# header\n"), "neighbouring lines preserved:\n{out}");
+        let parsed = parse_provider_block(&out, "opencode-go").expect("parse merged");
+        assert_eq!(parsed.api_key_env, "OPENCODE_API_KEY", "credential reference preserved");
+        assert_eq!(
+            parsed.base_url.as_deref(),
+            Some("https://opencode.ai/zen/go/v1"),
+            "existing endpoint preserved"
+        );
+        assert_eq!(
+            parsed.models,
+            ["deepseek-v4.1-flash", "hy4-flash", "muse-ember-1.1-free"],
+            "existing models kept, new model joined"
+        );
+        assert!(
+            out.contains("            api: \"openai-completions\"\n"),
+            "the new model carries its per-model protocol:\n{out}"
+        );
+    }
+
+    #[test]
+    fn merge_with_nothing_new_reports_already_connected() {
+        let text = append_provider("[]\n", &shipped_go()).expect("append shipped");
+        let (out, outcome) =
+            merge_provider(&text, &go_template_spec(&["hy4-flash", "deepseek-v4.1-flash"]))
+                .expect("merge duplicate");
+        assert_eq!(
+            outcome,
+            ProviderMergeOutcome::AlreadyConnected {
+                provider: "opencode-go".to_owned()
+            }
+        );
+        assert_eq!(out, text, "patch text is untouched");
+    }
+
+    #[test]
+    fn merge_into_an_absent_route_appends_it() {
+        let (out, outcome) = merge_provider("[]\n", &go_template_spec(&["muse-ember-1.1-free"]))
+            .expect("merge appends");
+        assert_eq!(
+            outcome,
+            ProviderMergeOutcome::Added {
+                provider: "opencode-go".to_owned(),
+                added_models: vec!["muse-ember-1.1-free".to_owned()],
+            }
+        );
+        assert!(provider_present(&out, "opencode-go"));
+    }
+
+    #[test]
+    fn merge_refuses_a_model_outside_the_declared_route_protocol() {
+        let mut declared = shipped_go();
+        declared.api = Some("openai-completions".to_owned());
+        declared.base_url = Some("https://opencode.ai/inference/go/openai/v1".to_owned());
+        let text = append_provider("[]\n", &declared).expect("append declared");
+        let error = merge_provider(&text, &go_template_spec(&["claude-haiku-5-5"]))
+            .expect_err("anthropic model cannot merge into an openai route")
+            .to_string();
+        assert!(error.contains("claude-haiku-5-5"), "{error}");
+        assert!(error.contains("anthropic-messages"), "{error}");
+        assert!(error.contains("openai-completions"), "{error}");
+    }
     #[test]
     fn custom_route_carries_its_protocol() {
         let mut spec = moonshot();

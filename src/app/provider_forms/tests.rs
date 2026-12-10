@@ -60,7 +60,7 @@
     }
 
     #[test]
-    fn configured_go_refuses_before_protocol_derivation() {
+    fn configured_go_merges_instead_of_refusing() {
         let mut app = app_with_template("opencode-go");
         app.profile = Some(crate::dsh_state::ProfileInventory {
             sections: vec![],
@@ -74,11 +74,15 @@
             default_provider: None,
             default_model: None,
         });
-        app.provider_form_models = TextEdit::new("muse-ember-1.1-free");
-        app.submit_provider_form(&mut rune::Tx::default());
-        let error = app.integrations_error.as_deref().expect("refused");
-        assert!(error.contains("already configured"), "{error}");
-        assert_eq!(app.provider_pending, None);
+        let template = crate::provider_templates::template_by_id("opencode-go").expect("go template");
+        assert!(
+            !crate::provider_templates::submit_refused_as_configured(
+                &app.model_picker_routes(),
+                template
+            ),
+            "the catalog Go form merges into the existing entry instead of refusing"
+        );
+        assert_eq!(app.provider_pending, None, "this check writes nothing");
     }
 
     #[test]

@@ -9,8 +9,8 @@ use rune::{TextEdit, Tx};
 
 use super::App;
 use super::types::{
-    EditableProvider, ModelDetectionState, Overlay, ProfileEvent, ProviderLoad, ProviderJob,
-    ProviderPending,
+    EditableProvider, ModelDetectionState, Overlay, ProfileEvent, ProviderApplyOutcome,
+    ProviderLoad, ProviderJob, ProviderPending,
 };
 
 pub(crate) const ZEN_PROXY_TEMPLATE: &str = "opencode-zen-proxy";
@@ -323,7 +323,7 @@ impl App {
             self.integrations_error = Some(crate::t!("dialogs.integrations.protocol_required").to_string());
             return;
         }
-        if crate::provider_templates::already_configured(&self.model_picker_routes(), template) {
+        if crate::provider_templates::submit_refused_as_configured(&self.model_picker_routes(), template) {
             self.integrations_error = Some(
                 crate::t!("dialogs.integrations.already_configured", provider = spec.provider)
                     .to_string(),
@@ -363,10 +363,12 @@ impl App {
         self.provider_pending = Some(ProviderPending::Add);
         self.provider_pending_spec = None;
         let enable_zen_proxy = self.zen_proxy_enable_on_submit();
+        let merge = crate::provider_templates::is_catalog_template(template);
         self.spawn_provider_job(
             ProviderJob::Add {
                 spec,
                 enable_zen_proxy,
+                merge,
             },
             tx,
         );
@@ -551,34 +553,64 @@ impl App {
             .spawn(move || {
                 let result = (|| {
                     let patch = crate::profile_config::read_patch(&home, "sdk")?;
-                    let (text, enable_zen_proxy) = match job {
+                    match job {
                         ProviderJob::Add {
                             spec,
                             enable_zen_proxy,
-                        } => (
-                            crate::profile_config::append_provider(&patch.text, &spec)?,
-                            enable_zen_proxy,
-                        ),
-                        ProviderJob::Edit { original, spec } => (
-                            crate::profile_config::replace_provider(&patch.text, &original, &spec)?,
-                            false,
-                        ),
-                        ProviderJob::Remove { provider } => {
-                            (crate::profile_config::remove_provider(&patch.text, &provider)?, false)
+                            merge,
+                        } => {
+                            if merge {
+                                let (text, outcome) =
+                                    crate::profile_config::merge_provider(&patch.text, &spec)?;
+                                if let crate::profile_config::ProviderMergeOutcome::AlreadyConnected {
+                                    provider,
+                                } = outcome
+                                {
+                                    return Ok(ProviderApplyOutcome::AlreadyConnected(provider));
+                                }
+                                let applied =
+                                    crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
+                                if enable_zen_proxy {
+                                    crate::profile_config::apply_rune_override(
+                                        &repo_root,
+                                        &home,
+                                        "sdk",
+                                        ZEN_PROXY_PLUGIN_ID,
+                                        ZEN_PROXY_PACKAGE,
+                                        true,
+                                    )?;
+                                }
+                                return Ok(ProviderApplyOutcome::Applied(applied));
+                            }
+                            let text = crate::profile_config::append_provider(&patch.text, &spec)?;
+                            let applied =
+                                crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
+                            if enable_zen_proxy {
+                                crate::profile_config::apply_rune_override(
+                                    &repo_root,
+                                    &home,
+                                    "sdk",
+                                    ZEN_PROXY_PLUGIN_ID,
+                                    ZEN_PROXY_PACKAGE,
+                                    true,
+                                )?;
+                            }
+                            Ok(ProviderApplyOutcome::Applied(applied))
                         }
-                    };
-                    let applied = crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
-                    if enable_zen_proxy {
-                        crate::profile_config::apply_rune_override(
-                            &repo_root,
-                            &home,
-                            "sdk",
-                            ZEN_PROXY_PLUGIN_ID,
-                            ZEN_PROXY_PACKAGE,
-                            true,
-                        )?;
+                        ProviderJob::Edit { original, spec } => {
+                            let text =
+                                crate::profile_config::replace_provider(&patch.text, &original, &spec)?;
+                            let applied =
+                                crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
+                            Ok(ProviderApplyOutcome::Applied(applied))
+                        }
+                        ProviderJob::Remove { provider } => {
+                            let text = crate::profile_config::remove_provider(&patch.text, &provider)?;
+                            let applied =
+                                crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
+                            Ok(ProviderApplyOutcome::Applied(applied))
+                        }
                     }
-                    Ok(applied)
                 })();
                 let _ = tx.send(ProfileEvent::ProviderApplied(result));
                 wake();

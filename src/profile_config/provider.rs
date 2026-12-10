@@ -522,6 +522,112 @@ pub fn append_provider(text: &str, spec: &ProviderSpec) -> Result<String, String
     Ok(insert_route(text, provider_lines(&effective)))
 }
 
+/// What a merge-add of one provider into the patch did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProviderMergeOutcome {
+    /// The route was absent and appended, or the existing entry gained
+    /// the listed models. The patch text changed.
+    Added {
+        /// Route id that was merged under.
+        provider: String,
+        /// Model ids the entry did not carry before, in form order.
+        added_models: Vec<String>,
+    },
+    /// The existing entry already carried every submitted model, so
+    /// the patch text is unchanged and nothing needs applying.
+    AlreadyConnected {
+        /// Route id that was already configured.
+        provider: String,
+    },
+}
+
+/// Merge `spec` models into the patch entry for the same route,
+/// appending a new route when the patch carries none. An existing
+/// entry keeps every field it already declares (display name, route
+/// protocol, endpoint, credential reference) and every model the
+/// submission did not name; submitted models the entry lacks join in
+/// form order. A catalog-unknown model is written with the per-model
+/// protocol and endpoint `crate::provider_templates::live_model_route`
+/// derives, so a mixed-protocol entry initializes with each model on
+/// its own protocol.
+///
+/// # Errors
+///
+/// Returns an error when the spec is invalid, when the existing entry
+/// declares one route protocol for all its models and a submitted
+/// model speaks another (the two kinds cannot merge without rewriting
+/// the declared protocol), or when the existing block cannot be parsed
+/// as a provider entry.
+pub fn merge_provider(
+    text: &str,
+    spec: &ProviderSpec,
+) -> Result<(String, ProviderMergeOutcome), String> {
+    spec.validate()?;
+    let provider = spec.provider.trim().to_string();
+    if !provider_present(text, &provider) {
+        let added_models: Vec<String> =
+            spec.models.iter().map(|model| model.trim().to_string()).collect();
+        let text = append_provider(text, spec)?;
+        return Ok((text, ProviderMergeOutcome::Added { provider, added_models }));
+    }
+    let existing = parse_provider_block(text, &provider).map_err(|error| {
+        format!("The existing {provider:?} entry cannot be merged into: {error}")
+    })?;
+    let existing_api = existing
+        .api
+        .as_deref()
+        .map(str::trim)
+        .filter(|api| !api.is_empty());
+    if let Some(route_api) = existing_api {
+        for model in &spec.models {
+            let model = model.trim();
+            if let Some((model_api, _)) =
+                crate::provider_templates::live_model_route(&provider, model)
+                && model_api != route_api
+            {
+                return Err(format!(
+                    "The existing {provider:?} entry declares protocol {route_api:?} for every model it serves, but {model:?} speaks {model_api:?}; this form cannot merge the two kinds into one entry, so edit the existing entry in the raw editor instead"
+                ));
+            }
+        }
+    }
+    let mut models: Vec<String> = Vec::new();
+    for model in existing.models.iter().chain(spec.models.iter()) {
+        let model = model.trim();
+        if !model.is_empty() && !models.iter().any(|seen| seen == model) {
+            models.push(model.to_string());
+        }
+    }
+    let added_models: Vec<String> = spec
+        .models
+        .iter()
+        .map(|model| model.trim().to_string())
+        .filter(|model| !existing.models.iter().any(|seen| seen.trim() == model))
+        .collect();
+    if added_models.is_empty() {
+        return Ok((text.to_string(), ProviderMergeOutcome::AlreadyConnected { provider }));
+    }
+    let existing_display = existing.display_name.trim();
+    let existing_key = existing.api_key_env.trim();
+    let merged = ProviderSpec {
+        provider: provider.clone(),
+        display_name: if existing_display.is_empty() {
+            spec.display_name.trim().to_string()
+        } else {
+            existing.display_name.clone()
+        },
+        api: existing.api.clone(),
+        base_url: existing.base_url.clone().or_else(|| spec.base_url.clone()),
+        api_key_env: if existing_key.is_empty() {
+            spec.api_key_env.trim().to_string()
+        } else {
+            existing.api_key_env.clone()
+        },
+        models,
+    };
+    let text = replace_provider(text, &provider, &merged)?;
+    Ok((text, ProviderMergeOutcome::Added { provider, added_models }))
+}
 /// Replace the patch block for `original` with `spec`, preserving every
 /// surrounding line. Renaming onto a route the dict already has is
 /// refused.

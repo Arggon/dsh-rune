@@ -373,7 +373,16 @@ pub(super) enum ProfileEvent {
     /// Load one provider block for the Models detail edit form.
     ProviderLoaded(ProviderLoad),
     /// A provider add, edit, or remove patch job finished.
-    ProviderApplied(Result<Option<PathBuf>, String>),
+    ProviderApplied(Result<ProviderApplyOutcome, String>),
+}
+
+/// What a finished provider job did to the patch.
+pub(super) enum ProviderApplyOutcome {
+    /// The patch was applied through the validated path.
+    Applied(Option<PathBuf>),
+    /// A merge-add found every submitted model already on the entry,
+    /// so the patch is unchanged and nothing was applied.
+    AlreadyConnected(String),
 }
 
 /// One provider-block load, tagged with the provider it was read for
@@ -400,6 +409,9 @@ pub(super) enum ProviderJob {
         /// Route spec from the form.
         spec: crate::profile_config::ProviderSpec,
         enable_zen_proxy: bool,
+        /// Merge into an existing route entry instead of refusing a
+        /// duplicate (catalog templates, today OpenCode Go).
+        merge: bool,
     },
     /// Replace one provider route block.
     Edit {

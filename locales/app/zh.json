@@ -324,6 +324,7 @@
   "dialogs.integrations.detect_selected_count": "已选 {{count}} 个",
   "dialogs.integrations.detect_zen_not_running": "Zen 代理插件未启用或未运行",
   "dialogs.integrations.already_configured": "{{provider}} 已经配置。",
+  "dialogs.integrations.already_connected": "{{provider}} 已经连接。",
   "dialogs.integrations.connected": "已连接",
   "dialogs.integrations.custom_hint": "手动声明网关：协议、端点和模型。",
   "dialogs.integrations.custom_provider": "自定义提供方",

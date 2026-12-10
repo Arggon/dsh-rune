@@ -424,6 +424,24 @@ impl App {
                     self.profile_busy = false;
                     let pending = self.provider_pending.take();
                     match result {
+                        Ok(super::types::ProviderApplyOutcome::AlreadyConnected(provider)) => {
+                            self.profile_error = None;
+                            self.provider_error = None;
+                            if matches!(pending, Some(super::types::ProviderPending::Add)) {
+                                self.integrations_template = None;
+                                self.integrations_error = None;
+                                self.overlay = if self.integrations_from_settings {
+                                    Overlay::Settings
+                                } else {
+                                    Overlay::Model
+                                };
+                                self.integrations_from_settings = false;
+                            }
+                            self.notify(
+                                crate::t!("dialogs.integrations.already_connected", provider = provider),
+                                tx,
+                            );
+                        }
                         Ok(_) => {
                             self.profile_error = None;
                             self.provider_error = None;
