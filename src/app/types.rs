@@ -536,6 +536,13 @@ pub enum Overlay {
         /// Stored revision to send with the delete.
         updated_at: Option<String>,
     },
+    /// Confirm removal of one workspace from the registry.
+    DeleteWorkspace {
+        /// Workspace identity.
+        id: String,
+        /// Workspace title.
+        title: String,
+    },
     /// Edit the selected workspace file.
     FileEditor,
     /// Context actions for one session.

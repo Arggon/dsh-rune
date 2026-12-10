@@ -20,7 +20,7 @@ use crate::ui::settings;
 
 use self::account::{credential, feedback_dialog, sign_out_account};
 use self::files::{attach_chooser, attach_file, attach_image, file_editor};
-use self::general::{about, confirm_quit, delete_schedule};
+use self::general::{about, confirm_quit, delete_schedule, delete_workspace};
 use self::model_actions::{install_plugin, preset};
 use self::integrations::integrations;
 use self::model_picker::{manage_models, model};
@@ -52,6 +52,7 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
             title,
             updated_at,
         } => delete_schedule(t, id, title, updated_at.as_deref(), layer),
+        Overlay::DeleteWorkspace { id, title } => delete_workspace(t, id, title, layer),
         Overlay::CreateSchedule => schedule_create(app, t, layer),
         Overlay::FileEditor => file_editor(app, t, layer),
         Overlay::SessionMenu { id, title } => session_menu(app, t, id, title, layer),

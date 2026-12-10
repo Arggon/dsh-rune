@@ -3,7 +3,7 @@
 use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
-use crate::app::App;
+use crate::app::{App, Overlay};
 use crate::theme::{FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::panel;
 
@@ -49,6 +49,7 @@ fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usiz
     let rename_id = workspace.id.clone();
     let rename_title = workspace.title.clone();
     let delete_id = workspace.id.clone();
+    let delete_title = workspace.title.clone();
     let mut title_row = row().gap(8.0).center_y();
     title_row = title_row
         .child(text(workspace.title.clone()).font(FONT_UI_MED).color(t.text))
@@ -100,8 +101,8 @@ fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usiz
                     }),
                 )
                 .child(
-                    panel::action_tx(t, &icons::TRASH, crate::t!("extensions.common.remove"), move |app: &mut App, tx: &mut rune::Tx| {
-                        app.delete_workspace(&delete_id, tx);
+                    panel::action(t, &icons::TRASH, crate::t!("extensions.common.remove"), move |app: &mut App| {
+                        app.overlay = Overlay::DeleteWorkspace { id: delete_id.clone(), title: delete_title.clone() };
                     }),
                 )
                 .child(

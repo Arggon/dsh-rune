@@ -8,6 +8,7 @@ mod bridge;
 mod bridge_host;
 pub(crate) mod bundles;
 mod bridge_session;
+mod delete_workspace;
 mod diagnostics;
 mod runtime_presentation;
 mod failure;

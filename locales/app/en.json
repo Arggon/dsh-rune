@@ -250,6 +250,8 @@
   "dialogs.credential.value_for": "Value for {{reference}}",
   "dialogs.delete_schedule.confirm": "Delete “{{title}}” and its delivery history?",
   "dialogs.delete_schedule.title": "Delete scheduled task",
+  "dialogs.delete_workspace.confirm": "Remove “{{title}}” from the workspace registry? Its files are not deleted.",
+  "dialogs.delete_workspace.title": "Delete workspace",
   "dialogs.edit_prompt.placeholder": "Edit the latest prompt",
   "dialogs.edit_prompt.send_on_fork": "Send on a fork",
   "dialogs.edit_prompt.title": "Edit latest prompt",

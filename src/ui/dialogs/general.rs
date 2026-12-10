@@ -1,4 +1,4 @@
-//! About, quit, and delete-schedule dialogs.
+//! About, quit, delete-schedule, and delete-workspace dialogs.
 
 use rune::{El, col, row, text};
 use rune_kit::Dialog;
@@ -131,6 +131,38 @@ pub(super) fn delete_schedule(
             app.overlay = Overlay::None;
         }));
     Dialog::new("delete-schedule-dialog", crate::t!("dialogs.delete_schedule.title"))
+        .open(true)
+        .modal(true)
+        .width(440.0)
+        .fit()
+        .body_scrollable(true)
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+pub(super) fn delete_workspace(t: &Theme, _id: &str, title: &str, layer: &mut Vec<El>) {
+    let body = col().w_full().padding(20.0).gap(8.0).child(
+        text(crate::t!("dialogs.delete_workspace.confirm", title = title))
+            .font(FONT_SMALL)
+            .color(t.text)
+            .wrap(),
+    );
+    let footer = row()
+        .w_full()
+        .padding(12.0)
+        .justify_end()
+        .gap(8.0)
+        .child(
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
+        )
+        .child(button(t, crate::t!("dialogs.common.delete"), true, false).on_press(|app: &mut App, tx: &mut rune::Tx| {
+            app.confirm_delete_workspace(tx);
+        }));
+    Dialog::new("delete-workspace-dialog", crate::t!("dialogs.delete_workspace.title"))
         .open(true)
         .modal(true)
         .width(440.0)

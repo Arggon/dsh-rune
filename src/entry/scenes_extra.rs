@@ -438,6 +438,12 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.view = View::Automation;
             app.phase = RuntimePhase::Idle;
         }),
+        ("delete-workspace-confirm", |app| {
+            app.workspaces = fixtures::panel_workspaces();
+            app.view = View::Workspaces;
+            app.overlay = Overlay::DeleteWorkspace { id: "lumen".into(), title: "lumen".into() };
+            app.phase = RuntimePhase::Idle;
+        }),
         ("action-card-catalog", |app| {
             app.session = fixtures::chat();
             if let Some(turn) = app.session.turns.last_mut() {

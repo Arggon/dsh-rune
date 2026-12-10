@@ -250,6 +250,8 @@
   "dialogs.credential.value_for": "{{reference}} 的值",
   "dialogs.delete_schedule.confirm": "删除“{{title}}”及其投递历史？",
   "dialogs.delete_schedule.title": "删除计划任务",
+  "dialogs.delete_workspace.confirm": "从工作区注册表中移除“{{title}}”？其文件不会被删除。",
+  "dialogs.delete_workspace.title": "删除工作区",
   "dialogs.edit_prompt.placeholder": "编辑最新提示词",
   "dialogs.edit_prompt.send_on_fork": "在分支上发送",
   "dialogs.edit_prompt.title": "编辑最新提示词",
