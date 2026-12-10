@@ -433,9 +433,6 @@ mod tests {
     }
     #[test]
     fn opencode_templates_round_trip_through_the_patch() {
-        // opencode-go keeps the catalog protocol and per-model
-        // endpoints; opencode-zen and opencode-zen-proxy declare
-        // their own, because no pi-ai catalog route carries their ids.
         let cases = [
             ("opencode-go", None, None, "deepseek-v4.1-flash"),
             (
@@ -474,7 +471,6 @@ mod tests {
             assert_eq!(parsed.base_url.as_deref(), base_url);
             assert_eq!(parsed.api_key_env, "OPENCODE_API_KEY");
             assert_eq!(parsed.models, [model]);
-            // A second append of the same route is refused, not doubled.
             assert!(append_provider(&patch, &spec).is_err(), "{id} duplicate");
         }
     }
@@ -499,9 +495,6 @@ mod tests {
                 "{walled} cannot be added end-to-end by one apiKeyEnv route"
             );
         }
-        // The OpenCode gateways are addable: opencode-go is a catalog
-        // route, opencode-zen declares its own protocol and endpoint,
-        // and opencode-zen-proxy declares its own loopback endpoint.
         assert!(template_by_id("opencode-go").is_some());
         assert!(template_by_id("opencode-zen").is_some());
         assert!(template_by_id("opencode-zen-proxy").is_some());

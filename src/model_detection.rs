@@ -12,9 +12,7 @@ use std::io::Read;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Overall and connect budget for one detection request.
 pub const DETECTION_TIMEOUT: Duration = Duration::from_secs(10);
-/// Largest model-listing response accepted, in bytes.
 pub const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 /// Anthropic protocol version sent with model-listing requests.
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -25,19 +23,12 @@ pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 pub enum ModelDetectionError {
     /// Plain http to a non-loopback host would send the key in the clear.
     InsecureBaseUrl,
-    /// The base URL is empty or not a scheme://host[:port][/path] URL.
     InvalidBaseUrl,
-    /// The protocol has no model listing this build can read.
     UnsupportedProtocol(String),
-    /// The request exceeded its time budget.
     Timeout,
-    /// The endpoint could not be reached.
     Network,
-    /// The endpoint answered with a non-success HTTP status.
     HttpStatus(u16),
-    /// The endpoint answer outgrew the accepted size.
     TooLarge,
-    /// The answer was not a readable model listing.
     Parse,
 }
 
@@ -52,9 +43,9 @@ impl fmt::Display for ModelDetectionError {
                 f,
                 "the base URL is invalid; enter a URL like https://host[:port][/path]"
             ),
-            ModelDetectionError::UnsupportedProtocol(api) => write!(
+            ModelDetectionError::UnsupportedProtocol(protocol) => write!(
                 f,
-                "protocol {api} has no model listing this build can read; enter models by hand"
+                "protocol {protocol} has no model listing this build can read; enter models by hand"
             ),
             ModelDetectionError::Timeout => {
                 write!(
@@ -88,15 +79,10 @@ impl fmt::Display for ModelDetectionError {
 
 impl std::error::Error for ModelDetectionError {}
 
-/// One model-detection probe: a template protocol id, the endpoint to
-/// ask, and the credential typed into the form, when there is one.
 #[derive(Clone)]
 pub struct ModelDetectionRequest {
-    /// Template protocol id, for example "openai-completions".
-    pub api: String,
-    /// Provider base URL as entered in the form.
+    pub protocol: String,
     pub base_url: String,
-    /// API key to present, when the user supplied one.
     pub api_key: Option<String>,
 }
 
@@ -107,8 +93,6 @@ fn push_unique(out: &mut Vec<String>, id: &str) {
     }
 }
 
-/// Model ids from an OpenAI-style listing: the "data" array's "id" fields,
-/// in order, duplicates dropped after their first occurrence.
 fn parse_data_ids(body: &str) -> Result<Vec<String>, ModelDetectionError> {
     let value: serde_json::Value =
         serde_json::from_str(body).map_err(|_| ModelDetectionError::Parse)?;
@@ -125,7 +109,6 @@ fn parse_data_ids(body: &str) -> Result<Vec<String>, ModelDetectionError> {
     Ok(out)
 }
 
-/// Parse an OpenAI-compatible model listing.
 pub fn parse_openai_models(body: &str) -> Result<Vec<String>, ModelDetectionError> {
     parse_data_ids(body)
 }
@@ -167,8 +150,6 @@ fn valid_port(port: &str) -> bool {
             .is_ok_and(|port| (1..=65535).contains(&port))
 }
 
-/// Whether base_url is a usable detection endpoint: an http or https
-/// URL with a host, and https unless the host is loopback.
 fn validate_base_url(base_url: &str) -> Result<(), ModelDetectionError> {
     let base = base_url.trim();
     if base.is_empty()
@@ -234,11 +215,10 @@ fn join_models(trimmed_base: &str) -> String {
     }
 }
 
-/// The listing URL for api at base_url, after security validation.
-fn models_url(api: &str, base_url: &str) -> Result<String, ModelDetectionError> {
+fn models_url(protocol: &str, base_url: &str) -> Result<String, ModelDetectionError> {
     validate_base_url(base_url)?;
     let trimmed = base_url.trim().trim_end_matches('/');
-    match api {
+    match protocol {
         "openai-completions" | "openai-responses" | "custom" => Ok(join_models(trimmed)),
         "google-generative-ai" => Ok(join_models(trimmed)),
         "anthropic-messages" => {
@@ -272,8 +252,6 @@ fn map_ureq_error(error: ureq::Error) -> ModelDetectionError {
     }
 }
 
-/// Read a response body up to MAX_RESPONSE_BYTES without ever holding
-/// more than that plus one chunk.
 fn read_bounded(
     response: &mut ureq::http::Response<ureq::Body>,
 ) -> Result<Vec<u8>, ModelDetectionError> {
@@ -318,7 +296,7 @@ fn read_bounded(
 /// credential travels only in a protocol header, and errors carry no
 /// credential or response body.
 pub fn detect_models(req: &ModelDetectionRequest) -> Result<Vec<String>, ModelDetectionError> {
-    let url = models_url(&req.api, &req.base_url)?;
+    let url = models_url(&req.protocol, &req.base_url)?;
     let key = req
         .api_key
         .as_deref()
@@ -332,7 +310,7 @@ pub fn detect_models(req: &ModelDetectionRequest) -> Result<Vec<String>, ModelDe
             .build(),
     );
     let mut request = agent.get(&url).header("Accept", "application/json");
-    request = match req.api.as_str() {
+    request = match req.protocol.as_str() {
         "anthropic-messages" => {
             request = request.header("anthropic-version", ANTHROPIC_VERSION);
             match key {
@@ -356,7 +334,7 @@ pub fn detect_models(req: &ModelDetectionRequest) -> Result<Vec<String>, ModelDe
     }
     let bytes = read_bounded(&mut response)?;
     let body = String::from_utf8(bytes).map_err(|_| ModelDetectionError::Parse)?;
-    match req.api.as_str() {
+    match req.protocol.as_str() {
         "anthropic-messages" => parse_anthropic_models(&body),
         "google-generative-ai" => parse_google_models(&body),
         _ => parse_openai_models(&body),
@@ -388,16 +366,14 @@ mod tests {
     use std::net::TcpListener;
     use std::time::Duration as StdDuration;
 
-    fn request(api: &str, base_url: &str, api_key: Option<&str>) -> ModelDetectionRequest {
+    fn request(protocol: &str, base_url: &str, api_key: Option<&str>) -> ModelDetectionRequest {
         ModelDetectionRequest {
-            api: api.to_string(),
+            protocol: protocol.to_string(),
             base_url: base_url.to_string(),
             api_key: api_key.map(str::to_string),
         }
     }
 
-    /// Serve one HTTP response on loopback; the returned channel
-    /// receives the captured request head (line and headers).
     fn serve_once(
         status: u16,
         body: &str,

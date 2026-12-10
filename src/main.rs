@@ -16,8 +16,6 @@ mod i18n;
 mod keymap;
 mod host_state;
 mod market;
-// No call site until the provider-form UI wires detection in a later wave.
-#[allow(dead_code)]
 mod model_detection;
 mod model_picker;
 mod notify;

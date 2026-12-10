@@ -366,7 +366,6 @@ pub(super) enum ProviderJob {
     Add {
         /// Route spec from the form.
         spec: crate::profile_config::ProviderSpec,
-        /// Whether to flip the proxy plugin entry to enabled.
         enable_zen_proxy: bool,
     },
     /// Replace one provider route block.
@@ -383,17 +382,11 @@ pub(super) enum ProviderJob {
     },
 }
 
-/// Add-provider form model detection: idle, in flight, a detected id
-/// list, or the typed failure kept for an inline localized message.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ModelDetectionState {
-    /// No detection has run for the open form.
     Idle,
-    /// A detection request is in flight on its worker thread.
     Detecting,
-    /// The endpoint advertised these model ids, in listing order.
     Done(Vec<String>),
-    /// Detection failed; the manual model ids field stays usable.
     Failed(crate::model_detection::ModelDetectionError),
 }
 

@@ -12,12 +12,8 @@ use super::types::{
     EditableProvider, ModelDetectionState, Overlay, ProfileEvent, ProviderJob, ProviderPending,
 };
 
-/// Template id of the loopback Zen proxy route; its form auto-detects
-/// models and offers to enable the proxy plugin on submit.
 pub(crate) const ZEN_PROXY_TEMPLATE: &str = "opencode-zen-proxy";
-/// Loader id of the llm-zen-proxy plugin in the SDK patch composition.
 pub(super) const ZEN_PROXY_PLUGIN_ID: &str = "llm-zen-proxy";
-/// Package name of the llm-zen-proxy plugin.
 pub(super) const ZEN_PROXY_PACKAGE: &str = "@deepseek-ai/dsh-llm-zen-proxy";
 
 impl App {
@@ -63,7 +59,6 @@ impl App {
         self.reset_model_detection();
     }
 
-    /// Reset the detection checklist for the next form open.
     pub(super) fn reset_model_detection(&mut self) {
         self.provider_form_detection = ModelDetectionState::Idle;
         self.provider_form_detection_selection.clear();
@@ -72,8 +67,6 @@ impl App {
         self.provider_form_detection_auto_zen = false;
     }
 
-    /// Auto-run detection for the Zen proxy template against its
-    /// prefilled loopback endpoint; other templates stay manual.
     pub fn auto_detect_zen_proxy(&mut self) {
         if self.integrations_template.as_deref() == Some(ZEN_PROXY_TEMPLATE) {
             self.start_model_detection(true);
@@ -90,7 +83,7 @@ impl App {
             return false;
         }
         let request = crate::model_detection::ModelDetectionRequest {
-            api: self.detection_api(),
+            protocol: self.detection_protocol(),
             base_url: self.provider_form_base_url.text.trim().to_string(),
             api_key: self.detection_key(),
         };
@@ -107,8 +100,6 @@ impl App {
         true
     }
 
-    /// Drain one finished detection into typed form state. Returns
-    /// true when the view changed.
     pub(super) fn drain_model_detection(&mut self) -> bool {
         let Some(rx) = &self.provider_form_detection_rx else {
             return false;
@@ -137,12 +128,9 @@ impl App {
         }
     }
 
-    /// Detection protocol for the open form: the template or chosen
-    /// protocol when declared, else the catalog shape the named
-    /// providers speak (Anthropic and Google ids, OpenAI style rest).
-    fn detection_api(&self) -> String {
-        if let Some(api) = self.provider_form_api.clone() {
-            return api;
+    fn detection_protocol(&self) -> String {
+        if let Some(protocol) = self.provider_form_api.clone() {
+            return protocol;
         }
         match self.integrations_template.as_deref() {
             Some("anthropic") => "anthropic-messages".to_string(),
@@ -152,8 +140,6 @@ impl App {
         }
     }
 
-    /// Credential for one detection request: the typed key, else the
-    /// environment value named by the form reference. Never stored.
     fn detection_key(&self) -> Option<String> {
         let typed = self.provider_form_api_key.text.trim();
         if !typed.is_empty() {
@@ -168,14 +154,12 @@ impl App {
             .filter(|value| !value.trim().is_empty())
     }
 
-    /// Toggle one detected id in the checklist selection.
     pub fn toggle_detected_model(&mut self, id: &str) {
         if !self.provider_form_detection_selection.remove(id) {
             self.provider_form_detection_selection.insert(id.to_string());
         }
     }
 
-    /// Detected ids passing the checklist filter, in listing order.
     pub fn visible_detected_models(&self) -> Vec<String> {
         let ModelDetectionState::Done(ids) = &self.provider_form_detection else {
             return Vec::new();
@@ -187,21 +171,16 @@ impl App {
             .collect()
     }
 
-    /// Check every detected id passing the current filter.
     pub fn select_all_detected(&mut self) {
         self.provider_form_detection_selection.extend(self.visible_detected_models());
     }
 
-    /// Uncheck every detected id passing the current filter.
     pub fn select_none_detected(&mut self) {
         for id in self.visible_detected_models() {
             self.provider_form_detection_selection.remove(&id);
         }
     }
 
-    /// Models a submit writes: the kept detected ids in listing order
-    /// when detection succeeded with a non-empty selection, else the
-    /// manual field ids.
     pub(super) fn effective_form_models(&self) -> Vec<String> {
         if let ModelDetectionState::Done(ids) = &self.provider_form_detection {
             let selected: Vec<String> = ids
@@ -216,9 +195,6 @@ impl App {
         parse_model_ids(&self.provider_form_models.text)
     }
 
-    /// Localized inline text for a detection failure. The Zen auto-run
-    /// reads as the proxy not being enabled or running; manual runs
-    /// map each typed error to its own message.
     pub fn detection_error_text(&self, error: &crate::model_detection::ModelDetectionError) -> String {
         use crate::model_detection::ModelDetectionError as E;
         if self.provider_form_detection_auto_zen
@@ -263,8 +239,6 @@ impl App {
         Ok(spec)
     }
 
-    /// Whether this submit should also enable the llm-zen-proxy plugin:
-    /// only the Zen proxy template with its checkbox checked.
     pub(super) fn zen_proxy_enable_on_submit(&self) -> bool {
         self.integrations_template.as_deref() == Some(ZEN_PROXY_TEMPLATE)
             && self.provider_form_enable_zen_proxy

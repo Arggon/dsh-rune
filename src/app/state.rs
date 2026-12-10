@@ -373,19 +373,13 @@ pub struct App {
     pub provider_form_models: TextEdit,
     /// Provider form: selected wire protocol for a hand-declared route.
     pub provider_form_api: Option<String>,
-    /// Provider form: model detection state for the open add form.
     pub provider_form_detection: ModelDetectionState,
-    /// Provider form: detected ids the user kept checked.
     pub provider_form_detection_selection: BTreeSet<String>,
-    /// Provider form: filter text for the detected-models checklist.
     pub provider_form_detect_filter: TextEdit,
-    /// In-flight detection result channel, drained by poll.
     pub(super) provider_form_detection_rx: Option<mpsc::Receiver<Result<Vec<String>, crate::model_detection::ModelDetectionError>>>,
     /// Whether the current detection was the Zen template auto-run, whose
     /// failure reads as the proxy not being enabled or running.
     pub(crate) provider_form_detection_auto_zen: bool,
-    /// Provider form: enable the llm-zen-proxy plugin on submit (Zen
-    /// proxy template only).
     pub provider_form_enable_zen_proxy: bool,
     pub(super) provider_pending: Option<ProviderPending>,
     pub(super) provider_pending_spec: Option<crate::profile_config::ProviderSpec>,
