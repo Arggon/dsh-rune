@@ -27,7 +27,9 @@ pub enum ModelDetectionError {
     UnsupportedProtocol(String),
     Timeout,
     Network,
-    HttpStatus(u16),
+    /// HTTP status and the request path that produced it; never the
+    /// host, query, or credential.
+    HttpStatus(u16, String),
     TooLarge,
     Parse,
 }
@@ -57,11 +59,11 @@ impl fmt::Display for ModelDetectionError {
                 f,
                 "could not reach the endpoint; check the base URL and network, then try again"
             ),
-            ModelDetectionError::HttpStatus(status) => {
+            ModelDetectionError::HttpStatus(status, path) => {
                 if *status == 401 || *status == 403 {
-                    write!(f, "the endpoint answered HTTP {status}; check the API key")
+                    write!(f, "the endpoint answered HTTP {status} at {path}; check the API key")
                 } else {
-                    write!(f, "the endpoint answered HTTP {status}")
+                    write!(f, "the endpoint answered HTTP {status} at {path}")
                 }
             }
             ModelDetectionError::TooLarge => write!(
@@ -234,9 +236,17 @@ fn models_url(protocol: &str, base_url: &str) -> Result<String, ModelDetectionEr
     }
 }
 
-fn map_ureq_error(error: ureq::Error) -> ModelDetectionError {
+fn url_path(url: &str) -> String {
+    let after_authority = url.split("://").nth(1).unwrap_or(url);
+    match after_authority.find('/') {
+        Some(at) => after_authority[at..].to_string(),
+        None => "/".to_string(),
+    }
+}
+
+fn map_ureq_error(error: ureq::Error, url: &str) -> ModelDetectionError {
     match error {
-        ureq::Error::StatusCode(status) => ModelDetectionError::HttpStatus(status),
+        ureq::Error::StatusCode(status) => ModelDetectionError::HttpStatus(status, url_path(url)),
         ureq::Error::Timeout(_) => ModelDetectionError::Timeout,
         ureq::Error::BadUri(_) => ModelDetectionError::InvalidBaseUrl,
         ureq::Error::RequireHttpsOnly(_) => ModelDetectionError::InsecureBaseUrl,
@@ -327,10 +337,10 @@ pub fn detect_models(req: &ModelDetectionRequest) -> Result<Vec<String>, ModelDe
             None => request,
         },
     };
-    let mut response = request.call().map_err(map_ureq_error)?;
+    let mut response = request.call().map_err(|error| map_ureq_error(error, &url))?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(ModelDetectionError::HttpStatus(status));
+        return Err(ModelDetectionError::HttpStatus(status, url_path(&url)));
     }
     let bytes = read_bounded(&mut response)?;
     let body = String::from_utf8(bytes).map_err(|_| ModelDetectionError::Parse)?;
@@ -580,7 +590,8 @@ mod tests {
             Some(key),
         ))
         .expect_err("401 fails");
-        assert_eq!(error, ModelDetectionError::HttpStatus(401));
+        assert_eq!(error, ModelDetectionError::HttpStatus(401, "/v1/models".to_string()));
+        assert!(error.to_string().contains("/v1/models"), "{}", error.to_string());
         assert!(!error.to_string().contains(key), "{}", error.to_string());
         let _ = captured.recv_timeout(Duration::from_secs(5));
     }

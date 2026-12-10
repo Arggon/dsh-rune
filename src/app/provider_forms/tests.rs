@@ -85,7 +85,7 @@
     fn detection_http_error_names_the_path_tried() {
         let app = app_with_template("moonshotai");
         let text = app.detection_error_text(
-            &crate::model_detection::ModelDetectionError::HttpStatus(404),
+            &crate::model_detection::ModelDetectionError::HttpStatus(404, "/v1/models".to_string()),
         );
         assert!(text.contains("404"), "{text}");
         assert!(text.contains("/models"), "{text}");

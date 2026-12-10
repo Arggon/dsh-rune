@@ -47,11 +47,28 @@ impl App {
         self.provider_form_base_url = TextEdit::new(template.base_url.unwrap_or_default().to_string());
         self.provider_form_api_key_env = TextEdit::new(template.api_key_env.to_string());
         self.provider_form_api_key = TextEdit::new("");
-        self.provider_form_models = TextEdit::new(template.model.unwrap_or_default().to_string());
+        let catalog_template = crate::provider_templates::is_catalog_template(template);
+        self.provider_form_models = TextEdit::new(if catalog_template {
+            String::new()
+        } else {
+            template.model.unwrap_or_default().to_string()
+        });
         self.provider_form_api = template.api.map(str::to_string);
         self.integrations_template = Some(template.id.to_string());
         self.integrations_error = None;
         self.reset_model_detection();
+        if catalog_template {
+            self.provider_form_detection = ModelDetectionState::Done(
+                crate::provider_templates::catalog_model_ids(template.provider)
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect(),
+            );
+            if let Some(model) = template.model {
+                self.provider_form_detection_selection =
+                    [model.to_string()].into_iter().collect();
+            }
+        }
         self.provider_form_enable_zen_proxy = true;
     }
 
@@ -60,6 +77,15 @@ impl App {
         self.integrations_template = None;
         self.integrations_error = None;
         self.reset_model_detection();
+    }
+
+    /// Whether the open integrations template takes its model list
+    /// from the installed provider catalog instead of endpoint detection.
+    pub(crate) fn is_catalog_form_template(&self) -> bool {
+        self.integrations_template
+            .as_deref()
+            .and_then(crate::provider_templates::template_by_id)
+            .is_some_and(crate::provider_templates::is_catalog_template)
     }
 
     pub(super) fn reset_model_detection(&mut self) {
@@ -83,6 +109,9 @@ impl App {
     /// it travels only into the request, never into app state.
     pub fn start_model_detection(&mut self, zen_auto: bool) -> bool {
         if matches!(self.provider_form_detection, ModelDetectionState::Detecting) {
+            return false;
+        }
+        if self.is_catalog_form_template() {
             return false;
         }
         let request = crate::model_detection::ModelDetectionRequest {
@@ -185,6 +214,23 @@ impl App {
     }
 
     pub(super) fn effective_form_models(&self) -> Vec<String> {
+        let manual = parse_model_ids(&self.provider_form_models.text);
+        if self.is_catalog_form_template() {
+            let mut models: Vec<String> = Vec::new();
+            if let ModelDetectionState::Done(ids) = &self.provider_form_detection {
+                models.extend(
+                    ids.iter()
+                        .filter(|id| self.provider_form_detection_selection.contains(*id))
+                        .cloned(),
+                );
+            }
+            for model in manual {
+                if !models.contains(&model) {
+                    models.push(model);
+                }
+            }
+            return models;
+        }
         if let ModelDetectionState::Done(ids) = &self.provider_form_detection {
             let selected: Vec<String> = ids
                 .iter()
@@ -195,7 +241,7 @@ impl App {
                 return selected;
             }
         }
-        parse_model_ids(&self.provider_form_models.text)
+        manual
     }
 
     pub fn detection_error_text(&self, error: &crate::model_detection::ModelDetectionError) -> String {
@@ -213,8 +259,8 @@ impl App {
             }
             E::Timeout => crate::t!("dialogs.integrations.detect_failed_timeout").to_string(),
             E::Network => crate::t!("dialogs.integrations.detect_failed_network").to_string(),
-            E::HttpStatus(status) => {
-                crate::t!("dialogs.integrations.detect_failed_http_status", status = status).to_string()
+            E::HttpStatus(status, path) => {
+                crate::t!("dialogs.integrations.detect_failed_http_status", status = status, path = path).to_string()
             }
             E::TooLarge => crate::t!("dialogs.integrations.detect_failed_too_large").to_string(),
             E::Parse => crate::t!("dialogs.integrations.detect_failed_parse").to_string(),
@@ -277,9 +323,22 @@ impl App {
             self.integrations_error = Some(crate::t!("dialogs.integrations.protocol_required").to_string());
             return;
         }
-        match crate::profile_config::resolve_route_api(&spec, None) {
-            Ok(Some(api)) => spec.api = Some(api),
-            Ok(None) => {}
+        if crate::provider_templates::already_configured(&self.model_picker_routes(), template) {
+            self.integrations_error = Some(
+                crate::t!("dialogs.integrations.already_configured", provider = spec.provider)
+                    .to_string(),
+            );
+            return;
+        }
+        match crate::profile_config::resolve_route(&spec, None) {
+            Ok(resolution) => {
+                if resolution.api.is_some() {
+                    spec.api = resolution.api;
+                }
+                if resolution.base_url.is_some() {
+                    spec.base_url = resolution.base_url;
+                }
+            }
             Err(refusal) => {
                 self.integrations_error = Some(
                     crate::t!("settings.models.provider_needs_api", provider = refusal.provider, model = refusal.model)
@@ -287,13 +346,6 @@ impl App {
                 );
                 return;
             }
-        }
-        if crate::provider_templates::already_configured(&self.model_picker_routes(), template) {
-            self.integrations_error = Some(
-                crate::t!("dialogs.integrations.already_configured", provider = spec.provider)
-                    .to_string(),
-            );
-            return;
         }
         let key_value = self.provider_form_api_key.text.trim().to_string();
         if !key_value.is_empty() {
@@ -407,9 +459,15 @@ impl App {
                 return;
             }
         };
-        match crate::profile_config::resolve_route_api(&spec, Some(&existing)) {
-            Ok(Some(api)) => spec.api = Some(api),
-            Ok(None) => {}
+        match crate::profile_config::resolve_route(&spec, Some(&existing)) {
+            Ok(resolution) => {
+                if resolution.api.is_some() {
+                    spec.api = resolution.api;
+                }
+                if resolution.base_url.is_some() {
+                    spec.base_url = resolution.base_url;
+                }
+            }
             Err(refusal) => {
                 self.provider_error = Some(
                     crate::t!("settings.models.provider_needs_api", provider = refusal.provider, model = refusal.model)

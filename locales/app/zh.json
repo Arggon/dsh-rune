@@ -303,7 +303,7 @@
   "dialogs.install_plugin.progress_cancelling": "正在取消…",
   "dialogs.install_plugin.progress_installing": "正在安装…",
   "dialogs.integrations.detect_enable_zen_proxy": "启用 Zen 代理插件",
-  "dialogs.integrations.detect_failed_http_status": "端点返回 HTTP {{status}}。",
+  "dialogs.integrations.detect_failed_http_status": "端点在 {{path}} 返回 HTTP {{status}}。",
   "dialogs.integrations.detect_failed_insecure": "Base URL 必须使用 https；http 仅允许于回环地址。",
   "dialogs.integrations.detect_failed_invalid_url": "Base URL 无效；请输入如 https://host[:port][/path] 的 URL。",
   "dialogs.integrations.detect_failed_network": "无法连接端点；请检查 Base URL 和网络后重试。",

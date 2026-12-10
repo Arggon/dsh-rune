@@ -129,9 +129,12 @@ pub fn provider_templates() -> &'static [ProviderTemplate] {
             display_name: "OpenCode Go",
             // Catalog route: pi-ai serves each model's own protocol and
             // endpoint (inference/go/...), so no route endpoint is written.
+            // The shipped Go entry and the live-verified Go route name
+            // this reference, not the Zen reference the pi-ai auth probe
+            // records for the catalog provider.
             base_url: None,
             api: None,
-            api_key_env: "OPENCODE_API_KEY",
+            api_key_env: "OPENCODE_GO_API_KEY",
             // Evidenced by the opencode-go models the rune profile
             // fixtures route (deepseek-v4.1-flash).
             model: Some("deepseek-v4.1-flash"),
@@ -340,11 +343,47 @@ pub fn catalog_model_api(provider: &str, model: &str) -> Option<&'static str> {
 pub fn catalog_models_complete(provider: &str) -> bool {
     provider == "opencode-go"
 }
+
+/// Every model id the installed pi-ai catalog describes for `provider`
+/// (`opencode-go.json`), in name order. Empty for providers Rune holds
+/// no complete catalog table for.
+pub fn catalog_model_ids(provider: &str) -> &'static [&'static str] {
+    if provider != "opencode-go" {
+        return &[];
+    }
+    &[
+        "beam-contributor", "claude-haiku-5-5", "deepseek-v4-pro", "deepseek-v4.1-flash",
+        "gemini-4-argon", "gemini-decision-1", "glm-5.3", "glm-5.3-flash", "glm-5.4",
+        "gpt-5.6-luna", "gpt-6-luna", "gpt-6-luna-decision", "grok-4.7", "hy3", "hy4",
+        "hy4-flash", "hy4-preview", "iceman-contributor-free", "jev-1.14", "kimi-k3",
+        "kimi-k3.1-pro", "longcat-2.5", "mimo-v2.6-flash", "mimo-v2.6-pro", "minimax-m3",
+        "minimax-m3.1-flash", "muse-spark-1.2-contributor", "muse-spark-1.3-contributor",
+        "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max", "qwen4-max", "step-5",
+    ]
+}
+
+/// The endpoint the installed catalog records for one `opencode-go`
+/// model, by the protocol the catalog assigns it.
+pub fn catalog_model_base_url(provider: &str, model: &str) -> Option<&'static str> {
+    Some(match catalog_model_api(provider, model)? {
+        "anthropic-messages" => "https://opencode.ai/inference/go/anthropic",
+        "google-generative-ai" => "https://opencode.ai/inference/go/google/v1beta",
+        "typesafe-system-one" => "https://opencode.ai/inference/go/systemone/v1",
+        _ => "https://opencode.ai/inference/go/openai/v1",
+    })
+}
+
+/// Whether `template` adds a route whose models come from the installed
+/// catalog list Rune holds complete facts for, rather than from endpoint
+/// detection or hand-typed ids alone. Only `opencode-go` qualifies.
+pub fn is_catalog_template(template: &ProviderTemplate) -> bool {
+    !template.custom && !catalog_model_ids(template.provider).is_empty()
+}
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::profile_config::{
-        append_provider, parse_provider_block, replace_provider, resolve_route_api,
+        append_provider, parse_provider_block, replace_provider, resolve_route,
     };
 
     fn route(provider: &str) -> ProviderRoute {
@@ -531,6 +570,32 @@ mod tests {
         assert!(catalog_models_complete("opencode-go"));
         assert!(!catalog_models_complete("moonshotai"));
     }
+    #[test]
+    fn catalog_ids_carry_a_protocol_and_an_endpoint() {
+        let ids = catalog_model_ids("opencode-go");
+        assert_eq!(ids.len(), 33);
+        let mut sorted = ids.to_vec();
+        sorted.sort_unstable();
+        assert_eq!(ids, sorted.as_slice(), "ids are listed in name order");
+        for model in ids {
+            assert!(catalog_model_api("opencode-go", model).is_some(), "{model} api");
+            assert!(catalog_model_base_url("opencode-go", model).is_some(), "{model} base");
+        }
+        assert_eq!(
+            catalog_model_base_url("opencode-go", "deepseek-v4.1-flash"),
+            Some("https://opencode.ai/inference/go/openai/v1")
+        );
+        assert_eq!(
+            catalog_model_base_url("opencode-go", "claude-haiku-5-5"),
+            Some("https://opencode.ai/inference/go/anthropic")
+        );
+        assert_eq!(catalog_model_base_url("opencode-go", "muse-ember-1.1-free"), None);
+        assert!(catalog_model_ids("moonshotai").is_empty());
+        assert!(is_catalog_template(template_by_id("opencode-go").expect("template")));
+        assert!(!is_catalog_template(template_by_id("moonshotai").expect("template")));
+        assert!(!is_catalog_template(template_by_id("custom").expect("template")));
+    }
+
     fn opencode_go(models: &[&str], base_url: Option<&str>) -> ProviderSpec {
         ProviderSpec {
             provider: "opencode-go".to_owned(),
@@ -547,7 +612,9 @@ mod tests {
         let spec = opencode_go(&["deepseek-v4.1-flash"], None);
         let text = append_provider("[]\n", &spec).expect("append catalog model");
         assert!(!text.contains("api:"), "no route protocol is written:\n{text}");
-        assert_eq!(resolve_route_api(&spec, None), Ok(None));
+                let resolution = resolve_route(&spec, None).expect("catalog model resolves");
+        assert_eq!(resolution.api, None);
+        assert_eq!(resolution.base_url, None);
     }
 
     #[test]
@@ -581,7 +648,7 @@ mod tests {
         assert!(error.contains("muse-ember-1.1-free"), "{error}");
         assert!(error.contains("needs an api"), "{error}");
         assert_eq!(
-            resolve_route_api(&edited, Some(&shipped))
+            resolve_route(&edited, Some(&shipped))
                 .err()
                 .map(|refusal| refusal.model),
             Some("muse-ember-1.1-free".to_owned())
