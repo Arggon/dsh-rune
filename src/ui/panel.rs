@@ -1,6 +1,6 @@
 //! Shared chrome for full-page panels: header, scrolling body, actions, and empty states.
 
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, text};
+use rune::{Color, Cursor, El, ScrollSpec, col, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
@@ -46,11 +46,28 @@ pub fn header(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
         .child(
             col()
+                .grow(1.0)
+                .min_w(0.0)
                 .gap(1.0)
-                .child(text(title.to_string()).font(FONT_H2).color(t.text))
-                .child(text(subtitle.to_string()).font(FONT_CAPTION).color(t.text_faint)),
-        )
-        .child(el().grow(1.0));
+                .child(
+                    text(title.to_string())
+                        .font(FONT_H2)
+                        .color(t.text)
+                        .w_full()
+                        .min_w(0.0)
+                        .single_line()
+                        .truncate(),
+                )
+                .child(
+                    text(subtitle.to_string())
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .w_full()
+                        .min_w(0.0)
+                        .single_line()
+                        .truncate(),
+                ),
+        );
     for action in actions {
         header = header.child(action);
     }
