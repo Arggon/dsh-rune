@@ -53,6 +53,7 @@ pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .modal(true)
         .width(520.0)
         .fit()
+        .body_scrollable(true)
         .close_button(false)
         .on_close(|app: &mut App| app.close_integrations())
         .child(body)

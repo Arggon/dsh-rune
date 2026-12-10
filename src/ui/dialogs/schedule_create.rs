@@ -88,6 +88,7 @@ pub(super) fn schedule_create(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .modal(true)
         .width(560.0)
         .fit()
+        .body_scrollable(true)
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
         .child(body)

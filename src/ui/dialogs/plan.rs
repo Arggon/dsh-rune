@@ -26,6 +26,7 @@ pub(super) fn plan_preview(t: &Theme, title: &str, markdown: &str, layer: &mut V
         .modal(true)
         .width(640.0)
         .fit()
+        .body_scrollable(true)
         .close_button(false)
         .on_close(|app: &mut crate::app::App| app.overlay = Overlay::None)
         .child(body)

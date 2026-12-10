@@ -63,6 +63,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .modal(true)
         .width(760.0)
         .fit()
+        .body_scrollable(true)
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
         .child(body)

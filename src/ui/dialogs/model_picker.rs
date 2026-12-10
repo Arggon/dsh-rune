@@ -113,6 +113,7 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .modal(true)
         .width(460.0)
         .fit()
+        .body_scrollable(true)
         .close_button(false)
         .on_close(|app: &mut App| {
             // The dialog receives Escape before the submenu popover, so
@@ -476,6 +477,7 @@ pub(super) fn manage_models(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .modal(true)
         .width(460.0)
         .fit()
+        .body_scrollable(true)
         .close_button(false)
         .on_close(|app: &mut App| app.close_manage_models())
         .child(body)
