@@ -23,9 +23,9 @@ const PRUNED_DIR_NAMES: &[&str] = &[
     "venv",
 ];
 
-/// Candidate entries collected before sorting. The walk is depth-first and the
-/// tree is re-sorted breadth-first afterwards, so extra candidates are needed in
-/// case a deep first branch fills the window before shallow siblings appear.
+/// Candidate entries collected before sorting. The walk is depth-first, so
+/// extra candidates are needed in case a deep first branch fills the window
+/// before following siblings appear.
 const SCAN_OVERSAMPLE: usize = 8;
 
 /// Hard ceiling on collected candidates, so a massive tree cannot stall a scan
@@ -301,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn scan_skips_noise_and_orders_levels() {
+    fn scan_skips_noise_and_orders_depth_first() {
         let temp = TempDir::new("scan");
         for noise in [".git", "node_modules", "target", ".cache", "dist", "build", "out", ".venv", "venv"] {
             temp.write(&format!("{noise}/noise.bin"), b"noise");
@@ -322,27 +322,57 @@ mod tests {
 
         let entries = scan(temp.path(), 100);
         let relatives: Vec<&str> = entries.iter().map(|entry| entry.relative.as_str()).collect();
+        // Depth-first pre-order: the src children sit directly beneath src,
+        // before the root files that follow it.
         assert_eq!(
             relatives,
             vec![
                 "src",
+                "src/lib.rs",
+                "src/main.rs",
                 "a.txt",
                 "B.txt",
                 "README.md",
-                "z.txt",
-                "src/lib.rs",
-                "src/main.rs"
+                "z.txt"
             ]
         );
         assert!(entries[0].dir);
         assert_eq!(entries[0].depth, 0);
         assert_eq!(entries[0].bytes, 0);
-        let a = &entries[1];
+        assert_eq!(entries[1].relative, "src/lib.rs");
+        assert_eq!(entries[1].depth, 1);
+        let a = &entries[3];
         assert!(!a.dir);
         assert_eq!(a.name, "a.txt");
         assert_eq!(a.bytes, 1);
-        assert_eq!(entries[5].depth, 1);
-        assert_eq!(entries[5].relative, "src/lib.rs");
+    }
+
+    #[test]
+    fn scan_places_nested_children_directly_beneath_their_folder() {
+        let temp = TempDir::new("nested-order");
+        temp.write("b-dir/a.txt", b"a");
+        temp.write("b-dir/sub/deep.txt", b"deep");
+        temp.dir("c-dir");
+        temp.write("a-file.txt", b"file");
+
+        let entries = scan(temp.path(), 100);
+        let relatives: Vec<&str> = entries.iter().map(|entry| entry.relative.as_str()).collect();
+        // Folders before files only among siblings: b-dir and c-dir precede
+        // a-file.txt at the root, but c-dir waits below b-dir's whole subtree,
+        // and b-dir/sub precedes b-dir/a.txt inside b-dir.
+        assert_eq!(
+            relatives,
+            vec![
+                "b-dir",
+                "b-dir/sub",
+                "b-dir/sub/deep.txt",
+                "b-dir/a.txt",
+                "c-dir",
+                "a-file.txt"
+            ]
+        );
+        let depths: Vec<usize> = entries.iter().map(|entry| entry.depth).collect();
+        assert_eq!(depths, vec![0, 1, 2, 1, 0, 0]);
     }
 
     #[test]

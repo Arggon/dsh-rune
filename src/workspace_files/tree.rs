@@ -1,10 +1,12 @@
 use super::*;
 
-/// Walk `root` breadth-first, respecting `.gitignore`, `.ignore`, global git
-/// excludes, and skipping hidden entries. The names in [`PRUNED_DIR_NAMES`] are
-/// never descended into, and symlinks are reported neither as entries nor
-/// followed. Directories sort before files at the same level, and each level
-/// sorts case-insensitively by name.
+/// Walk `root`, respecting `.gitignore`, `.ignore`, global git excludes, and
+/// skipping hidden entries. The names in [`PRUNED_DIR_NAMES`] are never
+/// descended into, and symlinks are reported neither as entries nor followed.
+/// Rows are in depth-first pre-order: a directory's children render directly
+/// beneath it, indented by depth. Directories sort before files only among
+/// siblings under the same parent, and each level sorts case-insensitively
+/// by name.
 ///
 /// At most `max` entries are returned. Collection stops after `max * 8`
 /// candidates, capped at 20_000, so a huge tree costs bounded work. A missing or
@@ -74,17 +76,46 @@ pub fn scan(root: &Path, max: usize) -> Vec<FileEntry> {
             break;
         }
     }
-    entries.sort_by_cached_key(|entry| {
-        (
-            entry.depth,
-            !entry.dir,
-            entry.name.to_lowercase(),
-            entry.name.clone(),
-            entry.relative.clone(),
-        )
-    });
+    entries.sort_by(display_order);
     entries.truncate(max);
     entries
+}
+
+/// Depth-first pre-order comparison of two tree rows.
+///
+/// Path segments are compared from the root down. At the first segment that
+/// differs, the segment naming a directory wins over a sibling file, then
+/// names compare case-insensitively (exact name breaks ties). A segment is a
+/// directory when it is not the row's last segment or the row itself is a
+/// directory, so a file inside a folder sorts with that folder's sibling
+/// group. When every shared segment matches, the shorter path is the ancestor
+/// directory and comes first, which places a folder's children directly
+/// beneath it and pushes following siblings below the whole subtree.
+fn display_order(a: &FileEntry, b: &FileEntry) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let a_parts: Vec<&str> = a.relative.split('/').collect();
+    let b_parts: Vec<&str> = b.relative.split('/').collect();
+    for index in 0..a_parts.len().min(b_parts.len()) {
+        let (a_part, b_part) = (a_parts[index], b_parts[index]);
+        let by_name = a_part
+            .to_lowercase()
+            .cmp(&b_part.to_lowercase())
+            .then_with(|| a_part.cmp(b_part));
+        if by_name != Ordering::Equal {
+            let a_dir = index + 1 < a_parts.len() || a.dir;
+            let b_dir = index + 1 < b_parts.len() || b.dir;
+            return match (a_dir, b_dir) {
+                (true, false) => Ordering::Less,
+                (false, true) => Ordering::Greater,
+                _ => by_name,
+            };
+        }
+    }
+    a_parts
+        .len()
+        .cmp(&b_parts.len())
+        .then_with(|| b.dir.cmp(&a.dir))
+        .then_with(|| a.relative.cmp(&b.relative))
 }
 
 /// Ignore-crate entry filter: prune configured directory names and symlinks.
