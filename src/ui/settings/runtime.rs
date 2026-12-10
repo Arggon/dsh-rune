@@ -9,10 +9,10 @@ use super::shared::detail_row;
 
 pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
     let phase = match &app.phase {
-        crate::app::RuntimePhase::Idle => "idle",
-        crate::app::RuntimePhase::Starting => "starting",
-        crate::app::RuntimePhase::Ready => "ready",
-        crate::app::RuntimePhase::Failed { .. } => "failed",
+        crate::app::RuntimePhase::Idle => crate::t!("settings.runtime.phase_idle"),
+        crate::app::RuntimePhase::Starting => crate::t!("settings.runtime.phase_starting"),
+        crate::app::RuntimePhase::Ready => crate::t!("settings.runtime.phase_ready"),
+        crate::app::RuntimePhase::Failed { .. } => crate::t!("settings.runtime.phase_failed"),
     };
     let mut page = col()
         .w_full()
@@ -22,11 +22,11 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
         .child(connection_section(app, t))
         .child(detail_row(t, crate::t!("settings.runtime.provider"), &app.config.provider, true))
         .child(detail_row(t, crate::t!("settings.runtime.model"), &app.config.model, true))
-        .child(detail_row(t, crate::t!("settings.runtime.effort"), app.config.effort.as_deref().unwrap_or("default"), false))
+        .child(detail_row(t, crate::t!("settings.runtime.effort"), app.config.effort.as_deref().unwrap_or(crate::t!("settings.runtime.effort_default")), false))
         .child(detail_row(t, crate::t!("settings.runtime.repository"), &app.config.repo_root.display().to_string(), true))
         .child(detail_row(t, crate::t!("settings.runtime.dsh_home"), &crate::history::home().map(|home| home.display().to_string()).unwrap_or_default(), true))
         .child(detail_row(t, crate::t!("settings.runtime.sdk_profile"), &app.config.repo_root.join(crate::runtime::launch::RUNE_PATCH).display().to_string(), true))
-        .child(detail_row(t, crate::t!("settings.runtime.browser_engine"), if app.browser.is_some() { "embedded pane" } else { "not opened" }, false));
+        .child(detail_row(t, crate::t!("settings.runtime.browser_engine"), if app.browser.is_some() { crate::t!("settings.runtime.browser_embedded") } else { crate::t!("settings.runtime.browser_not_opened") }, false));
     if let crate::app::RuntimePhase::Failed { message } = &app.phase {
         page = page.child(
             text(message.clone())
@@ -39,10 +39,10 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
     page = page.child(stderr_section(app, t));
     let update_text = match &app.update_check {
         Some((local, latest)) if local == latest => {
-            format!("Up to date · {local}")
+            crate::t!("settings.runtime.update_uptodate_at", version = local)
         }
-        Some((local, latest)) => format!("Local {local} · registry {latest}"),
-        None => "Version not checked".to_string(),
+        Some((local, latest)) => crate::t!("settings.runtime.update_local_registry", local = local, latest = latest),
+        None => crate::t!("settings.runtime.update_not_checked").to_string(),
     };
     page = page.child(
         row()
@@ -53,7 +53,7 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
                 col()
                     .gap(1.0)
                     .grow(1.0)
-                    .child(text("Update check").font(FONT_UI_MED).color(t.text))
+                    .child(text(crate::t!("settings.runtime.update_check_heading")).font(FONT_UI_MED).color(t.text))
                     .child(
                         text(update_text)
                             .font(FONT_CAPTION)
@@ -63,7 +63,7 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
             .child(
                 button(
                     t,
-                    if app.update_busy { "Checking…" } else { "Check" },
+                    if app.update_busy { crate::t!("settings.runtime.update_checking") } else { crate::t!("settings.runtime.update_check_button") },
                     false,
                     false,
                 )
@@ -84,35 +84,35 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
             .child(button(t, crate::t!("settings.runtime.copy_report"), false, false).on_press(|app: &mut App, tx: &mut rune::Tx| app.copy_diagnostics(tx))),
     );
     page.child(
-        text("DSH Rune · a DeepSeek Harness client built on Rune")
+        text(crate::t!("settings.runtime.about_rune"))
             .font(FONT_CAPTION)
             .color(t.text_faint),
     )
 }
 
 fn connection_section(app: &App, t: &Theme) -> El {
-    let connection = app.remote_status.clone().unwrap_or_else(|| "Local runtime".to_owned());
+    let connection = app.remote_status.clone().unwrap_or_else(|| crate::t!("settings.runtime.local_runtime").to_string());
     let mut section = col()
         .w_full()
         .gap(4.0)
-        .child(text("Remote host").font(FONT_UI_MED).color(t.text))
-        .child(detail_row(t, "Connection", &connection, false));
+        .child(text(crate::t!("settings.runtime.remote_host")).font(FONT_UI_MED).color(t.text))
+        .child(detail_row(t, crate::t!("settings.runtime.connection"), &connection, false));
     if app.remote_env_override {
         section = section.child(
-            text("DSH_RUNE_REMOTE_URL overrides the stored profile for this launch.")
+            text(crate::t!("settings.runtime.remote_env_note"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
     }
     if let Some(error) = &app.remote_doc_error {
-        section = section.child(text(format!("Profile store · {error}")).font(FONT_CAPTION).color(t.danger));
+        section = section.child(text(crate::t!("settings.runtime.profile_store_error", error = error)).font(FONT_CAPTION).color(t.danger));
     }
     for profile in &app.remote_doc.profiles {
         let active = app.remote_doc.active_id.as_deref() == Some(profile.id.as_str());
         let label = if active {
-            format!("{} · {} · active", profile.name, profile.origin)
+            crate::t!("settings.runtime.profile_active_label", name = profile.name, origin = profile.origin)
         } else {
-            format!("{} · {}", profile.name, profile.origin)
+            crate::t!("settings.runtime.profile_label", name = profile.name, origin = profile.origin)
         };
         let id = profile.id.clone();
         let mut profile_row = row()
@@ -123,18 +123,18 @@ fn connection_section(app: &App, t: &Theme) -> El {
         if !active {
             let set_id = id.clone();
             profile_row = profile_row.child(
-                button(t, "Set active", false, false)
+                button(t, crate::t!("settings.runtime.set_active"), false, false)
                     .on_press(move |app: &mut App, tx: &mut rune::Tx| app.set_active_remote(&set_id, tx)),
             );
         }
         profile_row = profile_row.child(
-            button(t, "Remove", false, false)
+            button(t, crate::t!("settings.runtime.remove_profile"), false, false)
                 .on_press(move |app: &mut App, tx: &mut rune::Tx| app.remove_remote(&id, tx)),
         );
         section = section.child(profile_row);
     }
     section = section.child(
-        text("Paste the full dsh web URL (with its token) to pair a host. The token is exchanged once and never stored. After a host restart, paste a fresh URL and choose Re-pair.")
+        text(crate::t!("settings.runtime.pair_note"))
             .font(FONT_CAPTION)
             .color(t.text_faint)
             .wrap(),
@@ -144,10 +144,10 @@ fn connection_section(app: &App, t: &Theme) -> El {
             .w_full()
             .gap(8.0)
             .center_y()
-            .child(text("Host URL").font(FONT_SMALL).color(t.text_secondary))
+            .child(text(crate::t!("settings.runtime.host_url")).font(FONT_SMALL).color(t.text_secondary))
             .child(rune::text_input(&app.remote_url_draft, FONT_SMALL).key("remote-url").grow(1.0))
             .child(
-                button(t, "Add profile", false, false)
+                button(t, crate::t!("settings.runtime.add_profile"), false, false)
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.add_remote_profile(tx)),
             ),
     );
@@ -157,14 +157,14 @@ fn connection_section(app: &App, t: &Theme) -> El {
             .gap(8.0)
             .center_y()
             .child(
-                button(t, "Re-pair active", false, false)
+                button(t, crate::t!("settings.runtime.repair_active"), false, false)
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.repair_remote_profile(tx)),
             )
             .child(
-                button(t, "Disconnect", false, false)
+                button(t, crate::t!("settings.runtime.disconnect"), false, false)
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.disconnect_remote(tx)),
             )
-            .child(text("Switching restarts the runtime.").font(FONT_CAPTION).color(t.text_faint).grow(1.0)),
+            .child(text(crate::t!("settings.runtime.switching_restarts")).font(FONT_CAPTION).color(t.text_faint).grow(1.0)),
     )
 }
 fn stderr_section(app: &App, t: &Theme) -> El {

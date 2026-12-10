@@ -58,13 +58,13 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .padding(12.0)
         .justify_between()
         .child(
-            button(t, "Reconnect runtime", false, false)
+            button(t, crate::t!("settings.common.reconnect_runtime"), false, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.restart_runtime(tx)),
         )
         .child(
-            button(t, "Close", true, false).on_press(|app: &mut App| app.overlay = Overlay::None),
+            button(t, crate::t!("settings.common.close"), true, false).on_press(|app: &mut App| app.overlay = Overlay::None),
         );
-    Dialog::new("settings-dialog", "Settings")
+    Dialog::new("settings-dialog", crate::t!("settings.common.title"))
         .open(true)
         .modal(true)
         .width(760.0)

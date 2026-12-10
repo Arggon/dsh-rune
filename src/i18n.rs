@@ -91,4 +91,21 @@ mod tests {
         assert_eq!(crate::t!("settings.general.appearance"), "Appearance");
         set_locale("en");
     }
+
+    #[test]
+    fn catalogs_have_identical_nonempty_key_sets() {
+        let en: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(include_str!("../locales/app/en.json")).expect("en catalog");
+        let zh: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(include_str!("../locales/app/zh.json")).expect("zh catalog");
+        let en_keys: std::collections::BTreeSet<&str> = en.keys().map(String::as_str).collect();
+        let zh_keys: std::collections::BTreeSet<&str> = zh.keys().map(String::as_str).collect();
+        assert_eq!(en_keys, zh_keys, "en/zh key sets must match");
+        for (keys, catalog, name) in [(&en_keys, &en, "en"), (&zh_keys, &zh, "zh")] {
+            for key in keys {
+                let value = catalog.get(*key).and_then(serde_json::Value::as_str);
+                assert!(value.is_some_and(|v| !v.is_empty()), "{name} key {key} must be a non-empty string");
+            }
+        }
+    }
 }

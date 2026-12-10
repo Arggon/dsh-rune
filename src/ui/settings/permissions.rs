@@ -14,35 +14,35 @@ pub(super) fn settings_permissions(app: &App, t: &Theme) -> El {
         page = page.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
     }
     page = page
-        .child(text("Current session").font(FONT_UI_MED).color(t.text))
+        .child(text(crate::t!("settings.permissions.current_session")).font(FONT_UI_MED).color(t.text))
         .child(detail_row(
             t,
-            "Permission",
+            crate::t!("settings.permissions.permission_label"),
             app.session.permission.as_deref().unwrap_or("ask"),
             false,
         ))
         .child(detail_row(
             t,
-            "Sandbox",
+            crate::t!("settings.permissions.sandbox_label"),
             app.session.sandbox.as_deref().unwrap_or("workspace-write"),
             false,
         ))
         .child(detail_row(
             t,
-            "Plan mode",
-            if app.session.plan { "on" } else { "off" },
+            crate::t!("settings.permissions.plan_mode_label"),
+            if app.session.plan { crate::t!("settings.permissions.on") } else { crate::t!("settings.permissions.off") },
             false,
         ))
-        .child(text("New sessions").font(FONT_UI_MED).color(t.text).pt(6.0));
+        .child(text(crate::t!("settings.permissions.new_sessions")).font(FONT_UI_MED).color(t.text).pt(6.0));
     page = page.child(durable_default(app, t));
     page.child(
-        text("Change the current session preset from the composer with /permission.")
+        text(crate::t!("settings.permissions.change_via_composer"))
             .font(FONT_SMALL)
             .color(t.text_faint)
             .wrap(),
     )
     .child(
-        button(t, "Prefill /permission", false, false)
+        button(t, crate::t!("settings.permissions.prefill_permission"), false, false)
             .on_press(|app: &mut App, tx: &mut rune::Tx| app.compose_command("/permission ", tx)),
     )
 }
@@ -54,9 +54,9 @@ fn durable_default(app: &App, t: &Theme) -> El {
         .and_then(settings_form::permission_namespace)
     else {
         return text(if app.settings_loading() {
-            "Loading permission defaults…"
+            crate::t!("settings.permissions.loading_defaults")
         } else {
-            "Permission defaults are not served by this runtime."
+            crate::t!("settings.permissions.defaults_not_served")
         })
         .font(FONT_SMALL)
         .color(t.text_faint)
@@ -70,7 +70,7 @@ fn durable_default(app: &App, t: &Theme) -> El {
         .w_full()
         .gap(8.0)
         .child(
-            text(format!("Default for new sessions · {current}"))
+            text(crate::t!("settings.permissions.default_for_new", current = current))
                 .font(FONT_SMALL)
                 .color(t.text_secondary),
         );
@@ -90,7 +90,7 @@ fn durable_default(app: &App, t: &Theme) -> El {
     if app.permission_confirm_danger {
         body = body
             .child(
-                text("danger-full-access removes approval prompts. Confirm to use it as the default for new sessions.")
+                text(crate::t!("settings.permissions.danger_confirm_note"))
                     .font(FONT_SMALL)
                     .color(t.warning)
                     .wrap(),
@@ -99,7 +99,7 @@ fn durable_default(app: &App, t: &Theme) -> El {
                 row()
                     .gap(8.0)
                     .child(
-                        button(t, "Confirm danger-full-access", true, app.settings_busy)
+                        button(t, crate::t!("settings.permissions.confirm_danger"), true, app.settings_busy)
                             .disabled(app.settings_busy)
                             .on_press(|app: &mut App, tx: &mut rune::Tx| {
                                 app.select_permission_default(
@@ -109,7 +109,7 @@ fn durable_default(app: &App, t: &Theme) -> El {
                             }),
                     )
                     .child(
-                        button(t, "Cancel", false, false).on_press(|app: &mut App| {
+                        button(t, crate::t!("settings.permissions.cancel"), false, false).on_press(|app: &mut App| {
                             app.permission_confirm_danger = false;
                         }),
                     ),
@@ -121,12 +121,12 @@ fn durable_default(app: &App, t: &Theme) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(
-                    text("Overridden")
+                    text(crate::t!("settings.permissions.overridden"))
                         .font(FONT_CAPTION)
                         .color(t.warning),
                 )
                 .child(
-                    button(t, &format!("Reset to base ({base})"), false, app.settings_busy)
+                    button(t, &crate::t!("settings.permissions.reset_to_base", base = base), false, app.settings_busy)
                         .disabled(app.settings_busy)
                         .on_press(|app: &mut App, tx: &mut rune::Tx| {
                             app.reset_permission_default(tx);
@@ -135,7 +135,7 @@ fn durable_default(app: &App, t: &Theme) -> El {
         );
     }
     body.child(
-        text("Applies when a new session is created; the current session keeps its preset.")
+        text(crate::t!("settings.permissions.applies_note"))
             .font(FONT_CAPTION)
             .color(t.text_faint)
             .wrap(),

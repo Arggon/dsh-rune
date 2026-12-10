@@ -435,109 +435,6 @@
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
-    "src/ui/settings/account.rs": {
-      "literals": [
-        "Account state is shared with DSH Web/Desktop. Sign-in opens the DeepSeek browser flow through the loopback callback.",
-        "Cancel sign-in",
-        "Dismiss",
-        "Notifications",
-        "Open sign-in page",
-        "Refresh",
-        "Sign in",
-        "Sign out",
-        "Top up",
-        "Usage"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/settings/config.rs": {
-      "literals": [
-        "API keys",
-        "Next",
-        "No plugin entries expose configurable volatile fields.",
-        "Overridden",
-        "Previous",
-        "Reload",
-        "Remove",
-        "Required",
-        "Revision {} · values are the redacted effective configuration",
-        "Save changes",
-        "This entry has no editable fields.",
-        "Values are write-only; the Host reports only presence and a masked preview.",
-        "{} of {count}"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/settings/mod.rs": {
-      "literals": [
-        "Close",
-        "Reconnect runtime"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/settings/models.rs": {
-      "literals": [
-        "Agent presets",
-        "Applying a route restarts the runtime and resumes the active session.",
-        "Change model…",
-        "Current route",
-        "Default",
-        "Delegations that name no route use {unnamed}.",
-        "Edit",
-        "Loading presets…",
-        "Make default",
-        "Reasoning: {}",
-        "Remove",
-        "Saved route · not in catalog",
-        "Subagent models",
-        "The composed profile is not loaded. Refresh the Extensions panel.",
-        "The runtime reports no presets.",
-        "Use as default",
-        "{} model(s)"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/settings/permissions.rs": {
-      "literals": [
-        "Applies when a new session is created; the current session keeps its preset.",
-        "Cancel",
-        "Change the current session preset from the composer with /permission.",
-        "Confirm danger-full-access",
-        "Current session",
-        "Default for new sessions · {current}",
-        "New sessions",
-        "Overridden",
-        "Prefill /permission",
-        "danger-full-access removes approval prompts. Confirm to use it as the default for new sessions."
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/settings/runtime.rs": {
-      "literals": [
-        "Add profile",
-        "DSH Rune · a DeepSeek Harness client built on Rune",
-        "DSH_RUNE_REMOTE_URL overrides the stored profile for this launch.",
-        "Disconnect",
-        "Host URL",
-        "Paste the full dsh web URL (with its token) to pair a host. The token is exchanged once and never stored. After a host restart, paste a fresh URL and choose Re-pair.",
-        "Profile store · {error}",
-        "Re-pair active",
-        "Remote host",
-        "Remove",
-        "Set active",
-        "Switching restarts the runtime.",
-        "Update check"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/settings/shortcuts.rs": {
-      "literals": [
-        "Assign a shortcut, then press the new keys. Conflicts with other commands and fixed keys are rejected.",
-        "Clear",
-        "Reset"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
     "src/ui/shell.rs": {
       "literals": [
         "Blocked: {reason}",
@@ -619,5 +516,5 @@
     }
   },
   "global_literals": [],
-  "max_files": 43
+  "max_files": 36
 }

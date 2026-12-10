@@ -18,9 +18,9 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
     let Some(rows) = &app.settings_namespaces else {
         return page.child(
             text(if app.settings_loading() {
-                "Loading plugin settings…"
+                crate::t!("settings.config.loading")
             } else {
-                "Open this page after the runtime is ready."
+                crate::t!("settings.config.runtime_not_ready")
             })
             .font(FONT_SMALL)
             .color(t.text_faint),
@@ -28,7 +28,7 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
     };
     if rows.is_empty() {
         return page.child(
-            text("No plugin entries expose configurable volatile fields.")
+            text(crate::t!("settings.config.no_entries"))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         );
@@ -36,7 +36,7 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
     let refs = crate::settings_form::credential_refs(rows);
     if !refs.is_empty() {
         page = page.child(
-            text("API keys")
+            text(crate::t!("settings.config.api_keys"))
                 .font(FONT_UI_MED)
                 .color(t.text),
         );
@@ -61,15 +61,15 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
                         Some(status) if status.configured => status
                             .masked
                             .clone()
-                            .unwrap_or_else(|| "Configured".into()),
-                        Some(_) => "Not set".into(),
-                        None => "Unknown".into(),
+                            .unwrap_or_else(|| crate::t!("settings.config.configured").into()),
+                        Some(_) => crate::t!("settings.config.not_set").into(),
+                        None => crate::t!("settings.config.unknown").into(),
                     })
                     .font(FONT_CAPTION)
                     .color(if configured { t.success } else { t.text_faint }),
                 )
                 .child(
-                    button(t, if configured { "Replace" } else { "Set" }, false, false)
+                    button(t, if configured { crate::t!("settings.config.replace") } else { crate::t!("settings.config.set") }, false, false)
                         .on_press({
                             let reference = reference.clone();
                             move |app: &mut App, tx: &mut rune::Tx| {
@@ -80,7 +80,7 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
             if configured {
                 let reference = reference.clone();
                 line = line.child(
-                    button(t, "Remove", false, false)
+                    button(t, crate::t!("settings.config.remove"), false, false)
                         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                             app.remove_credential(&reference, tx);
                         }),
@@ -89,7 +89,7 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
             page = page.child(line);
         }
         page = page.child(
-            text("Values are write-only; the Host reports only presence and a masked preview.")
+            text(crate::t!("settings.config.write_only_note"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
@@ -103,7 +103,7 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
             .gap(8.0)
             .center_y()
             .child(
-                button(t, "Previous", false, false)
+                button(t, crate::t!("settings.config.previous"), false, false)
                     .disabled(index == 0)
                     .on_press(move |app: &mut App| {
                         app.select_settings(index.saturating_sub(1));
@@ -116,12 +116,12 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
                     .grow(1.0),
             )
             .child(
-                text(format!("{} of {count}", index + 1))
+                text(crate::t!("settings.config.position", index = index + 1, count = count))
                     .font(FONT_CAPTION)
                     .color(t.text_faint),
             )
             .child(
-                button(t, "Next", false, false)
+                button(t, crate::t!("settings.config.next"), false, false)
                     .disabled(index + 1 >= count)
                     .on_press(move |app: &mut App| {
                         app.select_settings((index + 1).min(count - 1));
@@ -129,10 +129,7 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
             ),
     );
     page = page.child(
-        text(format!(
-            "Revision {} · values are the redacted effective configuration",
-            namespace.revision
-        ))
+        text(crate::t!("settings.config.revision", revision = namespace.revision))
         .font(FONT_CAPTION)
         .color(t.text_faint),
     );
@@ -147,7 +144,7 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
     }
     if fields.is_empty() {
         form = form.child(
-            text("This entry has no editable fields.")
+            text(crate::t!("settings.config.no_editable_fields"))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         );
@@ -158,14 +155,14 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
             .w_full()
             .gap(8.0)
             .child(
-                button(t, "Reload", false, false)
+                button(t, crate::t!("settings.config.reload"), false, false)
                     .on_press(|app: &mut App| {
                         app.settings_namespaces = None;
                         app.request_settings();
                     }),
             )
             .child(
-                button(t, "Save changes", true, app.settings_busy)
+                button(t, crate::t!("settings.config.save_changes"), true, app.settings_busy)
                     .disabled(app.settings_busy)
                     .on_press(|app: &mut App, tx: &mut rune::Tx| {
                         app.save_settings(tx);
@@ -193,11 +190,11 @@ fn settings_field_row(
             .grow(1.0),
     );
     if field.required {
-        heading = heading.child(text("Required").font(FONT_CAPTION).color(t.warning));
+        heading = heading.child(text(crate::t!("settings.config.required")).font(FONT_CAPTION).color(t.warning));
     }
     if field.overridden {
         heading = heading.child(
-            text("Overridden")
+            text(crate::t!("settings.config.overridden"))
                 .font(FONT_CAPTION)
                 .color(t.warning),
         );
@@ -205,7 +202,7 @@ fn settings_field_row(
         heading = heading.child(
             button(
                 t,
-                if staged_reset { "Undo reset" } else { "Reset" },
+                if staged_reset { crate::t!("settings.config.undo_reset") } else { crate::t!("settings.config.reset") },
                 false,
                 false,
             )
@@ -216,7 +213,7 @@ fn settings_field_row(
     }
     if field.secret {
         heading = heading.child(
-            text(if field.secret_set { "Stored" } else { "Not set" })
+            text(if field.secret_set { crate::t!("settings.config.stored") } else { crate::t!("settings.config.not_set") })
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
@@ -235,7 +232,7 @@ fn settings_field_row(
             let on = draft == "true";
             let toggle_key = key.clone();
             row().w_full().child(
-                button(t, if on { "On" } else { "Off" }, on, staged_reset)
+                button(t, if on { crate::t!("settings.general.on") } else { crate::t!("settings.general.off") }, on, staged_reset)
                     .disabled(staged_reset)
                     .on_press(move |app: &mut App| {
                         app.edit_settings_field(
@@ -265,12 +262,12 @@ fn settings_field_row(
             let input_key = key.clone();
             let placeholder = if field.secret {
                 if field.secret_set {
-                    "Leave blank to keep the stored value"
+                    crate::t!("settings.config.keep_stored_placeholder")
                 } else {
-                    "Enter a value"
+                    crate::t!("settings.config.enter_value_placeholder")
                 }
             } else if matches!(field.kind, crate::settings_form::FieldKind::Json) {
-                "JSON value"
+                crate::t!("settings.config.json_value_placeholder")
             } else {
                 ""
             };
