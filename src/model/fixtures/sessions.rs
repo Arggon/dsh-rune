@@ -194,6 +194,22 @@ pub fn chat() -> Session {
     };
 
     session.turns = vec![first, second];
+    session.trajectory.push("turn/start", at, &serde_json::json!({"turn": 1}));
+    session.trajectory.push("step/start", at + 120, &serde_json::json!({"turn": 1, "step": 1}));
+    session.trajectory.push("tool/call", at + 900, &serde_json::json!({"turn": 1, "step": 1, "callId": "call-1", "name": "read", "arguments": "{\"path\":\"packages/app/src/event-stream.ts\"}"}));
+    session.trajectory.push("tool/result", at + 1_350, &serde_json::json!({"turn": 1, "step": 1, "message": {"role": "tool", "toolCallId": "call-1", "content": [{"type": "text", "text": "event-stream.ts"}]}}));
+    session.trajectory.push("step/end", at + 7_400, &serde_json::json!({"turn": 1, "step": 1}));
+    session.trajectory.push("step/start", at + 7_600, &serde_json::json!({"turn": 1, "step": 2}));
+    session.trajectory.push("tool/call", at + 8_100, &serde_json::json!({"turn": 1, "step": 2, "callId": "call-2", "name": "edit", "arguments": "{\"path\":\"packages/app/src/event-stream.ts\",\"edits\":1}"}));
+    session.trajectory.push("tool/result", at + 8_600, &serde_json::json!({"turn": 1, "step": 2, "message": {"role": "tool", "toolCallId": "call-2", "content": [{"type": "text", "text": "Updated 1 file"}]}}));
+    session.trajectory.push("tool/call", at + 9_000, &serde_json::json!({"turn": 1, "step": 2, "callId": "call-3", "name": "bash", "arguments": "{\"command\":\"pnpm test event-stream\"}"}));
+    session.trajectory.push("tool/result", at + 41_000, &serde_json::json!({"turn": 1, "step": 2, "message": {"role": "tool", "toolCallId": "call-3", "content": [{"type": "text", "text": "12 tests passed"}]}}));
+    session.trajectory.push("step/end", at + 41_500, &serde_json::json!({"turn": 1, "step": 2}));
+    session.trajectory.push("turn/end", at + 44_000, &serde_json::json!({"turn": 1, "reason": {"kind": "completed"}}));
+    session.trajectory.push("turn/start", at + 64_000, &serde_json::json!({"turn": 2}));
+    session.trajectory.push("step/start", at + 64_120, &serde_json::json!({"turn": 2, "step": 1}));
+    session.trajectory.push("step/end", at + 88_000, &serde_json::json!({"turn": 2, "step": 1}));
+    session.trajectory.push("turn/end", at + 96_000, &serde_json::json!({"turn": 2, "reason": {"kind": "completed"}}));
     session
 }
 
@@ -227,6 +243,11 @@ pub fn working() -> Session {
             None,
         ),
     ];
+    let started_at = turn.started_at;
+    session.trajectory = Default::default();
+    session.trajectory.push("turn/start", started_at, &serde_json::json!({"turn": 1}));
+    session.trajectory.push("step/start", started_at + 120, &serde_json::json!({"turn": 1, "step": 1}));
+    session.trajectory.push("tool/call", started_at + 5_000, &serde_json::json!({"turn": 1, "step": 1, "callId": "call-running", "name": "bash", "arguments": "{\"command\":\"cargo run --profile perf -- --profile frame\"}"}));
     session
 }
 
@@ -290,6 +311,7 @@ pub fn streaming() -> Session {
 pub fn review() -> Session {
     let mut session = chat();
     session.turns.truncate(1);
+    session.trajectory.turns.truncate(1);
     session.title = "Add a regression test for the half-open stream".into();
     session
 }
@@ -319,6 +341,7 @@ pub fn review_session() -> Session {
 /// A finished session with a two-step turn, a tool call, and host records.
 pub fn trajectory_session() -> Session {
     let mut session = chat();
+    session.trajectory = Default::default();
     let t0 = 1_796_765_200_000_u64;
     session
         .trajectory

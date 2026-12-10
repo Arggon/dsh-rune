@@ -141,7 +141,7 @@ pub fn scenes() -> &'static [Scene] {
             app.overlay = Overlay::Question(fixtures::question());
         }),
         ("models", |app| {
-            app.session = fixtures::chat();
+            app.session = fixtures::chat(); app.profile = Some(fixtures::panel_profile());
             app.phase = RuntimePhase::Idle;
             app.overlay = Overlay::Model;
         }),
