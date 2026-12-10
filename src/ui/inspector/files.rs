@@ -289,8 +289,9 @@ fn preview(app: &App, t: &Theme) -> El {
         );
     } else {
         // min_w(0) lets the text take the pane width instead of its
-        // intrinsic longest-token width, so wrap breaks long tokens at
-        // the pane edge instead of clipping them (D4).
+        // intrinsic longest-token width, and wrap_anywhere breaks inside
+        // a token that alone would overflow, so long tokens wrap at the
+        // pane edge instead of clipping (D4).
         body = body.child(
             text(preview.text.clone())
                 .font(FONT_CODE)
@@ -298,7 +299,7 @@ fn preview(app: &App, t: &Theme) -> El {
                 .w_full()
                 .min_w(0.0)
                 .grow(1.0)
-                .wrap(),
+                .wrap_anywhere(),
         );
     }
     col()
