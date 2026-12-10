@@ -27,8 +27,7 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
             let relative = file.relative.clone();
             let name = file.name.clone();
             let dir = file.dir;
-            let mut row_el = row()
-                .key(format!("file-{index}"))
+            let name_row = row()
                 .w_full()
                 .min_w(0.0)
                 .h(22.0)
@@ -36,13 +35,6 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                 .pr(4.0)
                 .gap(5.0)
                 .center_y()
-                .radius(4.0)
-                .fill(if selected {
-                    t.selected
-                } else {
-                    rune::Color::TRANSPARENT
-                })
-                .hover(t.hover)
                 .child(if dir {
                     rune::icon(if expanded { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(t.text_faint)
                 } else {
@@ -64,18 +56,39 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                         .min_w(0.0)
                         .grow(1.0),
                 );
+            let mut row_el = col()
+                .key(format!("file-{index}"))
+                .w_full()
+                .min_w(0.0)
+                .radius(4.0)
+                .fill(if selected {
+                    t.selected
+                } else {
+                    rune::Color::TRANSPARENT
+                })
+                .hover(t.hover)
+                .child(name_row);
             if selected && !dir {
                 let open_relative = relative.clone();
                 let save_relative = relative.clone();
                 let copy_absolute = app.inspector_root.as_ref().and_then(|root| crate::workspace_files::join_inside(root, &relative).ok()).map(|path| path.display().to_string()).unwrap_or_else(|| relative.clone());
-                row_el = row_el
+                let mut actions = row()
+                    .w_full()
+                    .min_w(0.0)
+                    .flex_wrap()
+                    .gap(4.0)
+                    .pl(40.0 + file.depth as f32 * 10.0)
+                    .pr(4.0)
+                    .pt(1.0)
+                    .pb(4.0)
                     .child(file_action(t, crate::t!("inspector.files.open"), &format!("file-open-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.open_inspector_file(&open_relative.clone(), tx)))
                     .child(file_action(t, crate::t!("inspector.files.save_original"), &format!("file-save-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.save_inspector_file_as(&save_relative.clone(), tx)))
                     .child(file_action(t, crate::t!("inspector.files.copy_path"), &format!("file-copy-path-{index}"), move |app: &mut App, tx: &mut rune::Tx| { tx.copy(copy_absolute.clone()); app.notify(crate::t!("inspector.files.copied_path"), tx); }));
                 if is_image_relative(&relative) {
                     let image_relative = relative.clone();
-                    row_el = row_el.child(file_action(t, crate::t!("inspector.files.copy_image"), &format!("file-copy-image-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.copy_inspector_image(&image_relative.clone(), tx)));
+                    actions = actions.child(file_action(t, crate::t!("inspector.files.copy_image"), &format!("file-copy-image-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.copy_inspector_image(&image_relative.clone(), tx)));
                 }
+                row_el = row_el.child(actions);
             }
             // Every visible row is a focus-group item: arrows land on
             // folders too, and focus-follows presses the landed row, so a
@@ -177,6 +190,7 @@ fn preview(app: &App, t: &Theme) -> El {
     };
     let mut header = row()
         .w_full()
+        .flex_wrap()
         .px(10.0)
         .py(6.0)
         .gap(6.0)

@@ -179,6 +179,44 @@ fn inspector_preview_narrow_scene(app: &mut App) {
     });
     app.phase = RuntimePhase::Idle;
 }
+/// Inspector at its 280pt minimum width with a PNG selected: the
+/// selected row's actions wrap onto their own sub-row inside the pane
+/// and the decoded image fills the preview pane.
+fn inspector_image_narrow_scene(app: &mut App) {
+    app.session = fixtures::chat();
+    app.inspector_open = true;
+    app.inspector_tab = crate::app::InspectorTab::Files;
+    app.inspector_width = 280.0;
+    app.environment = fixtures::panel_environment();
+    let entry = |name: &str, relative: &str, dir: bool, depth: usize| crate::workspace_files::FileEntry {
+        name: name.into(),
+        relative: relative.into(),
+        dir,
+        depth,
+        bytes: 0,
+    };
+    app.files = vec![
+        entry("docs", "docs", true, 0),
+        entry("action-card.png", "docs/action-card.png", false, 1),
+        entry("README.md", "docs/README.md", false, 1),
+        entry("spikes", "spikes", true, 0),
+    ];
+    app.file_tree_expanded = ["docs"].into_iter().map(str::to_string).collect();
+    app.selected_file = Some("docs/action-card.png".into());
+    app.file_preview = Some(crate::app::FilePreview {
+        relative: "docs/action-card.png".into(),
+        text: String::new(),
+        truncated: false,
+    });
+    app.image_cache = Some(std::sync::Arc::new(rune::ImageCache::new(std::sync::Arc::new(|| {}))));
+    app.file_image = std::fs::read("docs/action-card.png").ok().map(|bytes| std::sync::Arc::from(bytes.into_boxed_slice()));
+    if let (Some(cache), Some(bytes)) = (&app.image_cache, &app.file_image) {
+        let image = cache.load(bytes.clone()); let _ = image.wait();
+        app.file_image_handle = Some(image); app.file_image_ready_seen = true;
+    }
+    app.phase = RuntimePhase::Idle;
+}
+
 pub static EXTRA_SCENES: &[Scene] = &[
         ("model-picker", |app| {
             app.session = fixtures::chat();
@@ -582,4 +620,5 @@ pub static EXTRA_SCENES: &[Scene] = &[
         ("inspector-files-tree-collapsed", inspector_files_tree_collapsed_scene),
         ("inspector-files-tree-expanded", inspector_files_tree_expanded_scene),
         ("inspector-preview-narrow", inspector_preview_narrow_scene),
+        ("inspector-image-narrow", inspector_image_narrow_scene),
 ];
