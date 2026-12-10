@@ -523,6 +523,75 @@ impl App {
             }
             return Ok(true);
         }
+        if Some(id) == self.jobs.list_request {
+            self.jobs.list_request = None;
+            let expected = self.jobs.session.clone();
+            match result {
+                Ok(value) => {
+                    if expected.as_deref() == Some(self.session.id.as_str()) {
+                        match crate::host_state::parse_jobs_list(&value) {
+                            Ok(rows) => self.jobs.live = rows,
+                            Err(error) => self.notify(error, tx),
+                        }
+                    }
+                }
+                Err(error) => self.notify(crate::t!("notify.error.jobs_list", error = error), tx),
+            }
+            if self.jobs.refresh_pending {
+                self.jobs.refresh_pending = false;
+                self.request_jobs();
+            } else if expected.as_deref() != Some(self.session.id.as_str()) {
+                self.request_jobs();
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.jobs.kill_request {
+            self.jobs.kill_request = None;
+            self.jobs.kill_target = None;
+            match result {
+                Ok(value) => {
+                    if value.get("code").and_then(Value::as_str) == Some("job_not_found") {
+                        self.notify(crate::t!("notify.job_kill_gone"), tx);
+                    }
+                    self.request_jobs();
+                }
+                Err(error) => self.notify(crate::t!("notify.error.jobs_kill", error = error), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.jobs.observe_request {
+            self.jobs.observe_request = None;
+            let target = self.jobs.observe_target.take();
+            match result {
+                Ok(value) => match crate::host_state::parse_job_observe(&value, self.jobs.observed.as_ref()) {
+                    Ok(observed) => self.jobs.observed = Some(observed),
+                    Err(error) => self.notify(error, tx),
+                },
+                Err(error) => {
+                    let message = error.to_string();
+                    match (target.as_deref(), self.jobs.observed.as_mut()) {
+                        (Some(job_id), Some(obs)) if obs.job_id == job_id => obs.error = Some(message),
+                        (Some(job_id), _) => {
+                            self.jobs.observed = Some(crate::host_state::JobObservation {
+                                job_id: job_id.to_string(),
+                                text: String::new(),
+                                next: 0,
+                                lossy: false,
+                                error: Some(message),
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if self.jobs.observe_pending {
+                self.jobs.observe_pending = false;
+                if let Some(job_id) = target.filter(|job_id| self.expanded.contains(&format!("job-output-{job_id}"))) {
+                    self.observe_job(&job_id);
+                }
+            }
+            return Ok(true);
+        }
         Err(result)
     }
 }

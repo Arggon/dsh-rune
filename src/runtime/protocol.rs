@@ -351,6 +351,11 @@ pub(crate) fn notification_event(method: &str, params: &Value) -> Option<Event> 
             finish_reason: string_field(params, "finishReason").unwrap_or_default(),
         }),
         "schedule.changed" => Some(Event::ScheduleChanged),
+        "jobs.changed" => Some(Event::JobsChanged {
+            session_id: string_field(params, "sessionId"),
+            job_id: string_field(params, "jobId")?,
+            kind: string_field(params, "type").unwrap_or_default(),
+        }),
         "subagent.started" => Some(Event::SubagentStarted {
             parent_session_id: string_field(params, "parentSessionId")?,
             child_session_id: string_field(params, "childSessionId")?,
@@ -617,6 +622,23 @@ mod tests {
     fn maps_schedule_changed_notification() {
         let event = notification_event("schedule.changed", &serde_json::json!({})).expect("event");
         assert!(matches!(event, Event::ScheduleChanged));
+    }
+
+    #[test]
+    fn maps_jobs_changed_notifications() {
+        let owned = notification_event(
+            "jobs.changed",
+            &serde_json::json!({"jobId": "bash-1", "type": "output", "sessionId": "sess-1"}),
+        )
+        .expect("event");
+        assert!(matches!(owned, Event::JobsChanged { session_id: Some(ref id), kind: ref k, .. } if id == "sess-1" && k == "output"));
+        let unowned = notification_event(
+            "jobs.changed",
+            &serde_json::json!({"jobId": "bash-2", "type": "settled"}),
+        )
+        .expect("event");
+        assert!(matches!(unowned, Event::JobsChanged { session_id: None, kind: ref k, .. } if k == "settled"));
+        assert!(notification_event("jobs.changed", &serde_json::json!({"type": "output"})).is_none());
     }
 
     #[test]

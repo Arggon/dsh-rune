@@ -316,6 +316,8 @@ impl Trajectory {
             detail: detail.to_string(),
             status: if finished_ms.is_some() { text(data, "status").to_string() } else { String::new() },
             exit_code: data.get("exitCode").and_then(Value::as_i64),
+            progress: String::new(),
+            output_total: 0,
         });
         cap(&mut self.jobs, MAX_JOBS);
     }

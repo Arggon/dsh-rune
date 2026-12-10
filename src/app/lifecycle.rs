@@ -77,6 +77,7 @@ impl App {
             self.session = Session::default();
         }
         self.session.workspace = self.config.workspace.display().to_string();
+        self.clear_live_jobs();
         self.session.status = if self.phase.is_ready() {
             RunStatus::Idle
         } else {
@@ -112,6 +113,7 @@ impl App {
         self.overlay = Overlay::None;
         self.awaiting_turn = false;
         self.needs_resume = false;
+        self.clear_live_jobs();
         self.set_activity_drill_down(ActivityDrillDown::Overview);
     }
 

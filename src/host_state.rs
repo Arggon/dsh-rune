@@ -72,8 +72,10 @@ pub struct SdkPreset {
     pub broken: Option<String>,
 }
 
+pub(crate) mod jobs;
 pub(crate) mod part2;
 pub(crate) mod presets;
+pub use self::jobs::{merge_jobs, parse_job_observe, parse_jobs_list, JobObservation};
 pub use self::part2::{parse_official_catalog, parse_recommendation_details, parse_schedule_create, parse_skill_detail, OfficialConnector, RecommendationDetails, SkillDetail};
 pub use self::presets::{parse_preset_composition, parse_preset_document, PresetRowEnabled, SdkPresetComposition, SdkPresetDocument};
 

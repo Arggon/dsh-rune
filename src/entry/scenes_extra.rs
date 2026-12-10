@@ -168,4 +168,29 @@ pub static EXTRA_SCENES: &[Scene] = &[
             });
             app.phase = RuntimePhase::Idle;
         }),
+        ("jobs", |app| {
+            app.session = fixtures::trajectory_session();
+            app.session.id = "sess-jobs".into();
+            app.session.trajectory.jobs = vec![
+                crate::trajectory::JobRecord { id: "bash-1".into(), kind: "bash".into(), label: "cargo test".into(), started_ms: 1_000, finished_ms: Some(2_800), ok: true, detail: "exit code: 0".into(), status: "completed".into(), exit_code: Some(0), progress: String::new(), output_total: 42 },
+                crate::trajectory::JobRecord { id: "bash-2".into(), kind: "bash".into(), label: "cargo clippy".into(), started_ms: 3_000, finished_ms: None, ok: false, detail: String::new(), status: "running".into(), exit_code: None, progress: "lint 3/10".into(), output_total: 128 },
+                crate::trajectory::JobRecord { id: "bash-3".into(), kind: "bash".into(), label: "cargo build --release".into(), started_ms: 4_000, finished_ms: None, ok: false, detail: String::new(), status: "stopping".into(), exit_code: None, progress: String::new(), output_total: 64 },
+            ];
+            app.jobs.session = Some("sess-jobs".into());
+            app.jobs.live = app.session.trajectory.jobs.clone();
+            app.jobs.observed = Some(crate::host_state::JobObservation {
+                job_id: "bash-2".into(),
+                text: "warning: unused variable `x`\nwarning: missing docs\nerror: lint failed\n".into(),
+                next: 128,
+                lossy: false,
+                error: None,
+            });
+            app.jobs.kill_armed = Some("bash-2".into());
+            app.expanded.insert("job-output-bash-2".into());
+            app.inspector_open = true;
+            app.inspector_tab = crate::app::InspectorTab::Environment;
+            app.environment = fixtures::panel_environment();
+            app.files = fixtures::panel_files();
+            app.phase = RuntimePhase::Idle;
+        }),
 ];

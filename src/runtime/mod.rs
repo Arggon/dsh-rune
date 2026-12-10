@@ -205,6 +205,15 @@ pub enum Event {
     },
     /// The Host schedule task set changed (`schedule.changed`); refetch the catalog.
     ScheduleChanged,
+    /// One background-job registry commit (`jobs.changed`).
+    JobsChanged {
+        /// Owning session; `None` for an unowned job.
+        session_id: Option<String>,
+        /// Job the commit touched.
+        job_id: String,
+        /// Commit kind (`registered`, `progress`, `stopping`, `settled`, `removed`, `output`).
+        kind: String,
+    },
     /// Response to a bridge request. The `initialize` id is reported as
     /// [`Event::Ready`]/[`Event::StartFailed`] instead.
     Response {

@@ -233,10 +233,16 @@ fn team_tasks(app: &App, t: &Theme) -> El {
 }
 
 fn jobs(app: &App, t: &Theme) -> El {
-    let jobs = &app.session.trajectory.jobs;
+    let live: &[crate::trajectory::JobRecord] = if app.jobs.session.as_deref() == Some(app.session.id.as_str()) {
+        &app.jobs.live
+    } else {
+        &[]
+    };
+    let merged = crate::host_state::merge_jobs(&app.session.trajectory.jobs, live);
+    let jobs = &merged;
     let expanded = app.expanded.contains("jobs-expanded");
     let shown = if expanded { 20 } else { 5 };
-    let mut rows: Vec<El> = jobs.iter().rev().take(shown).map(|job| job_row(t, job)).collect();
+    let mut rows: Vec<El> = jobs.iter().rev().take(shown).map(|job| job_row(app, t, job)).collect();
     if jobs.len() > shown {
         let hidden = jobs.len() - shown;
         let label = crate::t!("inspector.environment.earlier_jobs", count = hidden);
@@ -264,9 +270,54 @@ fn jobs(app: &App, t: &Theme) -> El {
     list_section(t, crate::t!("inspector.environment.jobs"), jobs.len(), rows)
 }
 
-fn job_row(t: &Theme, job: &crate::trajectory::JobRecord) -> El {
+/// What a job-row control does and how it is styled.
+enum JobControl {
+    /// Toggle the output panel.
+    Output,
+    /// Kill press while the job is running.
+    KillStop,
+    /// Confirming kill press while armed.
+    KillConfirm,
+    /// Kill in flight; the control is disabled.
+    KillPending,
+}
+
+/// One small text control in a job row, following the fold-toggle pattern.
+fn job_control(t: &Theme, key: String, label: String, aria: String, control: JobControl, job_id: String) -> El {
+    let danger = matches!(control, JobControl::KillConfirm);
+    let disabled = matches!(control, JobControl::KillPending);
+    let button = el()
+        .key(key)
+        .h(20.0)
+        .px(6.0)
+        .center()
+        .radius(4.0)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(aria)
+        .focusable(true)
+        .press_on_return()
+        .disabled(disabled);
+    let button = match control {
+        JobControl::Output => button.on_press(move |app: &mut App| app.toggle_job_output(&job_id)),
+        _ => button.on_press(move |app: &mut App| app.press_job_kill(&job_id)),
+    };
+    button.child(text(label).font(FONT_CAPTION).color(if danger { t.danger } else { t.text_faint }))
+}
+
+fn job_row(app: &App, t: &Theme, job: &crate::trajectory::JobRecord) -> El {
     let running = job.finished_ms.is_none();
-    let status = if running { crate::t!("inspector.environment.job_running").to_string() } else if job.status.is_empty() { if job.ok { crate::t!("inspector.environment.job_completed").to_string() } else { crate::t!("inspector.environment.job_failed").to_string() } } else { job.status.clone() };
+    let stopping = job.status == "stopping";
+    let status = if stopping {
+        crate::t!("inspector.environment.job_stopping").to_string()
+    } else if running {
+        crate::t!("inspector.environment.job_running").to_string()
+    } else if job.status.is_empty() {
+        if job.ok { crate::t!("inspector.environment.job_completed").to_string() } else { crate::t!("inspector.environment.job_failed").to_string() }
+    } else {
+        job.status.clone()
+    };
     let duration = job.finished_ms.map(|finished| ms_label(job.started_ms, finished));
     let exit = job.exit_code.map(|code| crate::t!("inspector.environment.job_exit", code = code));
     let meta = [Some(status), duration, exit, Some(job.kind.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · ");
@@ -283,8 +334,55 @@ fn job_row(t: &Theme, job: &crate::trajectory::JobRecord) -> El {
                 .child(text(job.label.clone()).font(FONT_SMALL).color(t.text_secondary).single_line().truncate().grow(1.0))
                 .child(text(meta).font(FONT_CAPTION).color(t.text_faint).single_line()),
         );
-    if !job.detail.is_empty() {
-        block = block.child(text(job.detail.clone()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().pl(12.0));
+    let detail = if !job.progress.is_empty() { &job.progress } else { &job.detail };
+    if !detail.is_empty() {
+        block = block.child(text(detail.clone()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().pl(12.0));
+    }
+    let killable = running && !stopping;
+    let observable = running || job.output_total > 0;
+    if killable || observable {
+        let mut controls = row().w_full().gap(6.0).pl(12.0);
+        if observable {
+            let expanded_out = app.expanded.contains(&format!("job-output-{}", job.id));
+            let label = if expanded_out { crate::t!("inspector.environment.job_output_hide").to_string() } else { crate::t!("inspector.environment.job_output_show").to_string() };
+            controls = controls.child(job_control(t, format!("job-output-toggle-{}", job.id), label.clone(), label, JobControl::Output, job.id.clone()));
+        }
+        if killable {
+            let pending = app.jobs.kill_request.is_some() && app.jobs.kill_target.as_deref() == Some(job.id.as_str());
+            let armed = app.jobs.kill_armed.as_deref() == Some(job.id.as_str());
+            let label = if pending { crate::t!("inspector.environment.job_kill_pending").to_string() } else if armed { crate::t!("inspector.environment.job_kill_confirm").to_string() } else { crate::t!("inspector.environment.job_kill_stop").to_string() };
+            let aria = if armed || pending { label.clone() } else { crate::t!("inspector.environment.job_kill_stop_label", label = job.label).to_string() };
+            let control = if pending { JobControl::KillPending } else if armed { JobControl::KillConfirm } else { JobControl::KillStop };
+            controls = controls.child(job_control(t, format!("job-kill-{}", job.id), label, aria, control, job.id.clone()));
+        }
+        block = block.child(controls);
+    }
+    if app.expanded.contains(&format!("job-output-{}", job.id)) {
+        block = block.child(job_output(app, t, &job.id));
     }
     block
+}
+
+/// The expanded live-output viewer for one job: last lines, gap and error notices.
+fn job_output(app: &App, t: &Theme, job_id: &str) -> El {
+    let mut out = col().w_full().gap(1.0).pl(12.0).pt(2.0);
+    let observed = app.jobs.observed.as_ref().filter(|obs| obs.job_id == job_id);
+    let Some(observed) = observed else {
+        return out.child(text(crate::t!("inspector.environment.job_output_loading")).font(FONT_CAPTION).color(t.text_faint));
+    };
+    if observed.lossy {
+        out = out.child(text(crate::t!("inspector.environment.job_output_gap")).font(FONT_CAPTION).color(t.text_faint));
+    }
+    if let Some(error) = &observed.error {
+        out = out.child(text(crate::t!("inspector.environment.job_output_error", error = error.clone())).font(FONT_CAPTION).color(t.danger));
+    }
+    let lines: Vec<&str> = observed.text.lines().collect();
+    if lines.is_empty() && observed.error.is_none() {
+        out = out.child(text(crate::t!("inspector.environment.job_output_empty")).font(FONT_CAPTION).color(t.text_faint));
+    }
+    for line in lines.iter().rev().take(30).rev() {
+        let shown = if line.is_empty() { " " } else { line };
+        out = out.child(text(shown.to_string()).font(crate::theme::FONT_TOOL_CODE).color(t.text_secondary).single_line().truncate());
+    }
+    out
 }

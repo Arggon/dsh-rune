@@ -194,6 +194,10 @@ pub struct JobRecord {
     pub status: String,
     /// Process exit code, when the producer reported one.
     pub exit_code: Option<i64>,
+    /// Producer live progress line while running; empty in the session-log fold, which records none.
+    pub progress: String,
+    /// Retained output bytes reported by the live roster; zero in the session-log fold.
+    pub output_total: u64,
 }
 
 /// Everything derived from the events of one Session.

@@ -125,6 +125,33 @@ impl Bridge {
         id
     }
 
+    /// Snapshot the background jobs one session can see.
+    pub fn jobs_list(&self, session_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "jobs/list", json!({ "sessionId": session_id }));
+        id
+    }
+
+    /// Stop one background job on the human's behalf.
+    pub fn jobs_kill(&self, session_id: &str, job_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "jobs/kill", json!({ "sessionId": session_id, "jobId": job_id }));
+        id
+    }
+
+    /// Read one job's retained output from an absolute offset.
+    pub fn jobs_observe(&self, session_id: Option<&str>, job_id: &str, from: Option<u64>) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let mut params = json!({ "jobId": job_id });
+        if let Some(session_id) = session_id {
+            params["sessionId"] = json!(session_id);
+        }
+        if let Some(from) = from {
+            params["from"] = json!(from);
+        }
+        self.send(id, "jobs/observe", params);
+        id
+    }
     /// Pause, resume, edit, or delete one scheduled task.
     pub fn schedule_edit(
         &self,

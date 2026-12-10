@@ -439,6 +439,8 @@ pub struct App {
     pub(super) schedule_catalog_request: Option<u64>,
     /// A schedule change landed while a catalog request was in flight; refetch when it lands.
     pub(super) schedule_refresh_pending: bool,
+    /// Background-job roster, kill, and observation state.
+    pub jobs: super::jobs::JobsState,
     /// Product-analytics collection gate for this runtime startup.
     pub(super) analytics: super::analytics::AnalyticsGate,
     /// In-flight productAnalytics/enabled request id.
@@ -742,6 +744,7 @@ impl Default for App {
             settings_save_request: None,
             schedule_catalog_request: None,
             schedule_refresh_pending: false,
+            jobs: super::jobs::JobsState::default(),
             analytics: super::analytics::AnalyticsGate::default(),
             analytics_enabled_request: None,
             busy_enter_steer_pending: false,

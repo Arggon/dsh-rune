@@ -499,6 +499,8 @@ fn timeline_goal_subagent_task_and_job_upserts() {
             detail: "exit code: 0".to_string(),
             status: "completed".to_string(),
             exit_code: None,
+            progress: String::new(),
+            output_total: 0,
         }
     );
     trajectory.push(

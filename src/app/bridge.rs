@@ -27,6 +27,7 @@ impl App {
                     self.session.status = RunStatus::Idle;
                 }
                 self.request_host_state();
+                self.request_jobs();
                 self.request_analytics_policy();
                 if self.remote_list_pending && self.remote_origin.is_some() {
                     self.request_session_list();
@@ -175,6 +176,26 @@ impl App {
             Event::QueryCompleted { .. } => false,
             Event::ScheduleChanged => {
                 self.invalidate_schedule_catalog();
+                true
+            }
+            Event::JobsChanged { session_id, job_id, kind } => {
+                let observed = self.jobs.observed.as_ref().is_some_and(|obs| obs.job_id == job_id);
+                if kind == "output" {
+                    if observed {
+                        self.refresh_job_observe();
+                    }
+                    return observed;
+                }
+                let mine = session_id.is_none() || session_id.as_deref() == Some(self.session.id.as_str());
+                if !mine && !observed {
+                    return false;
+                }
+                if mine {
+                    self.invalidate_jobs();
+                }
+                if observed {
+                    self.refresh_job_observe();
+                }
                 true
             }
             Event::SubagentStarted {

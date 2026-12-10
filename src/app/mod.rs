@@ -12,6 +12,7 @@ mod runtime_presentation;
 mod failure;
 mod helpers;
 mod hunk;
+mod jobs;
 mod lifecycle;
 mod panels;
 mod prefs;

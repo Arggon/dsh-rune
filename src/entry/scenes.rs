@@ -736,8 +736,8 @@ pub fn scenes() -> &'static [Scene] {
                 crate::trajectory::TaskRecord { id: "task-3".into(), subject: "Audit the session store".into(), status: "completed".into(), owner: Some("scout".into()), revision: 3, description: String::new(), owner_name: Some("scout".into()), blocked_by: vec![], ready: false },
             ];
             app.session.trajectory.jobs = vec![
-                crate::trajectory::JobRecord { id: "job-1".into(), kind: "bash".into(), label: "cargo test".into(), started_ms: 1_000, finished_ms: Some(2_800), ok: true, detail: "exit code: 0".into(), status: "completed".into(), exit_code: Some(0) },
-                crate::trajectory::JobRecord { id: "job-2".into(), kind: "bash".into(), label: "cargo clippy".into(), started_ms: 3_000, finished_ms: None, ok: false, detail: String::new(), status: String::new(), exit_code: None },
+                crate::trajectory::JobRecord { id: "job-1".into(), kind: "bash".into(), label: "cargo test".into(), started_ms: 1_000, finished_ms: Some(2_800), ok: true, detail: "exit code: 0".into(), status: "completed".into(), exit_code: Some(0), progress: String::new(), output_total: 42 },
+                crate::trajectory::JobRecord { id: "job-2".into(), kind: "bash".into(), label: "cargo clippy".into(), started_ms: 3_000, finished_ms: None, ok: false, detail: String::new(), status: "running".into(), exit_code: None, progress: "lint 3/10".into(), output_total: 128 },
             ];
 
             app.inspector_open = true;
