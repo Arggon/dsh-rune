@@ -84,6 +84,10 @@ pub struct App {
     pub sidebar_open: bool,
     /// Whether the window currently holds keyboard focus.
     pub window_focused: bool,
+    /// Focused element key captured when the current overlay opened, handed back on close.
+    pub(super) focus_return_key: Option<String>,
+    /// Whether an overlay was open at the previous poll (focus capture edge).
+    pub(super) overlay_open_prev: bool,
     /// Runtime lifecycle.
     pub phase: RuntimePhase,
     /// Transport handle, when a runtime is alive.
@@ -538,6 +542,8 @@ impl Default for App {
             scheme: ColorScheme::Auto,
             sidebar_open: true,
             window_focused: true,
+            focus_return_key: None,
+            overlay_open_prev: false,
             phase: RuntimePhase::Idle,
             bridge: None,
             config,

@@ -97,6 +97,7 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let mut body = col().w_full().padding(20.0).gap(10.0);
     body = body.child(
         row()
+            .focus_group()
             .w_full()
             .gap(6.0)
             .child(transport_button(t, app, ConnectorTransport::Stdio))
@@ -292,6 +293,7 @@ fn transport_button(t: &Theme, app: &App, transport: ConnectorTransport) -> El {
         .role("tab")
         .label(label.to_string())
         .focusable(true)
+        .focus_selected(active)
         .press_on_return()
         .on_press(move |app: &mut App| app.connector_transport = transport)
         .child(

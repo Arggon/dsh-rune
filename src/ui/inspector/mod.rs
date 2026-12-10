@@ -71,6 +71,7 @@ pub fn view(app: &App, t: &Theme) -> El {
 
 fn tabs(app: &App, t: &Theme) -> El {
     let mut bar = row()
+        .focus_group()
         .w_full()
         .h(32.0)
         .px(6.0)
@@ -99,6 +100,7 @@ fn tabs(app: &App, t: &Theme) -> El {
                 .role("tab")
                 .label(tab.label())
                 .focusable(true)
+                .focus_selected(selected)
                 .press_on_return()
                 .on_press(move |app: &mut App| app.set_inspector_tab(tab))
                 .child(

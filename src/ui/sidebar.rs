@@ -167,6 +167,8 @@ pub fn view(app: &App, t: &Theme) -> El {
         .child(nav)
         .child(
             col()
+                .focus_group()
+                .role("list")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)

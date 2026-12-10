@@ -19,6 +19,7 @@ pub fn view(app: &App, t: &Theme) -> El {
 /// in swap order. Archived saved sessions stay out of the tab bar.
 fn open_sessions_row(app: &App, t: &Theme) -> El {
     let mut bar = row()
+        .focus_group()
         .key("open-session-tabs")
         .w_full()
         .h(32.0)
@@ -61,6 +62,7 @@ fn session_chip(app: &App, t: &Theme, index: Option<usize>, session: &crate::mod
         .role("tab")
         .label(title.clone())
         .focusable(true)
+        .focus_selected(selected)
         .press_on_return()
         .child(text(title).font(if selected { FONT_UI_MED } else { FONT_UI }).color(if selected { t.text } else { t.text_tertiary }).single_line().truncate().max_w(170.0));
     if let Some(color) = dot {
@@ -90,6 +92,7 @@ fn session_chip(app: &App, t: &Theme, index: Option<usize>, session: &crate::mod
 
 fn tab_bar(app: &App, t: &Theme) -> El {
     let mut bar = row()
+        .focus_group()
         .key("session-tabs")
         .w_full()
         .h(36.0)
@@ -150,6 +153,7 @@ fn tab_button(app: &App, t: &Theme, tab: SessionTab) -> El {
         .role("tab")
         .label(tab.label())
         .focusable(true)
+        .focus_selected(selected)
         .press_on_return()
         .on_press(move |app: &mut App| app.session_tab = tab)
         .child(

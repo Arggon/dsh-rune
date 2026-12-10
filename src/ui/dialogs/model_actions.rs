@@ -268,6 +268,7 @@ pub(super) fn install_plugin(
     let add = action == crate::dsh_state::PluginAction::Add;
     let field = rune::text_input(&app.plugin_field, crate::theme::FONT_PROMPT)
         .key("plugin-package")
+                .autofocus()
         .label(crate::t!("dialogs.install_plugin.package_label"))
         .placeholder(crate::t!("dialogs.install_plugin.package_placeholder"), t.text_faint)
         .color(t.text)

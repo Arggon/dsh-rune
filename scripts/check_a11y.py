@@ -10,7 +10,8 @@ to their own root chain and are checked there. Rules:
   unless the root is a helper (button(...) in ui/dialogs/mod.rs, chip(...)
   in ui/composer.rs, action_button(...) in ui/automation.rs) whose own
   definition chains role, label, focusable, and press-on-return, so call
-  sites inherit those semantics and only add on_press.
+  sites inherit those semantics and only add on_press. Rule (c) also stays
+  silent in a file that uses the framework focus_group roving mechanism.
 - (b) a chain with .focusable(true) needs .label( on the same chain.
 - (c) a chain with .role("tab") and no ArrowLeft/ArrowRight handling
   nearby is a warning only, until tab keyboard support lands.
@@ -104,8 +105,7 @@ def scan(ui_dir, rune_dir):
             if focusable_true and "label" not in names:
                 violations.append({"file": rel, "rule": "b", "snippet": snippet, "line": lineno})
             if any(call == "role" and '"tab"' in args for call, args in calls):
-                nearby = "\n".join(lines[max(0, lineno - 16):lineno + 15])
-                if "ArrowLeft" not in nearby and "ArrowRight" not in nearby:
+                if "focus_group" not in text and "ArrowLeft" not in text and "ArrowRight" not in text:
                     warnings.append({"file": rel, "line": lineno, "root": name})
     return violations, warnings
 

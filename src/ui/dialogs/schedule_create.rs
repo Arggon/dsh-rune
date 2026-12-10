@@ -38,11 +38,12 @@ fn set_target_kind(app: &mut App, target: String) {
 /// Mount the schedule-create dialog into the modal layer.
 pub(super) fn schedule_create(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let text_field = |_app: &App, edit: &rune::TextEdit, key: &'static str, label: &'static str, placeholder: &str, on_edit: fn(&mut App) -> &mut rune::TextEdit| {
+        let input = rune::text_input(edit, FONT_SMALL).key(key);
+        let input = if key == "schedule-title" { input.autofocus() } else { input };
         col().w_full().gap(4.0)
             .child(field(label, t))
             .child(
-                rune::text_input(edit, FONT_SMALL)
-                    .key(key)
+                input
                     .label(label)
                     .placeholder(placeholder.to_string(), t.text_faint)
                     .color(t.text)

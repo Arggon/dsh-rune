@@ -67,6 +67,7 @@ pub fn view(app: &App, t: &Theme) -> El {
 
 fn tab_bar(app: &App, t: &Theme) -> El {
     let mut bar = row()
+        .focus_group()
         .key("extensions-tabs")
         .w_full()
         .h(36.0)
@@ -100,6 +101,7 @@ fn tab_button(app: &App, t: &Theme, tab: ExtensionsTab) -> El {
         .role("tab")
         .label(tab.label())
         .focusable(true)
+        .focus_selected(selected)
         .press_on_return()
         .on_press(move |app: &mut App| app.open_extensions(tab))
         .child(

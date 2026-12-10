@@ -9,6 +9,7 @@ use super::shared::{empty_hint, scroll_body};
 
 fn terminal_tabs(app: &App, t: &Theme) -> El {
     let mut bar = row()
+        .focus_group()
         .w_full()
         .h(28.0)
         .px(6.0)
@@ -31,6 +32,7 @@ fn terminal_tabs(app: &App, t: &Theme) -> El {
                 .role("tab")
                 .label(crate::t!("inspector.terminal.shell_label", number = index + 1))
                 .focusable(true)
+                .focus_selected(active)
                 .press_on_return()
                 .on_press(move |app: &mut App| app.terminal_active = index)
                 .child(

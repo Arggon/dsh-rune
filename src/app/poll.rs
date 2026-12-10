@@ -12,6 +12,14 @@ impl App {
     /// Drain bridge events and land them in state. Returns true when the view changed.
     pub fn poll(&mut self, time: f64, tx: &mut Tx) -> bool {
         self.now = time;
+        let overlay_open = !matches!(self.overlay, Overlay::None);
+        if overlay_open && !self.overlay_open_prev {
+            self.focus_return_key = tx.focused().map(str::to_string);
+        }
+        if !overlay_open && self.overlay_open_prev && let Some(key) = self.focus_return_key.take() {
+            tx.return_focus(key, true);
+        }
+        self.overlay_open_prev = overlay_open;
         let mut changed = self.sync_draft();
         if let Some((_, until)) = &self.toast
             && time >= *until {

@@ -125,6 +125,7 @@ pub fn is_headless_run() -> bool {
 /// The window view: page, sidebar, content card, and modal layer.
 pub fn view(app: &App, cx: &mut rune::Cx<App>) -> rune::El {
     let theme = app.theme(cx.system_dark());
+    cx.focus_ring(2.0, 1.0, theme.focus);
     let width = cx
         .layout_size("app-root")
         .map(|size| size[0])
@@ -383,5 +384,80 @@ mod tests {
         assert!(app.recording_shortcut.is_none());
         app.session_state.keymap.remove("new-session");
         app.session_state.save();
+    }
+
+    fn runtime_with(app: App) -> rune::Runtime<App> {
+        let mut rt = rune::Runtime::new(app, view, (1280.0, 820.0), rune::Env::new(true, 1.0));
+        rt.on_key = Some(on_key);
+        rt.poll = Some(|app: &mut App, time: f64, tx: &mut rune::Tx| app.poll(time, tx));
+        rt.frame(0.0);
+        rt
+    }
+
+    fn press_key(rt: &mut rune::Runtime<App>, key: rune::Key) {
+        rt.key(rune::KeyEvent { key, mods: rune::Mods::default() });
+        rt.frame(0.1);
+    }
+
+    #[test]
+    fn settings_tabs_rove_with_arrow_keys_and_activate_on_enter() {
+        let mut app = App::default();
+        app.overlay = Overlay::Settings;
+        let mut rt = runtime_with(app);
+        rt.try_click("settings-tab-General").expect("general tab present");
+        rt.frame(0.1);
+        assert_eq!(rt.presented_focus_key(), Some("settings-tab-General"));
+        press_key(&mut rt, rune::Key::Right);
+        assert_eq!(rt.presented_focus_key(), Some("settings-tab-Models"));
+        press_key(&mut rt, rune::Key::Enter);
+        assert_eq!(rt.state.settings_tab, crate::app::SettingsTab::Models);
+        press_key(&mut rt, rune::Key::Left);
+        assert_eq!(rt.presented_focus_key(), Some("settings-tab-General"));
+        press_key(&mut rt, rune::Key::End);
+        assert_eq!(rt.presented_focus_key(), Some("settings-tab-Shortcuts"));
+    }
+
+    #[test]
+    fn escape_closes_settings_and_restores_focus_to_the_invoker() {
+        let mut rt = runtime_with(App::default());
+        rt.try_click("open-settings").expect("settings gear present");
+        rt.frame(0.1);
+        assert!(matches!(rt.state.overlay, Overlay::Settings));
+        press_key(&mut rt, rune::Key::Escape);
+        assert!(matches!(rt.state.overlay, Overlay::None));
+        assert_eq!(rt.presented_focus_key(), Some("open-settings"));
+    }
+
+    #[test]
+    fn install_plugin_dialog_focuses_its_package_field_on_open() {
+        let mut app = App::default();
+        app.overlay = Overlay::InstallPlugin { action: crate::dsh_state::PluginAction::Add };
+        let rt = runtime_with(app);
+        assert_eq!(rt.presented_focus_key(), Some("plugin-package"));
+    }
+
+    #[test]
+    fn schedule_create_dialog_focuses_its_title_field_on_open() {
+        let mut app = App::default();
+        app.overlay = Overlay::CreateSchedule;
+        let rt = runtime_with(app);
+        assert_eq!(rt.presented_focus_key(), Some("schedule-title"));
+    }
+
+    #[test]
+    fn sidebar_sessions_rove_with_up_and_down_arrows() {
+        let mut app = App::default();
+        app.saved.push(crate::model::Session::new("sess-a", "/work"));
+        app.saved.push(crate::model::Session::new("sess-b", "/work"));
+        let mut rt = runtime_with(app);
+        rt.try_click("session-current").expect("current session row present");
+        rt.frame(0.1);
+        assert_eq!(rt.presented_focus_key(), Some("session-current"));
+        press_key(&mut rt, rune::Key::Down);
+        assert_eq!(rt.presented_focus_key(), Some("session-0"));
+        press_key(&mut rt, rune::Key::Down);
+        assert_eq!(rt.presented_focus_key(), Some("session-1"));
+        press_key(&mut rt, rune::Key::Up);
+        assert_eq!(rt.presented_focus_key(), Some("session-0"));
     }
 }

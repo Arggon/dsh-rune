@@ -100,6 +100,8 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
         )
         .child(
             col()
+                .focus_group()
+                .role("tree")
                 .key("inspector-tree")
                 .w_full()
                 .h(240.0)

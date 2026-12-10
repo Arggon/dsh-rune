@@ -27,6 +27,7 @@ use self::shortcuts::settings_shortcuts;
 pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let mut body = col().w_full().padding(16.0).gap(12.0);
     let mut tabs = row()
+        .focus_group()
         .w_full()
         .gap(2.0)
         .pb(8.0)
@@ -97,6 +98,7 @@ fn settings_tab_button(
         .role("tab")
         .label(tab.label())
         .focusable(true)
+        .focus_selected(active)
         .press_on_return()
         .on_press(move |app: &mut App| {
             app.settings_tab = tab;
