@@ -163,8 +163,15 @@ Layout (debug) warnings: none observed in screenshots.
   `/tmp/opencode/exploratory-go-muse/12-settings-runtime.png`
 - Severity: high (the documented add-a-model flow produces a broken route;
   failure is loud, not silent)
-- Status: filed only. Fixing it means designing per-model api editing for
-  patch-managed provider entries, which is not a clear-cut low-risk change.
+- Status: fixed in `43bcf71e5d` (route api derived from sibling catalog
+  models at write time; mixed-catalog additions the derivation cannot
+  account for are refused) with the initialize-resolution harness in
+  `cff91d094c` (`rune-go-form.spec.ts`). Limits: a live turn through the
+  repaired built-in entry is unproven — initialize resolution is proven
+  by the TS harness only. GUI repair step for an already-broken saved
+  entry: Settings > Models > OpenCode Go > Save changes. Derivation
+  completeness is proven only for the opencode-go catalog facts; other
+  mixed-catalog providers keep the historical behavior.
 
 ### D2. Provider detail mixes two providers (header/models vs. edit form)
 
@@ -180,8 +187,12 @@ Layout (debug) warnings: none observed in screenshots.
   `/tmp/opencode/exploratory-go-muse/71b-sweep7-models.png`
 - Severity: medium (wrong-provider edit form; saving could corrupt the
   wrong entry)
-- Status: filed only. Root cause is in detail-view state binding and needs
-  investigation beyond a verified one-line change.
+- Status: fixed in `be4097b9a5` (detail header, spec, and form fields
+  bound to one provider identity; stale loads never seed another
+  provider), with related poll hunks in `32aa8fa709`. Evidence:
+  `integrations_open_clears_detail_identity_and_shared_form`,
+  `save_with_a_mismatched_spec_writes_nothing`, and
+  `/tmp/opencode/job-b/provider-detail-final.png`.
 
 ### D3. Small window (900x600): sidebar/composer overlap, dialog and picker overflow
 
@@ -200,8 +211,14 @@ Layout (debug) warnings: none observed in screenshots.
   `/tmp/opencode/exploratory-go-muse/81-sweep9-picker-small.png`,
   `/tmp/opencode/exploratory-go-muse/84-sweep9-picker-keyboard.png`
 - Severity: medium at small sizes; none observed at full size
-- Status: filed only. Height-constraining dialogs/picker is UI-kit work,
-  not a verified low-risk edit.
+- Status: fixed in `a1cdbf531f` (sidebar docks in flow at narrow
+  widths) and `abcbfe3d17` (dialog bodies scroll so footers stay
+  reachable). Evidence: `sidebar_docks_in_flow_until_compact_widths`
+  and `/tmp/opencode/job-c/d3-chat-900.png`, `d3-settings-900.png`,
+  `d3-models-900.png`. Limits: many-provider picker overflow and the
+  <760px drawer remain unproven headlessly; only Settings, the model
+  picker, chat, and the drill-down were rendered among the 32 dialog
+  sites.
 
 ### D4. Narrow inspector preview clips long tokens at the right edge
 
@@ -214,7 +231,11 @@ Layout (debug) warnings: none observed in screenshots.
 - Screenshot:
   `/tmp/opencode/exploratory-go-muse/52-sweep3-inspector-narrowed.png`
 - Severity: low
-- Status: filed only.
+- Status: fixed in `32aa8fa709` (preview repaint on load) and
+  `09da1f3ace` (long preview tokens wrap anywhere inside the pane).
+  Evidence: `/tmp/opencode/jobA-inspector/inspector-preview-narrow.png`.
+  The folder-row a11y label wart noted during the fix is also fixed
+  (`af1716209b`: folders now read "Select folder {{path}}").
 
 ### D5. Activity drill-down tool row does not expand to show tool output
 
@@ -226,7 +247,13 @@ Layout (debug) warnings: none observed in screenshots.
 - Screenshot:
   `/tmp/opencode/exploratory-go-muse/46-sweep2-step-details.png`
 - Severity: low (information is available in Chat)
-- Status: filed only.
+- Status: fixed in `6e93fc9c04` with strings in `0faf7eaac9` (tool rows
+  in the Activity drill-down expand to the tool output). Evidence:
+  `tool_output_toggle_expands_and_collapses`,
+  `tool_result_text_blocks_become_the_tool_output`, and
+  `/tmp/opencode/job-c/d5-expanded-1280.png`. Limit: click activation
+  is proven by the unit toggle, the expanded scene, and the a11y
+  guardrail, not by pointer simulation.
 
 ### D6. Rename dialog remained open after a successful rename (captured frame)
 
@@ -240,7 +267,32 @@ Layout (debug) warnings: none observed in screenshots.
   `/tmp/opencode/exploratory-go-muse/43-renamed.png`,
   `/tmp/opencode/exploratory-go-muse/44-renamed-closed.png`
 - Severity: low
-- Status: filed only (evidence is ambiguous; no fix attempted).
+- Status: reproduced and fixed in `cc49e4591f`. Root cause: the host
+  appends a `session/title` event on rename, and the bridge applied it
+  to `session.title` (header, tab, and sidebar) before the rename RPC
+  response landed, so one consistent frame showed the new title under
+  the still-open dialog. The dialog now clears in that same bridge
+  transition when the event title matches the submitted field.
+  Evidence: `session_title_event_clears_pending_rename_overlay_on_match`
+  (mutation-checked),
+  `rename_success_response_applies_title_and_clears_overlay`, and
+  `/tmp/opencode/integration/rename-session.png`.
+
+## Resolution (integration pass, 2026-12-10)
+
+Wave-1 fixes verified headlessly in the shared worktree (no GUI
+launched): F3 inspector tree order (`ae2247b646`,
+`scan_skips_noise_and_orders_depth_first`,
+`/tmp/opencode/jobA-inspector/inspector-files-tree.png`); F1 preview
+repaint on load (`32aa8fa709`,
+`preview_completion_marks_view_changed_and_lands_preview`,
+`/tmp/opencode/jobA-inspector/inspector.png`); F2 tree-row arrow
+stepping (`32aa8fa709`, `tree_step_moves_one_visible_row_and_clamps`,
+`inspector_tree_arrows_step_one_row_from_a_clicked_row`); cap (entry
+keyboard extraction `f953608b94`, `entry.rs` back under the 800-line
+cap at 711 lines; clippy import scoping `35ddea79c0`). F2 is proven by
+headless Runtime and poll tests, with no live-window keypress (GUI
+launch was forbidden in this pass).
 
 ## Cleanup
 
