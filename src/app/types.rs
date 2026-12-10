@@ -348,9 +348,19 @@ pub(super) enum ProfileEvent {
     /// Load one connector block for editing.
     ConnectorLoaded(Result<EditableConnector, String>),
     /// Load one provider block for the Models detail edit form.
-    ProviderLoaded(Result<EditableProvider, String>),
+    ProviderLoaded(ProviderLoad),
     /// A provider add, edit, or remove patch job finished.
     ProviderApplied(Result<Option<PathBuf>, String>),
+}
+
+/// One provider-block load, tagged with the provider it was read for
+/// so a late completion cannot seed the detail page of another
+/// provider the user has since opened.
+pub(super) struct ProviderLoad {
+    /// Provider route the load was requested for.
+    pub provider: String,
+    /// Parsed block, or the read failure for that provider.
+    pub result: Result<EditableProvider, String>,
 }
 
 /// One provider block parsed from the patch for the edit form.

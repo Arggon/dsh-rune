@@ -9,7 +9,8 @@ use rune::{TextEdit, Tx};
 
 use super::App;
 use super::types::{
-    EditableProvider, ModelDetectionState, Overlay, ProfileEvent, ProviderJob, ProviderPending,
+    EditableProvider, ModelDetectionState, Overlay, ProfileEvent, ProviderLoad, ProviderJob,
+    ProviderPending,
 };
 
 pub(crate) const ZEN_PROXY_TEMPLATE: &str = "opencode-zen-proxy";
@@ -19,6 +20,7 @@ pub(super) const ZEN_PROXY_PACKAGE: &str = "@deepseek-ai/dsh-llm-zen-proxy";
 impl App {
     /// Open the integrations dialog from the model picker.
     pub fn open_integrations_from_picker(&mut self) {
+        self.close_provider_detail();
         self.integrations_from_settings = false;
         self.integrations_template = None;
         self.integrations_error = None;
@@ -28,6 +30,7 @@ impl App {
     /// Open the integrations dialog from Settings > Models; Back and a
     /// successful add return to Settings instead of the picker.
     pub fn open_integrations_from_settings(&mut self) {
+        self.close_provider_detail();
         self.integrations_from_settings = true;
         self.integrations_template = None;
         self.integrations_error = None;
@@ -274,6 +277,17 @@ impl App {
             self.integrations_error = Some(crate::t!("dialogs.integrations.protocol_required").to_string());
             return;
         }
+        match crate::profile_config::resolve_route_api(&spec, None) {
+            Ok(Some(api)) => spec.api = Some(api),
+            Ok(None) => {}
+            Err(refusal) => {
+                self.integrations_error = Some(
+                    crate::t!("settings.models.provider_needs_api", provider = refusal.provider, model = refusal.model)
+                        .to_string(),
+                );
+                return;
+            }
+        }
         if crate::provider_templates::already_configured(&self.model_picker_routes(), template) {
             self.integrations_error = Some(
                 crate::t!("dialogs.integrations.already_configured", provider = spec.provider)
@@ -312,6 +326,7 @@ impl App {
     pub fn open_provider_detail(&mut self, provider: &str) {
         self.provider_detail = Some(provider.to_string());
         self.provider_detail_spec = None;
+        self.reset_provider_form();
         self.provider_confirm_remove = false;
         self.provider_error = None;
         if is_shipped_provider(provider) {
@@ -339,17 +354,35 @@ impl App {
                     crate::profile_config::parse_provider_block(&patch.text, &provider)
                         .map(|spec| EditableProvider { spec })
                 });
-                let _ = tx.send(ProfileEvent::ProviderLoaded(result));
+                let load = ProviderLoad { provider, result };
+                let _ = tx.send(ProfileEvent::ProviderLoaded(load));
                 wake();
             });
     }
 
     /// Close the provider detail page, returning to the provider list.
+    /// The shared provider form fields reset with it, so a later
+    /// surface never shows this provider's fields under another header.
     pub fn close_provider_detail(&mut self) {
         self.provider_detail = None;
         self.provider_detail_spec = None;
+        self.reset_provider_form();
         self.provider_confirm_remove = false;
         self.provider_error = None;
+    }
+
+    /// Clear every shared provider form field. The integrations add
+    /// form and the detail edit form share these fields, so leaving a
+    /// provider's values behind mixes that provider's header with
+    /// another provider's edit fields.
+    pub(super) fn reset_provider_form(&mut self) {
+        self.provider_form_provider = TextEdit::new("");
+        self.provider_form_display_name = TextEdit::new("");
+        self.provider_form_base_url = TextEdit::new("");
+        self.provider_form_api_key_env = TextEdit::new("");
+        self.provider_form_api_key = TextEdit::new("");
+        self.provider_form_models = TextEdit::new("");
+        self.provider_form_api = None;
     }
 
     /// Save the provider detail edit form through the profile patch.
@@ -358,13 +391,33 @@ impl App {
         let Some(original) = self.provider_detail.clone() else {
             return;
         };
-        let spec = match self.provider_form_spec() {
+        let Some(existing) = self
+            .provider_detail_spec
+            .clone()
+            .filter(|spec| spec.provider == original)
+        else {
+            self.provider_error =
+                Some(crate::t!("settings.models.provider_not_ready").to_string());
+            return;
+        };
+        let mut spec = match self.provider_form_spec() {
             Ok(spec) => spec,
             Err(error) => {
                 self.provider_error = Some(error);
                 return;
             }
         };
+        match crate::profile_config::resolve_route_api(&spec, Some(&existing)) {
+            Ok(Some(api)) => spec.api = Some(api),
+            Ok(None) => {}
+            Err(refusal) => {
+                self.provider_error = Some(
+                    crate::t!("settings.models.provider_needs_api", provider = refusal.provider, model = refusal.model)
+                        .to_string(),
+                );
+                return;
+            }
+        }
         self.provider_error = None;
         self.provider_pending = Some(ProviderPending::Edit);
         self.provider_pending_spec = Some(spec.clone());
@@ -657,6 +710,87 @@ mod tests {
         assert!(!direct.zen_proxy_enable_on_submit(), "direct Zen template never enables the proxy");
     }
 
+    fn go_spec(models: &[&str]) -> crate::profile_config::ProviderSpec {
+        crate::profile_config::ProviderSpec {
+            provider: "opencode-go".to_owned(),
+            display_name: "OpenCode Go".to_owned(),
+            api: None,
+            base_url: Some("https://opencode.ai/zen/go/v1".to_owned()),
+            api_key_env: "OPENCODE_API_KEY".to_owned(),
+            models: models.iter().map(|model| model.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn integrations_open_clears_detail_identity_and_shared_form() {
+        let mut app = App {
+            provider_detail: Some("opencode-go".into()),
+            provider_detail_spec: Some(go_spec(&["deepseek-v4.1-flash"])),
+            provider_form_provider: TextEdit::new("opencode-go-direct"),
+            ..App::default()
+        };
+        app.open_integrations_from_picker();
+        assert_eq!(app.provider_detail, None);
+        assert!(app.provider_detail_spec.is_none());
+        assert_eq!(app.provider_form_provider.text, "", "stale fields never survive");
+    }
+
+    #[test]
+    fn save_with_a_mismatched_spec_writes_nothing() {
+        let mut other = go_spec(&["deepseek-v4.1-flash"]);
+        other.provider = "moonshotai".into();
+        let mut app = App {
+            provider_detail: Some("opencode-go".into()),
+            provider_detail_spec: Some(other),
+            ..App::default()
+        };
+        app.save_provider_detail(&mut rune::Tx::default());
+        assert!(app.provider_error.is_some(), "identity mismatch is reported in place");
+        assert_eq!(app.provider_pending, None, "no profile job started");
+    }
+
+    #[test]
+    fn save_refuses_a_go_model_the_entry_cannot_serve() {
+        let mut app = App::default();
+        let existing = go_spec(&["deepseek-v4.1-flash", "claude-haiku-5-5"]);
+        app.provider_detail = Some("opencode-go".into());
+        app.seed_provider_form(&existing);
+        app.provider_detail_spec = Some(existing);
+        app.provider_form_models =
+            TextEdit::new("deepseek-v4.1-flash, claude-haiku-5-5, muse-ember-1.1-free");
+        app.save_provider_detail(&mut rune::Tx::default());
+        let error = app.provider_error.expect("refusal stays in the detail page");
+        assert!(error.contains("muse-ember-1.1-free"), "{error}");
+        assert_eq!(app.provider_pending, None, "no broken entry is written");
+    }
+
+    #[test]
+    fn stale_provider_load_never_seeds_another_provider() {
+        use crate::app::types::{EditableProvider, ProfileEvent, ProviderLoad};
+        let mut app = App::default();
+        let (tx, rx) = mpsc::channel();
+        app.profile_rx = Some(rx);
+        app.provider_detail = Some("moonshotai".into());
+        app.provider_form_provider = TextEdit::new("untouched");
+        let go = ProviderLoad {
+            provider: "opencode-go".into(),
+            result: Ok(EditableProvider { spec: go_spec(&["deepseek-v4.1-flash"]) }),
+        };
+        tx.send(ProfileEvent::ProviderLoaded(go)).expect("send stale load");
+        app.poll(0.0, &mut rune::Tx::default());
+        assert!(app.provider_detail_spec.is_none(), "stale spec dropped");
+        assert_eq!(app.provider_form_provider.text, "untouched", "stale form dropped");
+        let mut moon_spec = go_spec(&["kimi-k3"]);
+        moon_spec.provider = "moonshotai".into();
+        let moon = ProviderLoad {
+            provider: "moonshotai".into(),
+            result: Ok(EditableProvider { spec: moon_spec }),
+        };
+        tx.send(ProfileEvent::ProviderLoaded(moon)).expect("send current load");
+        app.poll(0.1, &mut rune::Tx::default());
+        assert_eq!(app.provider_detail_spec.as_ref().map(|spec| spec.provider.as_str()), Some("moonshotai"));
+        assert_eq!(app.provider_form_provider.text, "moonshotai", "current load seeds the form");
+    }
     #[test]
     fn parse_model_ids_splits_commas_and_whitespace() {
         assert_eq!(parse_model_ids("a, b  c\nd,,e"), ["a", "b", "c", "d", "e"]);

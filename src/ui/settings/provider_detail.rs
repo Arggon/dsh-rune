@@ -57,14 +57,18 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
                 .color(t.text_faint)
                 .wrap(),
         );
-    } else if app.profile_busy && app.provider_detail_spec.is_none() {
+    } else if let Some(spec) = app
+        .provider_detail_spec
+        .as_ref()
+        .filter(|spec| spec.provider == provider)
+    {
+        page = page.child(edit_section(app, t, spec));
+    } else if app.profile_busy {
         page = page.child(
             text(crate::t!("settings.models.provider_loading"))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         );
-    } else if let Some(spec) = &app.provider_detail_spec {
-        page = page.child(edit_section(app, t, spec));
     } else {
         page = page.child(
             text(crate::t!("settings.models.provider_not_in_patch"))
@@ -118,6 +122,7 @@ fn credential_section(app: &App, t: &Theme, provider: &str) -> El {
         let reference = app
             .provider_detail_spec
             .as_ref()
+            .filter(|spec| spec.provider == provider)
             .map(|spec| spec.api_key_env.trim().to_string())
             .filter(|reference| !reference.is_empty())
             .or_else(|| {
@@ -281,6 +286,7 @@ fn model_ids(app: &App, provider: &str) -> Vec<String> {
     }
     app.provider_detail_spec
         .as_ref()
+        .filter(|spec| spec.provider == provider)
         .map(|spec| spec.models.clone())
         .unwrap_or_default()
 }
