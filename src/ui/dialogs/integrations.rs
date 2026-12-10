@@ -232,6 +232,14 @@ fn form_body(app: &App, t: &Theme) -> El {
     let template_id = app.integrations_template.as_deref().unwrap_or_default();
     let show_protocol = crate::provider_templates::template_by_id(template_id)
         .is_some_and(|template| template.custom || template.api.is_some());
+    let show_base_url = crate::provider_templates::template_by_id(template_id)
+        .is_some_and(|template| template.custom || template.base_url.is_some());
+    let catalog_template = app.is_catalog_form_template();
+    let models_hint = if catalog_template {
+        crate::t!("dialogs.integrations.form_models_catalog_hint")
+    } else {
+        crate::t!("dialogs.integrations.form_models_hint")
+    };
     let mut body = col().w_full().padding(16.0).gap(10.0);
     body = body.child(back_row(t, "integrations-form-back", |app: &mut App| {
         app.close_integrations_template();
@@ -267,20 +275,22 @@ fn form_body(app: &App, t: &Theme) -> El {
             .w_full()
             .on_edit(|app: &mut App| &mut app.provider_form_display_name),
     ));
-    body = body.child(field(
-        t,
-        crate::t!("dialogs.integrations.form_base_url"),
-        "",
-        rune::text_input(&app.provider_form_base_url, FONT_UI)
-            .key("provider-form-base-url")
-            .label(crate::t!("dialogs.integrations.form_base_url"))
-            .placeholder(crate::t!("dialogs.integrations.form_base_url"), t.text_faint)
-            .color(t.text)
-            .caret(t.accent, t.selected)
-            .padding(0.0)
-            .w_full()
-            .on_edit(|app: &mut App| &mut app.provider_form_base_url),
-    ));
+    if show_base_url {
+        body = body.child(field(
+            t,
+            crate::t!("dialogs.integrations.form_base_url"),
+            "",
+            rune::text_input(&app.provider_form_base_url, FONT_UI)
+                .key("provider-form-base-url")
+                .label(crate::t!("dialogs.integrations.form_base_url"))
+                .placeholder(crate::t!("dialogs.integrations.form_base_url"), t.text_faint)
+                .color(t.text)
+                .caret(t.accent, t.selected)
+                .padding(0.0)
+                .w_full()
+                .on_edit(|app: &mut App| &mut app.provider_form_base_url),
+        ));
+    }
     body = body.child(field(
         t,
         crate::t!("dialogs.integrations.form_api_key_env"),
@@ -313,7 +323,7 @@ fn form_body(app: &App, t: &Theme) -> El {
     body = body.child(field(
         t,
         crate::t!("dialogs.integrations.form_models"),
-        crate::t!("dialogs.integrations.form_models_hint"),
+        models_hint,
         rune::text_input(&app.provider_form_models, FONT_UI)
             .key("provider-form-models")
             .label(crate::t!("dialogs.integrations.form_models"))
@@ -419,21 +429,35 @@ fn detection_section(app: &App, t: &Theme) -> El {
     } else {
         crate::t!("dialogs.integrations.detect_models")
     };
-    let mut col_el = col()
-        .w_full()
-        .gap(6.0)
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .child(
-                    button(t, label, false, detecting)
-                        .disabled(detecting)
-                        .on_press(|app: &mut App| {
-                            app.start_model_detection(false);
-                        }),
-                ),
-        );
+    let catalog_template = app.is_catalog_form_template();
+    let heading = if catalog_template {
+        crate::t!("dialogs.integrations.catalog_models_heading")
+    } else {
+        crate::t!("dialogs.integrations.detect_models_heading")
+    };
+    let search_placeholder = if catalog_template {
+        crate::t!("dialogs.integrations.catalog_search_placeholder")
+    } else {
+        crate::t!("dialogs.integrations.detect_search_placeholder")
+    };
+    let head = if catalog_template {
+        text(crate::t!("dialogs.integrations.catalog_models_note"))
+            .font(FONT_SMALL)
+            .color(t.text_faint)
+            .wrap()
+    } else {
+        row()
+            .w_full()
+            .center_y()
+            .child(
+                button(t, label, false, detecting)
+                    .disabled(detecting)
+                    .on_press(|app: &mut App| {
+                        app.start_model_detection(false);
+                    }),
+            )
+    };
+    let mut col_el = col().w_full().gap(6.0).child(head);
     match &app.provider_form_detection {
         ModelDetectionState::Failed(error) => {
             col_el = col_el.child(
@@ -454,7 +478,7 @@ fn detection_section(app: &App, t: &Theme) -> El {
                         .gap(8.0)
                         .center_y()
                         .child(
-                            text(crate::t!("dialogs.integrations.detect_models_heading"))
+                            text(heading)
                                 .font(FONT_UI_MED)
                                 .color(t.text),
                         )
@@ -478,8 +502,8 @@ fn detection_section(app: &App, t: &Theme) -> El {
                 .child(
                     rune::text_input(&app.provider_form_detect_filter, FONT_UI)
                         .key("provider-form-detect-filter")
-                        .label(crate::t!("dialogs.integrations.detect_search_placeholder"))
-                        .placeholder(crate::t!("dialogs.integrations.detect_search_placeholder"), t.text_faint)
+                        .label(search_placeholder)
+                        .placeholder(search_placeholder, t.text_faint)
                         .color(t.text)
                         .caret(t.accent, t.selected)
                         .padding(0.0)
