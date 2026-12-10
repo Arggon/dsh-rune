@@ -166,8 +166,7 @@ pub struct RouteApiRefusal {
 /// model, with the endpoint that sibling's catalog entry records
 /// when the spec carries none. Sibling evidence rescues a
 /// catalog-unknown model only for a provider whose catalog Rune
-/// describes completely; elsewhere the historical no-protocol
-/// behaviour stands.
+/// describes completely.
 ///
 /// # Errors
 ///

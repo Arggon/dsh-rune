@@ -362,8 +362,7 @@ pub fn catalog_model_ids(provider: &str) -> &'static [&'static str] {
     ]
 }
 
-/// The endpoint the installed catalog records for one `opencode-go`
-/// model, by the protocol the catalog assigns it.
+/// The catalog endpoint for one `opencode-go` model, or `None` when the catalog does not describe it.
 pub fn catalog_model_base_url(provider: &str, model: &str) -> Option<&'static str> {
     Some(match catalog_model_api(provider, model)? {
         "anthropic-messages" => "https://opencode.ai/inference/go/anthropic",
@@ -373,9 +372,7 @@ pub fn catalog_model_base_url(provider: &str, model: &str) -> Option<&'static st
     })
 }
 
-/// Whether `template` adds a route whose models come from the installed
-/// catalog list Rune holds complete facts for, rather than from endpoint
-/// detection or hand-typed ids alone. Only `opencode-go` qualifies.
+/// Whether `template` adds a catalog-listed route; only `opencode-go` qualifies today.
 pub fn is_catalog_template(template: &ProviderTemplate) -> bool {
     !template.custom && !catalog_model_ids(template.provider).is_empty()
 }
