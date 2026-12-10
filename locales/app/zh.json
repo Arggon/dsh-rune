@@ -1,4 +1,13 @@
 {
+  "composer.mic_denied": "麦克风权限被拒绝，未捕获任何音频。",
+  "composer.mic_device_missing": "未找到麦克风，未捕获任何音频。",
+  "composer.mic_empty": "未录到任何内容，未捕获任何音频。",
+  "composer.mic_label": "听写",
+  "composer.mic_no_audio": "未捕获音频。",
+  "composer.mic_recording": "录音中",
+  "composer.mic_stop": "停止并转录",
+  "composer.mic_transcribe": "转录录音",
+  "composer.mic_unavailable": "此处无法使用麦克风捕获，未捕获任何音频。",
   "language.en": "English",
   "language.title": "语言",
   "language.zh": "简体中文",

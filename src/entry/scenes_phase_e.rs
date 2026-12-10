@@ -14,4 +14,10 @@ pub static SCENES: &[Scene] = &[
         app.stderr_tail = "host ready\ntoken=STDERRSCENESECRET\nerror: connection refused".into();
         app.overlay = Overlay::Settings;
     }),
+    ("mic-denied", |app| {
+        app.session = fixtures::chat();
+        app.voice.permission = rune_media::MicPermission::Denied;
+        app.voice.error = Some(crate::voice::RecordingError::Permission);
+        app.phase = RuntimePhase::Idle;
+    }),
 ];

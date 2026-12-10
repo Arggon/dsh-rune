@@ -15,6 +15,7 @@ mod prefs;
 mod poll;
 mod remote;
 mod prompt;
+mod voice;
 mod state;
 mod types;
 mod workspace;

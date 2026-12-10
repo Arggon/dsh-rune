@@ -1,4 +1,13 @@
 {
+  "composer.mic_denied": "Microphone access is denied. No audio was captured.",
+  "composer.mic_device_missing": "No microphone was found. No audio was captured.",
+  "composer.mic_empty": "Nothing was recorded. No audio was captured.",
+  "composer.mic_label": "Dictate",
+  "composer.mic_no_audio": "No audio captured.",
+  "composer.mic_recording": "Recording",
+  "composer.mic_stop": "Stop and transcribe",
+  "composer.mic_transcribe": "Transcribe recording",
+  "composer.mic_unavailable": "Microphone capture is unavailable here. No audio was captured.",
   "language.en": "English",
   "language.title": "Language",
   "language.zh": "简体中文",

@@ -19,6 +19,7 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
     if let RuntimePhase::Failed { message } = &app.phase {
         dock = dock.child(failure_banner(t, message));
     }
+    if let Some(line) = mic_error_line(app, t) { dock = dock.child(line); }
     let editor = rune::text_input(&app.draft, crate::theme::FONT_PROMPT)
         .key("composer")
         .label("Message")
@@ -46,6 +47,7 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .child(plan_chip(app, t))
         .child(compact_chip(app, t))
         .child(attachment_chip(app, t))
+        .child(mic_control(app, t))
         .child(if compact { el() } else { spacer_hint(t) })
         .child(el().grow(1.0))
         .child(send_or_stop(app, t));
@@ -465,4 +467,39 @@ fn failure_banner(t: &Theme, message: &str) -> El {
                 .on_press(|app: &mut App, tx: &mut Tx| app.restart_runtime(tx))
                 .child(text("Reconnect").font(FONT_UI_MED).color(t.danger)),
         )
+}
+fn mic_control(app: &App, t: &Theme) -> El {
+    let recording = app.voice.recording;
+    let has_finished = app.voice.finished.is_some();
+    let label = if recording { crate::t!("composer.mic_recording").to_string() } else if has_finished { format!("{} · {}", crate::t!("composer.mic_transcribe"), app.voice.finished.as_ref().map(|f| f.wav.len()).unwrap_or(0)) } else { crate::t!("composer.mic_label").to_string() };
+    let mut control = chip(t)
+        .key("composer-mic")
+        .role("button")
+        .label(label.clone()).focusable(true)
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if app.voice.recording || app.voice.finished.is_some() {
+                if app.voice.recording { app.finish_recording(tx); } else { app.transcribe_finished(tx); }
+            } else {
+                app.toggle_mic(tx);
+            }
+        })
+        .child(text(label).font(FONT_UI).color(if recording { t.danger } else { t.text_secondary }));
+    if recording {
+        control = control.child(text(format!("{:.1}", app.voice.capture.samples.len() as f64 / crate::voice::SAMPLE_RATE as f64)).font(FONT_CAPTION).color(t.text_faint));
+    }
+    control
+}
+
+fn mic_error_line(app: &App, t: &Theme) -> Option<El> {
+    let denied = matches!(app.voice.permission, rune_media::MicPermission::Denied | rune_media::MicPermission::Restricted);
+    let kind = app.voice.error?;
+    let message = match kind {
+        crate::voice::RecordingError::Permission => crate::t!("composer.mic_denied").to_string(),
+        crate::voice::RecordingError::DeviceMissing => crate::t!("composer.mic_device_missing").to_string(),
+        crate::voice::RecordingError::Empty => crate::t!("composer.mic_empty").to_string(),
+        crate::voice::RecordingError::Unavailable => crate::t!("composer.mic_unavailable").to_string(),
+        crate::voice::RecordingError::Cancelled | crate::voice::RecordingError::Interrupted => crate::t!("composer.mic_no_audio").to_string(),
+    };
+    let _ = denied;
+    Some(text(message).font(FONT_CAPTION).color(t.danger).wrap())
 }

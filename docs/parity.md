@@ -145,7 +145,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 108 | CLI command install and repair | n/a | Yes | Yes | D2 |
 | 109 | Deep links (`dsh://`) | n/a | Yes | Yes | — |
 | 110 | Embedded Platform browser | n/a | Yes | Yes | D3 |
-| 111 | Microphone access | n/a | Yes | No | D3 |
+| 111 | Microphone access | n/a | Yes | Partial | D3 |
 | 112 | DevTools and diagnostics | n/a | Yes | Yes | D2 |
 | 113 | System tray and OS notifications | n/a | Yes | Yes | — |
 | 114 | Multi-window support | n/a | Partial | Yes | D3 |
@@ -194,6 +194,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
   and per-role font size and family, but custom palette editing and density
   settings beyond fonts remain; the row is closed-for-parity at Partial.
 - Row 112 is Yes: the Electron DevTools equivalent is the headless tooling set (--trace/--tree/--scene/--snap) plus Settings > Runtime diagnostics (phase, Rune version, SDK profile path, harness home, browser-engine status, redacted stderr with Copy stderr and Copy report); a fatal runtime failure writes one bounded redacted report file under rune/diagnostics on the transition, and the Activity session-log viewer serves as the session-log scene.
+- Row 111 stays Partial: the composer mic control maps permission (typed denied copy, no audio captured), captures through the framework AudioInputStream to a 16 kHz mono PCM WAV (golden-tested encodeWave port), and refuses transcription with a typed unavailable outcome because the pinned SDK profile mounts no speechToText provider and the SDK wire has no speech method. Unblocking action: mount the speech providers in the sdk profile and add the speech wire method (owner credentials for the DeepSeek cloud recognizer are still needed for live use). Platform honesty: Linux grants capture on open (PipeWire/PulseAudio, no fake prompt); macOS permission comes from the framework Recorder TCC state; the pinned Recorder file backend has no Linux or Windows port.
 - Row 60 stays No: split and dock layout customization is an open fork between
   porting a dock framework (`dockkit`-style) and keeping the fixed layout with
   more presets; no toggle is faked in the meantime.
