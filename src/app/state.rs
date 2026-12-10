@@ -70,6 +70,10 @@ pub struct App {
     pub(super) failure_report_written: bool,
     /// Microphone capture state for the composer control.
     pub voice: crate::voice::VoiceState,
+    /// Single-binary update client state for Settings > Runtime.
+    pub update_client: crate::update_client::UpdateClient,
+    /// In-flight single-binary update job channel.
+    pub(super) binary_update_rx: Option<mpsc::Receiver<crate::update_client::UpdateOutcome>>,
     /// Sessions opened earlier in this process.
     pub saved: Vec<Session>,
     /// Composer buffer.
@@ -527,6 +531,8 @@ impl Default for App {
             update_rx: None,
             failure_report_written: false,
             voice: crate::voice::VoiceState::default(),
+            update_client: crate::update_client::UpdateClient::default(),
+            binary_update_rx: None,
             saved: Vec::new(),
             draft: TextEdit::new(""),
             scheme: ColorScheme::Auto,

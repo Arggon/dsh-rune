@@ -141,7 +141,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 104 | Close-to-tray and tray menu | n/a | Yes | Yes | — |
 | 105 | Quit interruption confirmation | n/a | Yes | Yes | D1 |
 | 106 | About panel | n/a | Yes | Yes | — |
-| 107 | Auto-update install and restart | n/a | Yes | No | D1 |
+| 107 | Auto-update install and restart | n/a | Yes | Partial | D1 |
 | 108 | CLI command install and repair | n/a | Yes | Yes | D2 |
 | 109 | Deep links (`dsh://`) | n/a | Yes | Yes | — |
 | 110 | Embedded Platform browser | n/a | Yes | Yes | D3 |
@@ -195,6 +195,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
   settings beyond fonts remain; the row is closed-for-parity at Partial.
 - Row 112 is Yes: the Electron DevTools equivalent is the headless tooling set (--trace/--tree/--scene/--snap) plus Settings > Runtime diagnostics (phase, Rune version, SDK profile path, harness home, browser-engine status, redacted stderr with Copy stderr and Copy report); a fatal runtime failure writes one bounded redacted report file under rune/diagnostics on the transition, and the Activity session-log viewer serves as the session-log scene.
 - Row 111 stays Partial: the composer mic control maps permission (typed denied copy, no audio captured), captures through the framework AudioInputStream to a 16 kHz mono PCM WAV (golden-tested encodeWave port), and refuses transcription with a typed unavailable outcome because the pinned SDK profile mounts no speechToText provider and the SDK wire has no speech method. Unblocking action: mount the speech providers in the sdk profile and add the speech wire method (owner credentials for the DeepSeek cloud recognizer are still needed for live use). Platform honesty: Linux grants capture on open (PipeWire/PulseAudio, no fake prompt); macOS permission comes from the framework Recorder TCC state; the pinned Recorder file backend has no Linux or Windows port.
+- Row 107 stays Partial at the owner wall: the single-binary update client is complete (static JSON feed per channel, scheduled poll with backoff and jitter, verified download, atomic replace, restart with the active session) but no production feed origin, hosting, or publish credentials exist yet, so the row is not configured by default and polling stays silent. Runbook: (1) choose the channel layout and origin (COS bucket or GitHub Releases) and set DSH_RUNE_UPDATE_URL at build time; (2) pick a test release id and bump the feed version last; (3) provision publish credentials in the owner dotenv, never in the repo; (4) build the binary, upload binary first, then the per-channel feed JSON last; (5) purge the CDN cache for the feed path; (6) verify on a clean machine that check, install, and restart land; (7) bump the feed version to release. Signing-key custody decides whether signed updates are required before any origin goes live. Multi-window stale-process limitation: each Rune process replaces only its own executable file; other running windows keep their in-memory image until restarted (row 114 covers the window model).
 - Row 60 stays No: split and dock layout customization is an open fork between
   porting a dock framework (`dockkit`-style) and keeping the fixed layout with
   more presets; no toggle is faked in the meantime.

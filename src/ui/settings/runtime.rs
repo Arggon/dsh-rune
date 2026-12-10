@@ -73,6 +73,7 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
     if let Some(error) = &app.update_error {
         page = page.child(text(error.clone()).font(FONT_CAPTION).color(t.danger));
     }
+    page = page.child(binary_update_section(app, t));
     page = page.child(
         row()
             .w_full()
@@ -171,4 +172,41 @@ fn stderr_section(app: &App, t: &Theme) -> El {
     let body = if app.stderr_tail.is_empty() { crate::t!("settings.runtime.empty_stderr").to_string() } else { crate::diagnostics::redact(&app.stderr_tail) };
     section = section.child(text(body).font(crate::theme::FONT_CODE).color(t.text_secondary).wrap());
     section.child(text(crate::t!("settings.runtime.diagnostics_note")).font(FONT_CAPTION).color(t.text_faint).wrap())
+}
+
+fn binary_update_section(app: &App, t: &Theme) -> El {
+    let client = &app.update_client;
+    let mut section = col().w_full().gap(4.0).child(text(crate::t!("settings.runtime.update_title")).font(FONT_UI_MED).color(t.text));
+    section = section.child(detail_row(t, crate::t!("settings.runtime.update_current"), env!("CARGO_PKG_VERSION"), false));
+    section = section.child(detail_row(t, crate::t!("settings.runtime.update_channel"), &client.channel, false));
+    match &client.state {
+        crate::update_client::UpdateState::NotConfigured => {
+            section = section.child(text(crate::t!("settings.runtime.update_not_configured")).font(FONT_CAPTION).color(t.text_faint).wrap());
+        }
+        crate::update_client::UpdateState::Idle | crate::update_client::UpdateState::Checked => {
+            section = section.child(text(crate::t!("settings.runtime.update_uptodate")).font(FONT_CAPTION).color(t.text_faint));
+        }
+        crate::update_client::UpdateState::Available { version, size } => {
+            section = section.child(text(crate::t!("settings.runtime.update_available_detail", label = crate::t!("settings.runtime.update_available"), version = version, size = size)).font(FONT_CAPTION).color(t.text));
+            section = section.child(button(t, crate::t!("settings.runtime.update_install"), true, false).on_press(|app: &mut App, tx: &mut rune::Tx| app.install_available_update(tx)));
+        }
+        crate::update_client::UpdateState::Downloading { fetched, total } => {
+            section = section.child(text(crate::t!("settings.runtime.update_progress_detail", label = crate::t!("settings.runtime.update_downloading"), fetched = fetched, total = total)).font(FONT_CAPTION).color(t.text));
+        }
+        crate::update_client::UpdateState::Ready { version } => {
+            section = section.child(text(crate::t!("settings.runtime.update_ready_detail", label = crate::t!("settings.runtime.update_ready_restart"), version = version)).font(FONT_CAPTION).color(t.text));
+        }
+        crate::update_client::UpdateState::Mandatory { minimum } => {
+            section = section.child(text(crate::t!("settings.runtime.update_mandatory_detail", label = crate::t!("settings.runtime.update_mandatory"), minimum = minimum)).font(FONT_CAPTION).color(t.danger).wrap());
+            section = section.child(button(t, crate::t!("settings.runtime.update_install"), true, false).on_press(|app: &mut App, tx: &mut rune::Tx| app.install_available_update(tx)));
+        }
+        crate::update_client::UpdateState::Failed { message } => {
+            section = section.child(text(crate::t!("settings.runtime.update_failed")).font(FONT_CAPTION).color(t.danger));
+            section = section.child(text(message.clone()).font(FONT_CAPTION).color(t.text_faint).wrap());
+        }
+    }
+    if !client.origin.is_empty() {
+        section = section.child(button(t, crate::t!("settings.runtime.update_check_binary"), false, false).on_press(|app: &mut App| app.check_binary_update()));
+    }
+    section
 }

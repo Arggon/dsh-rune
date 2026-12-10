@@ -191,6 +191,8 @@ impl App {
                 }
                 changed = true;
             }
+        self.poll_binary_update();
+        self.land_binary_update(tx);
         if let Some(rx) = &self.prs_rx
             && let Ok(result) = rx.try_recv() {
                 self.prs_busy = false;

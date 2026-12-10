@@ -29,6 +29,7 @@ mod trajectory;
 mod workspace_files;
 mod theme;
 mod ui;
+mod update_client;
 mod voice;
 
 use rune::{AppSpec, CloseResponse, QuitResponse, Tx, Waker, WindowSpec};
