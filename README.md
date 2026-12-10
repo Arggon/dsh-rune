@@ -346,20 +346,20 @@ Parity counts: 112 Yes / 7 Partial / 1 No across 120 rows.
 | Goals (under Environment) | Active goal and plugin timeline reports in the inspector Environment tab | Full timeline tree and controls |
 | Session log (in Activity) | Covering events in the step drill-down plus an outside-steps section in the overview; bounded, newest-first, searchable | Export from the log view |
 | Environment | Branch, worktree, diff counts, goals, subagents, tasks, jobs | Remote environments |
-| Attach options and slash commands | Attach image, file, or workspace reference from the plus button or `Ctrl+K`; model and permission chips; `/goal`, `/plan`, `/compact`, and `/permission` through the slash menu | Keyboard shortcut customization |
-| Terminal | Interactive PTY in the inspector with copy, paste, and scrollback | Per-cell colors |
-| Connectors and MCP | Configured inventory, add form, profile patch install, Host connector API, and OAuth authorization | Connector catalog and official connectors |
+| Attach options and slash commands | Attach image, file, or workspace reference from the plus button or `Ctrl+K`; model and permission chips; `/goal`, `/plan`, `/compact`, and `/permission` through the slash menu | — |
+| Terminal | Interactive PTY in the inspector with copy, paste, scrollback, and per-cell colors | — |
+| Connectors and MCP | Configured inventory, add form, profile patch install, Host connector API, and OAuth authorization, plus the official connector catalog | — |
 | Plugin configuration | Generated forms over `settings/describe` and `settings/mutate` (Configure on Installed rows), plus raw patch editing in Extensions Profile | Structured array/dict editors |
 | GitHub code review | Local hunks and review pane | Change requests through a forge provider |
-| Settings | General, Models, Permissions, Config, Account, Runtime (profile editing under Extensions Profile) | Remote connection |
+| Settings | General, Models, Permissions, Config, Account, Runtime (profile editing under Extensions Profile), plus the Runtime remote connection | — |
 
 The Web GUI talks to the Host's Typert gateway and WebSocket API and mounts dozens of client
 packages; the SDK profile exposes the agent loop, session logs, and a smaller image of the
 Host. Full parity means either adopting that Host protocol or implementing each surface
 natively. This wave closes the terminal copy, paste, and scrollback gaps and the settings
 gaps, and adds validated profile editing, so plugin state and connector entries are changeable
-without hand-editing YAML. A connector catalog and structured
-array and dict editors in plugin forms remain the next work.
+without hand-editing YAML. Structured array and dict editors in plugin
+forms remain the next work.
 
 ## Run it
 
@@ -538,7 +538,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 ## Limits
 
 - Interface language is English plus Simplified Chinese across all UI surfaces and app
-  labels: the full catalog (1,156 keys per locale, `scripts/check_i18n.py` allowlist
+  labels: the full catalog (1,177 keys per locale, `scripts/check_i18n.py` allowlist
   empty) backs every surface, Settings > General > Language persists the choice locally
   and switches immediately, and the Simplified Chinese copy is agent-drafted pending
   owner review. Host-supplied text (session titles, model and provider names, file
@@ -549,12 +549,13 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   mid-turn shows no provisional text.
 - Stopping a turn has no wire method. Stop restarts the runtime, resumes the session, and
   lets the repaired `interrupted` turn close.
-- Schedule creation goes through the schedule tools in a session or a template prompt.
-  Pause, Resume, Run now, and Delete act through the Host scheduler (`schedule/edit` and
-  `schedule/run`).
+- Schedule creation uses the Automation New task structured dialog (`schedule/create`,
+  with the recommendation tiles prefilling a new session) or the schedule tools in a
+  session. Pause, Resume, Run now, and Delete act through the Host scheduler
+  (`schedule/edit` and `schedule/run`).
 - Plugin install and remove use the Host plugin manager when the runtime mounts it and
   otherwise fall back to the `dsh plugin --profile sdk` command on a worker thread. Either
-  path needs network access and a profile the user owns; the tests do not exercise the network. A failed install keeps the dialog (package, mode, and enabled-after-install choice) with the failure detail and Retry, and removing needs a confirmation click; install progress, cancellation, spec checking, pending-build approval, and recovery of unconfirmed installs are not shown because they need plugin-manager host protocol work.
+  path needs network access and a profile the user owns; the tests do not exercise the network. A failed install keeps the dialog (package, mode, and enabled-after-install choice) with the failure detail and Retry, and removing needs a confirmation click; install progress, cancellation, spec checking, pending-build approval, and recovery of unconfirmed installs are not shown because the SDK wire does not yet expose the plugin manager's Remote surface for them; that Host surface exists and the SDK exposure is deferred.
 - Review covers hunks reported by filesystem write/edit tools. Read-only tools, renames, and
   Host-side changes outside those results do not appear.
 - Provider routes come from the composed profile; edits to `cordis.patch.yml` need a profile
@@ -569,11 +570,16 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
   Settings > Runtime to pair once (or set `DSH_RUNE_REMOTE_URL` and
   `DSH_RUNE_REMOTE_TOKEN`), and sessions, prompts, approvals, and most admin panels run
   over the gateway. Preset defaults and composition, connector OAuth authorization,
-  cwd-scoped skills, and changing a session's working directory answer as unavailable in
-  remote mode, and the terminal and workspace panels stay on the local machine. Pairing
+  cwd-scoped skills (list and get), and changing a session's working directory run over
+  the gateway in remote mode; the live speech and session-status follow streams are
+  covered by snapshot-equivalent reads with recorded rationale, private-CA hosts are
+  unsupported, and the terminal and workspace panels stay on the local machine. Pairing
   does not survive a host restart; paste a fresh URL and choose Re-pair.
-- Remote environments, forge change requests beyond GitHub through `gh`, and the full Web
-  settings backend are not native yet; see the parity table. GitHub readiness itself is probed with `gh auth status` for the repository remote host and shown as a typed badge on the Pull requests tab, with hostname-aware sign-in in a terminal; GitLab and forge-provider mounting remain the named remainder.
+- Remote environments, merge-request listing for GitLab repositories, mounting the
+  experimental forge providers, and the full Web settings backend are not native yet;
+  see the parity table. GitHub and GitLab readiness are probed with `gh auth status`
+  and `glab auth status` for the repository remote host and shown as a typed badge on
+  the Pull requests tab, with hostname-aware sign-in in a terminal.
 - The terminal renders per-cell foreground and background colors from the VT parser
   (`Screen::runs` in `src/terminal.rs`), with bold, dim, and italic attributes. Copy, Paste, and Older/Newer/Live scrollback are
   available; connectors can be added, edited, removed, and enabled or disabled in the profile patch (each row also keeps Restart and Authorize), and OAuth authorization runs

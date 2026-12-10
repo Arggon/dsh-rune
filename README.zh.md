@@ -298,7 +298,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
 部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 
-对齐计数：110 Yes / 9 Partial / 1 No，共 120 行。
+对齐计数：112 Yes / 7 Partial / 1 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |
@@ -307,18 +307,17 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | Goals（位于 Environment 下） | 检查器 Environment 标签中的当前目标与插件时间线报告 | 完整时间线树与操作 |
 | 会话日志（位于 Activity） | 步骤钻取中覆盖它的事件，加上概览的步骤外区域；有界、从新到旧、可搜索 | 在日志视图中导出 |
 | 环境 | 分支、工作树、差异计数、目标、子代理、任务、作业 | 远程环境 |
-| 附加选项与斜杠命令 | 通过加号或 `Ctrl+K` 附加图片、文件或工作区引用；模型与权限胶囊；通过斜杠菜单使用 `/goal`、`/plan`、`/compact` 与 `/permission` | 快捷键自定义 |
-| 终端 | 检查器内的交互式 PTY，支持复制、粘贴与滚动历史 | 逐格颜色 |
-| 连接器与 MCP | 已配置清单、添加表单、profile patch 安装、Host 连接器 API 与 OAuth 授权 | 连接器目录与官方连接器 |
+| 附加选项与斜杠命令 | 通过加号或 `Ctrl+K` 附加图片、文件或工作区引用；模型与权限胶囊；通过斜杠菜单使用 `/goal`、`/plan`、`/compact` 与 `/permission` | — |
+| 终端 | 检查器内的交互式 PTY，支持复制、粘贴、滚动历史与逐格颜色 | — |
+| 连接器与 MCP | 已配置清单、添加表单、profile patch 安装、Host 连接器 API 与 OAuth 授权，另有官方连接器目录 | — |
 | 插件配置 | 基于 `settings/describe` 与 `settings/mutate` 生成表单（Installed 行的 Configure），并在 Extensions Profile 中保留原始 patch 编辑 | 结构化数组/字典编辑器 |
 | GitHub 代码审查 | 本地 hunks 与审查面板 | 通过 forge 提供方读取变更请求 |
-| 设置 | General、Models、Permissions、Config、Account、Runtime（Profile 编辑位于 Extensions Profile） | 远程连接 |
+| 设置 | General、Models、Permissions、Config、Account、Runtime（Profile 编辑位于 Extensions Profile），另有运行时远程连接 | — |
 
 Web GUI 通过 Host 的 Typert 网关与 WebSocket API 通信，并挂载数十个客户端包；SDK profile
 只暴露 agent 循环、会话日志与 Host 的一小部分。完全对齐意味着采用该 Host 协议，或逐面
 原生实现。这一轮补齐了终端的复制、粘贴与滚动历史以及设置，并加入带校验的 profile 编辑，
-因此无需手写 YAML 就能修改插件状态与连接器条目。逐格终端颜色、连接器目录与插件表单中的
-结构化数组和字典编辑器仍是下一步工作。
+因此无需手写 YAML 就能修改插件状态与连接器条目。插件表单中的结构化数组和字典编辑器仍是下一步工作。
 
 ## 运行
 
@@ -485,29 +484,29 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 
 ## 限制
 
-- 界面语言覆盖全部界面与应用标签，支持英文与简体中文：完整目录（每种语言 1,156 个键，`scripts/check_i18n.py` 白名单为空）支持每个界面，设置 > 通用 > 语言 会把选择持久化到本地并立即切换，简体中文文案为代理起草、待所有者审校。Host 提供的数据（会话标题、模型与提供方名称、文件路径、运行时错误）保持不翻译。
+- 界面语言覆盖全部界面与应用标签，支持英文与简体中文：完整目录（每种语言 1,177 个键，`scripts/check_i18n.py` 白名单为空）支持每个界面，设置 > 通用 > 语言 会把选择持久化到本地并立即切换，简体中文文案为代理起草、待所有者审校。Host 提供的数据（会话标题、模型与提供方名称、文件路径、运行时错误）保持不翻译。
 - 步骤运行期间会实时显示 assistant 文本：临时推理与正文以纯文本呈现（正文降低不透明度），
   位于 Working 行之前，步骤落地时由完整消息取代。工具调用参数只累积不渲染；中途加入的会话
   看不到临时文本。
 - 协议没有取消方法。停止会重启运行时、恢复会话，并让被修复的 `interrupted` 轮次结束。
-- 定时任务创建通过会话中的 schedule 工具或模板提示词完成。暂停、恢复、立即运行与删除
+- 定时任务创建通过自动化任务的“新建任务”结构化对话框（`schedule/create`，推荐磁贴会预填新会话）或会话中的 schedule 工具完成。暂停、恢复、立即运行与删除
   通过 Host scheduler（`schedule/edit` 与 `schedule/run`）执行。
 - 插件安装与移除在运行时挂载插件管理器时走 Host plugin manager，否则在工作线程回退到
   `dsh plugin --profile sdk` 命令。两条路径都需要网络访问与用户自己的 profile；测试不会
-  对网络执行这些路径。安装失败时对话框保留包名、模式与安装后启用选择，并显示失败详情与 Retry；移除需要二次确认；安装进度、取消、spec 检查、pending-build 审批与未确认安装的恢复受限于插件管理器 Host 协议，尚未展示。
+  对网络执行这些路径。安装失败时对话框保留包名、模式与安装后启用选择，并显示失败详情与 Retry；移除需要二次确认；安装进度、取消、spec 检查、pending-build 审批与未确认安装的恢复尚未展示，因为 SDK 线上协议还没有暴露插件管理器 Remote 中对应这些动作的表面；该 Host 表面已经存在，SDK 暴露被推迟。
 - 审查只覆盖文件系统 write/edit 工具报告的 hunks。只读工具、重命名以及这些结果之外的 Host
   变更不会出现。
 - 供应商路由来自已组合的 profile；修改 `cordis.patch.yml` 后使用面板的刷新按钮，而不是重启
   客户端。
-- 检查器预览有界：文本预览上限 64 KiB，PDF 与 Office/HTML 文档显示提取文本，图片通过图片
+- 检查器预览有界：文本预览上限 64 KiB，PDF 与 Office/HTML 文档在检查器中显示提取文本，并通过 Render 在浏览器中完整渲染（Office 文件先在工作线程转成 PDF），图片通过图片
   缓存显示。Edit 在工作区路径检查后原子保存 UTF-8 文本，Save a copy 通过原生保存对话框
   写入；文件树遵循 `.gitignore` 并跳过噪声目录。
 - 远程主机通过 Host 网关连接：在设置 > 运行时粘贴打印出的 `dsh web` URL 配对一次（或设置
   `DSH_RUNE_REMOTE_URL` 与 `DSH_RUNE_REMOTE_TOKEN`），会话、提示、审批与多数管理面板均经网关运行。
-  预设默认值与组合、连接器 OAuth 授权、按 cwd 的技能列表以及更改会话工作目录在远程模式下
-  会回答为不可用，终端与工作区面板仍留在本机。配对在主机重启后失效；粘贴新的 URL 并选择重新配对。
-- 远程环境、GitHub 之外的 forge 变更请求以及完整 Web 设置后端尚未原生实现；参见对齐表。GitHub 就绪状态本身会针对仓库远程主机用 `gh auth status` 探测，并以类型化徽标显示在 Pull requests 标签页，登录使用主机感知的终端命令；GitLab 与 forge 提供方挂载仍为已命名的剩余项。
-- 终端以单一颜色渲染 VT 解析后的纯文本（光标单元格除外），没有逐格颜色。复制、粘贴与
+  预设默认值与组合、连接器 OAuth 授权、按 cwd 的技能（列表与详情）以及更改会话工作目录在远程模式下
+  均经网关运行；speech 与 session-status 的实时 follow 流由有记录依据的快照等价读取覆盖，私有 CA 主机不受支持，终端与工作区面板仍留在本机。配对在主机重启后失效；粘贴新的 URL 并选择重新配对。
+- 远程环境、GitLab 仓库的 merge request 列表、挂载实验性 forge 提供方以及完整 Web 设置后端尚未原生实现；参见对齐表。GitHub 与 GitLab 的就绪状态会针对仓库远程主机分别用 `gh auth status` 与 `glab auth status` 探测，并以类型化徽标显示在 Pull requests 标签页，登录使用主机感知的终端命令。
+- 终端按逐格前景色与背景色渲染 VT 解析结果（`src/terminal.rs` 的 `Screen::runs`），包含粗体、暗淡与斜体属性。复制、粘贴与
   Older/Newer/Live 滚动历史可用；连接器可在 profile patch 中添加、编辑、删除与启用/停用（每行同时保留 Restart 与 Authorize），OAuth 授权通过 SDK 运行时
   回环服务器进行。
 - 权限默认值列出 describe 值中提供的预设（未提供表格时为 shipped 的 read-only、workspace-write 与 danger-full-access，并始终包含当前默认值）。超出所提供表格的部署专用预设目录未单独列出；danger-full-access 始终需要第二次确认点击。
