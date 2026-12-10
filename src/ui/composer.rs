@@ -58,7 +58,9 @@ impl ComposerTier {
 pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
     let mut dock = col().w_full().px(12.0).pt(6.0).pb(10.0).gap(8.0).items_center();
     if let Some((message, _)) = &app.toast {
-        dock = dock.child(toast(t, message));
+        if !message.trim().is_empty() {
+            dock = dock.child(toast(t, message));
+        }
     }
     if let RuntimePhase::Failed { message } = &app.phase {
         dock = dock.child(failure_banner(t, message));
@@ -580,7 +582,7 @@ fn toast(t: &Theme, message: &str) -> El {
         .radius(RADIUS_MD)
         .fill(t.selected)
         .border(1.0, t.hairline_weak)
-        .child(text(message.to_string()).font(FONT_SMALL).color(t.text_secondary).grow(1.0).min_w(0.0).single_line().truncate())
+        .child(text(message.to_string()).font(FONT_SMALL).color(t.text_secondary).single_line().truncate())
 }
 
 fn failure_banner(t: &Theme, message: &str) -> El {

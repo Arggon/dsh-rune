@@ -226,6 +226,7 @@ fn log_filter_input(app: &App, t: &Theme) -> El {
             .radius(5.0)
             .fill(t.raised)
             .border(1.0, t.hairline_weak)
+            .px(8.0)
             .on_edit(|app: &mut App| &mut app.log_filter),
     )
 }
