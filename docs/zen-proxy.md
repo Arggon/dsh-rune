@@ -1,0 +1,161 @@
+# Zen proxy (llm-zen-proxy)
+
+## Reference behavior summary
+
+The DSH plugin is a clean-room TypeScript reimplementation informed by the
+wire behavior of `12errh/zen-proxy` (MIT, Copyright 2026 12errh; reference
+commit `e7d5f145`). No reference code is vendored.
+
+The reference proxy fronts one OpenCode Zen upstream base,
+`U = https://opencode.ai/inference/openai/v1`, and accepts OpenAI Chat
+Completions, OpenAI Responses, and Anthropic Messages requests locally,
+translating between those dialects. Every upstream call goes to one of two
+paths under `U`:
+
+- `POST {U}/chat/completions` for models routed to the Chat dialect;
+- `POST {U}/responses` for models routed to the Responses dialect.
+
+The model catalog comes from `GET https://opencode.ai/inference/v1/models`
+(the `/inference/v1/models` source, a sibling of the `openai/v1` base).
+
+Routing follows a pattern list, not the model vendor. A model id matching a
+`responsesModels` pattern (a trailing `*` matches a prefix; anything else
+matches exactly) goes to `/responses`; every other model goes to
+`/chat/completions`. The reference defaults route `gpt-5*`, `gpt-6*`,
+`grok-*`, and `muse-spark-*` to Responses and everything else — including
+`claude-*`, `deepseek-*`, `big-pickle`, and `muse-ember-1.1-free` — to
+Chat Completions. This is reference `modelFormat` in `zen-proxy.mjs` lines
+668–675 against the `responsesModels` defaults at line 335.
+
+## DSH adaptation decisions
+
+- **Experimental placement**: the plugin lives at
+  `packages/experimental/llm-zen-proxy` (`@deepseek-ai/dsh-llm-zen-proxy`),
+  with no product-support commitment and no default-product dependents.
+- **Own `node:http` server**: the plugin binds its own listener instead of
+  going through a shared HTTP surface. It binds loopback by default
+  (`127.0.0.1:8787`; port `0` picks an ephemeral port) and closes the
+  listener and its connections on disposal. There is no downstream
+  authentication, so the listener must not be exposed beyond the local
+  machine.
+- **Credential by reference**: `credentialRef` defaults to
+  `OPENCODE_API_KEY` and names a credential reference, never the secret.
+  The value is resolved per request through `ctx.credentials` when that
+  service is mounted, else from the process environment (and launch `.env`
+  layers). The configuration never holds the secret; the resolved value is
+  sent only as the upstream `authorization` header and is stripped from
+  every error message before it reaches a client.
+- **Deviations from the reference**:
+  - no dashboard or admin surface (`/api/*` controls, model-sync probing,
+    and the hot-reloaded configuration file are omitted);
+  - no gate preamble or tool-manifest injection for anonymous requests
+    (the BYOK path does not need that shaping);
+  - no retry/fallback chain-walk — each request gets a single upstream
+    attempt and upstream errors surface as-is;
+  - the reference `jev-*` exclusion from chat serving is not reproduced;
+    `jev-*` models route like any other non-matching model and the
+    upstream answers.
+
+## Detection design
+
+Placeholder for a later wave: a Rune-side detection surface that notices a
+running proxy (or its absence) and reports which routing the configured
+model actually took. No detection code ships yet; this note only reserves
+the section so the live-verification conventions below have a home.
+
+## Limitations
+
+- **Port-change staleness**: a client template that embeds the proxy
+  `baseURL` (host and port) goes stale when the proxy port changes; the
+  template must be re-pointed at the new address.
+- **Unrouted families**: models outside the `responsesModels` patterns
+  always take the Chat Completions path. If a family needs the Responses
+  wire format, add its pattern to `responsesModels` explicitly — there is
+  no automatic family detection.
+- **`muse-ember-1.1-free` routing discrepancy**: the reference defaults
+  route this model to Chat Completions, while the pi-ai catalog routes
+  `muse-ember-1.0` to Responses. The live verification below records which
+  routing the Zen upstream actually accepts for `muse-ember-1.1-free`.
+- **Streaming tool calls are minimal** and **`count_tokens` is an
+  estimate** (`ceil(chars / 4)`); see the package README for the full list.
+
+## Live verification
+
+Date: 2026-12-10. Headless only; GUI untouched.
+
+Model tested (exact string requested):
+`muse-ember-1.1-free`. Catalog id returned by `GET /v1/models`: the same
+`muse-ember-1.1-free` (present in a 116-model catalog; `muse*` ids were
+`muse-spark-1.2`, `muse-spark-1.3`, `muse-wonder-1.0`, `muse-ember-1.0`,
+and `muse-ember-1.1-free`).
+
+Credential source (name only): `OPENCODE_API_KEY` was unset in the process
+environment; the primary probe read the DSH credentials store ref
+`OPENCODE_API_KEY` in-process. A secondary probe read the DSH credentials
+store ref `OPENCODE_GO_API_KEY` in-process. No credential value, prefix, or
+length was printed. The `auth.json` fallbacks were absent and the OpenCode
+SQLite store was not needed.
+
+Primary probe (DSH store ref `OPENCODE_API_KEY`, built package factory,
+`127.0.0.1` ephemeral ports, upstream
+`https://opencode.ai/inference/openai/v1`):
+
+- `GET /health`: 200 in 12 ms.
+- `GET /v1/models`: 200 in 328 ms; 116 models; exact
+  `muse-ember-1.1-free` present.
+- Non-stream `POST /v1/chat/completions` with default routing (Chat
+  Completions upstream path): 429 in 202 ms, typed JSON error
+  `FreeUsageLimitError` — "Free usage limit reached. Free models work in
+  OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going:
+  https://opencode.ai/go". No assistant text.
+- Retry with `responsesModels` extended by `muse-ember-*` (Responses
+  upstream path): 429 in 336 ms, identical `FreeUsageLimitError` body.
+- Streaming `stream: true` (default routing, because neither routing
+  succeeded): 429 in 208 ms total; 0 SSE chunks; no `[DONE]`; same error
+  body. The response terminated cleanly (no hang).
+- Negative probe `definitely-not-a-real-model-xyz`: 400 in 207 ms, clean
+  typed JSON `{"error":{"type":"server_error","message":"Upstream request
+  failed: Model is unavailable."}}` — not HTML, no hang.
+
+Secondary probe (DSH store ref `OPENCODE_GO_API_KEY`): `GET /v1/models`
+200 in 486 ms (116 models, exact id present); chat default routing 429 in
+206 ms and Responses retry 429 in 230 ms, both the identical
+`FreeUsageLimitError`.
+
+Routing decision for `muse-ember-1.1-free`: **unresolved empirically**.
+Both routings returned the identical 429 free-usage-limit error for both
+credentials, and the unknown-model probe shows model validation happens
+before the quota check. The quota wall therefore precedes any format
+routing, so this run cannot distinguish Chat Completions from Responses
+for this model. No plugin default was changed (evidence is not clear
+enough to override the reference defaults) and the e2e keeps default
+routing. Re-verify with a credential whose account still has free-model
+quota: set `OPENCODE_API_KEY` in the environment (or store it under that
+ref) and rerun the probes below. The wall here is quota (429), not
+credential rejection: no 401/403 was returned, the models catalog
+returned 200, and chat requests reached the upstream quota check.
+
+Env-gated e2e rerun (placeholder value; never commit a real one). The
+plain form finds no test files under the default vitest config (it only
+includes `*.spec.*`), so the working form selects the e2e config:
+
+```sh
+OPENCODE_API_KEY=<placeholder> pnpm vitest run --config vitest.e2e.config.ts packages/experimental/llm-zen-proxy/tests/zen-proxy.e2e.ts
+```
+
+Measured e2e outcome with the DSH store ref `OPENCODE_API_KEY` injected
+in-process by a wrapper script: **2 passed, 2 failed** (4 tests, 2.05 s of
+test time). The models and unknown-model tests passed; the non-stream and
+streaming chat tests failed with `expected 429 to be 200` (the same
+free-usage-limit wall). The mock-upstream unit spec passes separately:
+79 passed.
+
+Build note: `pnpm run build:artifacts` refreshed the built package
+(Host compiler and Host bundle passed). Its Desktop bundle step failed on
+a pre-existing worktree issue (pnpm refusing the symlinked `node_modules`
+task-state path), which skipped the client and web steps; that failure is
+unrelated to this package.
+
+Listener check after shutdown: every probe instance closed and its port
+verified free (connect refused); no listener remained on the probe ports
+or on 8787, and no probe process was left running.
