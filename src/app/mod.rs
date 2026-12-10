@@ -8,6 +8,7 @@ mod bridge;
 mod bridge_host;
 mod bridge_session;
 mod diagnostics;
+mod runtime_presentation;
 mod failure;
 mod helpers;
 mod hunk;
@@ -27,13 +28,13 @@ mod workspace;
 pub use state::App;
 pub(crate) use prompt::current_goal;
 #[allow(unused_imports)]
+pub use runtime_presentation::{RuntimePresentation, runtime_presentation};
 pub use types::RuntimeConfig;
 pub use types::{
     ActivityDrillDown, ApprovalRequest, ConnectorAuth, ConnectorTransport, ExtensionsTab,
     FileAttachment, FilePreview, ImageAttachment, InspectorTab, Overlay, Question, QuestionOption,
     StagedAttachment,
     QuestionRequest, ReviewTab, RuntimePhase, SessionTab, SettingsTab, View,
-    runtime_presentation,
 };
 
 #[cfg(test)]
@@ -199,6 +200,8 @@ mod tests {
 
     #[test]
     fn open_extensions_sets_view_and_tab_together() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
         let mut app = App::default();
         for tab in [
             ExtensionsTab::Installed,
@@ -217,10 +220,13 @@ mod tests {
         assert_eq!(ExtensionsTab::Connectors.label(), "Connectors");
         assert_eq!(ExtensionsTab::Skills.label(), "Skills");
         assert_eq!(ExtensionsTab::Profile.label(), "Profile");
+        crate::i18n::set_locale("");
     }
 
     #[test]
     fn activity_drill_down_selects_a_step_and_returns_to_the_overview() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
         let mut app = App::default();
         assert_eq!(app.activity_drill_down, ActivityDrillDown::Overview);
         app.set_activity_drill_down(ActivityDrillDown::Step { turn: 1, step: 2 });
@@ -233,6 +239,7 @@ mod tests {
         assert_eq!(app.activity_drill_down, ActivityDrillDown::Overview);
         assert_eq!(app.session_tab, SessionTab::Activity);
         assert_eq!(SessionTab::Activity.label(), "Activity");
+        crate::i18n::set_locale("");
     }
 
     #[test]

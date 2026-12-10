@@ -38,8 +38,8 @@ impl HunkState {
     pub fn label(self) -> &'static str {
         match self {
             Self::Pending => "",
-            Self::Applied => "Applied",
-            Self::Reverted => "Reverted",
+            Self::Applied => crate::t!("hunk.state_applied"),
+            Self::Reverted => crate::t!("hunk.state_reverted"),
         }
     }
 }
@@ -57,8 +57,8 @@ impl HunkOp {
     /// Verb label for buttons and confirmation copy.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Apply => "Apply",
-            Self::Revert => "Revert",
+            Self::Apply => crate::t!("hunk.op_apply"),
+            Self::Revert => crate::t!("hunk.op_revert"),
         }
     }
 
@@ -96,13 +96,13 @@ pub enum Refusal {
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EmptyNeedle => write!(f, "cannot locate an empty hunk side in the file"),
-            Self::NoChange => write!(f, "hunk changes nothing"),
-            Self::NotFound => write!(f, "recorded text is no longer in the file"),
-            Self::Ambiguous(count) => write!(f, "recorded text occurs {count} times; refusing an ambiguous splice"),
-            Self::Binary => write!(f, "file is not UTF-8 text"),
-            Self::TooLarge => write!(f, "file is too large for a hunk operation"),
-            Self::PathEscape => write!(f, "path escapes the workspace"),
+            Self::EmptyNeedle => write!(f, "{}", crate::t!("hunk.refusal_empty_needle")),
+            Self::NoChange => write!(f, "{}", crate::t!("hunk.refusal_no_change")),
+            Self::NotFound => write!(f, "{}", crate::t!("hunk.refusal_not_found")),
+            Self::Ambiguous(count) => write!(f, "{}", crate::t!("hunk.refusal_ambiguous", count = count)),
+            Self::Binary => write!(f, "{}", crate::t!("hunk.refusal_binary")),
+            Self::TooLarge => write!(f, "{}", crate::t!("hunk.refusal_too_large")),
+            Self::PathEscape => write!(f, "{}", crate::t!("hunk.refusal_path_escape")),
             Self::Io(message) => write!(f, "{message}"),
         }
     }
@@ -194,11 +194,11 @@ pub fn relative_inside(root: &Path, path: &str) -> Result<String, Refusal> {
     if !requested.is_absolute() {
         return validate_relative(path, requested);
     }
-    let canonical_root = root.canonicalize().map_err(|_| Refusal::Io("workspace folder is unavailable".to_string()))?;
+    let canonical_root = root.canonicalize().map_err(|_| Refusal::Io(crate::t!("hunk.io_workspace_unavailable").to_string()))?;
     if let Ok(relative) = requested.strip_prefix(&canonical_root) {
         return relative_text(relative);
     }
-    let canonical = requested.canonicalize().map_err(|_| Refusal::Io("cannot read this file".to_string()))?;
+    let canonical = requested.canonicalize().map_err(|_| Refusal::Io(crate::t!("hunk.io_cannot_read_file").to_string()))?;
     let relative = canonical.strip_prefix(&canonical_root).map_err(|_| Refusal::PathEscape)?;
     relative_text(relative)
 }
@@ -219,14 +219,14 @@ fn relative_text(relative: &Path) -> Result<String, Refusal> {
 pub fn read_text(root: &Path, path: &str) -> Result<String, Refusal> {
     let relative = relative_inside(root, path)?;
     let target = crate::workspace_files::join_inside(root, &relative).map_err(|_| Refusal::PathEscape)?;
-    let metadata = std::fs::metadata(&target).map_err(|_| Refusal::Io(format!("cannot read {relative}")))?;
+    let metadata = std::fs::metadata(&target).map_err(|_| Refusal::Io(crate::t!("hunk.io_cannot_read", path = relative)))?;
     if !metadata.is_file() {
-        return Err(Refusal::Io(format!("{relative} is not a file")));
+        return Err(Refusal::Io(crate::t!("hunk.io_not_a_file", path = relative)));
     }
     if metadata.len() > MAX_HUNK_BYTES {
         return Err(Refusal::TooLarge);
     }
-    let bytes = std::fs::read(&target).map_err(|_| Refusal::Io(format!("cannot read {relative}")))?;
+    let bytes = std::fs::read(&target).map_err(|_| Refusal::Io(crate::t!("hunk.io_cannot_read", path = relative)))?;
     if bytes.contains(&0) {
         return Err(Refusal::Binary);
     }

@@ -139,7 +139,7 @@ fn tab_bar(app: &App, t: &Theme) -> El {
 fn tab_button(app: &App, t: &Theme, tab: SessionTab) -> El {
     let selected = app.session_tab == tab;
     rune::el()
-        .key(format!("session-tab-{}", tab.label()))
+        .key(format!("session-tab-{}", tab.stable_name()))
         .h(26.0)
         .px(9.0)
         .center()

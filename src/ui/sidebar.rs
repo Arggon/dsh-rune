@@ -186,7 +186,7 @@ fn nav_row(
 ) -> El {
     let active = app.view == view;
     let mut row_el = row()
-        .key(format!("nav-{}", view.title()))
+        .key(format!("nav-{}", view.stable_name()))
         .w_full()
         .h(32.0)
         .px(8.0)

@@ -39,6 +39,18 @@ impl View {
     /// Sentence-case title for the panel header.
     pub fn title(self) -> &'static str {
         match self {
+            Self::Session => crate::t!("app.view.session"),
+            Self::Workspaces => crate::t!("app.view.workspaces"),
+            Self::Automation => crate::t!("app.view.automation"),
+            Self::Extensions => crate::t!("app.view.extensions"),
+            Self::Review => crate::t!("app.view.review"),
+            Self::Browser => crate::t!("app.view.browser"),
+        }
+    }
+
+    /// Locale-independent name for element keys (never shown).
+    pub fn stable_name(self) -> &'static str {
+        match self {
             Self::Session => "Session",
             Self::Workspaces => "Workspaces",
             Self::Automation => "Automation tasks",
@@ -67,6 +79,17 @@ pub enum ExtensionsTab {
 
 impl ExtensionsTab {
     pub fn label(self) -> &'static str {
+        match self {
+            Self::Installed => crate::t!("app.extensions_tab.installed"),
+            Self::Discover => crate::t!("app.extensions_tab.discover"),
+            Self::Connectors => crate::t!("app.extensions_tab.connectors"),
+            Self::Skills => crate::t!("app.extensions_tab.skills"),
+            Self::Profile => crate::t!("app.extensions_tab.profile"),
+        }
+    }
+
+    /// Locale-independent name for element keys (never shown).
+    pub fn stable_name(self) -> &'static str {
         match self {
             Self::Installed => "Installed",
             Self::Discover => "Discover",
@@ -127,6 +150,14 @@ impl SessionTab {
     /// Tab label.
     pub fn label(self) -> &'static str {
         match self {
+            Self::Chat => crate::t!("app.session_tab.chat"),
+            Self::Activity => crate::t!("app.session_tab.activity"),
+        }
+    }
+
+    /// Locale-independent name for element keys (never shown).
+    pub fn stable_name(self) -> &'static str {
+        match self {
             Self::Chat => "Chat",
             Self::Activity => "Activity",
         }
@@ -165,6 +196,15 @@ impl InspectorTab {
     /// Tab label.
     pub fn label(self) -> &'static str {
         match self {
+            Self::Files => crate::t!("app.inspector_tab.files"),
+            Self::Environment => crate::t!("app.inspector_tab.environment"),
+            Self::Terminal => crate::t!("app.inspector_tab.terminal"),
+        }
+    }
+
+    /// Locale-independent name for element keys (never shown).
+    pub fn stable_name(self) -> &'static str {
+        match self {
             Self::Files => "Files",
             Self::Environment => "Env",
             Self::Terminal => "Term",
@@ -195,6 +235,19 @@ pub enum SettingsTab {
 impl SettingsTab {
     /// Tab label.
     pub fn label(self) -> &'static str {
+        match self {
+            Self::General => crate::t!("app.settings_tab.general"),
+            Self::Models => crate::t!("app.settings_tab.models"),
+            Self::Permissions => crate::t!("app.settings_tab.permissions"),
+            Self::Config => crate::t!("app.settings_tab.config"),
+            Self::Account => crate::t!("app.settings_tab.account"),
+            Self::Runtime => crate::t!("app.settings_tab.runtime"),
+            Self::Shortcuts => crate::t!("app.settings_tab.shortcuts"),
+        }
+    }
+
+    /// Locale-independent name for element keys (never shown).
+    pub fn stable_name(self) -> &'static str {
         match self {
             Self::General => "General",
             Self::Models => "Models",
@@ -358,59 +411,6 @@ impl RuntimePhase {
     /// Whether prompts can be sent.
     pub fn is_ready(&self) -> bool {
         matches!(self, Self::Ready)
-    }
-}
-
-/// Dot color and label for one runtime and session state.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RuntimePresentation {
-    /// Dot color token, or `None` when no dot is drawn.
-    ///
-    /// `None` occurs only for a phase-less idle session row; every
-    /// presentation built with a phase carries a dot.
-    pub dot: Option<rune::Color>,
-    pub label: &'static str,
-}
-
-/// Map a runtime phase and session status to their shared dot and label.
-///
-/// `phase` is `None` for per-session rows, which carry a status but no
-/// global runtime phase.
-pub fn runtime_presentation(
-    phase: Option<&RuntimePhase>,
-    status: RunStatus,
-    t: &Theme,
-) -> RuntimePresentation {
-    if matches!(phase, Some(RuntimePhase::Failed { .. })) || status == RunStatus::Failed {
-        RuntimePresentation {
-            dot: Some(t.danger),
-            label: "Offline",
-        }
-    } else if status == RunStatus::Running {
-        RuntimePresentation {
-            dot: Some(t.accent),
-            label: "Working",
-        }
-    } else if matches!(phase, Some(RuntimePhase::Starting)) || status == RunStatus::Starting {
-        RuntimePresentation {
-            dot: Some(t.warning),
-            label: "Starting",
-        }
-    } else if matches!(phase, Some(RuntimePhase::Idle)) {
-        RuntimePresentation {
-            dot: Some(t.success),
-            label: "Preview",
-        }
-    } else if matches!(phase, Some(RuntimePhase::Ready)) {
-        RuntimePresentation {
-            dot: Some(t.success),
-            label: "Ready",
-        }
-    } else {
-        RuntimePresentation {
-            dot: None,
-            label: "Ready",
-        }
     }
 }
 
@@ -673,97 +673,5 @@ impl Default for RuntimeConfig {
             workspace,
             effort: std::env::var("DSH_RUNE_EFFORT").ok(),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn failed_phase_or_status_is_offline() {
-        let t = Theme::new(true);
-        let failed = RuntimePhase::Failed {
-            message: "boom".into(),
-        };
-        assert_eq!(
-            runtime_presentation(Some(&failed), RunStatus::Running, &t),
-            RuntimePresentation {
-                dot: Some(t.danger),
-                label: "Offline",
-            }
-        );
-        assert_eq!(
-            runtime_presentation(Some(&RuntimePhase::Ready), RunStatus::Failed, &t).label,
-            "Offline"
-        );
-        assert_eq!(
-            runtime_presentation(None, RunStatus::Failed, &t).dot,
-            Some(t.danger)
-        );
-    }
-
-    #[test]
-    fn running_status_is_working() {
-        let t = Theme::new(true);
-        for phase in [
-            RuntimePhase::Ready,
-            RuntimePhase::Starting,
-            RuntimePhase::Idle,
-        ] {
-            assert_eq!(
-                runtime_presentation(Some(&phase), RunStatus::Running, &t),
-                RuntimePresentation {
-                    dot: Some(t.accent),
-                    label: "Working",
-                }
-            );
-        }
-        assert_eq!(
-            runtime_presentation(None, RunStatus::Running, &t).dot,
-            Some(t.accent)
-        );
-    }
-
-    #[test]
-    fn starting_phase_or_status_is_starting() {
-        let t = Theme::new(true);
-        assert_eq!(
-            runtime_presentation(Some(&RuntimePhase::Starting), RunStatus::Idle, &t),
-            RuntimePresentation {
-                dot: Some(t.warning),
-                label: "Starting",
-            }
-        );
-        assert_eq!(
-            runtime_presentation(None, RunStatus::Starting, &t).label,
-            "Starting"
-        );
-    }
-
-    #[test]
-    fn idle_and_ready_phases_are_preview_and_ready() {
-        let t = Theme::new(true);
-        assert_eq!(
-            runtime_presentation(Some(&RuntimePhase::Idle), RunStatus::Idle, &t),
-            RuntimePresentation {
-                dot: Some(t.success),
-                label: "Preview",
-            }
-        );
-        assert_eq!(
-            runtime_presentation(Some(&RuntimePhase::Ready), RunStatus::Idle, &t),
-            RuntimePresentation {
-                dot: Some(t.success),
-                label: "Ready",
-            }
-        );
-    }
-
-    #[test]
-    fn phaseless_idle_session_row_has_no_dot() {
-        let t = Theme::new(true);
-        let presentation = runtime_presentation(None, RunStatus::Idle, &t);
-        assert_eq!(presentation.dot, None);
     }
 }

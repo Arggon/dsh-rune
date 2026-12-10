@@ -52,7 +52,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::Runtime => settings_runtime(app, t),
         crate::app::SettingsTab::Shortcuts => settings_shortcuts(app, t),
     };
-    body = body.child(page.key(format!("settings-page-{}", app.settings_tab.label())));
+    body = body.child(page.key(format!("settings-page-{}", app.settings_tab.stable_name())));
     let footer = row()
         .w_full()
         .padding(12.0)
@@ -82,7 +82,7 @@ fn settings_tab_button(
     tab: crate::app::SettingsTab,
 ) -> El {
     let active = current == tab;
-    el().key(format!("settings-tab-{}", tab.label()))
+    el().key(format!("settings-tab-{}", tab.stable_name()))
         .h(26.0)
         .px(9.0)
         .center()

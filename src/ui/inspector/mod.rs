@@ -88,7 +88,7 @@ fn tabs(app: &App, t: &Theme) -> El {
         let selected = app.inspector_tab == tab;
         bar = bar.child(
             el()
-                .key(format!("inspector-tab-{}", tab.label()))
+                .key(format!("inspector-tab-{}", tab.stable_name()))
                 .h(24.0)
                 .px(7.0)
                 .center()

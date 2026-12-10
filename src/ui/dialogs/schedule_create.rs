@@ -6,7 +6,7 @@ use rune_kit::Dialog;
 
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, Theme};
-use crate::ui::schedule_create::{TARGET_KINDS, TIMING_KINDS, timing_hint};
+use crate::ui::schedule_create::{target_kinds, timing_hint, timing_kinds};
 
 use super::button;
 
@@ -57,7 +57,7 @@ pub(super) fn schedule_create(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .child(text_field(app, &app.schedule_title, "schedule-title", crate::t!("dialogs.schedule_create.title_label"), crate::t!("dialogs.schedule_create.title_placeholder"), |app: &mut App| &mut app.schedule_title))
         .child(text_field(app, &app.schedule_prompt, "schedule-prompt", crate::t!("dialogs.schedule_create.prompt_label"), crate::t!("dialogs.schedule_create.prompt_placeholder"), |app: &mut App| &mut app.schedule_prompt))
         .child(field(crate::t!("dialogs.schedule_create.timing_label"), t))
-        .child(selector_row(t, TIMING_KINDS, &app.schedule_create_kind, set_timing_kind))
+        .child(selector_row(t, &timing_kinds(), &app.schedule_create_kind, set_timing_kind))
         .child(text_field(app, &app.schedule_timing_value, "schedule-timing-value", crate::t!("dialogs.schedule_create.timing_value_label"), timing_hint(&app.schedule_create_kind), |app: &mut App| &mut app.schedule_timing_value));
     if matches!(app.schedule_create_kind.as_str(), "daily" | "weekly" | "cron") {
         body = body.child(text_field(app, &app.schedule_zone, "schedule-zone", crate::t!("dialogs.schedule_create.zone_label"), crate::t!("dialogs.schedule_create.zone_placeholder"), |app: &mut App| &mut app.schedule_zone));
@@ -66,7 +66,7 @@ pub(super) fn schedule_create(app: &App, t: &Theme, layer: &mut Vec<El>) {
         body = body.child(text_field(app, &app.schedule_weekdays, "schedule-weekdays", crate::t!("dialogs.schedule_create.weekdays_label"), crate::t!("dialogs.schedule_create.weekdays_placeholder"), |app: &mut App| &mut app.schedule_weekdays));
     }
     body = body.child(field(crate::t!("dialogs.schedule_create.deliver_to_label"), t))
-        .child(selector_row(t, TARGET_KINDS, &app.schedule_create_target, set_target_kind));
+        .child(selector_row(t, &target_kinds(), &app.schedule_create_target, set_target_kind));
     if app.schedule_create_target == "session" {
         body = body.child(text_field(app, &app.schedule_session, "schedule-session", crate::t!("dialogs.schedule_create.session_label"), crate::t!("dialogs.schedule_create.session_placeholder"), |app: &mut App| &mut app.schedule_session));
     }

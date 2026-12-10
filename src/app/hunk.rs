@@ -35,14 +35,14 @@ impl App {
 
     fn perform_hunk_op(&mut self, path: &str, hunk: Option<usize>, op: HunkOp) -> Result<String, String> {
         let Some(file) = self.session.review.files.iter().find(|file| file.path == path).cloned() else {
-            return Err("That file is no longer in the review".to_string());
+            return Err(crate::t!("hunk.file_gone").to_string());
         };
         let root = self.config.workspace.clone();
         let content = crate::hunk::read_text(&root, path).map_err(|error| error.to_string())?;
         let eligible: Vec<usize> = match (hunk, op) {
             (Some(index), _) => {
                 if file.hunks.get(index).is_none() {
-                    return Err("That hunk is no longer in the review".to_string());
+                    return Err(crate::t!("hunk.hunk_gone").to_string());
                 }
                 vec![index]
             }
