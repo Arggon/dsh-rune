@@ -16,20 +16,17 @@ pub(super) fn confirm_hunk(
     op: crate::hunk::HunkOp,
 ) {
     let target = match hunk {
-        Some(index) => format!("hunk {}", index + 1),
-        None => "all hunks".to_string(),
+        Some(index) => crate::t!("dialogs.confirm_hunk.hunk_target", index = index + 1),
+        None => crate::t!("dialogs.confirm_hunk.all_hunks").to_string(),
     };
     let mut body = col()
         .w_full()
         .padding(20.0)
         .gap(8.0)
-        .child(text(format!("{} {} in this file?", op.label(), target)).font(FONT_SMALL).color(t.text).wrap())
+        .child(text(crate::t!("dialogs.confirm_hunk.question", op = op.label(), target = target)).font(FONT_SMALL).color(t.text).wrap())
         .child(text(path.to_string()).font(FONT_CODE).color(t.text_faint).wrap())
         .child(
-            text(format!(
-                "This writes the workspace file. {} refuses when the recorded text is missing or ambiguous, and writes nothing in that case.",
-                op.label()
-            ))
+            text(crate::t!("dialogs.confirm_hunk.write_note", op = op.label()))
             .font(FONT_SMALL)
             .color(t.text_faint)
             .wrap(),
@@ -43,14 +40,14 @@ pub(super) fn confirm_hunk(
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
             button(t, op.label(), true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.confirm_hunk_op(tx)),
         );
-    Dialog::new("confirm-hunk-dialog", format!("{} {}", op.label(), target))
+    Dialog::new("confirm-hunk-dialog", crate::t!("dialogs.confirm_hunk.title", op = op.label(), target = target))
         .open(true)
         .modal(true)
         .width(520.0)
@@ -68,7 +65,7 @@ pub(super) fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) 
         .padding(20.0)
         .gap(8.0)
         .child(
-            text(format!("Line comment for #{number}"))
+            text(crate::t!("dialogs.pr_inline.heading", number = number))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         )
@@ -81,14 +78,14 @@ pub(super) fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) 
                         .key("pr-inline-path")
                         .grow(1.0)
                         .h(32.0)
-                        .placeholder("src/stream.ts", t.text_faint),
+                        .placeholder(crate::t!("dialogs.pr_inline.path_placeholder"), t.text_faint),
                 )
                 .child(
                     rune::text_input(&app.pr_inline_line, FONT_CODE)
                         .key("pr-inline-line")
                         .w(80.0)
                         .h(32.0)
-                        .placeholder("Line", t.text_faint),
+                        .placeholder(crate::t!("dialogs.pr_inline.line_placeholder"), t.text_faint),
                 ),
         )
         .child(
@@ -97,7 +94,7 @@ pub(super) fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) 
                 .w_full()
                 .min_h(100.0)
                 .wrap()
-                .placeholder("Review comment", t.text_faint),
+                .placeholder(crate::t!("dialogs.pr_inline.body_placeholder"), t.text_faint),
         );
     let footer = row()
         .w_full()
@@ -105,17 +102,17 @@ pub(super) fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) 
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Comment", true, false).on_press(
+            button(t, crate::t!("dialogs.pr_inline.comment_button"), true, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.submit_pr_inline(number, tx);
                 },
             ),
         );
-    Dialog::new("pr-inline-dialog", "Line-level review comment")
+    Dialog::new("pr-inline-dialog", crate::t!("dialogs.pr_inline.title"))
         .open(true)
         .modal(true)
         .width(660.0)
@@ -130,7 +127,7 @@ pub(super) fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) 
 pub(super) fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, approve: bool) {
     let body = if approve {
         col().w_full().padding(20.0).child(
-            text(format!("Approve pull request #{number}?"))
+            text(crate::t!("dialogs.pr_review.approve_question", number = number))
                 .font(FONT_SMALL)
                 .color(t.text)
                 .wrap(),
@@ -141,7 +138,7 @@ pub(super) fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, 
             .padding(20.0)
             .gap(8.0)
             .child(
-                text(format!("Review comment for #{number}"))
+                text(crate::t!("dialogs.pr_review.comment_heading", number = number))
                     .font(FONT_SMALL)
                     .color(t.text_faint),
             )
@@ -151,7 +148,7 @@ pub(super) fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, 
                     .w_full()
                     .min_h(120.0)
                     .wrap()
-                    .placeholder("Leave a review comment", t.text_faint),
+                    .placeholder(crate::t!("dialogs.pr_review.body_placeholder"), t.text_faint),
             )
     };
     let footer = row()
@@ -160,11 +157,11 @@ pub(super) fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, 
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, if approve { "Approve" } else { "Comment" }, true, false)
+            button(t, if approve { crate::t!("dialogs.pr_review.approve_button") } else { crate::t!("dialogs.pr_review.comment_button") }, true, false)
                 .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     app.submit_pr_review(number, approve, tx);
                 }),
@@ -172,9 +169,9 @@ pub(super) fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, 
     Dialog::new(
         "pr-review-dialog",
         if approve {
-            "Approve pull request"
+            crate::t!("dialogs.pr_review.approve_title")
         } else {
-            "Comment on pull request"
+            crate::t!("dialogs.pr_review.comment_title")
         },
     )
     .open(true)
@@ -228,7 +225,7 @@ pub(super) fn pull_diff(app: &App, t: &Theme, layer: &mut Vec<El>) {
                     .hover(t.hover)
                     .cursor(Cursor::Pointer)
                     .role("button")
-                    .label("Comment on this line")
+                    .label(crate::t!("dialogs.pull_diff.comment_on_line"))
                     .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                         app.open_pr_inline_at(number, &path, line_number, tx);
                     });
@@ -237,7 +234,7 @@ pub(super) fn pull_diff(app: &App, t: &Theme, layer: &mut Vec<El>) {
         }
         lines
     } else {
-        text("Loading the diff…").font(FONT_SMALL).color(t.text_faint)
+        text(crate::t!("dialogs.pull_diff.loading")).font(FONT_SMALL).color(t.text_faint)
     };
     let body = col()
         .w_full()
@@ -250,10 +247,10 @@ pub(super) fn pull_diff(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .padding(12.0)
         .justify_end()
         .child(
-            button(t, "Close", false, false)
+            button(t, crate::t!("dialogs.common.close"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
-    Dialog::new("pull-diff-dialog", format!("Pull request #{number} diff"))
+    Dialog::new("pull-diff-dialog", crate::t!("dialogs.pull_diff.title", number = number))
         .open(true)
         .modal(true)
         .width(900.0)
@@ -283,11 +280,11 @@ pub(super) fn market_detail(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 ),
         ),
         None => (
-            "Market detail".to_string(),
+            crate::t!("dialogs.market_detail.fallback_title").to_string(),
             col()
                 .w_full()
                 .padding(24.0)
-                .child(text("Reading the long description…").font(FONT_SMALL).color(t.text_faint)),
+                .child(text(crate::t!("dialogs.market_detail.reading")).font(FONT_SMALL).color(t.text_faint)),
         ),
     };
     let footer = row()
@@ -295,7 +292,7 @@ pub(super) fn market_detail(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .padding(12.0)
         .justify_end()
         .child(
-            button(t, "Close", false, false)
+            button(t, crate::t!("dialogs.common.close"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
     Dialog::new("market-detail-dialog", &title)

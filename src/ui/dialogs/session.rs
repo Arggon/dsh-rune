@@ -24,7 +24,7 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
             .truncate(),
     );
     body = body.child(
-        button(t, "Rename session", false, false).on_press(
+        button(t, crate::t!("dialogs.session_menu.rename_session"), false, false).on_press(
             move |app: &mut App, tx: &mut rune::Tx| {
                 app.open_rename_session(&rename_id, &rename_title, tx);
             },
@@ -32,24 +32,24 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
     );
     let window_id = id.to_string();
     body = body.child(
-        button(t, "Open in new window", false, false).on_press(move |app: &mut App| {
+        button(t, crate::t!("dialogs.session_menu.open_new_window"), false, false).on_press(move |app: &mut App| {
             app.open_session_window(&window_id);
             app.overlay = Overlay::None;
         }),
     );
     let link_id = id.to_string();
     body = body.child(
-        button(t, "Copy session link", false, false).on_press(
+        button(t, crate::t!("dialogs.session_menu.copy_link"), false, false).on_press(
             move |app: &mut App, tx: &mut rune::Tx| {
                 tx.copy(format!("dsh://session/{link_id}"));
-                app.notify("Copied session link", tx);
+                app.notify(crate::t!("dialogs.session_menu.copied_link"), tx);
                 app.overlay = Overlay::None;
             },
         ),
     );
     if active {
         body = body.child(
-            button(t, "Fork session", false, false).on_press(
+            button(t, crate::t!("dialogs.session_menu.fork_session"), false, false).on_press(
                 |app: &mut App, tx: &mut rune::Tx| {
                     app.fork_session(tx);
                     app.overlay = Overlay::None;
@@ -57,7 +57,7 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
             ),
         );
         body = body.child(
-            button(t, "Export session", false, false).on_press(
+            button(t, crate::t!("dialogs.session_menu.export_session"), false, false).on_press(
                 |app: &mut App, tx: &mut rune::Tx| {
                     app.export_session(tx);
                     app.overlay = Overlay::None;
@@ -65,7 +65,7 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
             ),
         );
         body = body.child(
-            button(t, "Export archive", false, false).on_press(
+            button(t, crate::t!("dialogs.session_menu.export_archive"), false, false).on_press(
                 |app: &mut App, tx: &mut rune::Tx| {
                     app.export_session_archive(tx);
                     app.overlay = Overlay::None;
@@ -76,14 +76,14 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
     let unread_id = id.to_string();
     let manually_unread = app.session_state.manual_unread.contains(id);
     body = body.child(
-        button(t, if manually_unread { "Mark as read" } else { "Mark as unread" }, false, false)
+        button(t, if manually_unread { crate::t!("dialogs.session_menu.mark_read") } else { crate::t!("dialogs.session_menu.mark_unread") }, false, false)
             .on_press(move |app: &mut App| {
                 app.session_state.toggle_manual_unread(&unread_id);
                 app.overlay = Overlay::None;
             }),
     );
     body = body.child(
-        button(t, if pinned { "Unpin session" } else { "Pin session" }, false, false)
+        button(t, if pinned { crate::t!("dialogs.session_menu.unpin_session") } else { crate::t!("dialogs.session_menu.pin_session") }, false, false)
             .on_press(move |app: &mut App| {
                 app.toggle_session_pin(&pin_id);
                 app.overlay = Overlay::None;
@@ -93,7 +93,7 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
         body = body.child(
             button(
                 t,
-                if archived { "Unarchive session" } else { "Archive session" },
+                if archived { crate::t!("dialogs.session_menu.unarchive_session") } else { crate::t!("dialogs.session_menu.archive_session") },
                 false,
                 false,
             )
@@ -104,7 +104,7 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
         );
     } else {
         body = body.child(
-            text("The active session cannot be archived.")
+            text(crate::t!("dialogs.session_menu.active_cannot_archive"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
@@ -114,10 +114,10 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
         .padding(12.0)
         .justify_end()
         .child(
-            button(t, "Close", true, false)
+            button(t, crate::t!("dialogs.common.close"), true, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
-    Dialog::new("session-menu-dialog", "Session")
+    Dialog::new("session-menu-dialog", crate::t!("dialogs.session_menu.title"))
         .open(true)
         .modal(true)
         .width(360.0)
@@ -132,7 +132,7 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
 pub(super) fn edit_queued(app: &App, t: &Theme, _item: &str, layer: &mut Vec<El>) {
     let field = rune::text_input(&app.queued_edit, FONT_UI)
         .key("queued-edit")
-        .label("Queued prompt")
+        .label(crate::t!("dialogs.edit_queued.prompt_label"))
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(8.0)
@@ -152,7 +152,7 @@ pub(super) fn edit_queued(app: &App, t: &Theme, _item: &str, layer: &mut Vec<El>
                 .child(field),
         )
         .child(
-            text("Editing replaces the pending prompt before it starts.")
+            text(crate::t!("dialogs.edit_queued.replaces_note"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint)
                 .wrap(),
@@ -162,7 +162,7 @@ pub(super) fn edit_queued(app: &App, t: &Theme, _item: &str, layer: &mut Vec<El>
         .padding(12.0)
         .justify_between()
         .child(
-            button(t, "Remove", false, false).on_press(
+            button(t, crate::t!("dialogs.common.remove"), false, false).on_press(
                 |app: &mut App, tx: &mut rune::Tx| app.remove_queued(tx),
             ),
         )
@@ -170,16 +170,16 @@ pub(super) fn edit_queued(app: &App, t: &Theme, _item: &str, layer: &mut Vec<El>
             row()
                 .gap(8.0)
                 .child(
-                    button(t, "Cancel", false, false)
+                    button(t, crate::t!("dialogs.common.cancel"), false, false)
                         .on_press(|app: &mut App| app.overlay = Overlay::None),
                 )
                 .child(
-                    button(t, "Save", true, false).on_press(
+                    button(t, crate::t!("dialogs.common.save"), true, false).on_press(
                         |app: &mut App, tx: &mut rune::Tx| app.save_queued_edit(tx),
                     ),
                 ),
         );
-    Dialog::new("queued-edit-dialog", "Edit queued prompt")
+    Dialog::new("queued-edit-dialog", crate::t!("dialogs.edit_queued.title"))
         .open(true)
         .modal(true)
         .width(520.0)
@@ -194,8 +194,8 @@ pub(super) fn edit_queued(app: &App, t: &Theme, _item: &str, layer: &mut Vec<El>
 pub(super) fn rename_workspace(app: &App, t: &Theme, _id: &str, layer: &mut Vec<El>) {
     let field = rune::text_input(&app.workspace_rename_field, FONT_UI)
         .key("rename-workspace")
-        .label("Workspace title")
-        .placeholder("Workspace title", t.text_faint)
+        .label(crate::t!("dialogs.rename_workspace.title_field"))
+        .placeholder(crate::t!("dialogs.rename_workspace.title_field"), t.text_faint)
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(8.0)
@@ -216,15 +216,15 @@ pub(super) fn rename_workspace(app: &App, t: &Theme, _id: &str, layer: &mut Vec<
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Rename", true, false).on_press(|app: &mut App, tx: &mut rune::Tx| {
+            button(t, crate::t!("dialogs.common.rename"), true, false).on_press(|app: &mut App, tx: &mut rune::Tx| {
                 app.save_workspace_rename(tx);
             }),
         );
-    Dialog::new("rename-workspace-dialog", "Rename workspace")
+    Dialog::new("rename-workspace-dialog", crate::t!("dialogs.rename_workspace.title"))
         .open(true)
         .modal(true)
         .width(460.0)
@@ -239,8 +239,8 @@ pub(super) fn rename_workspace(app: &App, t: &Theme, _id: &str, layer: &mut Vec<
 pub(super) fn rename_session(app: &App, t: &Theme, _id: &str, layer: &mut Vec<El>) {
     let field = rune::text_input(&app.rename_field, FONT_UI)
         .key("rename-session")
-        .label("Session title")
-        .placeholder("Session title", t.text_faint)
+        .label(crate::t!("dialogs.rename_session.title_field"))
+        .placeholder(crate::t!("dialogs.rename_session.title_field"), t.text_faint)
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(8.0)
@@ -260,7 +260,7 @@ pub(super) fn rename_session(app: &App, t: &Theme, _id: &str, layer: &mut Vec<El
                 .child(field),
         )
         .child(
-            text("Renaming resumes a persisted session and appends a title event.")
+            text(crate::t!("dialogs.rename_session.resume_note"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint)
                 .wrap(),
@@ -271,16 +271,16 @@ pub(super) fn rename_session(app: &App, t: &Theme, _id: &str, layer: &mut Vec<El
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Rename", true, false)
+            button(t, crate::t!("dialogs.common.rename"), true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| {
                     app.save_rename_session(tx);
                 }),
         );
-    Dialog::new("rename-session-dialog", "Rename session")
+    Dialog::new("rename-session-dialog", crate::t!("dialogs.rename_session.title"))
         .open(true)
         .modal(true)
         .width(460.0)

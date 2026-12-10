@@ -91,88 +91,6 @@
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
-    "src/ui/dialogs/model_actions.rs": {
-      "literals": [
-        "Applies to the next prompt while this session is blank.",
-        "Cancel",
-        "Changing the route restarts the runtime. The current session resumes on the new route.",
-        "Close",
-        "Current · {} · {}",
-        "Dismiss failure",
-        "Enabled after install",
-        "Install",
-        "No catalog for this provider. Set the model in the runtime profile.",
-        "No usable presets. Broken presets cannot compose a session.",
-        "Package, e.g. @scope/dsh-plugin",
-        "Plugin package",
-        "Reasoning",
-        "Reasoning {effort}",
-        "Remove",
-        "Remove this package from the sdk profile? Confirm to continue.",
-        "The package is installed into the sdk profile with pnpm. The runtime restarts when the command finishes, and the session resumes."
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/dialogs/prompt.rs": {
-      "literals": [
-        "Allow once",
-        "Allowing covers this one operation. Nothing is remembered for next time.",
-        "Authorize in the browser, then close this dialog and refresh the connector list.",
-        "Cancel",
-        "Cancel attempt",
-        "Close",
-        "Edit the latest prompt",
-        "Open browser",
-        "Reject",
-        "Send on a fork",
-        "Sign out",
-        "Submit",
-        "wants to run once"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/dialogs/review.rs": {
-      "literals": [
-        "Approve pull request #{number}?",
-        "Cancel",
-        "Close",
-        "Comment",
-        "Comment on this line",
-        "Leave a review comment",
-        "Line",
-        "Line comment for #{number}",
-        "Loading the diff…",
-        "Reading the long description…",
-        "Review comment",
-        "Review comment for #{number}",
-        "This writes the workspace file. {} refuses when the recorded text is missing or ambiguous, and writes nothing in that case.",
-        "src/stream.ts",
-        "{} {} in this file?"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/dialogs/session.rs": {
-      "literals": [
-        "Cancel",
-        "Close",
-        "Copy session link",
-        "Editing replaces the pending prompt before it starts.",
-        "Export archive",
-        "Export session",
-        "Fork session",
-        "Open in new window",
-        "Queued prompt",
-        "Remove",
-        "Rename",
-        "Rename session",
-        "Renaming resumes a persisted session and appends a title event.",
-        "Save",
-        "Session title",
-        "The active session cannot be archived.",
-        "Workspace title"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
     "src/ui/empty.rs": {
       "literals": [
         "Built on DeepSeek Harness · drawn with Rune",
@@ -456,5 +374,5 @@
     }
   },
   "global_literals": [],
-  "max_files": 31
+  "max_files": 27
 }

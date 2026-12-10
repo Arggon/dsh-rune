@@ -16,7 +16,7 @@ pub(super) fn edit_prompt(app: &App, t: &Theme, layer: &mut Vec<El>) {
             .w_full()
             .min_h(96.0)
             .wrap()
-            .placeholder("Edit the latest prompt", t.text_faint),
+            .placeholder(crate::t!("dialogs.edit_prompt.placeholder"), t.text_faint),
     );
     let footer = row()
         .w_full()
@@ -24,14 +24,14 @@ pub(super) fn edit_prompt(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Send on a fork", true, false)
+            button(t, crate::t!("dialogs.edit_prompt.send_on_fork"), true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.submit_prompt_edit(tx)),
         );
-    Dialog::new("edit-prompt-dialog", "Edit latest prompt")
+    Dialog::new("edit-prompt-dialog", crate::t!("dialogs.edit_prompt.title"))
         .open(true)
         .modal(true)
         .width(620.0)
@@ -65,7 +65,7 @@ pub(super) fn connector_auth(app: &App, t: &Theme, layer: &mut Vec<El>) {
         body = body.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
     }
     body = body.child(
-        text("Authorize in the browser, then close this dialog and refresh the connector list.")
+        text(crate::t!("dialogs.connector_auth.browser_note"))
             .font(FONT_SMALL)
             .color(t.text_faint)
             .wrap(),
@@ -73,27 +73,27 @@ pub(super) fn connector_auth(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let can_cancel = !auth.attempt.is_empty();
     let mut footer = row().w_full().padding(12.0).justify_end().gap(8.0);
     footer = footer.child(
-        button(t, "Close", false, false)
+        button(t, crate::t!("dialogs.common.close"), false, false)
             .on_press(|app: &mut App| app.overlay = Overlay::None),
     );
     footer = footer.child(
-        button(t, "Sign out", false, false)
+        button(t, crate::t!("dialogs.common.sign_out"), false, false)
             .on_press(|app: &mut App| app.sign_out_connector()),
     );
     footer = footer.child(
-        button(t, "Cancel attempt", false, !can_cancel)
+        button(t, crate::t!("dialogs.connector_auth.cancel_attempt"), false, !can_cancel)
             .disabled(!can_cancel)
             .on_press(|app: &mut App| app.cancel_connector_auth()),
     );
     if auth.url.is_some() {
         footer = footer.child(
-            button(t, "Open browser", true, false)
+            button(t, crate::t!("dialogs.connector_auth.open_browser"), true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| {
                     app.open_connector_auth_url(tx);
                 }),
         );
     }
-    Dialog::new("connector-auth-dialog", "Authorize connector")
+    Dialog::new("connector-auth-dialog", crate::t!("dialogs.connector_auth.title"))
         .open(true)
         .modal(true)
         .width(520.0)
@@ -125,7 +125,7 @@ pub(super) fn approval(
                 col()
                     .gap(2.0)
                     .child(text(request.tool_name.clone()).font(FONT_UI_MED).color(t.text))
-                    .child(text("wants to run once").font(FONT_CAPTION).color(t.text_faint)),
+                    .child(text(crate::t!("dialogs.approval.wants_to_run_once")).font(FONT_CAPTION).color(t.text_faint)),
             ),
     );
     if let Some(reason) = &request.reason {
@@ -156,7 +156,7 @@ pub(super) fn approval(
             .fill(t.warning_bg)
             .child(rune::icon(&icons::WARNING, 14.0).color(t.warning))
             .child(
-                text("Allowing covers this one operation. Nothing is remembered for next time.")
+                text(crate::t!("dialogs.approval.allowing_note"))
                     .font(FONT_SMALL)
                     .color(t.warning)
                     .wrap(),
@@ -168,14 +168,14 @@ pub(super) fn approval(
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Reject", false, false)
+            button(t, crate::t!("dialogs.approval.reject"), false, false)
                 .on_press(|app: &mut App| app.resolve_approval("rejected")),
         )
         .child(
-            button(t, "Allow once", true, false)
+            button(t, crate::t!("dialogs.approval.allow_once"), true, false)
                 .on_press(|app: &mut App| app.resolve_approval("allowed-once")),
         );
-    Dialog::new("approval-dialog", "Allow this tool?")
+    Dialog::new("approval-dialog", crate::t!("dialogs.approval.title"))
         .open(true)
         .modal(true)
         .width(520.0)
@@ -278,11 +278,11 @@ pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.cancel_questions()),
         )
         .child(
-            button(t, "Submit", true, !complete)
+            button(t, crate::t!("dialogs.question.submit"), true, !complete)
                 .disabled(!complete)
                 .on_press(|app: &mut App| app.submit_questions()),
         );
@@ -290,7 +290,7 @@ pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>
         .questions
         .first()
         .and_then(|question| question.header.clone())
-        .unwrap_or_else(|| "A question from the agent".to_string());
+        .unwrap_or_else(|| crate::t!("dialogs.question.fallback_title").to_string());
     Dialog::new("question-dialog", title)
         .open(true)
         .modal(true)

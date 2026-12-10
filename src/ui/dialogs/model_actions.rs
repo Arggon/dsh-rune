@@ -29,11 +29,7 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
             .px(4.0)
             .pb(6.0)
             .child(
-                text(format!(
-                    "Current · {} · {}",
-                    app.config.provider,
-                    crate::model::session::model_label(&app.config.model)
-                ))
+                text(crate::t!("dialogs.model.current_route", provider = app.config.provider, model = crate::model::session::model_label(&app.config.model)))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
             ),
@@ -55,7 +51,7 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
         );
         if route.models.is_empty() {
             body = body.child(
-                text("No catalog for this provider. Set the model in the runtime profile.")
+                text(crate::t!("dialogs.model.no_catalog"))
                     .font(FONT_SMALL)
                     .color(t.text_faint)
                     .px(4.0),
@@ -110,7 +106,7 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .px(4.0)
                 .gap(6.0)
                 .center_y()
-                .child(text("Reasoning").font(FONT_CAPTION).color(t.text_faint))
+                .child(text(crate::t!("dialogs.model.reasoning_heading")).font(FONT_CAPTION).color(t.text_faint))
                 .children(efforts.iter().map(|effort| {
                     let value = effort.clone();
                     let current = app.config.effort.as_deref() == Some(effort.as_str())
@@ -124,7 +120,7 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
                         .border(1.0, if current { t.hairline_strong } else { t.hairline_weak })
                         .cursor(Cursor::Pointer)
                         .role("button")
-                        .label(format!("Reasoning {effort}"))
+                        .label(crate::t!("dialogs.model.reasoning_option", effort = effort))
                         .focusable(true)
                         .press_on_return()
                         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
@@ -141,7 +137,7 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
         );
     }
     body = body.child(
-        text("Changing the route restarts the runtime. The current session resumes on the new route.")
+        text(crate::t!("dialogs.model.route_change_note"))
             .font(FONT_SMALL)
             .color(t.text_faint)
             .pt(8.0)
@@ -152,10 +148,10 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .padding(12.0)
         .justify_end()
         .child(
-            button(t, "Close", false, false)
+            button(t, crate::t!("dialogs.common.close"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
-    Dialog::new("model-dialog", "Model")
+    Dialog::new("model-dialog", crate::t!("dialogs.model.title"))
         .open(true)
         .modal(true)
         .width(460.0)
@@ -176,7 +172,7 @@ pub(super) fn preset(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .or_else(|| presets.iter().find(|preset| preset.is_default).map(|preset| preset.id.clone()));
     let mut body = col().w_full().padding(16.0).gap(4.0);
     body = body.child(
-        text("Applies to the next prompt while this session is blank.")
+        text(crate::t!("dialogs.preset.applies_note"))
             .font(FONT_SMALL)
             .color(t.text_faint)
             .px(4.0)
@@ -225,7 +221,7 @@ pub(super) fn preset(app: &App, t: &Theme, layer: &mut Vec<El>) {
                         ),
                 )
                 .child(
-                    text(if is_default { "Default" } else { "" })
+                    text(if is_default { crate::t!("dialogs.preset.default_label") } else { "" })
                         .font(FONT_CAPTION)
                         .color(t.success),
                 )
@@ -238,7 +234,7 @@ pub(super) fn preset(app: &App, t: &Theme, layer: &mut Vec<El>) {
     }
     if !any_usable {
         body = body.child(
-            text("No usable presets. Broken presets cannot compose a session.")
+            text(crate::t!("dialogs.preset.no_usable"))
                 .font(FONT_SMALL)
                 .color(t.text_faint)
                 .px(4.0),
@@ -249,10 +245,10 @@ pub(super) fn preset(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .padding(12.0)
         .justify_end()
         .child(
-            button(t, "Close", false, false)
+            button(t, crate::t!("dialogs.common.close"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
-    Dialog::new("preset-dialog", "Agent preset")
+    Dialog::new("preset-dialog", crate::t!("dialogs.preset.title"))
         .open(true)
         .modal(true)
         .width(460.0)
@@ -272,8 +268,8 @@ pub(super) fn install_plugin(
     let add = action == crate::dsh_state::PluginAction::Add;
     let field = rune::text_input(&app.plugin_field, crate::theme::FONT_PROMPT)
         .key("plugin-package")
-        .label("Plugin package")
-        .placeholder("Package, e.g. @scope/dsh-plugin", t.text_faint)
+        .label(crate::t!("dialogs.install_plugin.package_label"))
+        .placeholder(crate::t!("dialogs.install_plugin.package_placeholder"), t.text_faint)
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(0.0)
@@ -284,8 +280,8 @@ pub(super) fn install_plugin(
         row()
             .w_full()
             .gap(6.0)
-            .child(mode_button(t, "Install", crate::dsh_state::PluginAction::Add, add))
-            .child(mode_button(t, "Remove", crate::dsh_state::PluginAction::Remove, !add)),
+            .child(mode_button(t, crate::t!("dialogs.install_plugin.install_mode"), crate::dsh_state::PluginAction::Add, add))
+            .child(mode_button(t, crate::t!("dialogs.install_plugin.remove_mode"), crate::dsh_state::PluginAction::Remove, !add)),
     );
     body = body.child(
         row()
@@ -297,7 +293,7 @@ pub(super) fn install_plugin(
             .child(el().w_full().child(field)),
     );
     body = body.child(
-        text("The package is installed into the sdk profile with pnpm. The runtime restarts when the command finishes, and the session resumes.")
+        text(crate::t!("dialogs.install_plugin.install_note"))
             .font(FONT_SMALL)
             .color(t.text_faint)
             .wrap(),
@@ -308,14 +304,14 @@ pub(super) fn install_plugin(
                 .gap(8.0)
                 .center_y()
                 .child(
-                    text("Enabled after install")
+                    text(crate::t!("dialogs.install_plugin.enabled_after_install"))
                         .font(FONT_SMALL)
                         .color(t.text_secondary),
                 )
                 .child(
                     button(
                         t,
-                        if app.plugin_enabled_choice { "On" } else { "Off" },
+                        if app.plugin_enabled_choice { crate::t!("settings.general.on") } else { crate::t!("settings.general.off") },
                         app.plugin_enabled_choice,
                         false,
                     )
@@ -327,7 +323,7 @@ pub(super) fn install_plugin(
     }
     if !add && app.plugin_confirm_remove {
         body = body.child(
-            text("Remove this package from the sdk profile? Confirm to continue.")
+            text(crate::t!("dialogs.install_plugin.remove_confirm_note"))
                 .font(FONT_SMALL)
                 .color(t.warning)
                 .wrap(),
@@ -344,9 +340,9 @@ pub(super) fn install_plugin(
                 .border(1.0, t.hairline_weak)
                 .child(
                     text(if add {
-                        "Install failed"
+                        crate::t!("dialogs.install_plugin.install_failed")
                     } else {
-                        "Remove failed"
+                        crate::t!("dialogs.install_plugin.remove_failed")
                     })
                     .font(FONT_SMALL)
                     .color(t.danger),
@@ -359,7 +355,7 @@ pub(super) fn install_plugin(
                         .max_lines(6),
                 )
                 .child(
-                    button(t, "Dismiss failure", false, false).on_press(
+                    button(t, crate::t!("dialogs.install_plugin.dismiss_failure"), false, false).on_press(
                         |app: &mut App| app.plugin_failure = None,
                     ),
                 ),
@@ -373,7 +369,7 @@ pub(super) fn install_plugin(
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| {
                     app.plugin_confirm_remove = false;
                     app.overlay = Overlay::None;
@@ -383,15 +379,15 @@ pub(super) fn install_plugin(
             button(
                 t,
                 if busy {
-                    "Working…"
+                    crate::t!("dialogs.install_plugin.working")
                 } else if app.plugin_failure.is_some() {
-                    "Retry"
+                    crate::t!("dialogs.install_plugin.retry")
                 } else if !add && app.plugin_confirm_remove {
-                    "Confirm remove"
+                    crate::t!("dialogs.install_plugin.confirm_remove")
                 } else if add {
-                    "Install"
+                    crate::t!("dialogs.install_plugin.install_button")
                 } else {
-                    "Remove"
+                    crate::t!("dialogs.install_plugin.remove_button")
                 },
                 true,
                 package.is_empty() || busy,
@@ -405,7 +401,7 @@ pub(super) fn install_plugin(
                 }
             }),
         );
-    Dialog::new("plugin-dialog", if add { "Install a plugin" } else { "Remove a plugin" })
+    Dialog::new("plugin-dialog", if add { crate::t!("dialogs.install_plugin.install_title") } else { crate::t!("dialogs.install_plugin.remove_title") })
         .open(true)
         .modal(true)
         .width(520.0)
