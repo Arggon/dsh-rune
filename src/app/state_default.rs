@@ -149,6 +149,7 @@ impl Default for App {
             file_tree_expanded: BTreeSet::new(),
             environment: crate::workspace_files::Environment::default(),
             file_preview: None,
+            file_preview_error: None,
             browser: None,
             browser_tab: None,
             browser_url: TextEdit::new(""),

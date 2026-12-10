@@ -285,6 +285,19 @@ pub struct FilePreview {
     pub truncated: bool,
 }
 
+/// A failed file preview for one workspace-relative path.
+///
+/// Rendered persistently in the inspector pane, gated by the relative
+/// path against the current selection, so the failure stays visible
+/// after the transient toast disappears.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilePreviewError {
+    /// Workspace-relative path whose preview failed.
+    pub relative: String,
+    /// Worker error message for the failed preview.
+    pub message: String,
+}
+
 /// Results produced by the background session-history reader.
 pub(super) enum HistoryEvent {
     Scanned(Vec<crate::history::SessionSummary>),

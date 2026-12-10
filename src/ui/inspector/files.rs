@@ -3,7 +3,7 @@
 use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 use rune_theme_opencode::icons;
 use crate::app::{App};
-use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_UI, Theme};
+use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};
 
 use super::shared::{empty_hint};
 
@@ -182,6 +182,18 @@ fn file_action(t: &Theme, label: &str, key: &str, on_press: impl Fn(&mut App, &m
 
 fn preview(app: &App, t: &Theme) -> El {
     let Some(preview) = &app.file_preview else {
+        if let Some(error) = &app.file_preview_error
+            && app.selected_file.as_deref() == Some(error.relative.as_str())
+        {
+            return col()
+                .w_full()
+                .grow(1.0)
+                .padding(16.0)
+                .gap(6.0)
+                .child(text(crate::t!("inspector.files.preview_failed")).font(FONT_UI_MED).color(t.danger))
+                .child(text(error.message.clone()).font(FONT_SMALL).color(t.text_secondary).w_full().min_w(0.0).wrap_anywhere())
+                .child(text(error.relative.clone()).font(FONT_CODE).color(t.text_faint).w_full().min_w(0.0).single_line().truncate());
+        }
         return col()
             .w_full()
             .grow(1.0)

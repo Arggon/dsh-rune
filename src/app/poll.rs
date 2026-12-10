@@ -95,6 +95,7 @@ impl App {
                     self.inspector_root = None;
                     self.files.clear();
                     self.file_preview = None;
+                    self.file_preview_error = None;
                     self.selected_file = None;
                     self.file_tree_expanded.clear();
                     self.terminals.clear();
@@ -293,6 +294,7 @@ impl App {
                         // Drop a preview overtaken by a newer selection; a
                         // late load must not resurrect the previous file.
                         if self.selected_file.as_deref() == Some(relative.as_str()) {
+                            self.file_preview_error = None;
                             self.file_image_handle = match (&self.image_cache, &image) {
                                 (Some(cache), Some(bytes)) => Some(cache.load(bytes.clone())),
                                 _ => None,
@@ -311,7 +313,13 @@ impl App {
                         changed = true;
                     }
                     Err(error) => {
-                        self.notify(error, tx);
+                        self.notify(error.clone(), tx);
+                        if self.selected_file.as_deref() == Some(relative.as_str()) {
+                            self.file_preview_error = Some(FilePreviewError {
+                                relative,
+                                message: error,
+                            });
+                        }
                         changed = true;
                     }
                 },
@@ -526,6 +534,13 @@ mod tests {
         }
     }
 
+    fn preview_error_event(relative: &str, message: &str) -> InspectorEvent {
+        InspectorEvent::Preview {
+            relative: relative.to_string(),
+            result: Err(message.to_string()),
+        }
+    }
+
     #[test]
     fn preview_completion_marks_view_changed_and_lands_preview() {
         let (mut app, tx) = preview_app("notes.txt");
@@ -624,14 +639,38 @@ mod tests {
     #[test]
     fn preview_failure_marks_view_changed() {
         let (mut app, tx) = preview_app("broken.txt");
-        tx.send(InspectorEvent::Preview {
-            relative: "broken.txt".to_string(),
-            result: Err("binary file".to_string()),
-        })
-        .expect("send failure");
+        tx.send(preview_error_event("broken.txt", "binary file")).expect("send failure");
         let mut tx = Tx::default();
         assert!(app.poll(0.1, &mut tx), "preview failure must report a view change");
         assert!(app.file_preview.is_none());
-        assert!(app.toast.is_some(), "failure surfaces as a toast");
+        assert_eq!(app.toast.as_ref().map(|(message, _)| message.as_str()), Some("binary file"), "failure still surfaces as a toast");
+        let error = app.file_preview_error.expect("failure lands as a persistent preview error");
+        assert_eq!(error.relative, "broken.txt");
+        assert_eq!(error.message, "binary file");
+    }
+
+    #[test]
+    fn stale_preview_error_is_dropped_without_setting_persistent_error() {
+        let (mut app, tx) = preview_app("newer.txt");
+        tx.send(preview_error_event("older.txt", "binary file")).expect("send stale failure");
+        let mut tx = Tx::default();
+        assert!(app.poll(0.1, &mut tx), "dropping a stale failure still repaints via the toast");
+        assert!(app.file_preview_error.is_none(), "stale failure must not land as the selected file's error");
+        assert!(app.file_preview.is_none());
+        assert_eq!(app.selected_file.as_deref(), Some("newer.txt"));
+    }
+
+    #[test]
+    fn successful_preview_clears_a_seeded_error_for_the_same_file() {
+        let (mut app, tx) = preview_app("notes.txt");
+        app.file_preview_error = Some(FilePreviewError {
+            relative: "notes.txt".to_string(),
+            message: "binary file".to_string(),
+        });
+        tx.send(preview_event("notes.txt", "hello preview")).expect("send preview");
+        let mut tx = Tx::default();
+        assert!(app.poll(0.1, &mut tx), "preview arrival must report a view change");
+        assert!(app.file_preview_error.is_none(), "successful preview clears the seeded error");
+        assert!(app.file_preview.is_some(), "preview landed");
     }
 }

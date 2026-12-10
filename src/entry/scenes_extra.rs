@@ -217,6 +217,24 @@ fn inspector_image_narrow_scene(app: &mut App) {
     app.phase = RuntimePhase::Idle;
 }
 
+/// Inspector Files with a selected file whose preview load failed: the
+/// pane shows the persistent preview error instead of the select hint.
+fn inspector_preview_error_scene(app: &mut App) {
+    app.session = fixtures::chat();
+    app.inspector_open = true;
+    app.inspector_tab = crate::app::InspectorTab::Files;
+    app.environment = fixtures::panel_environment();
+    app.files = fixtures::panel_files();
+    app.file_tree_expanded = fixtures::panel_expanded_folders();
+    app.selected_file = Some("apps/rune/src/main.rs".into());
+    app.file_preview = None;
+    app.file_preview_error = Some(crate::app::FilePreviewError {
+        relative: "apps/rune/src/main.rs".into(),
+        message: "binary file".into(),
+    });
+    app.phase = RuntimePhase::Idle;
+}
+
 pub static EXTRA_SCENES: &[Scene] = &[
         ("model-picker", |app| {
             app.session = fixtures::chat();
@@ -627,4 +645,5 @@ pub static EXTRA_SCENES: &[Scene] = &[
         ("inspector-files-tree-expanded", inspector_files_tree_expanded_scene),
         ("inspector-preview-narrow", inspector_preview_narrow_scene),
         ("inspector-image-narrow", inspector_image_narrow_scene),
+        ("inspector-preview-error", inspector_preview_error_scene),
 ];

@@ -245,6 +245,8 @@ pub struct App {
     pub environment: crate::workspace_files::Environment,
     /// Loaded preview, when a file is selected.
     pub file_preview: Option<FilePreview>,
+    /// Failed preview for the selected file, when its last load failed.
+    pub file_preview_error: Option<FilePreviewError>,
     /// Embedded browser host, created lazily.
     pub browser: Option<browser_pane::BrowserHost>,
     /// Active browser tab.
