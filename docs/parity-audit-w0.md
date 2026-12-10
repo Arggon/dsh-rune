@@ -316,3 +316,200 @@ Pack order A (#32 meter) then B (#116 residuals) then C (#10 share evaluation). 
 | #10 share evaluation | Path (b): stays Partial, prerequisites named | Evidence: the liveshare bundle serves owner-only `liveshareShares/*` remotes (create/list/stop/relay/setRelay/identity/probes) and Web's Share dialog drives them, but shipped profiles do not include the liveshare layer (opt-in profile bundle), and share creation hard-refuses without a saved Relay address (`relay-url-required`, no deployment default) and a verified owner credential (`owner-login-required`), obtainable only through the Web dialog's browser sign-in flow over same-origin routes Rune does not drive. Locally the sdk profile mounts no liveshare host and the release SDK server cannot peer-depend on the experimental liveshare package. Exact prerequisites to close are recorded in the row 10 note (mount the bundle on the serving profile, provision and save a Relay address, complete owner sign-in once per Relay); no share link was fabricated and no dialog was stubbed. |
 
 Verification measured at pack end: host vitest — sdk-server context-pressure (5) and speech-status (8), sdk-client (97, up from 96), session-controller session-skills (16) and controller (12), liveshare viewer-access-policy (45): 183 passed across 6 files. Python test_client.py 37 passed (new method asserted inside the existing forwarded-params flow). Targeted `tsc -b` clean for sdk protocol/server/client, session-controller, and liveshare after regenerating Typert artifacts (53 packages) for the two new endpoints. Rune: cargo test 415 passed / 6 ignored (411 at closure pack 2 end; additions are the context-meter parser/occupancy tests, with mapping assertions folded into existing tests), cargo clippy --all-targets -- -D warnings clean, check_i18n.py passes (0/0; two new keys per locale), check_a11y.py passes (0/0), check_line_cap.py passes (max host_state.rs 800/800 across 164 files), check_parity.py passes at 112 Yes / 7 Partial / 1 No, linked scene PNG references resolve (75 references, 0 missing; compaction and context-meter scenes rendered headless at 2560x1640), and git diff --check is clean. No GUI was launched; no fixture servers were started; the only subprocesses were test runners and headless scene renders.
+## Phase F final audit evidence (2026-12-09)
+
+Final audit only: no new features and no behavior changes in this phase.
+Every one of the 120 parity rows was rechecked against live code at the
+branch tip: the named symbol or file in `apps/rune/src`, the Rust test
+functions covering it, the scene registration in `src/entry/scenes.rs`
+(with `scenes_extra.rs` and `scenes_phase_e.rs`), the committed PNGs in
+`docs/`, and the README image references. Live counts before corrections:
+112 Yes / 7 Partial / 1 No across 120 rows (`check_parity.py` output;
+the English README matched, the Chinese README still said 110 / 9 / 1).
+No row changed status in this phase: no row was found dishonestly Yes,
+so nothing was downgraded. The corrections below are docs-only, each
+where a statement was wrong against live evidence.
+
+### Discrepancies found and corrected
+
+| # | Wrong statement | Correction | Evidence |
+| --- | --- | --- | --- |
+| F-1 | Chinese README parity counts said 110 Yes / 9 Partial / 1 No. | Corrected to 112 / 7 / 1. The parity checker only validates the English README counts line, so the Chinese line drifted unnoticed when the last two rows flipped. | `check_parity.py` recomputes 112 / 7 / 1 from `parity.md`. |
+| F-2 | Catalog size stated as 1,156 keys per locale (parity row 38 note; both README Limits sections). | Corrected to 1,177 keys per locale. | Live count of `locales/app/en.json` and `locales/app/zh.json` (1,177 keys each), plus the identical-key-set catalog test. |
+| F-3 | Row 78 remainder said the work needs plugin-manager host protocol work, and both README plugin bullets said the missing actions are blocked on host protocol. | Corrected: the Host Remote surface exists; the deferred part is SDK exposure (see the row 78 verdict below). | PluginManager Remote methods and the Web manager-store calls cited there; the SDK protocol and server plugin methods searched beside them. |
+| F-4 | Row 107 runbook said to set `DSH_RUNE_UPDATE_URL` at build time. | Corrected to the environment Rune runs in, read at startup. | `UpdateClient::default` in `update_client.rs` reads the variable from the process environment. |
+| F-5 | Both README Limits remote-host bullets said preset defaults/composition, connector OAuth, cwd-scoped skills, and working-directory changes answer as unavailable in remote mode. | Corrected: those methods now run over the gateway; the recorded remote remainders are the two snapshot-equivalent follow streams, private-CA hosts, pairing dying on host restart, and local terminal/workspace panels. | Closure-pack remote mappings and their mapping tests in `runtime/remote/mapping.rs`. |
+| F-6 | Both README Limits schedule bullets said creation goes through schedule tools or a template prompt. | Corrected: creation uses the Automation New task structured dialog (`schedule/create`) or the in-session schedule tools. | The schedule-create dialog builders and tests, and the `schedule-create` scene. |
+| F-7 | The forge Limits bullet named GitLab readiness as remaining work; the Chinese terminal bullet still said single-color rendering with no per-cell colors, and its inspector bullet omitted browser rendering. | Corrected in both languages: GitHub and GitLab readiness/sign-in ship; merge-request listing and forge-provider mounting remain. The Chinese terminal and inspector bullets now mirror the English per-cell-color and Render-in-browser text. | Forge parser/sign-in tests and scenes; terminal color-run test; row 47 definition below. |
+| F-8 | The Web parity summary table named landed work as Next (keyboard shortcut customization, per-cell terminal colors, connector catalog, remote connection), and the closing paragraph named the connector catalog as next work. | Corrected in both languages: those Next cells are now dashes with the landed surface named in the current column, and the catalog clause left the closing sentence. | Rows 64, 56, 83, and 116 are Yes with the tests and scenes listed per family below. |
+
+### Per-family summary
+
+| Family | Rows (Yes / Partial / No) | Verification |
+| --- | --- | --- |
+| Sessions and conversation (rows 1-41 incl. 5a) | 42 rows: 40 Yes, 2 Partial (#10, #40), 0 No | History load/scan tests and the session-menu and session-tabs scenes cover create/resume/replay/tabs/rename/fork/archive/pin/export and the log viewer (1-7, 9, 34); export tests cover archive download (9). Host-record overlay tests and the `sidebar-unread` scene cover unread/activity dots (8). Provisional-stream tests with the `streaming` and `working` scenes cover live streaming (11); the `markdown` scene covers tables and highlighting (12); the timeline copy-reply and copy-code actions cover copy (13); the reasoning show/hide fold covers disclosure (14); the PTC fold tests with the `ptc` and `tool-diff` scenes cover the tool tree (15); approval/question mapping tests with the `approval` and `question` scenes cover approvals and structured questions (16, 17); plan scenes and the submitted-plan test cover plan cards (18); goal-bar tests and scene cover goals (19); the todo fold test and `todos` scene cover todos (20); jobs overlay, kill, and output tests with the `jobs` scene cover background jobs (21); subagent environment rows that open session windows plus the trajectory upsert test cover the subagent catalog and the team board (22, 23); the workflow fold test and scene cover workflow runs (24); deliverables attribution tests and scene cover changed-file cards (25); reference pill tests and scenes cover `@` mentions (26); staging, paste, and drop tests with the attach scenes cover attachments (27); the `commands` scene and slash test cover slash commands (28); `edit_prompt_at` and `regenerate_turn_at` cover message edit and regenerate (29); the `feedback` scene covers the feedback dialog (30); queued-prompt edit actions and the `queued` scene cover queue editing (31); compaction fold tests with the `compaction` and `context-meter` scenes cover compaction and the meter (32); trajectory usage tests cover token/time/cache statistics (33); per-session draft sync/restore covers draft persistence (35); the notification decision tests cover notifications (36) and the sound-plan test covers sounds (37); catalog parity and language-row tests with the `settings-zh` and `chat-zh` scenes cover language switching (38); the `light` scene and theme-default tests cover themes (39); the inspector presentation test with the narrow and overlay scenes covers responsive layouts (41). |
+| Navigation and workspace (rows 42-64) | 23 rows: 22 Yes, 0 Partial, 1 No (#60) | Workspace store tests and the `workspaces` scene cover the picker, counts, add/rename/remove, and the default marker (42-44); workspace scan/preview tests with the inspector and file-editor scenes cover the tree, previews, and editing (45, 46, 48, 61); the render-source tests cover row 47 under its recorded definition (below); upload-conflict and copy tests cover upload/download and file actions incl. save-original (49, 51); drop-classification tests and the `file-drop` scene cover drag and drop (50); zenity directory-picker call sites in the app layer cover the native picker (52); deep-link and file-open paths cover opening files and directories in app (53); terminal parser/PTY tests with the `terminal` and `terminal-tabs` scenes cover the sidebar terminal, multiple tabs, colors/copy/scrollback, and terminal settings (54-57); the inspector resize handle and presentation test cover docking/resizing and the floating panel (58, 59); the browser pane code (`ui/browser.rs`, browser host ensure/navigate in the app layer) plus the committed `browser.png` cover browser tabs (62) — note the browser pane has no registered headless scene, the PNG is a live-window capture from its landing slice; the sidebar grouping test covers left-session tree grouping (63); keymap tests and the `settings-shortcuts` scene cover shortcut customization (64). |
+| Settings and configuration (rows 65-89) | 25 rows: 23 Yes, 2 Partial (#78, #82), 0 No | General-namespace tests (`settings_form/general.rs`) and the settings scenes cover row 65 under its scoped definition (below); describe/reset tests and the `settings-config` scene cover plugin forms (66); model-route tests and the `settings-models` scene cover provider/model configuration (67); the credentials describe/parse path and the committed `credentials.png` cover API keys (68); account parse tests, the account scenes, and the balance/top-up links in the account settings page cover sign-in/out, billing links, and account notifications (69-71); permission option tests and the `settings-permissions` scene cover permission defaults (72); generated namespace forms cover agent-loop, shell, subagent, web-search, and session-log-upload settings (73-77; row 89 telemetry preference sits in the same settings surface behind the analytics gate tests); retry/confirmation plugin-dialog tests and the install-plugin scenes cover the landed half of row 78 (remainder below); version/update-check paths and the `settings-runtime-update` scene cover plugin versions and the in-product update check (79, 88); market parse tests and the discover scenes cover market discovery (80); recommendation-details tests and the action-card scenes cover recommendations (81); the personalized-page trigger verbs cover the landed half of row 82 (remainder below); the official-catalog parse test and scene cover the connector catalog (83); connector replace/remove/enable tests and the form-edit scene cover custom connectors (84); authorize/cancel/sign-out mapping tests and the connector-auth scene cover connector accounts (85); skill filter/detail tests with the skills scenes cover row 86 under its recorded definition (below); the first-run onboarding card and its dismiss action cover welcome notices (87). |
+| Agents, automation, and review (rows 90-102) | 13 rows: 13 Yes, 0 Partial, 0 No | The model scenes cover the route picker (90); preset roster, selection/default, and composition are covered by the preset wire call sites (`presets/set-default`, `presets/composition`), the preset document/composition parser test, the profile composition rows, and the `presets`/`extensions-preset` scenes (91-93); subagent model-selection tests and validation cover subagent model controls (94); schedule parse tests cover the inventory (95); the timing/target builders (`builds_every_timing_kind` and friends) and the `schedule-create` scene cover create-with-templates (96); Host scheduler edit paths plus the automation scene cover edit/pause/delete (97); the schedule-changed mapping and schedule-delivery notification tests cover reminders (98); review counting/hunk tests and the `changes` scenes cover local review (99); hunk splice and app-layer tests with the `changes-reverted`/`changes-confirm` scenes cover row 100 under its recorded definition (below); the pull-request scenes (`review-prs`, `pr-diff`, `pr-review`, `pr-inline`, plus their committed PNG variants) cover GitHub PR review (101); forge host/parser/sign-in tests with the `review-prs-signin` and `review-prs-gitlab` scenes cover row 102 under its recorded subprocess definition (below). |
+| Desktop shell and platform (rows 103-114) | 12 rows: 10 Yes, 2 Partial (#107, #111), 0 No | Window/tray/quit code in `entry.rs` with the quit-confirmation and fixed-key tests cover the native window lifecycle, close-to-tray, and quit confirmation (103-105); the `about` scene covers the about panel (106); update-client feed/verify/replace tests cover the landed client behind row 107 (remainder below); the CLI-command install action covers install/repair (108); deep-link parsing/routing tests cover `dsh://` links (109); the embedded browser host covers the platform browser (110, same evidence as row 62); voice capture/encode/transcribe tests cover the landed mic flow behind row 111 (remainder below); diagnostics redaction tests and the `diagnostics` scene cover DevTools-equivalent tooling (112); tray install plus the notification transport cover tray/OS notifications (113); the separate-process session window spawn covers multi-window (114). |
+| Cross-cutting (rows 115-119) | 5 rows: 4 Yes, 1 Partial (#119), 0 No | The analytics coverage test accounts for all 25 ProductEventMap entries (9 wired at Rune action points, 16 excluded with rationale) behind the policy-gate tests (115); remote-profile store tests and the remote mapping suites (incl. the closure-pack method mappings) plus the live fixture suite cover remote connection under the recorded snapshot equivalences (116, below); the a11y checker at zero findings plus the focus-roving tests cover accessibility (117); the locked keyboard-map enumeration test plus the roving tests cover full keyboard navigation (118); writer-held detection/mapping tests and the live fan-out fixture cover session lock handling behind row 119 (remainder below). |
+
+Every row flipped to Yes during the program was re-examined individually
+against behavior, tests, scenes, and docs (the preset rows 92-94, the
+Phase C closures, the Phase D closures, the Phase E closures, and
+closure packs 1-3). Each flip's named tests and scenes are present in
+the live tree and green in the battery below; no flipped row was found
+to overclaim, so no status was downgraded. Rows that were already Yes
+before the program were spot-verified by symbol search (the browser
+rows 62/110, billing links row 70, onboarding row 87, drafts row 35,
+floating panel row 59, copy row 13, reasoning row 14, grouping row 63,
+picker row 52, multi-window row 114, message edit/regenerate row 29).
+
+### Row 78 verdict: the Host surface exists; SDK exposure is deferred
+
+The earlier remainder text ("needs plugin-manager host protocol work")
+is wrong. Searched live evidence: the plugin manager service in
+`packages/boot/plugin-manager/src/index.ts` is a Remote service whose
+`@Remote` methods include `inspect` (spec checking, with an abort
+signal), `installBundle` (options carry a caller request id, registry,
+approved builds, and save-exact), `waitForInstall` (recovery of an
+unconfirmed or lost install by request id), and `cancelInstall`;
+progress is announced through the `plugin-manager/install-state` host
+event, and pending builds return on the install result for approve-and-
+retry. The Web manager store in
+`packages/client/ui-plugin-manager/src/client/manager-store.ts` drives
+exactly that surface (inspect, then install, then wait/cancel/recover,
+then approve-builds-and-retry). On the SDK side, searched live: the
+protocol plugin methods are only list, set-enabled, bundles, install,
+remove, and set-bundle-enabled, the install params carry spec and
+enabled only, the server install method forwards only the enabled flag,
+and neither inspect/wait/cancel nor install-progress forwarding exists
+anywhere in the SDK protocol, server, or clients. Rune's remote mapping
+likewise reaches only the enabled option of `pluginManager/installBundle`.
+Verdict: surface exists on the Host; the remainder is an SDK exposure
+slice (wire + server + both clients, then the Rune dialog), which is
+feasible follow-up work — on the remote path the endpoints are already
+classified owner-only, so no new gateway surface is needed there. The
+parity row 78 note and both README plugin bullets now say this.
+
+### Remaining Partial/No rows, re-verified with exact unblocking actions
+
+| Row | Status | Still accurate? | Exact unblocking action |
+| --- | --- | --- | --- |
+| 10 Share link (Partial) | Partial | Yes — accurate | Owner/deployment action: mount the liveshare bundle on the serving profile (local sdk profile or the remote host profile, with owner state under the harness home), provision and save a Relay address, and complete the owner sign-in once per Relay (only the Web dialog's browser flow obtains that credential). Then the Rune slice is the SDK shares wire plus gateway remote mapping plus a Share dialog. Evidence: no liveshare entry in the sdk-app patch or the sdk-rune patch (searched), and share creation hard-refuses with the relay-address-required and owner-login-required errors in the liveshare host. |
+| 40 Custom palette/density (Partial, matches Web/Desktop Partial) | Partial | Yes — accurate | No Rune-only action closes it: Rune already has accent presets and per-role font size/family; a search finds no density setting and no custom palette editor. Closing needs the Web/Desktop surfaces to gain custom palette + density first (the row is Partial there too). |
+| 60 Split/dock customization (No) | No | Yes — accurate | Owner decision first: choose between porting a dock framework (dockkit-style) and keeping the fixed layout with more presets; then a layout wave. Evidence: no dockkit or layout-customization code in `apps/rune/src` (searched); the inspector dock/overlay presentation is fixed responsive behavior, not user layout customization. |
+| 82 Plugin-built pages (Partial) | Partial | Yes — accurate | Stays Partial under the recorded definition: the trigger verbs landed (`page_payload` create/cancel/undo/restore through action-cards/act, with its shaping test and the action-card-catalog scene), but native in-Rune rendering of plugin page slots has no host — the only slot code in `ui/` is the trigger card's placement choices. Native rendering is impossible on this headless native surface; a stricter reading would need embedding Web slot rendering in the browser pane, a product decision, not a slice. |
+| 107 Auto-update (Partial) | Partial | Yes — accurate (runbook wording corrected, F-4) | Owner action per the row 107 runbook: choose a feed origin (COS bucket or GitHub Releases), set `DSH_RUNE_UPDATE_URL` in Rune's environment, provision publish credentials owner-side, publish binary-then-feed, purge the CDN feed path, and verify check/install/restart on a clean machine. Signing-key custody decides whether signed updates are required before any origin goes live. The client itself is complete and tested (feed parse, verify, atomic replace, restart-with-session, loopback fixture). |
+| 111 Microphone (Partial) | Partial | Yes — accurate | Owner action: prepare the credential-free SenseVoice recognizer once in a Rune home (first-use model download) or provision a DeepSeek credential (owner sign-in or API key in the profile home), then complete one mic-to-draft transcription. The wire, mounts, capture, and stub-proved transcription flow are landed; no live provider path was exercised in this environment (no credential present, no model downloaded). |
+| 119 Session lock (Partial) | Partial | Yes — accurate | Operator action: give a fixture `DSH_HOME` a DeepSeek credential, start two `dsh web` hosts on that home, export `DSH_RUNE_TEST_WEB_ORIGIN`/`_TOKEN` (and the `_2` pair), then run the ignored contention suite: the both-orders approval-waterfall race plus the kill-mux-mid-waterfall reconnect/replay check. Writer-held mapping and first-answer-wins are implemented and unit/fixture-tested; only the credentialed live proof is missing. |
+
+### Scoped-definition rows, rechecked
+
+- Row 65 (General settings) stays Yes under the scoped definition:
+  language switching (row 38), shortcuts (row 64), and permission
+  defaults (row 72) keep their own rows and are not re-claimed here.
+  Row 38 flipping to Yes during the program does not break the
+  definition — the General surface still does not claim the language
+  switch as General content; the catalog-size figure in the row 38
+  note was corrected (F-2).
+- Row 86 (skills) stays Yes under the recorded definition: inventory
+  plus client-side search plus the detail view over `skills/get`;
+  management has no Host enable/disable referent, so there is nothing
+  further to claim.
+- Row 102 (forge) stays Yes under the recorded subprocess definition:
+  typed `gh`/`glab` readiness for the remote host plus terminal
+  sign-in. Merge-request listing for GitLab repositories and mounting
+  the experimental forge providers are the named remainders if a
+  stricter reading is required later; the README forge bullet now
+  says the same (F-7).
+- Row 100 (hunk apply/revert) stays Yes under the recorded Rune-native
+  guarded definition (exactly-one-occurrence splice, refusal without
+  writing, confirmation dialog, atomic workspace write); Web's hunk
+  controls were not found in current Web code, so the definition is
+  the Rune contract rather than a Web port.
+- Row 47 (documents) stays Yes under the recorded browser-render
+  definition: `file://` tabs rooted at the workspace for PDF/HTML/
+  image, worker-thread PDF conversion for Office, extracted-text
+  inspector preview as fallback. An inline rendered pane inside the
+  inspector remains the named stricter reading.
+- Row 116 (remote) stays Yes with the recorded snapshot-equivalence
+  list: the `speech/follow` and `sessionStatus/follow` live streams
+  have snapshot-equivalent reads and recorded rationale (no shipped
+  Rune feature waits on either stream); private-CA hosts unsupported
+  and pairing dying on host restart remain recorded limits. The final
+  degraded-remote list is otherwise empty.
+
+### Verification measured in this audit
+
+- `check_parity.py`: 112 Yes / 7 Partial / 1 No across 120 rows; the
+  English README counts match (the Chinese README counts were
+  corrected to match, F-1).
+- `check_line_cap.py`: passes, 164 files, max `host_state.rs` at
+  800/800.
+- `cargo test --manifest-path apps/rune/Cargo.toml`: 415 passed,
+  0 failed, 6 ignored.
+- `cargo clippy --all-targets -- -D warnings`: clean (exit 0).
+- `check_i18n.py`: 0 files, 0 literals. `check_a11y.py`: 0 violations,
+  0 tab warnings, 0 exceptions.
+- Scenes: 94 registered (`--list-scenes`); all 94 rendered headlessly
+  to a temp directory (`--scene <n> --snap <tmp> --size 1280x820
+  --scale 2 --theme dark --settle`), 0 failures. README image
+  references resolve: English 65 references (64 unique), Chinese 64
+  references (63 unique), 0 missing in either. 94 committed PNGs in
+  `docs/`; file stems are variant names (theme and capture variants),
+  not a strict 1:1 scene mapping. No committed PNG was overwritten.
+- Vitest, targeted at every package the program touched (touched-file
+  discovery from the Phase A program base, grouped by package):
+  sdk/server 9 files / 145 tests, sdk/client 1 / 97, sdk/protocol
+  transport 1 / 20, session-controller 2 / 28, agent-preset-registry
+  1 / 39, mcp-manager 3 / 117, liveshare viewer-access-policy 1 / 45,
+  cli preset-composition + sdk parity 2 / 10 — 20 files, 501 tests,
+  all passing. The speech, token-meter, and session-status Host
+  packages were not touched as packages (mounts only, via the sdk-rune
+  patch and the sdk-app bundle); they are covered through the sdk
+  server speech-status and context-pressure specs above.
+- Python: `uv run --group test pytest tests/test_client.py` in
+  `python/sdk`: 37 passed.
+- Typecheck: targeted `tsc -b` clean for sdk protocol, sdk server,
+  sdk client, session-controller, agent-preset-registry, mcp-manager,
+  liveshare, and sdk-app (8 roots).
+- `pnpm run build:check`: fails the host aggregate with 5 errors in
+  3 spec-harness files (sdk client fake-runtime x2, sdk server
+  host-management x2, sdk server jobs x1); the client aggregate
+  passes. Blame places every error line in program commits (the
+  schedule client/server slices and the jobs slice; the jobs spec did
+  not exist at the program base), so the failure is pre-existing
+  relative to this audit phase and was not introduced here — but it
+  is program-introduced, not base-tree pre-existing, and the earlier
+  "pre-existing" shorthand for it should be read that way. Targeted
+  per-package `tsc -b` passes because the aggregate host program
+  applies stricter exact-optional-property and tuple checks to the
+  spec harnesses. Recorded as a follow-up; not fixed in this
+  audit-only phase (no product behavior is affected; the specs pass
+  under vitest).
+- Lint: `pnpm run lint` (host-contracts compile + repo-wide oxlint;
+  no per-package lint script exists in the touched packages) exits 1
+  with 20 findings, every one in a program-touched file (sdk server
+  src x13, sdk client fake-runtime x2, sdk server jobs and
+  speech-status specs x3, session-controller specs x2). Blame samples
+  (the product-analytics and connector-catalog server methods, the
+  schedule fake-runtime lines, the speech-status spec) land on
+  program commits, so the findings are pre-existing relative to this
+  audit phase and program-introduced, like the build:check errors
+  above. Recorded as a follow-up; not fixed under the audit-only
+  mandate.
+- `pnpm run test:docs`: 19 gates pass, 2 fail. Repository references:
+  21 findings, all pre-existing in this file's Phase C sections
+  (lines 75-162 at audit start); the count is unchanged and this
+  section adds none (it contains no commit hashes). Translation
+  pairing: the apps/rune README sections are clean after the F-1/F-5
+  to F-8 corrections and a pairing `--write` re-record of
+  `apps/rune/README.i18n.yaml`; the remaining pairing findings are in
+  the sdk protocol and sdk server README pairings, pre-existing from
+  program phases that changed those READMEs without re-recording —
+  recorded as a follow-up, outside this phase's rune-only pairing
+  instruction.
+- `git diff --check` clean at audit end; tree clean after the docs
+  commits of this phase. No GUI was launched; scene renders went to a
+  temp directory only.
