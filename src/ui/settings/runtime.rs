@@ -17,22 +17,16 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
     let mut page = col()
         .w_full()
         .gap(6.0)
-        .child(detail_row(t, "Phase", phase, false))
+        .child(detail_row(t, crate::t!("settings.runtime.phase"), phase, false))
+        .child(detail_row(t, crate::t!("settings.runtime.version"), env!("CARGO_PKG_VERSION"), false))
         .child(connection_section(app, t))
-        .child(detail_row(t, "Provider", &app.config.provider, true))
-        .child(detail_row(t, "Model", &app.config.model, true))
-        .child(detail_row(
-            t,
-            "Effort",
-            app.config.effort.as_deref().unwrap_or("default"),
-            false,
-        ))
-        .child(detail_row(
-            t,
-            "Repository",
-            &app.config.repo_root.display().to_string(),
-            true,
-        ));
+        .child(detail_row(t, crate::t!("settings.runtime.provider"), &app.config.provider, true))
+        .child(detail_row(t, crate::t!("settings.runtime.model"), &app.config.model, true))
+        .child(detail_row(t, crate::t!("settings.runtime.effort"), app.config.effort.as_deref().unwrap_or("default"), false))
+        .child(detail_row(t, crate::t!("settings.runtime.repository"), &app.config.repo_root.display().to_string(), true))
+        .child(detail_row(t, crate::t!("settings.runtime.dsh_home"), &crate::history::home().map(|home| home.display().to_string()).unwrap_or_default(), true))
+        .child(detail_row(t, crate::t!("settings.runtime.sdk_profile"), &app.config.repo_root.join(crate::runtime::launch::RUNE_PATCH).display().to_string(), true))
+        .child(detail_row(t, crate::t!("settings.runtime.browser_engine"), if app.browser.is_some() { "embedded pane" } else { "not opened" }, false));
     if let crate::app::RuntimePhase::Failed { message } = &app.phase {
         page = page.child(
             text(message.clone())
@@ -42,9 +36,7 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
                 .wrap(),
         );
     }
-    if !app.stderr_tail.is_empty() {
-        page = page.child(detail_row(t, "stderr", &app.stderr_tail, true));
-    }
+    page = page.child(stderr_section(app, t));
     let update_text = match &app.update_check {
         Some((local, latest)) if local == latest => {
             format!("Up to date · {local}")
@@ -86,16 +78,9 @@ pub(super) fn settings_runtime(app: &App, t: &Theme) -> El {
             .w_full()
             .gap(8.0)
             .center_y()
-            .child(
-                text("Diagnostics")
-                    .font(FONT_UI_MED)
-                    .color(t.text)
-                    .grow(1.0),
-            )
-            .child(
-                button(t, "Copy report", false, false)
-                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.copy_diagnostics(tx)),
-            ),
+            .child(text(crate::t!("settings.runtime.diagnostics")).font(FONT_UI_MED).color(t.text).grow(1.0))
+            .child(button(t, crate::t!("settings.runtime.copy_stderr"), false, false).on_press(|app: &mut App, tx: &mut rune::Tx| app.copy_stderr(tx)))
+            .child(button(t, crate::t!("settings.runtime.copy_report"), false, false).on_press(|app: &mut App, tx: &mut rune::Tx| app.copy_diagnostics(tx))),
     );
     page.child(
         text("DSH Rune · a DeepSeek Harness client built on Rune")
@@ -180,4 +165,10 @@ fn connection_section(app: &App, t: &Theme) -> El {
             )
             .child(text("Switching restarts the runtime.").font(FONT_CAPTION).color(t.text_faint).grow(1.0)),
     )
+}
+fn stderr_section(app: &App, t: &Theme) -> El {
+    let mut section = col().w_full().gap(4.0).child(text(crate::t!("settings.runtime.stderr")).font(FONT_UI_MED).color(t.text));
+    let body = if app.stderr_tail.is_empty() { crate::t!("settings.runtime.empty_stderr").to_string() } else { crate::diagnostics::redact(&app.stderr_tail) };
+    section = section.child(text(body).font(crate::theme::FONT_CODE).color(t.text_secondary).wrap());
+    section.child(text(crate::t!("settings.runtime.diagnostics_note")).font(FONT_CAPTION).color(t.text_faint).wrap())
 }

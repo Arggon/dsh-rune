@@ -4,6 +4,7 @@ use crate::app::{App, Overlay, View};
 
 mod scenes;
 mod scenes_extra;
+mod scenes_phase_e;
 
 pub use scenes::scenes;
 

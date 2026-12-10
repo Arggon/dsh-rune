@@ -38,7 +38,7 @@ mod backend;
 #[allow(dead_code)]
 mod client;
 #[allow(dead_code)]
-mod launch;
+pub(crate) mod launch;
 #[allow(dead_code)]
 mod protocol;
 #[allow(dead_code)]

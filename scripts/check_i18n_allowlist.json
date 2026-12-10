@@ -515,10 +515,8 @@
     "src/ui/settings/runtime.rs": {
       "literals": [
         "Add profile",
-        "Copy report",
         "DSH Rune · a DeepSeek Harness client built on Rune",
         "DSH_RUNE_REMOTE_URL overrides the stored profile for this launch.",
-        "Diagnostics",
         "Disconnect",
         "Host URL",
         "Paste the full dsh web URL (with its token) to pair a host. The token is exchanged once and never stored. After a host restart, paste a fresh URL and choose Re-pair.",

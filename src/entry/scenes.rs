@@ -581,7 +581,7 @@ pub fn scenes() -> &'static [Scene] {
             app.remote_doc_error = None;
             app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Ready;
-            app.stderr_tail = String::new();
+            app.stderr_tail = "host ready\nplugin loaded\nwarning: slow tool call".into();
         }),
         ("settings-models", |app| {
             app.session = fixtures::chat();
@@ -774,15 +774,6 @@ pub fn scenes() -> &'static [Scene] {
             app.terminal_screen = Some(fixtures::panel_terminal());
             app.phase = RuntimePhase::Idle;
         }),
-        ("profile-editor", |app| {
-            app.session = fixtures::chat();
-            app.profile_files = Some(fixtures::panel_profile_files());
-            app.profile_draft = rune::TextEdit::new(
-                "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n- id: agent-default-model\n  name: \"@deepseek-ai/dsh-agent-default-model\"\n  config:\n    provider: deepseek-official\n    model: deepseek-v4-pro\n    reasoningEffort: high\n- id: office-kit\n  name: \"@deepseek-ai/dsh-office-kit\"\n  disabled: true\n",
-            );
-            app.overlay = Overlay::ProfileEditor;
-            app.phase = RuntimePhase::Idle;
-        }),
         ("connector-form", |app| {
             app.session = fixtures::chat();
             app.profile_files = Some(fixtures::panel_profile_files());
@@ -796,5 +787,6 @@ pub fn scenes() -> &'static [Scene] {
     ];
     let mut all = CORE.to_vec();
     all.extend_from_slice(super::scenes_extra::EXTRA_SCENES);
+    all.extend_from_slice(super::scenes_phase_e::SCENES);
     Box::leak(all.into_boxed_slice())
 }

@@ -66,6 +66,8 @@ pub struct App {
     /// Update-check failure.
     pub update_error: Option<String>,
     pub(super) update_rx: Option<mpsc::Receiver<Result<(String, String), String>>>,
+    /// Whether the current runtime failure already wrote a fatal report.
+    pub(super) failure_report_written: bool,
     /// Sessions opened earlier in this process.
     pub saved: Vec<Session>,
     /// Composer buffer.
@@ -521,6 +523,7 @@ impl Default for App {
             update_busy: false,
             update_error: None,
             update_rx: None,
+            failure_report_written: false,
             saved: Vec::new(),
             draft: TextEdit::new(""),
             scheme: ColorScheme::Auto,

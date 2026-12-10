@@ -128,10 +128,9 @@ impl App {
     pub fn start_runtime(&mut self) {
         self.analytics = super::analytics::AnalyticsGate::default();
         self.analytics_enabled_request = None;
+        self.clear_failure_report();
         let Some(wake) = self.wake.clone() else {
-            self.phase = RuntimePhase::Failed {
-                message: "No UI waker was installed".into(),
-            };
+            self.enter_failed_phase_silent("No UI waker was installed".into());
             return;
         };
         self.remote_env_override = std::env::var_os("DSH_RUNE_REMOTE_URL").is_some_and(|value| !value.is_empty());
@@ -139,7 +138,7 @@ impl App {
         let env_token = std::env::var("DSH_RUNE_REMOTE_TOKEN").ok();
         match crate::remote_profile::select_launch(env_url.as_deref(), env_token.as_deref(), &self.remote_doc) {
             Err(error) => {
-                self.phase = RuntimePhase::Failed { message: error.to_string() };
+                self.enter_failed_phase_silent(error.to_string());
                 return;
             }
             Ok(Some(plan)) => {
@@ -164,9 +163,7 @@ impl App {
                 self.phase = RuntimePhase::Starting;
             }
             Err(error) => {
-                self.phase = RuntimePhase::Failed {
-                    message: error.to_string(),
-                };
+                self.enter_failed_phase_silent(error.to_string());
             }
         }
     }
@@ -183,11 +180,7 @@ impl App {
                 match crate::runtime::remote_connect(&origin, &token) {
                     Ok(cookie_pair) => (origin, cookie_pair, self.remote_doc.active_id.clone()),
                     Err(message) => {
-                        self.phase = RuntimePhase::Failed {
-                            message: format!(
-                                "Could not pair with {origin}: {message}. Paste a fresh dsh web URL in Settings > Runtime to re-pair."
-                            ),
-                        };
+                        self.enter_failed_phase_silent(format!("Could not pair with {origin}: {message}. Paste a fresh dsh web URL in Settings > Runtime to re-pair."));
                         return;
                     }
                 }
@@ -213,7 +206,7 @@ impl App {
                 self.remote_list_pending = true;
             }
             Err(error) => {
-                self.phase = RuntimePhase::Failed { message: error.to_string() };
+                self.enter_failed_phase_silent(error.to_string());
             }
         }
     }

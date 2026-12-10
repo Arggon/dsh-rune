@@ -146,7 +146,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 109 | Deep links (`dsh://`) | n/a | Yes | Yes | — |
 | 110 | Embedded Platform browser | n/a | Yes | Yes | D3 |
 | 111 | Microphone access | n/a | Yes | No | D3 |
-| 112 | DevTools and diagnostics | n/a | Yes | Partial | D2 |
+| 112 | DevTools and diagnostics | n/a | Yes | Yes | D2 |
 | 113 | System tray and OS notifications | n/a | Yes | Yes | — |
 | 114 | Multi-window support | n/a | Partial | Yes | D3 |
 
@@ -193,6 +193,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 - Row 40 stays Partial, matching Web and Desktop: Rune now has accent presets
   and per-role font size and family, but custom palette editing and density
   settings beyond fonts remain; the row is closed-for-parity at Partial.
+- Row 112 is Yes: the Electron DevTools equivalent is the headless tooling set (--trace/--tree/--scene/--snap) plus Settings > Runtime diagnostics (phase, Rune version, SDK profile path, harness home, browser-engine status, redacted stderr with Copy stderr and Copy report); a fatal runtime failure writes one bounded redacted report file under rune/diagnostics on the transition, and the Activity session-log viewer serves as the session-log scene.
 - Row 60 stays No: split and dock layout customization is an open fork between
   porting a dock framework (`dockkit`-style) and keeping the fixed layout with
   more presets; no toggle is faked in the meantime.

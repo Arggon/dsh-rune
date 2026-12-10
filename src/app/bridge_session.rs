@@ -411,9 +411,7 @@ impl App {
         if Some(id) == self.init_request {
             self.init_request = None;
             if let Err(error) = result {
-                self.phase = RuntimePhase::Failed {
-                    message: error.to_string(),
-                };
+                self.enter_failed_phase(error.to_string(), tx);
                 tx.instant();
                 return true;
             }

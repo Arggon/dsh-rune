@@ -6,6 +6,7 @@ mod action_card;
 mod app;
 mod brand;
 mod connectors;
+mod diagnostics;
 mod dsh_state;
 mod entry;
 mod export;

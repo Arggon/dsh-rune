@@ -5,6 +5,8 @@ mod analytics;
 mod bridge;
 mod bridge_host;
 mod bridge_session;
+mod diagnostics;
+mod failure;
 mod helpers;
 mod hunk;
 mod lifecycle;

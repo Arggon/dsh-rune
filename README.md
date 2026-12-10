@@ -109,7 +109,7 @@ This is a community client, not an official DeepSeek product. See
 
 | Runtime diagnostics |
 | --- |
-| ![Runtime settings with update check and diagnostics](docs/runtime.png) |
+| ![Runtime settings with update check and diagnostics](docs/runtime.png) | ![Failed runtime with redacted diagnostics](docs/diagnostics.png) |
 
 | Plugin recommendation | Markdown, code, and copy |
 | --- | --- |
@@ -337,7 +337,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 101 Yes / 14 Partial / 5 No across 120 rows.
+Parity counts: 102 Yes / 13 Partial / 5 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |

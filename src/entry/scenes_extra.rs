@@ -35,6 +35,15 @@ pub static EXTRA_SCENES: &[Scene] = &[
             };
             app.phase = RuntimePhase::Idle;
         }),
+        ("profile-editor", |app| {
+            app.session = fixtures::chat();
+            app.profile_files = Some(fixtures::panel_profile_files());
+            app.profile_draft = rune::TextEdit::new(
+                "# Your patch layer for this dsh profile, applied after every bundle layer:\n# a top-level YAML array of loader patch entries (id-targeted config\n# overrides, disables, and insert lists; `!!js` expressions allowed).\n- id: agent-default-model\n  name: \"@deepseek-ai/dsh-agent-default-model\"\n  config:\n    provider: deepseek-official\n    model: deepseek-v4-pro\n    reasoningEffort: high\n- id: office-kit\n  name: \"@deepseek-ai/dsh-office-kit\"\n  disabled: true\n",
+            );
+            app.overlay = Overlay::ProfileEditor;
+            app.phase = RuntimePhase::Idle;
+        }),
         ("connector-form-edit", |app| {
             app.session = fixtures::chat();
             app.profile_files = Some(fixtures::panel_profile_files());

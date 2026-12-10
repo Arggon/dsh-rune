@@ -48,7 +48,7 @@ impl App {
                 true
             }
             Event::StartFailed { message } => {
-                self.phase = RuntimePhase::Failed { message };
+                self.enter_failed_phase(message, tx);
                 self.session.status = RunStatus::Failed;
                 self.session.provisional.clear();
                 tx.instant();
@@ -212,7 +212,7 @@ impl App {
                 self.stderr_tail = stderr_tail;
                 self.session.status = RunStatus::Failed;
                 self.session.provisional.clear();
-                self.phase = RuntimePhase::Failed { message };
+                self.enter_failed_phase(message, tx);
                 self.queued_stop();
                 tx.instant();
                 true
