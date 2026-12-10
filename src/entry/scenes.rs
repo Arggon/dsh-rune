@@ -18,6 +18,12 @@ pub fn scenes() -> &'static [Scene] {
             app.session = fixtures::chat();
             app.phase = RuntimePhase::Idle;
         }),
+        ("chat-zh", |app| {
+            app.session_state.language = Some("zh".into());
+            crate::i18n::activate_saved(Some("zh"));
+            app.session = fixtures::chat();
+            app.phase = RuntimePhase::Idle;
+        }),
         ("goal-bar", |app| {
             app.session = fixtures::chat();
             app.session.trajectory.goals.push(crate::trajectory::GoalRecord {
