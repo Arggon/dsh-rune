@@ -666,7 +666,14 @@ impl App {
         let ops = match crate::settings_form::save_ops(namespace, &drafts, &self.settings_resets) {
             Ok(ops) => ops,
             Err(error) => {
+                let field_key = crate::settings_form::fields(namespace)
+                    .into_iter()
+                    .find(|field| error.starts_with(field.label.as_str()))
+                    .map(|field| field.key);
                 self.settings_error = Some(error);
+                if let Some(field_key) = field_key {
+                    tx.focus(format!("settings-field-{field_key}"), true);
+                }
                 return;
             }
         };

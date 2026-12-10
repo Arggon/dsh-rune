@@ -60,18 +60,18 @@ impl ProviderSpec {
     pub fn validate(&self) -> Result<(), String> {
         if !valid_provider(&self.provider) {
             return Err(
-                "the provider id must be 1-64 characters of A-Z, a-z, 0-9, '_', '-', or '.', starting with a letter or digit"
+                "The provider id must be 1-64 characters of A-Z, a-z, 0-9, '_', '-', or '.', starting with a letter or digit"
                     .to_owned(),
             );
         }
         let display = self.display_name.trim();
         if display.chars().count() > MAX_DISPLAY_CHARS {
             return Err(format!(
-                "the display name is longer than {MAX_DISPLAY_CHARS} characters"
+                "The display name is longer than {MAX_DISPLAY_CHARS} characters"
             ));
         }
         if display.chars().any(char::is_control) {
-            return Err("the display name contains control characters".to_owned());
+            return Err("The display name contains control characters".to_owned());
         }
         let api = self
             .api
@@ -80,7 +80,7 @@ impl ProviderSpec {
             .filter(|api| !api.is_empty());
         if let Some(api) = api.filter(|api| !SUPPORTED_APIS.contains(api)) {
             return Err(format!(
-                "unknown protocol {api:?}; use one of {}",
+                "Unknown protocol {api:?}; use one of {}",
                 SUPPORTED_APIS.join(", ")
             ));
         }
@@ -92,29 +92,29 @@ impl ProviderSpec {
         {
             validate_label("the base URL", url)?;
             if !url.starts_with("http://") && !url.starts_with("https://") {
-                return Err("the base URL must start with http:// or https://".to_owned());
+                return Err("The base URL must start with http:// or https://".to_owned());
             }
             if url.chars().any(char::is_whitespace) {
-                return Err("the base URL contains whitespace".to_owned());
+                return Err("The base URL contains whitespace".to_owned());
             }
         }
         let key = self.api_key_env.trim();
         if !key.is_empty() && !valid_env_key(key) {
             return Err(format!(
-                "the credential reference {key:?} must start with a letter or '_' and contain only letters, digits, and '_'"
+                "The credential reference {key:?} must start with a letter or '_' and contain only letters, digits, and '_'"
             ));
         }
         if self.models.is_empty() {
-            return Err("the provider needs at least one model id".to_owned());
+            return Err("The provider needs at least one model id".to_owned());
         }
         let mut seen: Vec<&str> = Vec::with_capacity(self.models.len());
         for model in &self.models {
             let model = model.trim();
             if model.is_empty() || model.chars().any(char::is_control) {
-                return Err("a model id is empty or contains control characters".to_owned());
+                return Err("A model id is empty or contains control characters".to_owned());
             }
             if seen.contains(&model) {
-                return Err(format!("the model id {model:?} is listed more than once"));
+                return Err(format!("The model id {model:?} is listed more than once"));
             }
             seen.push(model);
         }
@@ -439,7 +439,7 @@ fn effective_spec(
         Ok(None) => {}
         Err(refusal) => {
             return Err(format!(
-                "provider {:?} model {:?} needs an api the entry cannot supply; the installed catalog does not describe it and no sibling protocol is derivable, so remove the model id or add it through a route that declares its protocol",
+                "Provider {:?} model {:?} needs an api the entry cannot supply; the installed catalog does not describe it and no sibling protocol is derivable, so remove the model id or add it through a route that declares its protocol",
                 refusal.provider, refusal.model
             ));
         }
@@ -473,14 +473,14 @@ pub fn append_provider(text: &str, spec: &ProviderSpec) -> Result<String, String
 pub fn replace_provider(text: &str, original: &str, spec: &ProviderSpec) -> Result<String, String> {
     spec.validate()?;
     if !valid_provider(original) {
-        return Err("the original provider id is invalid".to_string());
+        return Err("The original provider id is invalid".to_string());
     }
     let lines: Vec<&str> = text.lines().collect();
     let Some(range) = pi_ai_range(&lines) else {
-        return Err(format!("the patch has no {PI_AI_ENTRY_ID:?} entry to edit"));
+        return Err(format!("The patch has no {PI_AI_ENTRY_ID:?} entry to edit"));
     };
     let Some(route) = route_range(&lines, range, original) else {
-        return Err(format!("the patch has no provider {original:?} to edit"));
+        return Err(format!("The patch has no provider {original:?} to edit"));
     };
     let renamed = spec.provider.trim();
     if renamed != original && provider_present(text, renamed) {
@@ -503,14 +503,14 @@ pub fn replace_provider(text: &str, original: &str, spec: &ProviderSpec) -> Resu
 /// Returns an error when the patch has no such provider.
 pub fn remove_provider(text: &str, provider: &str) -> Result<String, String> {
     if !valid_provider(provider) {
-        return Err("the provider id is invalid".to_string());
+        return Err("The provider id is invalid".to_string());
     }
     let lines: Vec<&str> = text.lines().collect();
     let Some(range) = pi_ai_range(&lines) else {
-        return Err(format!("the patch has no {PI_AI_ENTRY_ID:?} entry to remove from"));
+        return Err(format!("The patch has no {PI_AI_ENTRY_ID:?} entry to remove from"));
     };
     let Some(route) = route_range(&lines, range, provider) else {
-        return Err(format!("the patch has no provider {provider:?} to remove"));
+        return Err(format!("The patch has no provider {provider:?} to remove"));
     };
     let removed = splice(text, route, &[]);
     let remaining: Vec<&str> = removed.lines().collect();
@@ -542,14 +542,14 @@ pub fn remove_provider(text: &str, provider: &str) -> Result<String, String> {
 /// lacks fields a valid spec requires.
 pub fn parse_provider_block(text: &str, provider: &str) -> Result<ProviderSpec, String> {
     if !valid_provider(provider) {
-        return Err("the provider id is invalid".to_string());
+        return Err("The provider id is invalid".to_string());
     }
     let lines: Vec<&str> = text.lines().collect();
     let Some(range) = pi_ai_range(&lines) else {
-        return Err(format!("the patch has no {PI_AI_ENTRY_ID:?} entry to edit"));
+        return Err(format!("The patch has no {PI_AI_ENTRY_ID:?} entry to edit"));
     };
     let Some(route) = route_range(&lines, range, provider) else {
-        return Err(format!("the patch has no provider {provider:?} to edit"));
+        return Err(format!("The patch has no provider {provider:?} to edit"));
     };
     let block = &lines[route.0..route.1];
     let field = |key: &str| -> Option<String> {

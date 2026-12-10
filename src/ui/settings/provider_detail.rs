@@ -23,6 +23,8 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         .map(|route| route.label.clone())
         .unwrap_or_else(|| provider.clone());
     let shipped = crate::app::is_shipped_provider(&provider);
+    let edit_section_present = !shipped
+        && app.provider_detail_spec.as_ref().is_some_and(|spec| spec.provider == provider);
     let mut page = col().w_full().gap(8.0);
     page = page.child(back_row(t));
     let mut title_row = row()
@@ -39,7 +41,7 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         );
     }
     page = page.child(title_row);
-    if let Some(error) = &app.provider_error {
+    if !edit_section_present && let Some(error) = &app.provider_error {
         page = page.child(
             text(error.clone())
                 .font(FONT_SMALL)
@@ -378,6 +380,15 @@ fn edit_section(app: &App, t: &Theme, spec: &crate::profile_config::ProviderSpec
             .font(FONT_SMALL)
             .color(t.danger)
             .wrap(),
+        );
+    }
+    if let Some(error) = &app.provider_error {
+        body = body.child(
+            text(error.clone()).key("provider-detail-error")
+                .font(FONT_SMALL)
+                .color(t.danger)
+                .max_lines(4)
+                .wrap(),
         );
     }
     let mut button_row = row()

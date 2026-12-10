@@ -119,10 +119,10 @@ pub fn set_plugin_entry_enabled(
 /// Returns an error naming the first structural problem found.
 pub fn preset_plugins_problem(text: &str) -> Result<(), String> {
     if text.contains('\t') {
-        return Err("the plugins list contains a tab; YAML indentation must use spaces".to_string());
+        return Err("The plugins list contains a tab; YAML indentation must use spaces".to_string());
     }
     if text.chars().any(|ch| ch.is_control() && ch != '\n') {
-        return Err("the plugins list contains control characters".to_string());
+        return Err("The plugins list contains control characters".to_string());
     }
     let mut first_entry = false;
     let mut named = false;
@@ -134,7 +134,7 @@ pub fn preset_plugins_problem(text: &str) -> Result<(), String> {
         if !first_entry {
             first_entry = true;
             if !trimmed.starts_with("- ") && trimmed != "-" {
-                return Err("the plugins list must start with a list entry such as `- name: <package>`".to_string());
+                return Err("The plugins list must start with a list entry such as `- name: <package>`".to_string());
             }
         }
         if trimmed.starts_with("- name:") || trimmed.starts_with("name:") {
@@ -142,10 +142,10 @@ pub fn preset_plugins_problem(text: &str) -> Result<(), String> {
         }
     }
     if !first_entry {
-        return Err("the plugins list is empty".to_string());
+        return Err("The plugins list is empty".to_string());
     }
     if !named {
-        return Err("the plugins list names no plugin row (`- name: <package>`)".to_string());
+        return Err("The plugins list names no plugin row (`- name: <package>`)".to_string());
     }
     Ok(())
 }
@@ -237,7 +237,7 @@ pub struct ConnectorSpec {
 pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
     if !valid_server(&spec.server) {
         return Err(
-            "the server name must be 1-32 characters of A-Z, a-z, 0-9, '_' or '-'".to_owned(),
+            "The server name must be 1-32 characters of A-Z, a-z, 0-9, '_' or '-'".to_owned(),
         );
     }
     let id = format!("mcp-{}", spec.server);
@@ -254,7 +254,7 @@ pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
             if !spec.args.is_empty() {
                 for arg in &spec.args {
                     if arg.contains('\0') {
-                        return Err("an argument contains a NUL byte".to_owned());
+                        return Err("An argument contains a NUL byte".to_owned());
                     }
                 }
                 let args: Vec<String> = spec.args.iter().map(|arg| json_string(arg)).collect();
@@ -265,12 +265,12 @@ pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
                 for (key, value) in &spec.env {
                     if !valid_env_key(key) {
                         return Err(format!(
-                            "the environment variable name {key:?} must start with a letter or '_' and contain only letters, digits, and '_'"
+                            "The environment variable name {key:?} must start with a letter or '_' and contain only letters, digits, and '_'"
                         ));
                     }
                     if value.chars().any(char::is_control) {
                         return Err(format!(
-                            "the value of environment variable {key:?} contains control characters"
+                            "The value of environment variable {key:?} contains control characters"
                         ));
                     }
                     config.push_str(&format!(
@@ -288,7 +288,7 @@ pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
         }
         other => {
             return Err(format!(
-                "unknown transport {other:?}; use \"stdio\" or \"streamable-http\""
+                "Unknown transport {other:?}; use \"stdio\" or \"streamable-http\""
             ));
         }
     }
@@ -396,12 +396,12 @@ pub fn replace_connector(
     spec: &ConnectorSpec,
 ) -> Result<String, String> {
     if !valid_server(original_server) {
-        return Err("the original server name is invalid".to_string());
+        return Err("The original server name is invalid".to_string());
     }
     let original_id = format!("mcp-{original_server}");
     let lines: Vec<&str> = text.lines().collect();
     let Some(range) = connector_block_range(&lines, &original_id) else {
-        return Err(format!("the patch has no connector entry {original_id:?} to edit"));
+        return Err(format!("The patch has no connector entry {original_id:?} to edit"));
     };
     let (_, was_enabled) = parse_block_lines(&lines[range.0..range.1], original_server)?;
     let new_id = format!("mcp-{}", spec.server);
@@ -421,12 +421,12 @@ pub fn replace_connector(
 /// Returns an error when the patch has no such connector entry.
 pub fn remove_connector(text: &str, server: &str) -> Result<String, String> {
     if !valid_server(server) {
-        return Err("the server name is invalid".to_string());
+        return Err("The server name is invalid".to_string());
     }
     let id = format!("mcp-{server}");
     let lines: Vec<&str> = text.lines().collect();
     let Some(range) = connector_block_range(&lines, &id) else {
-        return Err(format!("the patch has no connector entry {id:?} to remove"));
+        return Err(format!("The patch has no connector entry {id:?} to remove"));
     };
     Ok(splice_block(text, range, &[]))
 }
@@ -439,12 +439,12 @@ pub fn remove_connector(text: &str, server: &str) -> Result<String, String> {
 /// Returns an error when the patch has no such connector entry.
 pub fn set_connector_enabled(text: &str, server: &str, enabled: bool) -> Result<String, String> {
     if !valid_server(server) {
-        return Err("the server name is invalid".to_string());
+        return Err("The server name is invalid".to_string());
     }
     let id = format!("mcp-{server}");
     let lines: Vec<&str> = text.lines().collect();
     let Some((start, end)) = connector_block_range(&lines, &id) else {
-        return Err(format!("the patch has no connector entry {id:?} to update"));
+        return Err(format!("The patch has no connector entry {id:?} to update"));
     };
     let mut block: Vec<String> = lines[start..end].iter().map(|line| line.to_string()).collect();
     let disabled_at = block
@@ -483,12 +483,12 @@ pub fn set_connector_enabled(text: &str, server: &str, enabled: bool) -> Result<
 /// command for stdio or a URL for streamable-http).
 pub fn parse_connector_block(text: &str, server: &str) -> Result<(ConnectorSpec, bool), String> {
     if !valid_server(server) {
-        return Err("the server name is invalid".to_string());
+        return Err("The server name is invalid".to_string());
     }
     let id = format!("mcp-{server}");
     let lines: Vec<&str> = text.lines().collect();
     let Some((start, end)) = connector_block_range(&lines, &id) else {
-        return Err(format!("the patch has no connector entry {id:?} to edit"));
+        return Err(format!("The patch has no connector entry {id:?} to edit"));
     };
     parse_block_lines(&lines[start..end], server)
 }
@@ -676,6 +676,10 @@ pub(super) fn append_entry(text: &str, entry: &str) -> String {
 
 /// Reject empty tokens and control characters where a scalar is expected.
 pub(super) fn validate_token(label: &str, value: &str) -> Result<(), String> {
+    let mut label = label.to_string();
+    if let Some(first) = label.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
     if value.is_empty() {
         return Err(format!("{label} is empty"));
     }
@@ -687,6 +691,10 @@ pub(super) fn validate_token(label: &str, value: &str) -> Result<(), String> {
 
 /// Reject a required scalar that is blank or contains control characters.
 pub(super) fn validate_label(label: &str, value: &str) -> Result<(), String> {
+    let mut label = label.to_string();
+    if let Some(first) = label.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
     if value.trim().is_empty() {
         return Err(format!("{label} is missing"));
     }
@@ -718,6 +726,6 @@ pub(super) fn valid_env_key(key: &str) -> bool {
 /// Error shown when an id is already present in the patch.
 pub(super) fn duplicate_message(id: &str) -> String {
     format!(
-        "the patch already contains an entry with id {id:?}; change it in the raw editor instead"
+        "The patch already contains an entry with id {id:?}; change it in the raw editor instead"
     )
 }
