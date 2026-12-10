@@ -57,10 +57,8 @@ impl ComposerTier {
 /// The bottom dock. It stays a sibling below the transcript so it never covers rows.
 pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
     let mut dock = col().w_full().px(12.0).pt(6.0).pb(10.0).gap(8.0).items_center();
-    if let Some((message, _)) = &app.toast {
-        if !message.trim().is_empty() {
-            dock = dock.child(toast(t, message));
-        }
+    if let Some((message, _)) = &app.toast && !message.trim().is_empty() {
+        dock = dock.child(toast(t, message));
     }
     if let RuntimePhase::Failed { message } = &app.phase {
         dock = dock.child(failure_banner(t, message));
