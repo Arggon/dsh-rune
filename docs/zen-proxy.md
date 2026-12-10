@@ -268,7 +268,11 @@ Verified Go route: the direct OpenCode Go route
 for model `muse-ember-1.1-free` on both `/responses` and
 `/chat/completions` (Node/Bun fetch). User directive: use
 `opencode-go/muse-ember-1.1-free` for exploratory tests now; proxy live
-tests stay paused until quota reset.
+tests stay paused until quota reset. The Integrations OpenCode Go
+template adds this route directly: it pre-fills `OPENCODE_GO_API_KEY`,
+lists the installed catalog models with no endpoint check, and derives
+the route protocol and endpoint from sibling catalog models when a
+catalog-unknown id such as `muse-ember-1.1-free` is added.
 
 ## Quota probe automation spec
 
