@@ -369,31 +369,49 @@ fn edit_section(app: &App, t: &Theme, spec: &crate::profile_config::ProviderSpec
         ));
     }
     let confirm = app.provider_confirm_remove;
-    body = body.child(
-        row()
-            .w_full()
-            .gap(8.0)
-            .pt(4.0)
-            .child(
-                button(t, crate::t!("settings.models.provider_save"), true, app.profile_busy)
-                    .disabled(app.profile_busy)
-                    .on_press(|app: &mut App, tx: &mut Tx| app.save_provider_detail(tx)),
-            )
-            .child(el().grow(1.0))
-            .child(
-                button(
-                    t,
-                    if confirm {
-                        crate::t!("settings.models.provider_remove_confirm")
-                    } else {
-                        crate::t!("settings.models.provider_remove")
-                    },
-                    false,
-                    app.profile_busy,
-                )
-                .on_press(|app: &mut App, tx: &mut Tx| app.request_remove_provider(tx)),
-            ),
+    if confirm {
+        body = body.child(
+            text(crate::t!(
+                "settings.models.provider_remove_confirm_body",
+                provider = spec.provider.clone()
+            ))
+            .font(FONT_SMALL)
+            .color(t.danger)
+            .wrap(),
+        );
+    }
+    let mut button_row = row()
+        .w_full()
+        .gap(8.0)
+        .pt(4.0)
+        .child(
+            button(t, crate::t!("settings.models.provider_save"), true, app.profile_busy)
+                .disabled(app.profile_busy)
+                .on_press(|app: &mut App, tx: &mut Tx| app.save_provider_detail(tx)),
+        )
+        .child(el().grow(1.0));
+    if confirm {
+        button_row = button_row.child(
+            button(t, crate::t!("settings.models.provider_remove_cancel"), false, false)
+                .on_press(|app: &mut App| {
+                    app.provider_confirm_remove = false;
+                }),
+        );
+    }
+    button_row = button_row.child(
+        button(
+            t,
+            if confirm {
+                crate::t!("settings.models.provider_remove_confirm")
+            } else {
+                crate::t!("settings.models.provider_remove")
+            },
+            false,
+            app.profile_busy,
+        )
+        .on_press(|app: &mut App, tx: &mut Tx| app.request_remove_provider(tx)),
     );
+    body = body.child(button_row);
     body
 }
 
