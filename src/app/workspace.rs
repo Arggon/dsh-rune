@@ -551,13 +551,6 @@ impl App {
         self.overlay = Overlay::None;
     }
 
-    /// Put a command prefix in the composer and focus it for completion.
-    pub fn compose_command(&mut self, command: &str, tx: &mut Tx) {
-        self.draft = TextEdit::new(command);
-        self.overlay = Overlay::None;
-        tx.focus("composer", true);
-    }
-
     /// Put a workspace-reference marker in the composer and focus it for completion.
     pub fn compose_reference(&mut self, tx: &mut Tx) {
         let mut text = self.draft.text.clone();

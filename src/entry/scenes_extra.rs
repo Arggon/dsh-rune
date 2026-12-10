@@ -7,11 +7,10 @@ use super::scenes::Scene;
 
 /// Additional fixture scenes.
 pub static EXTRA_SCENES: &[Scene] = &[
-        ("settings-permissions", |app| {
+        ("permission-dropdown", |app| {
             app.session = fixtures::chat();
             app.settings_namespaces = Some(vec![fixtures::permission_namespace()]);
-            app.settings_tab = crate::app::SettingsTab::Permissions;
-            app.overlay = Overlay::Settings;
+            app.overlay = Overlay::PermissionMenu;
             app.phase = RuntimePhase::Idle;
         }),
         ("review-prs-signin", |app| {

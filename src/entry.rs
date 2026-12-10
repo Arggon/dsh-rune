@@ -168,6 +168,11 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         }
         return true;
     }
+    if matches!(event.key, rune::Key::Escape) && matches!(app.overlay, Overlay::PermissionMenu) {
+        app.close_permission_menu();
+        tx.focus("composer-permission", true);
+        return true;
+    }
     if matches!(event.key, rune::Key::Escape)
         && app.inspector_open
         && matches!(app.overlay, Overlay::None)
@@ -427,6 +432,69 @@ mod tests {
         press_key(&mut rt, rune::Key::Escape);
         assert!(matches!(rt.state.overlay, Overlay::None));
         assert_eq!(rt.presented_focus_key(), Some("open-settings"));
+    }
+
+    fn permission_app() -> App {
+        let mut app = App::default();
+        app.session = crate::model::fixtures::chat();
+        app.settings_namespaces = Some(vec![crate::model::fixtures::permission_namespace()]);
+        app
+    }
+
+    fn has_key<S>(rt: &rune::Runtime<S>, key: &str) -> bool {
+        rt.elements().iter().any(|e| e.key.as_deref() == Some(key))
+    }
+
+    #[test]
+    fn permission_dropdown_opens_and_escape_returns_focus_to_the_chip() {
+        let mut rt = runtime_with(permission_app());
+        rt.try_click("composer-permission").expect("permission chip present");
+        rt.frame(0.1);
+        assert!(matches!(rt.state.overlay, Overlay::PermissionMenu));
+        assert!(has_key(&rt, "permission-preset-read-only"), "current preset rows present");
+        assert!(has_key(&rt, "permission-preset-workspace-write"));
+        assert!(has_key(&rt, "permission-preset-danger-full-access"));
+        assert!(has_key(&rt, "permission-default-read-only"), "footer default rows present");
+        assert!(has_key(&rt, "permission-reset-base"), "overridden fixture offers reset to base");
+        press_key(&mut rt, rune::Key::Escape);
+        assert!(matches!(rt.state.overlay, Overlay::None), "escape closes the dropdown");
+        assert_eq!(rt.presented_focus_key(), Some("composer-permission"));
+    }
+
+    #[test]
+    fn permission_dropdown_outside_press_closes_it() {
+        let mut rt = runtime_with(permission_app());
+        rt.try_click("composer-permission").expect("permission chip present");
+        rt.frame(0.1);
+        assert!(matches!(rt.state.overlay, Overlay::PermissionMenu));
+        rt.try_click("permission-menu-scrim").expect("dismiss scrim present");
+        rt.frame(0.1);
+        assert!(matches!(rt.state.overlay, Overlay::None), "outside press closes the dropdown");
+    }
+
+    #[test]
+    fn permission_dropdown_arrows_rove_and_enter_applies_the_preset() {
+        let mut rt = runtime_with(permission_app());
+        rt.try_click("composer-permission").expect("permission chip present");
+        rt.frame(0.1);
+        assert_eq!(
+            rt.presented_focus_key(),
+            Some("permission-preset-workspace-write"),
+            "open focuses the current preset row"
+        );
+        press_key(&mut rt, rune::Key::Up);
+        assert_eq!(
+            rt.presented_focus_key(),
+            Some("permission-preset-read-only"),
+            "arrows rove between preset rows"
+        );
+        press_key(&mut rt, rune::Key::Enter);
+        assert!(matches!(rt.state.overlay, Overlay::None), "enter selection closes the dropdown");
+        assert_eq!(rt.state.draft.text, "/permission read-only");
+        assert_eq!(rt.state.session.permission.as_deref(), Some("workspace-write"));
+        // The frame poll persists the draft; clear it so the shared state file stays clean.
+        rt.state.draft = rune::TextEdit::new("");
+        rt.frame(0.1);
     }
 
     #[test]

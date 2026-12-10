@@ -67,9 +67,9 @@ This is a community client, not an official DeepSeek product. See
 | ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Plugin settings detail page](docs/extensions-plugin-detail.png) | ![DeepSeek account settings](docs/settings-account.png) |
 | ![Models settings with agent presets and subagent routes](docs/settings-models.png) | | | |
 
-| Permission defaults |
+| Permission dropdown |
 | --- |
-| ![Permission defaults for new sessions](docs/settings-permissions.png) |
+| ![Permission dropdown on the composer chip](docs/permission-dropdown.png) |
 
 | Extensions: Profile | Add connector | File editor |
 | --- | --- | --- |

@@ -417,6 +417,27 @@ impl App {
         self.send(tx);
     }
 
+    /// Open the composer permission dropdown and refresh the served namespaces.
+    pub fn open_permission_menu(&mut self) {
+        self.overlay = Overlay::PermissionMenu;
+        self.request_settings();
+    }
+
+    /// Close the composer permission dropdown and disarm its danger confirmation.
+    pub fn close_permission_menu(&mut self) {
+        if matches!(self.overlay, Overlay::PermissionMenu) {
+            self.overlay = Overlay::None;
+        }
+        self.permission_confirm_danger = false;
+    }
+
+    /// Apply `preset` to the current session through the `/permission` slash command.
+    pub fn select_current_permission_preset(&mut self, preset: &str, tx: &mut Tx) {
+        self.close_permission_menu();
+        self.run_slash_command(&format!("/permission {preset}"), tx);
+        tx.focus("composer-permission", true);
+    }
+
     /// Prefill the composer with an edit of the current goal objective.
     pub fn edit_current_goal(&mut self) {
         if let Some(goal) = current_goal(&self.session) {

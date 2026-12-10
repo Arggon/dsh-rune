@@ -695,6 +695,23 @@ impl App {
         self.mutate_permission_default(ops, tx);
     }
 
+    /// Persist the durable default from the composer permission dropdown.
+    ///
+    /// The dropdown closes once the write proceeds; a danger preset first
+    /// click only arms confirmation, so the dropdown stays open for it.
+    pub fn select_permission_default_from_menu(&mut self, preset: &str, tx: &mut Tx) {
+        self.select_permission_default(preset, tx);
+        if !self.permission_confirm_danger {
+            self.close_permission_menu();
+        }
+    }
+
+    /// Reset the durable default from the composer permission dropdown.
+    pub fn reset_permission_default_from_menu(&mut self, tx: &mut Tx) {
+        self.reset_permission_default(tx);
+        self.close_permission_menu();
+    }
+
     /// Reset the durable default to the composition base via `unset`.
     pub fn reset_permission_default(&mut self, tx: &mut Tx) {
         self.permission_confirm_danger = false;

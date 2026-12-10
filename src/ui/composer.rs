@@ -3,7 +3,7 @@
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_theme_opencode::icons;
 
-use crate::app::{App, Overlay, RuntimePhase, SettingsTab};
+use crate::app::{App, Overlay, RuntimePhase};
 use crate::model::RunStatus;
 use crate::theme::{
     COMPOSER_MAX_H, DOCK_W, FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, RADIUS_XL,
@@ -399,9 +399,22 @@ fn permission_chip(app: &App, t: &Theme) -> El {
         .clone()
         .or_else(|| app.session.sandbox.clone())
         .unwrap_or_else(|| "ask".to_string());
+    let focus_key = if crate::settings_form::SHIPPED_PERMISSION_PRESETS.contains(&label.as_str()) {
+        format!("permission-preset-{label}")
+    } else {
+        "composer-permission".to_string()
+    };
     chip(t, crate::t!("composer.permission_label"))
         .key("composer-permission")
-        .on_press(|app: &mut App| app.open_settings(SettingsTab::Permissions))
+        .expanded(matches!(app.overlay, Overlay::PermissionMenu))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if matches!(app.overlay, Overlay::PermissionMenu) {
+                app.close_permission_menu();
+            } else {
+                app.open_permission_menu();
+                tx.focus(&focus_key, true);
+            }
+        })
         .child(rune::icon(&icons::SHIELD, 14.0).color(t.text_faint))
         .child(text(label).font(FONT_UI).color(t.text_secondary))
 }

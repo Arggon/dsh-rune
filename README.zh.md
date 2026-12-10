@@ -63,9 +63,9 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) | ![插件配置详情页](docs/extensions-plugin-detail.png) | ![DeepSeek 账户设置](docs/settings-account.png) |
 | ![包含 agent preset 与 subagent 路由的 Models 设置](docs/settings-models.png) | | | |
 
-| 权限默认值 |
+| 权限下拉菜单 |
 | --- |
-| ![新会话的权限默认值](docs/settings-permissions.png) |
+| ![输入区权限芯片上的权限下拉菜单](docs/permission-dropdown.png) |
 
 | Extensions: Profile | 添加连接器 | 文件编辑器 |
 | --- | --- | --- |

@@ -71,8 +71,8 @@ mod tests {
         app.open_settings(SettingsTab::Runtime);
         assert_eq!(app.settings_tab, SettingsTab::Runtime);
         assert!(matches!(app.overlay, Overlay::Settings));
-        app.open_settings(SettingsTab::Permissions);
-        assert_eq!(app.settings_tab, SettingsTab::Permissions);
+        app.open_settings(SettingsTab::Shortcuts);
+        assert_eq!(app.settings_tab, SettingsTab::Shortcuts);
         assert!(matches!(app.overlay, Overlay::Settings));
     }
 
@@ -383,6 +383,73 @@ mod tests {
         app.select_permission_default("read-only", &mut tx);
         assert!(!app.permission_confirm_danger, "other preset disarms and proceeds");
     }
+    #[test]
+    fn permission_menu_current_selection_runs_slash_command_and_closes() {
+        let mut app = App {
+            overlay: Overlay::PermissionMenu,
+            ..App::default()
+        };
+        app.session.permission = Some("workspace-write".into());
+        let mut tx = rune::Tx::default();
+        app.select_current_permission_preset("read-only", &mut tx);
+        assert!(matches!(app.overlay, Overlay::None), "menu closes on select");
+        assert_eq!(app.draft.text, "/permission read-only");
+        assert_eq!(
+            app.session.permission.as_deref(),
+            Some("workspace-write"),
+            "the slash command applies server-side; local state waits for its event"
+        );
+    }
+
+    #[test]
+    fn permission_menu_default_selection_keeps_current_session() {
+        let mut app = App {
+            settings_namespaces: Some(vec![crate::model::fixtures::permission_namespace()]),
+            overlay: Overlay::PermissionMenu,
+            ..App::default()
+        };
+        app.session.permission = Some("workspace-write".into());
+        let mut tx = rune::Tx::default();
+        app.select_permission_default_from_menu("read-only", &mut tx);
+        assert!(matches!(app.overlay, Overlay::None), "menu closes once the write proceeds");
+        assert_eq!(app.session.permission.as_deref(), Some("workspace-write"));
+        assert!(app.toast.is_some(), "the durable write entered the mutate path");
+    }
+
+    #[test]
+    fn permission_menu_danger_default_stays_open_until_confirmed() {
+        let mut app = App {
+            settings_namespaces: Some(vec![crate::model::fixtures::permission_namespace()]),
+            overlay: Overlay::PermissionMenu,
+            ..App::default()
+        };
+        app.session.permission = Some("workspace-write".into());
+        let mut tx = rune::Tx::default();
+        app.select_permission_default_from_menu("danger-full-access", &mut tx);
+        assert!(matches!(app.overlay, Overlay::PermissionMenu), "first click only arms confirmation");
+        assert!(app.permission_confirm_danger);
+        assert_eq!(app.session.permission.as_deref(), Some("workspace-write"));
+        app.select_permission_default_from_menu("danger-full-access", &mut tx);
+        assert!(matches!(app.overlay, Overlay::None), "confirmed write closes the menu");
+        assert!(!app.permission_confirm_danger);
+        assert_eq!(app.session.permission.as_deref(), Some("workspace-write"));
+    }
+
+    #[test]
+    fn permission_menu_reset_to_base_keeps_current_session() {
+        let mut app = App {
+            settings_namespaces: Some(vec![crate::model::fixtures::permission_namespace()]),
+            overlay: Overlay::PermissionMenu,
+            ..App::default()
+        };
+        app.session.permission = Some("workspace-write".into());
+        let mut tx = rune::Tx::default();
+        app.reset_permission_default_from_menu(&mut tx);
+        assert!(matches!(app.overlay, Overlay::None));
+        assert_eq!(app.session.permission.as_deref(), Some("workspace-write"));
+        assert!(app.toast.is_some(), "the reset entered the mutate path");
+    }
+
     #[test]
     fn plugin_dialog_retains_state_on_failure_and_retry_clears_it() {
         let mut app = App {

@@ -219,8 +219,6 @@ pub enum SettingsTab {
     General,
     /// Provider routes and reasoning.
     Models,
-    /// Permission, sandbox, and plan state.
-    Permissions,
     /// DeepSeek account state and profile.
     Account,
     /// Runtime and launch details.
@@ -235,7 +233,6 @@ impl SettingsTab {
         match self {
             Self::General => crate::t!("app.settings_tab.general"),
             Self::Models => crate::t!("app.settings_tab.models"),
-            Self::Permissions => crate::t!("app.settings_tab.permissions"),
             Self::Account => crate::t!("app.settings_tab.account"),
             Self::Runtime => crate::t!("app.settings_tab.runtime"),
             Self::Shortcuts => crate::t!("app.settings_tab.shortcuts"),
@@ -247,7 +244,6 @@ impl SettingsTab {
         match self {
             Self::General => "General",
             Self::Models => "Models",
-            Self::Permissions => "Permissions",
             Self::Account => "Account",
             Self::Runtime => "Runtime",
             Self::Shortcuts => "Shortcuts",
@@ -436,6 +432,8 @@ pub enum Overlay {
     Model,
     /// Agent preset picker for the next prompt on a blank session.
     Preset,
+    /// Composer permission dropdown anchored to the permission chip.
+    PermissionMenu,
     /// Appearance and runtime details.
     Settings,
     /// Attach choices for the next prompt.

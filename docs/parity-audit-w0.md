@@ -630,3 +630,39 @@ extensions-plugin-detail; parity rows 66, 68, and 78 stay Yes with the
 counts unchanged at 113 Yes / 6 Partial / 1 No. Credential references
 tied to a provider stay reachable in the API keys group until the
 provider detail slice moves them.
+
+## User-feedback rework Slice 2 (permission dropdown)
+
+The Settings Permissions tab is deleted with SettingsTab::Permissions
+and ui/settings/permissions.rs. The composer permission chip now opens
+a rune_kit Popover anchored above the chip (Overlay::PermissionMenu,
+Placement::TopStart on the composer-permission key). Its current-session
+rows (Read Only, Workspace Write, Full access, shield icon, check on
+the session preset) apply through App::select_current_permission_preset,
+which runs the same `/permission <preset>` slash command through
+run_slash_command and the normal send path a typed command uses; the
+server preset event updates the local session. The popover footer keeps
+the durable default for new sessions (same presets from
+settings_form::permission_options, written through the existing
+revision-fenced settings/mutate, danger preset two-step confirmation,
+reset to base via unset when overridden) and the caption that a default
+applies when a new session is created while the current session keeps
+its preset. Applying a footer choice never changes the current session.
+Tests: permission_menu_current_selection_runs_slash_command_and_closes,
+permission_menu_default_selection_keeps_current_session,
+permission_menu_danger_default_stays_open_until_confirmed,
+permission_menu_reset_to_base_keeps_current_session, plus Runtime tests
+permission_dropdown_opens_and_escape_returns_focus_to_the_chip,
+permission_dropdown_outside_press_closes_it, and
+permission_dropdown_arrows_rove_and_enter_applies_the_preset (open
+focuses the current preset row, arrows rove, Enter applies and closes).
+The settings-permissions scene and PNG are replaced by
+permission-dropdown; the settings scenes are re-rendered without the
+Permissions tab. Parity rows 16 and 72 stay Yes with the counts
+unchanged at 113 Yes / 6 Partial / 1 No. Measured at this slice's end:
+`cargo test` 434 passed / 0 failed / 6 ignored; `cargo clippy
+--all-targets -- -D warnings` clean; check_parity, check_line_cap,
+check_i18n, and check_a11y all pass; headless scenes re-rendered with
+all README image references resolving; `git diff --check` clean. No
+GUI was launched, nothing was pushed, and no protocol or server surface
+changed.

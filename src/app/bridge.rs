@@ -36,7 +36,7 @@ impl App {
                     self.refresh_preset_editor();
                 }
                 if self.settings_tab == SettingsTab::General
-                    || self.settings_tab == SettingsTab::Permissions
+                    || matches!(self.overlay, Overlay::PermissionMenu)
                     || self.extensions_detail.is_some()
                     || (self.view == View::Extensions
                         && self.extensions_tab == ExtensionsTab::Installed)

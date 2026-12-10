@@ -137,7 +137,7 @@ pub fn subagent_namespace() -> crate::settings_form::SettingsNamespace {
     }
 }
 
-/// Sample permission namespace for the Permissions settings scene.
+/// Sample permission namespace for the permission dropdown scene.
 pub fn permission_namespace() -> crate::settings_form::SettingsNamespace {
     let presets = json!({
         "read-only": {"sandbox": "read-only", "approval": "ask"},
