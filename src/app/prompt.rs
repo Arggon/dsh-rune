@@ -20,66 +20,20 @@ impl App {
         effort: Option<String>,
         tx: &mut Tx,
     ) {
+        let from_model = self.config.model.clone();
+        let from_effort = self.config.effort.clone().unwrap_or_else(|| "off".to_string());
         self.config.provider = provider;
         self.config.model = model;
+        self.track_model_switch(&from_model, &self.config.model.clone());
+        if let Some(next) = &effort {
+            self.track_thinking_switch(&from_effort, next);
+        }
         self.config.effort = effort;
         self.overlay = Overlay::None;
         self.restart_runtime(tx);
     }
 
     /// Install or remove a profile plugin, then restart the runtime when it lands.
-    pub fn change_plugin(
-        &mut self,
-        action: crate::dsh_state::PluginAction,
-        package: String,
-        tx: &mut Tx,
-    ) {
-        if package.trim().is_empty() {
-            self.notify("Enter a package name first", tx);
-            return;
-        }
-        self.plugin_failure = None;
-        if self.phase.is_ready() {
-            let request = self.bridge.as_ref().map(|bridge| match action {
-                crate::dsh_state::PluginAction::Add => {
-                    bridge.install_plugin(&package, self.plugin_enabled_choice)
-                }
-                crate::dsh_state::PluginAction::Remove => bridge.remove_plugin(&package),
-            });
-            if let Some(request) = request {
-                match action {
-                    crate::dsh_state::PluginAction::Add => {
-                        self.plugin_install_request = Some(request);
-                    }
-                    crate::dsh_state::PluginAction::Remove => {
-                        self.plugin_remove_request = Some(request);
-                    }
-                }
-                self.panel_busy = true;
-                self.plugin_busy = Some(package);
-                return;
-            }
-        }
-        let (Some(tx_panel), Some(wake)) = (self.panel_tx.clone(), self.wake.clone()) else {
-            self.notify("Panel channel is not ready", tx);
-            return;
-        };
-        let repo_root = self.config.repo_root.clone();
-        self.panel_busy = true;
-        self.plugin_busy = Some(package.clone());
-        let _ = std::thread::Builder::new()
-            .name("dsh-plugin-change".into())
-            .spawn(move || {
-                let result = crate::dsh_state::change_plugin(&repo_root, "sdk", action, &package);
-                let _ = tx_panel.send(PanelEvent::PluginFinished {
-                    action,
-                    package,
-                    result,
-                });
-                wake();
-            });
-    }
-
     /// Record a failed plugin change in the dialog state.
     ///
     /// The dialog reopens (or stays) on the failed action with the
@@ -341,6 +295,8 @@ impl App {
         if !self.session.turns.is_empty() {
             return;
         }
+        let from = self.staged_preset.clone().or_else(|| self.session.preset.clone());
+        self.track_preset_switch(from.as_deref(), &preset);
         self.staged_preset = Some(preset.clone());
         self.overlay = Overlay::None;
         if self.needs_resume || self.session.id.is_empty() {
@@ -399,6 +355,7 @@ impl App {
 
     /// Send the composer contents as the next prompt.
     pub fn send(&mut self, tx: &mut Tx) {
+        self.track_send();
         let text = self.draft.text.trim().to_string();
         if text.is_empty() && self.attachments.is_empty() {
             return;

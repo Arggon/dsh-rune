@@ -2,6 +2,8 @@
 
 mod actions;
 mod analytics;
+mod analytics_events;
+mod analytics_track;
 mod bridge;
 mod bridge_host;
 mod bridge_session;
@@ -14,6 +16,7 @@ mod panels;
 mod prefs;
 mod poll;
 mod remote;
+mod plugin_change;
 mod prompt;
 mod update_binary;
 mod voice;

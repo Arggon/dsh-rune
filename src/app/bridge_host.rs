@@ -207,11 +207,13 @@ impl App {
                         },
                         tx,
                     );
+                    self.track_install_result(bundle, true, None, 0);
                     self.request_host_state();
                     self.refresh_panels();
                     self.restart_runtime(tx);
                 }
                 Err(error) => {
+                    self.track_install_result("", false, Some(&error.to_string()), 0);
                     self.fail_plugin_change(
                         if installed {
                             crate::dsh_state::PluginAction::Add

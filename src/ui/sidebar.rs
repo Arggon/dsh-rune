@@ -202,7 +202,11 @@ fn nav_row(
         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             if view == View::Extensions {
                 let tab = app.extensions_tab;
+                app.track_sidebar_click("plugin");
                 app.open_extensions(tab);
+            } else if view == View::Automation {
+                app.track_sidebar_click("cron");
+                app.view = view;
             } else if view == View::Browser {
                 app.open_browser(tx);
             } else {

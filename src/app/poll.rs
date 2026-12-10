@@ -163,11 +163,13 @@ impl App {
                                 crate::dsh_state::PluginAction::Add => "Installed",
                                 crate::dsh_state::PluginAction::Remove => "Removed",
                             };
+                            self.track_install_result(&package, true, None, 0);
                             self.notify(format!("{verb} {package}"), tx);
                             self.refresh_panels();
                             self.restart_runtime(tx);
                         }
                         Err(error) => {
+                            self.track_install_result(&package, false, Some(&error), 0);
                             self.fail_plugin_change(action, error.clone());
                             self.notify(format!("{package}: {error}"), tx);
                         }

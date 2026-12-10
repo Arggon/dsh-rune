@@ -95,6 +95,21 @@ pub fn model_switch(timestamp: u64, session_id: Option<&str>, switch_from: &str,
     ProductEvent { event_name: "model_switch", attributes, timestamp }
 }
 
+/// Counting fake sender for tests across modules.
+#[cfg(test)]
+#[derive(Default)]
+pub struct FakeSenderForTest {
+    /// Events the gate allowed through.
+    pub events: Vec<ProductEvent>,
+}
+
+#[cfg(test)]
+impl AnalyticsSender for FakeSenderForTest {
+    fn report(&mut self, event: &ProductEvent) {
+        self.events.push(event.clone());
+    }
+}
+
 /// Sink for gated events. Tests substitute a counting fake.
 pub trait AnalyticsSender {
     /// Deliver one event the gate allowed through.

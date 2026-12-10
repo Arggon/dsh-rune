@@ -69,6 +69,7 @@ impl App {
 
     /// Open a fresh session, keeping the current one when it has content.
     pub fn new_session(&mut self) {
+        self.track_sidebar_click("new_session");
         if !self.session.turns.is_empty() {
             let previous = std::mem::take(&mut self.session);
             self.saved.insert(0, previous);
@@ -540,6 +541,7 @@ impl App {
             self.notify("Start a session before forking it", tx);
             return;
         }
+        self.track_branch_click(&self.session.id.clone());
         if let Some(bridge) = &self.bridge {
             self.fork_request = Some(bridge.fork_session(&self.session.id));
             self.notify("Forking session…", tx);

@@ -439,6 +439,7 @@ impl App {
         if self.phase.is_ready()
             && let (Some(bridge), Some(entry_id)) = (&self.bridge, entry_id) {
                 self.plugin_toggle_request = Some(bridge.set_plugin_enabled(entry_id, enabled));
+                self.track_plugin_toggle(&package, enabled);
                 return;
             }
         self.toggle_plugin(profile_id, package, enabled);
