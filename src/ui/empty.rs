@@ -9,17 +9,19 @@ use crate::theme::{
     FONT_CAPTION, FONT_DISPLAY, FONT_SMALL, FONT_UI, RADIUS_MD, RHYTHM_M, Theme,
 };
 
-const STARTERS: &[&str] = &[
-    "Explain this repository",
-    "Fix a failing test",
-    "Review my uncommitted changes",
-];
+fn starters() -> [&'static str; 3] {
+    [
+        crate::t!("empty.starter_explain"),
+        crate::t!("empty.starter_fix"),
+        crate::t!("empty.starter_review"),
+    ]
+}
 
 /// The first-run view inside the content card.
 pub fn view(app: &App, t: &Theme) -> El {
     let mut chips = row().wrap().justify_center().gap(8.0);
-    for starter in STARTERS {
-        let prompt = (*starter).to_string();
+    for starter in starters() {
+        let prompt = starter.to_string();
         let copy = prompt.clone();
         chips = chips.child(
             row()
@@ -40,20 +42,20 @@ pub fn view(app: &App, t: &Theme) -> El {
                     tx.focus("composer", true);
                 })
                 .child(rune::icon(&icons::PROMPT, 14.0).color(t.text_faint))
-                .child(text(*starter).font(FONT_UI).color(t.text_secondary)),
+                .child(text(starter).font(FONT_UI).color(t.text_secondary)),
         );
     }
     let offline = matches!(app.phase, crate::app::RuntimePhase::Failed { .. });
     let subtitle = if offline {
-        "The runtime is offline. Open settings to see what happened, then reconnect."
+        crate::t!("empty.offline_subtitle")
     } else {
-        "Ask, plan, or hand over a change. Your workspace is the session's working directory."
+        crate::t!("empty.online_subtitle")
     };
     let hint = row()
         .gap(6.0)
         .child(rune::icon(&icons::TERMINAL, 13.0).color(t.text_faint))
         .child(
-            text("Built on DeepSeek Harness · drawn with Rune")
+            text(crate::t!("dialogs.about.built_with"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
@@ -75,19 +77,19 @@ pub fn view(app: &App, t: &Theme) -> El {
                 .fill(t.raised)
                 .border(1.0, t.hairline_weak)
                 .child(
-                    text("Welcome to DSH Rune")
+                    text(crate::t!("empty.welcome_title"))
                         .font(FONT_UI)
                         .color(t.text),
                 )
                 .child(
-                    text("Ctrl+K opens attach options, Ctrl+Enter sends, right-click a session for actions, and Extensions browses installed plugins, connectors, and skills.")
+                    text(crate::t!("empty.welcome_body"))
                         .font(FONT_CAPTION)
                         .color(t.text_secondary)
                         .wrap(),
                 )
                 .child(
                     row().justify_end().child(
-                        button(t, "Got it", false, false)
+                        button(t, crate::t!("empty.got_it"), false, false)
                             .on_press(|app: &mut App| app.dismiss_onboarding()),
                     ),
                 ),
@@ -95,7 +97,7 @@ pub fn view(app: &App, t: &Theme) -> El {
     }
     page
         .child(crate::brand::whale(t.text, 42.0))
-        .child(text("DSH Rune").font(FONT_DISPLAY).color(t.text))
+        .child(text(crate::t!("empty.brand_title")).font(FONT_DISPLAY).color(t.text))
         .child(
             text(subtitle)
                 .font(FONT_SMALL)

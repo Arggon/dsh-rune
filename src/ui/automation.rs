@@ -9,73 +9,41 @@ use crate::ui::panel;
 
 /// Built-in recommendations mirroring the Web task manager tiles:
 /// (title, schedule label, description, new-session prefill prompt).
-const RECOMMENDATIONS: &[(&str, &str, &str, &str)] = &[
-    (
-        "Daily brief", "Weekdays at 9:00",
-        "Recent changes in the workspace and what needs follow-up, with what to do first today.",
-        "Create an automation task named \"Daily brief\": every weekday at 9:00, review the last 24 hours of changes in the current workspace and list what needs my follow-up and what to do first today; when the workspace is a code repository, also cover new commits, pull requests awaiting my review, and failing CI.",
-    ),
-    (
-        "Weekly review", "Fridays at 16:00",
-        "Your work in the workspace this week, with loose ends and what to do first next week.",
-        "Create an automation task named \"Weekly review\": every Friday at 16:00, review what I did in the current workspace this week and list what is still unfinished and what to do first next week; when the workspace is a code repository, look only at my commits this week and the pull requests I opened that were merged this week or are still open. Summarize here only; do not change files in the workspace.",
-    ),
-    (
-        "Issue scan", "Weekdays at 10:00",
-        "Sort new issues into bugs, requests, and questions, and flag duplicates and ones that need a reply.",
-        "Create an automation task named \"Issue scan\": every weekday at 10:00, scan new issues in the current workspace repository, sort them into bugs, requests, and questions, and flag duplicates and ones that need my reply. Summarize here only; do not reply on GitHub.",
-    ),
-    (
-        "Plugin compatibility check", "Daily at 10:00",
-        "When a new DSH version ships, check whether installed and self-made plugins need changes.",
-        "Create an automation task named \"Plugin compatibility check\": every day at 10:00, check whether a new DSH version is available; if so, read its upgrade guide, check whether each non-official or self-made plugin I have installed is affected, and list what to change and how.",
-    ),
-    (
-        "Topic and paper tracking", "Daily at 9:00",
-        "Search for news and new arXiv papers on chosen topics and list the key points.",
-        "Create an automation task named \"Topic and paper tracking\": every day at 9:00, search for new articles and arXiv papers on the topics I follow and list a few key points for each. Before creating it, ask me for the topics, keywords, and sources.",
-    ),
-    (
-        "Branch and worktree cleanup", "Fridays at 17:00",
-        "List local branches and worktrees whose pull requests merged or closed, and delete them after confirmation.",
-        "Create an automation task named \"Branch and worktree cleanup\": every Friday at 17:00, list local branches and worktrees in the current workspace whose pull requests are merged or closed, and delete them only after I confirm.",
-    ),
-    (
-        "Weather and travel", "Daily at 7:30",
-        "Weather for today and the next three days, with a note when an umbrella or warmer clothes are needed.",
-        "Create an automation task named \"Weather and travel\": every day at 7:30, tell me the weather in my city for today and the next three days, and call out when I should bring an umbrella, dress warmer, or expect travel disruption. Before creating it, ask me for my city.",
-    ),
-    (
-        "Weekly workout plan", "Sundays at 20:00",
-        "Plan next week's workouts around your goals and training days.",
-        "Create an automation task named \"Weekly workout plan\": every Sunday at 20:00, plan my workouts for next week around my goals and the days I can train, without asking me anything when it runs. Before creating it, ask me about my goals, how many days a week I can train, which days I am free, and where I train.",
-    ),
-];
+fn recommendations() -> [(&'static str, &'static str, &'static str, &'static str); 8] {
+    [
+        (crate::t!("automation.rec1_title"), crate::t!("automation.rec1_schedule"), crate::t!("automation.rec1_description"), "Create an automation task named \"Daily brief\": every weekday at 9:00, review the last 24 hours of changes in the current workspace and list what needs my follow-up and what to do first today; when the workspace is a code repository, also cover new commits, pull requests awaiting my review, and failing CI."),
+        (crate::t!("automation.rec2_title"), crate::t!("automation.rec2_schedule"), crate::t!("automation.rec2_description"), "Create an automation task named \"Weekly review\": every Friday at 16:00, review what I did in the current workspace this week and list what is still unfinished and what to do first next week; when the workspace is a code repository, look only at my commits this week and the pull requests I opened that were merged this week or are still open. Summarize here only; do not change files in the workspace."),
+        (crate::t!("automation.rec3_title"), crate::t!("automation.rec3_schedule"), crate::t!("automation.rec3_description"), "Create an automation task named \"Issue scan\": every weekday at 10:00, scan new issues in the current workspace repository, sort them into bugs, requests, and questions, and flag duplicates and ones that need my reply. Summarize here only; do not reply on GitHub."),
+        (crate::t!("automation.rec4_title"), crate::t!("automation.rec4_schedule"), crate::t!("automation.rec4_description"), "Create an automation task named \"Plugin compatibility check\": every day at 10:00, check whether a new DSH version is available; if so, read its upgrade guide, check whether each non-official or self-made plugin I have installed is affected, and list what to change and how."),
+        (crate::t!("automation.rec5_title"), crate::t!("automation.rec5_schedule"), crate::t!("automation.rec5_description"), "Create an automation task named \"Topic and paper tracking\": every day at 9:00, search for new articles and arXiv papers on the topics I follow and list a few key points for each. Before creating it, ask me for the topics, keywords, and sources."),
+        (crate::t!("automation.rec6_title"), crate::t!("automation.rec6_schedule"), crate::t!("automation.rec6_description"), "Create an automation task named \"Branch and worktree cleanup\": every Friday at 17:00, list local branches and worktrees in the current workspace whose pull requests are merged or closed, and delete them only after I confirm."),
+        (crate::t!("automation.rec7_title"), crate::t!("automation.rec7_schedule"), crate::t!("automation.rec7_description"), "Create an automation task named \"Weather and travel\": every day at 7:30, tell me the weather in my city for today and the next three days, and call out when I should bring an umbrella, dress warmer, or expect travel disruption. Before creating it, ask me for my city."),
+        (crate::t!("automation.rec8_title"), crate::t!("automation.rec8_schedule"), crate::t!("automation.rec8_description"), "Create an automation task named \"Weekly workout plan\": every Sunday at 20:00, plan my workouts for next week around my goals and the days I can train, without asking me anything when it runs. Before creating it, ask me about my goals, how many days a week I can train, which days I am free, and where I train."),
+    ]
+}
 
 /// Panel body.
 pub fn view(app: &App, t: &Theme) -> El {
     let active = app.automation.iter().filter(|task| task.status == "active").count();
     let paused = app.automation.iter().filter(|task| task.status == "paused").count();
     let subtitle = if app.panel_busy {
-        "Reading Host automation tasks…".to_string()
+        crate::t!("automation.reading_tasks").to_string()
     } else if app.automation.is_empty() {
-        "No scheduled tasks".to_string()
+        crate::t!("automation.no_tasks").to_string()
     } else {
-        format!(
-            "{} active · {} paused · the Host delivers each run as a session message",
-            active, paused
-        )
+        crate::t!("automation.subtitle_counts", active = active, paused = paused)
     };
     let actions = vec![
         panel::refresh_action(t),
-        panel::primary_action(t, &icons::PLUS, "New task", |app: &mut App| {
+        panel::primary_action(t, &icons::PLUS, crate::t!("automation.new_task"), |app: &mut App| {
             app.open_schedule_create();
         }),
     ];
     let body = if app.automation.is_empty() {
         let mut tiles = col().w_full().gap(8.0).pt(4.0);
-        tiles = tiles.child(text("Recommended").font(FONT_UI_MED).color(t.text));
-        for pair in RECOMMENDATIONS.chunks(2) {
+        tiles = tiles.child(text(crate::t!("automation.recommended")).font(FONT_UI_MED).color(t.text));
+        let recs = recommendations();
+        for pair in recs.chunks(2) {
             let mut tile_row = row().w_full().gap(8.0);
             for (title, schedule, description, prompt) in pair {
                 let prompt = (*prompt).to_string();
@@ -89,8 +57,8 @@ pub fn view(app: &App, t: &Theme) -> El {
             .child(panel::empty(
                 t,
                 &icons::OUTLINE_ROTATE_CLOCKWISE,
-                "Nothing scheduled",
-                "Automation tasks are Host-owned reminders and recurring instructions. Create one here or pick a recommendation to prefill a new session; the Host delivers each run as a follow-up message in the target session.",
+                crate::t!("automation.nothing_title"),
+                crate::t!("automation.nothing_body"),
                 Vec::new(),
             ))
             .child(tiles)
@@ -101,14 +69,14 @@ pub fn view(app: &App, t: &Theme) -> El {
         }
         list
     };
-    panel::page(t, "Automation tasks", &subtitle, actions, body)
+    panel::page(t, crate::t!("automation.title"), &subtitle, actions, body)
 }
 
 fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) -> El {
     let (color, label) = match task.status.as_str() {
-        "active" => (t.success, "Active"),
-        "paused" => (t.warning, "Paused"),
-        _ => (t.text_faint, "Ended"),
+        "active" => (t.success, crate::t!("automation.status_active")),
+        "paused" => (t.warning, crate::t!("automation.status_paused")),
+        _ => (t.text_faint, crate::t!("automation.status_ended")),
     };
     let schedule = task
         .scheduled_at
@@ -125,7 +93,7 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
     let mut actions = row().w_full().gap(6.0).pt(4.0);
     if task.status != "ended" {
         actions = actions.child(
-            action_button(t, if pause_active { "Resume" } else { "Pause" }).on_press(
+            action_button(t, if pause_active { crate::t!("shell.resume") } else { crate::t!("shell.pause") }).on_press(
                 move |app: &mut App| {
                     app.set_schedule_active(
                         &pause_id,
@@ -138,11 +106,11 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
     }
     actions = actions
         .child(
-            action_button(t, "Run now")
+            action_button(t, crate::t!("automation.run_now"))
                 .on_press(move |app: &mut App| app.run_schedule(&run_id)),
         )
         .child(
-            action_button(t, "Delete").on_press(move |app: &mut App| {
+            action_button(t, crate::t!("dialogs.common.delete")).on_press(move |app: &mut App| {
                 app.overlay = crate::app::Overlay::DeleteSchedule {
                     id: delete_id.clone(),
                     title: delete_title.clone(),
@@ -193,7 +161,7 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
                     text(
                         task.updated_at
                             .as_deref()
-                            .map(|at| format!("updated {}", format_instant(at)))
+                            .map(|at| crate::t!("automation.updated_at", instant = format_instant(at)))
                             .unwrap_or_default(),
                     )
                         .font(FONT_CAPTION)

@@ -10,30 +10,30 @@ use crate::ui::panel;
 /// Panel body.
 pub fn view(app: &App, t: &Theme) -> El {
     let mut header_actions = vec![panel::refresh_action(t)];
-    header_actions.push(panel::action_tx(t, &icons::PLUS, "Add workspace", |app: &mut App, tx: &mut rune::Tx| {
+    header_actions.push(panel::action_tx(t, &icons::PLUS, crate::t!("workspaces.add"), |app: &mut App, tx: &mut rune::Tx| {
         app.add_workspace(tx);
     }));
-    header_actions.push(panel::action(t, &icons::PLUS, "New session", |app: &mut App| {
+    header_actions.push(panel::action(t, &icons::PLUS, crate::t!("session.new_session"), |app: &mut App| {
         app.new_session();
         app.view = crate::app::View::Session;
     }));
     let count = app.workspaces.len();
     let subtitle = if app.panel_busy {
-        "Reading the Host workspace registry…".to_string()
+        crate::t!("workspaces.reading_registry").to_string()
     } else {
-        format!(
-            "{} {} · sessions run in a directory",
-            count,
-            if count == 1 { "workspace" } else { "workspaces" }
-        )
+        if count == 1 {
+            crate::t!("workspaces.subtitle_one", count = count)
+        } else {
+            crate::t!("workspaces.subtitle_many", count = count)
+        }
     };
     let body = if app.workspaces.is_empty() {
         panel::empty(
             t,
             &icons::FOLDER,
-            "No workspaces yet",
-            "Start a session in a directory from the Session view; the Host registers it here, and every later session can reuse it.",
-            vec![panel::action(t, &icons::REFRESH, "Refresh", |app: &mut App| app.refresh_panels())],
+            crate::t!("workspaces.empty_title"),
+            crate::t!("workspaces.empty_body"),
+            vec![panel::action(t, &icons::REFRESH, crate::t!("panel.refresh"), |app: &mut App| app.refresh_panels())],
         )
     } else {
         let mut list = col().w_full().gap(8.0);
@@ -42,7 +42,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         }
         list
     };
-    panel::page(t, "Workspaces", &subtitle, header_actions, body)
+    panel::page(t, crate::t!("sidebar.nav_workspaces"), &subtitle, header_actions, body)
 }
 
 fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usize) -> El {
@@ -53,14 +53,14 @@ fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usiz
     title_row = title_row
         .child(text(workspace.title.clone()).font(FONT_UI_MED).color(t.text))
         .child(if workspace.is_default {
-            panel::badge(t, "Default", t.accent)
+            panel::badge(t, crate::t!("workspaces.default_badge"), t.accent)
         } else {
             el()
         });
     let sessions = if workspace.session_ids.len() == 1 {
-        "1 session".to_string()
+        crate::t!("workspaces.sessions_one").to_string()
     } else {
-        format!("{} sessions", workspace.session_ids.len())
+        crate::t!("workspaces.sessions_many", count = workspace.session_ids.len())
     };
     panel::card(t)
         .key(format!("workspace-{index}"))
@@ -68,7 +68,7 @@ fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usiz
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label(format!("Start a session in {}", workspace.title))
+        .label(crate::t!("workspaces.start_label", title = workspace.title))
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App| app.start_in_workspace(index))
@@ -95,12 +95,12 @@ fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usiz
                 )
                 .child(text(sessions).font(FONT_SMALL).color(t.text_faint))
                 .child(
-                    panel::action_tx(t, &icons::PENCIL_LINE, "Rename", move |app: &mut App, tx: &mut rune::Tx| {
+                    panel::action_tx(t, &icons::PENCIL_LINE, crate::t!("workspaces.rename"), move |app: &mut App, tx: &mut rune::Tx| {
                         app.open_workspace_rename(&rename_id, &rename_title, tx);
                     }),
                 )
                 .child(
-                    panel::action_tx(t, &icons::TRASH, "Remove", move |app: &mut App, tx: &mut rune::Tx| {
+                    panel::action_tx(t, &icons::TRASH, crate::t!("extensions.common.remove"), move |app: &mut App, tx: &mut rune::Tx| {
                         app.delete_workspace(&delete_id, tx);
                     }),
                 )
@@ -113,7 +113,7 @@ fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usiz
                         .radius(RADIUS_MD)
                         .border(1.0, t.hairline_weak)
                         .child(rune::icon(&icons::PROMPT, 13.0).color(t.text_faint))
-                        .child(text("New session").font(FONT_UI).color(t.text_secondary)),
+                        .child(text(crate::t!("session.new_session")).font(FONT_UI).color(t.text_secondary)),
                 ),
         )
 }

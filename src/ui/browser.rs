@@ -16,7 +16,7 @@ fn pressed(app: &mut App, tab: u64) {
 
 pub fn view(app: &App, t: &Theme, scale: f32) -> El {
     let Some(browser) = &app.browser else {
-        return col().w_full().h_full().padding(20.0).child(text("Browser is not running"));
+        return col().w_full().h_full().padding(20.0).child(text(crate::t!("browser.not_running")));
     };
     let mut tabs = row().w_full().h(32.0).gap(4.0).padding(4.0);
     for tab in browser.tabs() {
@@ -33,7 +33,7 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
                 .fill(if active { t.selected } else { t.raised })
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label(format!("Browser tab: {}", tab.title))
+                .label(crate::t!("browser.tab_label", title = tab.title))
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App, tx: &mut rune::Tx| app.select_browser_tab(id, tx))
@@ -54,7 +54,7 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
-                        .label("Close browser tab")
+                        .label(crate::t!("browser.close_tab_label"))
                         .focusable(true)
                         .press_on_return()
                         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
@@ -76,13 +76,13 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label("Open Host Web UI")
+            .label(crate::t!("browser.host_ui_label"))
             .focusable(true)
             .press_on_return()
             .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 app.open_browser_url(&host_url, tx);
             })
-            .child(text("Host UI").font(FONT_CAPTION).color(t.text_secondary)),
+            .child(text(crate::t!("browser.host_ui")).font(FONT_CAPTION).color(t.text_secondary)),
     );
     tabs = tabs.child(
         el()
@@ -94,7 +94,7 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label("New browser tab")
+            .label(crate::t!("browser.new_tab_label"))
             .focusable(true)
             .press_on_return()
             .on_press(|app: &mut App, tx: &mut rune::Tx| app.new_browser_tab(tx))
@@ -105,20 +105,20 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
     let tab_id = app.browser_tab;
     if let (Some(id), Some(tab)) = (tab_id, tab) {
         if tab.can_go_back {
-            nav = nav.child(nav_button(t, "←", "Back", move |app: &mut App| {
+            nav = nav.child(nav_button(t, "←", crate::t!("browser.back"), move |app: &mut App| {
                 if let Some(host) = app.browser.as_mut() {
                     host.back(id);
                 }
             }));
         }
         if tab.can_go_forward {
-            nav = nav.child(nav_button(t, "→", "Forward", move |app: &mut App| {
+            nav = nav.child(nav_button(t, "→", crate::t!("browser.forward"), move |app: &mut App| {
                 if let Some(host) = app.browser.as_mut() {
                     host.forward(id);
                 }
             }));
         }
-        nav = nav.child(nav_button(t, "↻", "Reload", move |app: &mut App| {
+        nav = nav.child(nav_button(t, "↻", crate::t!("browser.reload"), move |app: &mut App| {
             if let Some(host) = app.browser.as_mut() {
                 host.reload(id);
             }
@@ -127,8 +127,8 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
     nav = nav.child(
         rune::text_input(&app.browser_url, FONT_UI)
             .key("browser-url")
-            .label("Address")
-            .placeholder("https://…", t.text_faint)
+            .label(crate::t!("browser.address_label"))
+            .placeholder(crate::t!("browser.url_placeholder"), t.text_faint)
             .color(t.text)
             .caret(t.accent, t.selected)
             .padding(6.0)
@@ -148,17 +148,17 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label("Go")
+            .label(crate::t!("browser.go"))
             .focusable(true)
             .press_on_return()
             .on_press(|app: &mut App, tx: &mut rune::Tx| app.navigate_browser(tx))
-            .child(text("Go").font(FONT_CAPTION).color(t.text_secondary)),
+            .child(text(crate::t!("browser.go")).font(FONT_CAPTION).color(t.text_secondary)),
     );
     let status = match browser.status() {
-        EngineStatus::Ready => "engine ready".to_string(),
-        EngineStatus::Connecting => "connecting".to_string(),
+        EngineStatus::Ready => crate::t!("browser.engine_ready").to_string(),
+        EngineStatus::Connecting => crate::t!("browser.connecting").to_string(),
         EngineStatus::NotInstalled | EngineStatus::Unsupported => {
-            "engine unavailable · set OPENCODE_BROWSER_ENGINE_BIN or configure the engine source".to_string()
+            crate::t!("browser.engine_unavailable").to_string()
         }
         status => format!("{status:?}"),
     };
@@ -174,7 +174,7 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
                 .w_full()
                 .grow(1.0)
                 .padding(20.0)
-                .child(text("Open a page to start browsing.").font(FONT_SMALL).color(t.text_secondary)),
+                .child(text(crate::t!("browser.open_page_hint")).font(FONT_SMALL).color(t.text_secondary)),
         );
     }
     col()

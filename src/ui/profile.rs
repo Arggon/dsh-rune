@@ -10,7 +10,7 @@ use crate::ui::dialogs::button;
 pub fn editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let input = rune::text_input(&app.profile_draft, FONT_CODE)
         .key("profile-editor")
-        .label("Profile patch")
+        .label(crate::t!("profile.title"))
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(0.0)
@@ -30,7 +30,7 @@ pub fn editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .w_full()
                 .child(text(path).font(FONT_CAPTION).color(t.text_faint).grow(1.0))
                 .child(if app.profile_busy {
-                    text("validating…").font(FONT_CAPTION).color(t.warning)
+                    text(crate::t!("profile.validating")).font(FONT_CAPTION).color(t.warning)
                 } else {
                     el()
                 }),
@@ -61,23 +61,23 @@ pub fn editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .gap(8.0)
         .justify_between()
         .child(
-            button(t, "Reload", false, app.profile_busy)
+            button(t, crate::t!("browser.reload"), false, app.profile_busy)
                 .on_press(|app: &mut App| app.open_profile_editor()),
         )
         .child(
             row()
                 .gap(8.0)
                 .child(
-                    button(t, "Close", false, false)
+                    button(t, crate::t!("dialogs.common.close"), false, false)
                         .on_press(|app: &mut App| app.overlay = Overlay::None),
                 )
                 .child(
-                    button(t, "Save and validate", true, app.profile_busy)
+                    button(t, crate::t!("profile.save_validate"), true, app.profile_busy)
                         .disabled(app.profile_busy)
                         .on_press(|app: &mut App| app.save_profile()),
                 ),
         );
-    Dialog::new("profile-editor-dialog", "Profile patch")
+    Dialog::new("profile-editor-dialog", crate::t!("profile.title"))
         .open(true)
         .modal(true)
         .width(780.0)
@@ -104,12 +104,12 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
     );
     body = body.child(field(
         t,
-        "Server name",
-        "e.g. github (letters, digits, _ and -)",
+        crate::t!("profile.server_name_label"),
+        crate::t!("profile.server_name_hint"),
         rune::text_input(&app.connector_server, FONT_CODE)
             .key("connector-server")
-            .label("Server name")
-            .placeholder("github", t.text_faint)
+            .label(crate::t!("profile.server_name_label"))
+            .placeholder(crate::t!("profile.server_name_placeholder"), t.text_faint)
             .color(t.text)
             .caret(t.accent, t.selected)
             .padding(0.0)
@@ -120,12 +120,12 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
         ConnectorTransport::Stdio => {
             body = body.child(field(
                 t,
-                "Command",
-                "npx",
+                crate::t!("profile.command_label"),
+                crate::t!("profile.command_placeholder"),
                 rune::text_input(&app.connector_command, FONT_CODE)
                     .key("connector-command")
-                    .label("Command")
-                    .placeholder("npx", t.text_faint)
+                    .label(crate::t!("profile.command_label"))
+                    .placeholder(crate::t!("profile.command_placeholder"), t.text_faint)
                     .color(t.text)
                     .caret(t.accent, t.selected)
                     .padding(0.0)
@@ -134,12 +134,12 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
             ));
             body = body.child(field(
                 t,
-                "Arguments",
-                "-y @modelcontextprotocol/server-github",
+                crate::t!("profile.args_label"),
+                crate::t!("profile.args_placeholder"),
                 rune::text_input(&app.connector_args, FONT_CODE)
                     .key("connector-args")
-                    .label("Arguments")
-                    .placeholder("-y @modelcontextprotocol/server-github", t.text_faint)
+                    .label(crate::t!("profile.args_label"))
+                    .placeholder(crate::t!("profile.args_placeholder"), t.text_faint)
                     .color(t.text)
                     .caret(t.accent, t.selected)
                     .padding(0.0)
@@ -148,12 +148,12 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
             ));
             body = body.child(field(
                 t,
-                "Env",
-                "GITHUB_TOKEN=… (comma separated)",
+                crate::t!("profile.env_field_label"),
+                crate::t!("profile.env_hint"),
                 rune::text_input(&app.connector_env, FONT_CODE)
                     .key("connector-env")
-                    .label("Environment")
-                    .placeholder("KEY=VALUE, KEY2=VALUE2", t.text_faint)
+                    .label(crate::t!("profile.env_label"))
+                    .placeholder(crate::t!("profile.env_placeholder"), t.text_faint)
                     .color(t.text)
                     .caret(t.accent, t.selected)
                     .padding(0.0)
@@ -164,12 +164,12 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
         ConnectorTransport::Http => {
             body = body.child(field(
                 t,
-                "URL",
-                "https://mcp.example.com/mcp",
+                crate::t!("profile.url_label"),
+                crate::t!("profile.url_placeholder"),
                 rune::text_input(&app.connector_url, FONT_CODE)
                     .key("connector-url")
-                    .label("URL")
-                    .placeholder("https://mcp.example.com/mcp", t.text_faint)
+                    .label(crate::t!("profile.url_label"))
+                    .placeholder(crate::t!("profile.url_placeholder"), t.text_faint)
                     .color(t.text)
                     .caret(t.accent, t.selected)
                     .padding(0.0)
@@ -179,7 +179,7 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
         }
     }
     body = body.child(
-        text("The entry is written to cordis.patch.yml and validated with dsh --dump-config before the runtime restarts. Secrets entered here are written to the profile in plain YAML.")
+        text(crate::t!("profile.note"))
             .font(FONT_SMALL)
             .color(t.text_faint)
             .wrap(),
@@ -199,25 +199,25 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
     if editing && confirm_remove {
         let server = edit_server.clone();
         footer = footer
             .child(
-                button(t, "Keep connector", false, false)
+                button(t, crate::t!("profile.keep_connector"), false, false)
                     .on_press(|app: &mut App| app.connector_confirm_remove = None),
             )
             .child(
-                button(t, "Confirm remove", false, app.profile_busy)
+                button(t, crate::t!("extensions.connectors.confirm_remove"), false, app.profile_busy)
                     .disabled(app.profile_busy)
                     .on_press(move |app: &mut App| app.remove_connector(&server)),
             );
     } else if editing {
         let server = edit_server.clone();
         footer = footer.child(
-            button(t, "Remove", false, false)
+            button(t, crate::t!("extensions.common.remove"), false, false)
                 .on_press(move |app: &mut App| {
                     app.connector_confirm_remove = Some(server.clone());
                 }),
@@ -226,7 +226,7 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let footer = footer.child(
         button(
             t,
-            if editing { "Save connector" } else { "Add connector" },
+            if editing { crate::t!("profile.save_connector") } else { crate::t!("extensions.connectors.add") },
             true,
             app.profile_busy,
         )
@@ -236,9 +236,9 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
     Dialog::new(
         "connector-dialog",
         if editing {
-            "Edit MCP connector"
+            crate::t!("profile.edit_title")
         } else {
-            "Add MCP connector"
+            crate::t!("profile.add_title")
         },
     )
         .open(true)
@@ -277,8 +277,8 @@ fn field(t: &Theme, label: &str, hint: &str, input: El) -> El {
 fn transport_button(t: &Theme, app: &App, transport: ConnectorTransport) -> El {
     let active = app.connector_transport == transport;
     let label = match transport {
-        ConnectorTransport::Stdio => "stdio",
-        ConnectorTransport::Http => "streamable HTTP",
+        ConnectorTransport::Stdio => crate::t!("profile.transport_stdio"),
+        ConnectorTransport::Http => crate::t!("profile.transport_http"),
     };
     el()
         .h(26.0)

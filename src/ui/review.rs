@@ -14,26 +14,24 @@ pub fn view(app: &App, t: &Theme) -> El {
     let review = &app.session.review;
     let subtitle = if app.review_tab == ReviewTab::PullRequests {
         match &app.pull_requests {
-            Some(prs) => format!("{} open pull requests · {}", prs.len(), app.session.workspace),
-            None => "Open GitHub pull requests".to_string(),
+            Some(prs) => crate::t!("review.subtitle_prs", count = prs.len(), workspace = app.session.workspace),
+            None => crate::t!("review.subtitle_prs_none").to_string(),
         }
     } else if review.is_empty() {
-        "No file changes in this session".to_string()
+        crate::t!("review.no_changes").to_string()
     } else {
-        format!(
-            "{} {} · {} {} · {}",
-            review.file_count(),
-            if review.file_count() == 1 { "file" } else { "files" },
-            review.hunk_count(),
-            if review.hunk_count() == 1 { "hunk" } else { "hunks" },
-            app.session.title
-        )
+        match (review.file_count() == 1, review.hunk_count() == 1) {
+            (true, true) => crate::t!("review.subtitle_1f_1h", files = review.file_count(), hunks = review.hunk_count(), title = app.session.title),
+            (true, false) => crate::t!("review.subtitle_1f_mh", files = review.file_count(), hunks = review.hunk_count(), title = app.session.title),
+            (false, true) => crate::t!("review.subtitle_mf_1h", files = review.file_count(), hunks = review.hunk_count(), title = app.session.title),
+            (false, false) => crate::t!("review.subtitle_mf_mh", files = review.file_count(), hunks = review.hunk_count(), title = app.session.title),
+        }
     };
     let actions = vec![
-        panel::action(t, &icons::ARROW_LEFT, "Back to session", |app: &mut App| {
+        panel::action(t, &icons::ARROW_LEFT, crate::t!("review.back"), |app: &mut App| {
             app.view = View::Session;
         }),
-        panel::action(t, &icons::ARROW_UNDO_DOWN, "Ask for a review", |app| {
+        panel::action(t, &icons::ARROW_UNDO_DOWN, crate::t!("review.ask_review"), |app| {
             app.new_session();
             app.draft = rune::TextEdit::new(
                 "Review the changes in this session: check correctness, edge cases, and tests. List findings by file with severity.",
@@ -42,9 +40,9 @@ pub fn view(app: &App, t: &Theme) -> El {
         }),
     ];
     let title = if app.review_tab == ReviewTab::PullRequests {
-        "Pull requests"
+        crate::t!("review.title_prs")
     } else {
-        "Review changes"
+        crate::t!("header.review_changes_label")
     };
     let header = panel::header(t, title, &subtitle, actions);
     let tabs = row()
@@ -55,7 +53,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .child(
             button(
                 t,
-                "Changes",
+                crate::t!("review.tab_changes"),
                 app.review_tab == ReviewTab::Changes,
                 false,
             )
@@ -64,7 +62,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .child(
             button(
                 t,
-                "Pull requests",
+                crate::t!("review.title_prs"),
                 app.review_tab == ReviewTab::PullRequests,
                 false,
             )
@@ -78,7 +76,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         )
         .child(
             if app.review_tab == ReviewTab::PullRequests {
-                panel::action(t, &icons::REFRESH, "Refresh PRs", |app: &mut App| {
+                panel::action(t, &icons::REFRESH, crate::t!("review.refresh_prs"), |app: &mut App| {
                     app.load_pull_requests();
                     app.load_forge_readiness();
                 })
@@ -88,7 +86,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         )
         .child(
             if app.review_tab == ReviewTab::PullRequests {
-                button(t, "GitHub sign-in", false, false)
+                button(t, crate::t!("review.github_sign_in"), false, false)
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.github_sign_in(tx))
             } else {
                 el()
@@ -118,8 +116,8 @@ pub fn view(app: &App, t: &Theme) -> El {
         panel::empty(
             t,
             &icons::UNIFIED,
-            "Nothing to review yet",
-            "The review collects hunks attached by write, edit, and apply-patch tool results. Once the agent changes a file, its before/after text appears here.",
+            crate::t!("review.nothing_title"),
+            crate::t!("review.nothing_body"),
             Vec::new(),
         )
     } else {
@@ -163,11 +161,11 @@ fn hunk_state_badge(t: &Theme, state: crate::hunk::HunkState) -> El {
 fn hunk_op_button(t: &Theme, file: &ReviewFile, index: usize) -> El {
     let path = file.path.clone();
     if file.hunks[index].state == crate::hunk::HunkState::Reverted {
-        button(t, "Apply", false, false).on_press(move |app: &mut App| {
+        button(t, crate::t!("hunk.op_apply"), false, false).on_press(move |app: &mut App| {
             app.open_hunk_op(path.clone(), Some(index), crate::hunk::HunkOp::Apply);
         })
     } else {
-        button(t, "Revert", false, false).on_press(move |app: &mut App| {
+        button(t, crate::t!("hunk.op_revert"), false, false).on_press(move |app: &mut App| {
             app.open_hunk_op(path.clone(), Some(index), crate::hunk::HunkOp::Revert);
         })
     }
@@ -178,8 +176,8 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         return panel::empty(
             t,
             &icons::GITHUB,
-            "Loading pull requests",
-            "Running gh pr list in the repository…",
+            crate::t!("review.loading_prs_title"),
+            crate::t!("review.loading_prs_body"),
             Vec::new(),
         );
     }
@@ -187,9 +185,9 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         return panel::empty(
             t,
             &icons::GITHUB,
-            "Pull requests unavailable",
+            crate::t!("review.prs_unavailable_title"),
             error,
-            vec![panel::action(t, &icons::REFRESH, "Retry", |app: &mut App| {
+            vec![panel::action(t, &icons::REFRESH, crate::t!("extensions.common.retry"), |app: &mut App| {
                 app.load_pull_requests()
             })],
         );
@@ -198,9 +196,9 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         return panel::empty(
             t,
             &icons::GITHUB,
-            "Pull requests",
-            "Load open GitHub pull requests for this repository.",
-            vec![panel::action(t, &icons::REFRESH, "Load", |app: &mut App| {
+            crate::t!("review.title_prs"),
+            crate::t!("review.prs_load_body"),
+            vec![panel::action(t, &icons::REFRESH, crate::t!("review.load"), |app: &mut App| {
                 app.load_pull_requests()
             })],
         );
@@ -209,8 +207,8 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         return panel::empty(
             t,
             &icons::GITHUB,
-            "No open pull requests",
-            "The repository has no open pull requests.",
+            crate::t!("review.no_prs_title"),
+            crate::t!("review.no_prs_body"),
             Vec::new(),
         );
     }
@@ -227,7 +225,7 @@ fn pull_requests(app: &App, t: &Theme) -> El {
                     .grow(1.0),
             );
         if pr.draft {
-            header = header.child(panel::badge(t, "Draft", t.text_faint));
+            header = header.child(panel::badge(t, crate::t!("review.draft_badge"), t.text_faint));
         }
         if let Some(review) = &pr.review {
             header = header.child(panel::badge(t, review, t.info));
@@ -235,25 +233,25 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         let url = pr.url.clone();
         header = header
             .child(
-                button(t, "Open", false, false)
+                button(t, crate::t!("inspector.files.open"), false, false)
                     .on_press(move |app: &mut App| app.open_pull_request(&url)),
             );
         let number = pr.number;
         let title = pr.title.clone();
         header = header.child(
-            button(t, "Review", false, false).on_press(move |app: &mut App| {
+            button(t, crate::t!("review.review_action"), false, false).on_press(move |app: &mut App| {
                 app.review_pull_request(number, &title);
             }),
         );
         let diff_number = pr.number;
         header = header.child(
-            button(t, "Diff", false, false).on_press(move |app: &mut App, tx: &mut rune::Tx| {
+            button(t, crate::t!("tool_card.diff"), false, false).on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 app.open_pull_diff(diff_number, tx);
             }),
         );
         let approve_number = pr.number;
         header = header.child(
-            button(t, "Approve", false, false).on_press(
+            button(t, crate::t!("review.approve"), false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.open_pr_review(approve_number, true, tx);
                 },
@@ -261,7 +259,7 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         );
         let comment_number = pr.number;
         header = header.child(
-            button(t, "Comment", false, false).on_press(
+            button(t, crate::t!("review.comment"), false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.open_pr_review(comment_number, false, tx);
                 },
@@ -269,7 +267,7 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         );
         let inline_number = pr.number;
         header = header.child(
-            button(t, "Inline", false, false).on_press(
+            button(t, crate::t!("review.inline"), false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     app.open_pr_inline(inline_number, tx);
                 },
@@ -320,9 +318,9 @@ fn file_row(t: &Theme, file: &ReviewFile, index: usize, selected: bool) -> El {
         None => (String::new(), path.clone()),
     };
     let hunks = if file.hunks.len() == 1 {
-        "1 hunk".to_string()
+        crate::t!("review.hunks_one").to_string()
     } else {
-        format!("{} hunks", file.hunks.len())
+        crate::t!("review.hunks_many", count = file.hunks.len())
     };
     let mut row_el = row()
         .key(format!("review-file-{index}"))
@@ -333,7 +331,7 @@ fn file_row(t: &Theme, file: &ReviewFile, index: usize, selected: bool) -> El {
         .cursor(Cursor::Pointer)
         .hover(t.hover)
         .role("button")
-        .label(format!("Review {path}"))
+        .label(crate::t!("review.file_label", path = path))
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App| app.review_file = index);
@@ -366,6 +364,10 @@ fn file_row(t: &Theme, file: &ReviewFile, index: usize, selected: bool) -> El {
         .child(text(hunks).font(FONT_CAPTION).color(t.text_faint))
 }
 
+fn diff_line_text(prefix: &str, line: &str) -> String {
+    format!("{prefix}{line}")
+}
+
 fn diff_pane(t: &Theme, file: &ReviewFile) -> El {
     let path = file.path.clone();
     let any_reverted = file.hunks.iter().any(|hunk| hunk.state == crate::hunk::HunkState::Reverted);
@@ -375,18 +377,14 @@ fn diff_pane(t: &Theme, file: &ReviewFile) -> El {
         .gap(8.0)
         .child(text(file.path.clone()).font(FONT_CODE).color(t.text_secondary).grow(1.0))
         .child(
-            text(format!(
-                "{} {}",
-                file.hunks.len(),
-                if file.hunks.len() == 1 { "hunk" } else { "hunks" }
-            ))
+            text(if file.hunks.len() == 1 { crate::t!("review.hunks_count_one", count = file.hunks.len()) } else { crate::t!("review.hunks_count_many", count = file.hunks.len()) })
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
     if any_live {
         let revert_path = path.clone();
         header = header.child(
-            button(t, "Revert all hunks", false, false).on_press(move |app: &mut App| {
+            button(t, crate::t!("review.revert_all"), false, false).on_press(move |app: &mut App| {
                 app.open_hunk_op(revert_path.clone(), None, crate::hunk::HunkOp::Revert);
             }),
         );
@@ -394,7 +392,7 @@ fn diff_pane(t: &Theme, file: &ReviewFile) -> El {
     if any_reverted {
         let apply_path = path.clone();
         header = header.child(
-            button(t, "Apply all hunks", false, false).on_press(move |app: &mut App| {
+            button(t, crate::t!("review.apply_all"), false, false).on_press(move |app: &mut App| {
                 app.open_hunk_op(apply_path.clone(), None, crate::hunk::HunkOp::Apply);
             }),
         );
@@ -414,7 +412,7 @@ fn diff_pane(t: &Theme, file: &ReviewFile) -> El {
                     .fill(t.raised)
                     .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
                     .child(
-                        text(format!("Hunk {}", index + 1))
+                        text(crate::t!("review.hunk_title", index = index + 1))
                             .font(FONT_CAPTION)
                             .color(t.text_faint)
                             .grow(1.0),
@@ -440,7 +438,7 @@ fn diff_pane(t: &Theme, file: &ReviewFile) -> El {
                     .px(10.0)
                     .fill(fill)
                     .child(
-                        text(format!("{prefix}{}", line.text))
+                        text(diff_line_text(&prefix, &line.text))
                             .font(FONT_CODE)
                             .color(ink)
                             .wrap(),
