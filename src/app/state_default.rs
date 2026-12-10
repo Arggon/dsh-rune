@@ -154,6 +154,8 @@ impl Default for App {
             browser_url: TextEdit::new(""),
             log_filter: TextEdit::new(""),
             file_image: None,
+            file_image_handle: None,
+            file_image_ready_seen: false,
             image_cache: None,
             file_editor: TextEdit::new(""),
             file_editor_path: None,

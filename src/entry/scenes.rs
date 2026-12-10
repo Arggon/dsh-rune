@@ -721,12 +721,12 @@ pub fn scenes() -> &'static [Scene] {
                 text: String::new(),
                 truncated: false,
             });
-            app.image_cache = Some(std::sync::Arc::new(rune::ImageCache::new(
-                std::sync::Arc::new(|| {}),
-            )));
-            app.file_image = std::fs::read("docs/action-card.png")
-                .ok()
-                .map(|bytes| std::sync::Arc::from(bytes.into_boxed_slice()));
+            app.image_cache = Some(std::sync::Arc::new(rune::ImageCache::new(std::sync::Arc::new(|| {}))));
+            app.file_image = std::fs::read("docs/action-card.png").ok().map(|bytes| std::sync::Arc::from(bytes.into_boxed_slice()));
+            if let (Some(cache), Some(bytes)) = (&app.image_cache, &app.file_image) {
+                let image = cache.load(bytes.clone()); let _ = image.wait();
+                app.file_image_handle = Some(image); app.file_image_ready_seen = true;
+            }
             app.phase = RuntimePhase::Idle;
         }),
         ("environment", |app| {

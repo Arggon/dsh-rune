@@ -293,9 +293,11 @@ impl App {
                         // Drop a preview overtaken by a newer selection; a
                         // late load must not resurrect the previous file.
                         if self.selected_file.as_deref() == Some(relative.as_str()) {
-                            if let (Some(cache), Some(bytes)) = (&self.image_cache, &image) {
-                                let _ = cache.load(bytes.clone());
-                            }
+                            self.file_image_handle = match (&self.image_cache, &image) {
+                                (Some(cache), Some(bytes)) => Some(cache.load(bytes.clone())),
+                                _ => None,
+                            };
+                            self.file_image_ready_seen = false;
                             self.file_image = image;
                             self.file_preview = Some(FilePreview {
                                 relative,
@@ -477,6 +479,14 @@ impl App {
                 }
             }
         }
+        if self.file_image.is_none() {
+            self.file_image_handle = None;
+        } else if !self.file_image_ready_seen
+            && self.file_image_handle.as_ref().is_some_and(|handle| handle.is_ready())
+        {
+            self.file_image_ready_seen = true;
+            changed = true;
+        }
         changed
     }
 }
@@ -535,6 +545,80 @@ mod tests {
         assert!(app.poll(0.1, &mut tx), "dropping a stale preview still repaints");
         assert!(app.file_preview.is_none(), "stale preview must not land");
         assert_eq!(app.selected_file.as_deref(), Some("newer.txt"));
+    }
+
+    fn image_event(relative: &str, bytes: Vec<u8>) -> InspectorEvent {
+        InspectorEvent::Preview {
+            relative: relative.to_string(),
+            result: Ok((
+                crate::workspace_files::Preview {
+                    text: String::new(),
+                    bytes: bytes.len() as u64,
+                    truncated: false,
+                },
+                Some(std::sync::Arc::from(bytes.into_boxed_slice())),
+            )),
+        }
+    }
+
+    fn image_cache() -> std::sync::Arc<rune::ImageCache> {
+        std::sync::Arc::new(rune::ImageCache::new(std::sync::Arc::new(|| {})))
+    }
+
+    #[test]
+    fn image_preview_completion_marks_view_changed_and_lands_image_bytes() {
+        let (mut app, tx) = preview_app("docs/action-card.png");
+        app.image_cache = Some(image_cache());
+        let bytes = std::fs::read("docs/action-card.png").expect("fixture png");
+        let expected = bytes.clone();
+        tx.send(image_event("docs/action-card.png", bytes)).expect("send image preview");
+        let mut poll_tx = Tx::default();
+        assert!(app.poll(0.1, &mut poll_tx), "image preview arrival must report a view change");
+        assert_eq!(app.file_image.as_deref(), Some(expected.as_slice()));
+        assert!(app.file_preview.is_some(), "preview record landed");
+        let handle = app.file_image_handle.clone().expect("decode handle kept in state");
+        let reported_at_landing = app.file_image_ready_seen;
+        assert!(handle.wait().is_ok(), "fixture png decodes");
+        if !reported_at_landing {
+            let mut poll_tx = Tx::default();
+            assert!(app.poll(0.2, &mut poll_tx), "decode completion must report a view change without a new preview event");
+        }
+        assert!(app.file_image_ready_seen);
+        let mut poll_tx = Tx::default();
+        assert!(!app.poll(0.3, &mut poll_tx), "ready transition is reported once, not on every poll");
+    }
+
+    #[test]
+    fn stale_image_preview_is_dropped_without_resurrecting_the_previous_file() {
+        let (mut app, tx) = preview_app("newer.png");
+        app.image_cache = Some(image_cache());
+        let bytes = std::fs::read("docs/action-card.png").expect("fixture png");
+        tx.send(image_event("older.png", bytes)).expect("send stale image preview");
+        let mut poll_tx = Tx::default();
+        assert!(app.poll(0.1, &mut poll_tx), "dropping a stale image preview still repaints");
+        assert!(app.file_image.is_none(), "stale image bytes must not land");
+        assert!(app.file_image_handle.is_none(), "stale decode handle must not be kept");
+        assert!(app.file_preview.is_none());
+        assert_eq!(app.selected_file.as_deref(), Some("newer.png"));
+    }
+
+    #[test]
+    fn corrupt_image_preview_lands_bytes_and_reports_decode_failure() {
+        let (mut app, tx) = preview_app("broken.png");
+        app.image_cache = Some(image_cache());
+        tx.send(image_event("broken.png", b"not a png".to_vec())).expect("send corrupt image preview");
+        let mut poll_tx = Tx::default();
+        assert!(app.poll(0.1, &mut poll_tx), "corrupt image arrival must report a view change");
+        assert_eq!(app.file_image.as_deref(), Some(b"not a png".as_slice()));
+        let handle = app.file_image_handle.clone().expect("decode handle kept in state");
+        let reported_at_landing = app.file_image_ready_seen;
+        assert!(handle.wait().is_err(), "corrupt bytes fail to decode");
+        assert!(handle.error().is_some());
+        if !reported_at_landing {
+            let mut poll_tx = Tx::default();
+            assert!(app.poll(0.2, &mut poll_tx), "decode failure must report a view change");
+        }
+        assert!(app.file_image_ready_seen);
     }
 
     #[test]

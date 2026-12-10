@@ -614,6 +614,7 @@
   "inspector.files.folder_collapsed_label": "展开文件夹 {{path}}",
   "inspector.files.folder_expanded_label": "折叠文件夹 {{path}}",
   "inspector.files.header": "文件",
+  "inspector.files.image_unavailable": "图片预览不可用",
   "inspector.files.no_files": "未找到文件",
   "inspector.files.open": "打开",
   "inspector.files.open_label": "打开文件",

@@ -255,6 +255,11 @@ pub struct App {
     pub log_filter: TextEdit,
     /// Decoded bytes of the selected image preview.
     pub file_image: Option<std::sync::Arc<[u8]>>,
+    /// Decode handle for the image preview; the cache holds entries weakly,
+    /// so state must keep this alive or the decoder abandons the job.
+    pub file_image_handle: Option<rune::Image>,
+    /// Whether poll has already reported this image's decode finished.
+    pub file_image_ready_seen: bool,
     /// Image decoder backed by the window waker.
     pub image_cache: Option<std::sync::Arc<rune::ImageCache>>,
     /// Workspace file editor buffer.

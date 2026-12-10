@@ -298,20 +298,34 @@ fn preview(app: &App, t: &Theme) -> El {
         .min_h(0.0)
         .scroll(ScrollSpec::default())
         .padding(10.0);
-    if let (Some(bytes), Some(cache)) = (&app.file_image, &app.image_cache) {
-        let cache = cache.clone();
-        let bytes = bytes.clone();
+    let stored = app.file_image_handle.as_ref();
+    let fallback = if stored.is_none() {
+        match (&app.file_image, &app.image_cache) {
+            (Some(bytes), Some(cache)) => Some(cache.load(bytes.clone())),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let image = stored
+        .filter(|handle| handle.error().is_none())
+        .or_else(|| fallback.as_ref().filter(|handle| handle.is_ready() && handle.error().is_none()));
+    if let Some(image) = image {
+        let pane_w = (app.inspector_width - 20.0).max(0.0);
+        let max_w = image.size().map_or(pane_w, |[w, _]| (w as f32).min(pane_w));
         body = body.child(
             el()
+                .key("inspector-preview-image")
+                .role("image")
+                .label(crate::t!("inspector.files.preview_label", path = preview.relative.clone()))
                 .w_full()
-                .max_w(app.inspector_width - 20.0)
-                .child(
-                    rune_kit::Markdown::new("![preview](preview.png)".to_string())
-                        .images(move |_| Some(cache.load(bytes.clone())))
-                        .build(t.kit()),
-                ),
+                .max_w(max_w)
+                .pixels(image.pixels())
+                .radius(4.0),
         );
-    } else {
+    } else if stored.is_some_and(|handle| handle.error().is_some()) {
+        body = body.child(empty_hint(t, crate::t!("inspector.files.image_unavailable")));
+    } else if fallback.is_none() {
         // min_w(0) lets the text take the pane width instead of its
         // intrinsic longest-token width, and wrap_anywhere breaks inside
         // a token that alone would overflow, so long tokens wrap at the

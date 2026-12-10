@@ -614,6 +614,7 @@
   "inspector.files.folder_collapsed_label": "Expand folder {{path}}",
   "inspector.files.folder_expanded_label": "Collapse folder {{path}}",
   "inspector.files.header": "Files",
+  "inspector.files.image_unavailable": "Image preview unavailable",
   "inspector.files.no_files": "No files found",
   "inspector.files.open": "Open",
   "inspector.files.open_label": "Open file",
