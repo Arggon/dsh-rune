@@ -537,10 +537,11 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 
 ## Limits
 
-- Interface language is English plus Simplified Chinese for the extracted Settings >
-  General surface only: Settings > General > Language persists the choice locally and
-  switches the catalog immediately, while the remaining surfaces stay in English until
-  they move behind the catalog (tracked by scripts/check_i18n.py and its allowlist).
+- Interface language is English plus Simplified Chinese for the extracted surfaces:
+  all Settings pages and the dialogs behind the catalog (Settings > General > Language
+  persists the choice locally and switches the catalog immediately), while the remaining
+  surfaces stay in English until they move behind the catalog (tracked by
+  scripts/check_i18n.py and its allowlist).
 - Live assistant text streams while a step runs: provisional reasoning and text render as
   plain text (text at reduced opacity) before the Working row and are replaced by the committed
   message when the step lands. Tool-call arguments accumulate unrendered, and a session joined
