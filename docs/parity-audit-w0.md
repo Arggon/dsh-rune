@@ -513,3 +513,19 @@ parity row 78 note and both README plugin bullets now say this.
 - `git diff --check` clean at audit end; tree clean after the docs
   commits of this phase. No GUI was launched; scene renders went to a
   temp directory only.
+
+## Final cleanup evidence: red gates and row 78 (2026-12-09)
+
+Unit 3 (translation pairing and repository references): the sdk protocol
+and sdk server README pairs were re-recorded with the pairing `--write`
+command after confirming both sides already carry the same added method
+rows and prose (the jobs slice updated both languages but never
+re-recorded the hashes); the named pairs now check consistent. The
+repository-references gate reports 21 findings, all commit-hash
+references in this file's earlier Phase C sections. The gate script
+resolves each candidate against the local object database and rejects
+maintained commit identifiers by design (release tags or maintained
+links are the accepted form), so the findings are valid references that
+the gate bans as a class, not broken or moved references. Decision:
+the historical sections are left unchanged (append-only record), the
+count stays 21, and no new hashes are added here.
