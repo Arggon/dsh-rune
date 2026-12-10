@@ -351,6 +351,12 @@ pub(crate) fn notification_event(method: &str, params: &Value) -> Option<Event> 
             finish_reason: string_field(params, "finishReason").unwrap_or_default(),
         }),
         "schedule.changed" => Some(Event::ScheduleChanged),
+        "plugins.install-state" => Some(Event::PluginInstallState {
+            request_id: string_field(params, "requestId")?,
+            phase: string_field(params, "phase").unwrap_or_default(),
+            attempt_index: params.get("attempt").and_then(|attempt| attempt.get("index")).and_then(Value::as_u64),
+            attempt_total: params.get("attempt").and_then(|attempt| attempt.get("total")).and_then(Value::as_u64),
+        }),
         "jobs.changed" => Some(Event::JobsChanged {
             session_id: string_field(params, "sessionId"),
             job_id: string_field(params, "jobId")?,
@@ -624,6 +630,22 @@ mod tests {
         assert!(matches!(event, Event::ScheduleChanged));
     }
 
+    #[test]
+    fn maps_plugin_install_state_notifications() {
+        let event = notification_event(
+            "plugins.install-state",
+            &serde_json::json!({"requestId": "req-1", "phase": "installing", "attempt": {"registry": null, "index": 1, "total": 2}}),
+        )
+        .expect("event");
+        assert!(matches!(event, Event::PluginInstallState { ref request_id, ref phase, attempt_index: Some(1), attempt_total: Some(2) } if request_id == "req-1" && phase == "installing"));
+        let applying = notification_event(
+            "plugins.install-state",
+            &serde_json::json!({"requestId": "req-1", "phase": "applying"}),
+        )
+        .expect("event");
+        assert!(matches!(applying, Event::PluginInstallState { attempt_index: None, attempt_total: None, .. }));
+        assert!(notification_event("plugins.install-state", &serde_json::json!({"phase": "applying"})).is_none());
+    }
     #[test]
     fn maps_jobs_changed_notifications() {
         let owned = notification_event(

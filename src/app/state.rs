@@ -217,6 +217,8 @@ pub struct App {
     pub plugin_confirm_remove: bool,
     /// Retained plugin-change failure detail shown in the dialog.
     pub plugin_failure: Option<String>,
+    /// Inspection, progress, and build-approval state for the install dialog.
+    pub plugin_install_ui: super::plugin_change::PluginInstallUi,
     pub(super) panel_tx: Option<mpsc::Sender<PanelEvent>>,
     pub(super) panel_rx: Option<mpsc::Receiver<PanelEvent>>,
     /// Working directory to apply before the next prompt.
@@ -622,6 +624,7 @@ impl Default for App {
             plugin_enabled_choice: true,
             plugin_confirm_remove: false,
             plugin_failure: None,
+            plugin_install_ui: super::plugin_change::PluginInstallUi::default(),
             panel_tx: None,
             panel_rx: None,
             pending_cwd: None,

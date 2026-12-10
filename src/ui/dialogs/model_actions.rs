@@ -322,6 +322,80 @@ pub(super) fn install_plugin(
                 ),
         );
     }
+    if add
+        && let Some(inspection) = &app.plugin_install_ui.inspection
+        && inspection.accepted
+        && inspection.spec == app.plugin_field.text.trim()
+    {
+        body = body.child(
+            text(crate::t!(
+                "dialogs.install_plugin.inspection_accepted",
+                name = inspection.name.as_deref().unwrap_or(&inspection.spec),
+                version = inspection.version.as_deref().unwrap_or_default(),
+            ))
+            .font(FONT_SMALL)
+            .color(t.text_secondary)
+            .wrap(),
+        );
+    }
+    if app.plugin_install_ui.inspect_request.is_some() {
+        body = body.child(
+            text(crate::t!("dialogs.install_plugin.inspecting"))
+                .font(FONT_SMALL)
+                .color(t.text_secondary)
+                .wrap(),
+        );
+    }
+    if app.plugin_busy.is_some()
+        && let Some(phase) = &app.plugin_install_ui.progress_phase
+    {
+        let mut progress = col()
+            .gap(2.0)
+            .child(
+                text(match phase.as_str() {
+                    "applying" => crate::t!("dialogs.install_plugin.progress_applying"),
+                    "cancelling" => crate::t!("dialogs.install_plugin.progress_cancelling"),
+                    _ => crate::t!("dialogs.install_plugin.progress_installing"),
+                })
+                .font(FONT_SMALL)
+                .color(t.text_secondary),
+            );
+        if let Some((index, total)) = app.plugin_install_ui.progress_attempt {
+            progress = progress.child(
+                text(crate::t!("dialogs.install_plugin.progress_attempt", index = index, total = total))
+                    .font(FONT_SMALL)
+                    .color(t.text_faint),
+            );
+        }
+        body = body.child(progress);
+    }
+    if !app.plugin_install_ui.pending_builds.is_empty() {
+        let pending = app.plugin_install_ui.pending_builds.join(", ");
+        body = body.child(
+            col()
+                .w_full()
+                .padding(10.0)
+                .gap(6.0)
+                .radius(RADIUS_MD)
+                .fill(t.code_bg)
+                .border(1.0, t.hairline_weak)
+                .child(
+                    text(crate::t!("dialogs.install_plugin.pending_builds_title"))
+                        .font(FONT_SMALL)
+                        .color(t.warning),
+                )
+                .child(text(pending).font(FONT_SMALL).color(t.text_secondary).wrap())
+                .child(
+                    button(t, crate::t!("dialogs.install_plugin.approve_builds"), true, false).on_press(
+                        move |app: &mut App, tx: &mut rune::Tx| {
+                            app.plugin_install_ui.approved_builds = app.plugin_install_ui.pending_builds.clone();
+                            app.plugin_install_ui.pending_builds.clear();
+                            app.retry_plugin_change(action, tx);
+                        },
+                    ),
+                ),
+        );
+    }
     if !add && app.plugin_confirm_remove {
         body = body.child(
             text(crate::t!("dialogs.install_plugin.remove_confirm_note"))
@@ -364,7 +438,8 @@ pub(super) fn install_plugin(
     }
     let package = app.plugin_field.text.trim().to_string();
     let busy = app.plugin_busy.is_some();
-    let footer = row()
+    let pending_builds = !app.plugin_install_ui.pending_builds.is_empty();
+    let mut footer = row()
         .w_full()
         .padding(12.0)
         .justify_end()
@@ -376,7 +451,20 @@ pub(super) fn install_plugin(
                     app.overlay = Overlay::None;
                 }),
         )
-        .child(
+        ;
+    if busy && app.plugin_install_ui.active_request_id.is_some() {
+        footer = footer.child(
+            button(t, crate::t!("dialogs.install_plugin.cancel_install"), false, false)
+                .on_press(|app: &mut App, _tx: &mut rune::Tx| {
+                    if let Some(request_id) = app.plugin_install_ui.active_request_id.clone()
+                        && let Some(bridge) = &app.bridge
+                    {
+                        app.plugin_install_ui.cancel_request = Some(bridge.cancel_install(&request_id));
+                    }
+                }),
+        );
+    }
+    footer = footer.child(
             button(
                 t,
                 if busy {
@@ -391,9 +479,9 @@ pub(super) fn install_plugin(
                     crate::t!("dialogs.install_plugin.remove_button")
                 },
                 true,
-                package.is_empty() || busy,
+                package.is_empty() || busy || pending_builds,
             )
-            .disabled(package.is_empty() || busy)
+            .disabled(package.is_empty() || busy || pending_builds)
             .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 if app.plugin_failure.is_some() {
                     app.retry_plugin_change(action, tx);

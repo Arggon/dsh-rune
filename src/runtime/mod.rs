@@ -214,6 +214,17 @@ pub enum Event {
         /// Commit kind (`registered`, `progress`, `stopping`, `settled`, `removed`, `output`).
         kind: String,
     },
+    /// One bundle installation moved between Host phases (`plugins.install-state`).
+    PluginInstallState {
+        /// Installation the progress belongs to.
+        request_id: String,
+        /// Host phase (`installing`, `cancelling`, or `applying`).
+        phase: String,
+        /// One-based registry attempt position while installing.
+        attempt_index: Option<u64>,
+        /// Registry attempts the installation may ask while installing.
+        attempt_total: Option<u64>,
+    },
     /// Response to a bridge request. The `initialize` id is reported as
     /// [`Event::Ready`]/[`Event::StartFailed`] instead.
     Response {

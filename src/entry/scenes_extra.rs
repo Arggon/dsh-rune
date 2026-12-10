@@ -36,6 +36,28 @@ pub static EXTRA_SCENES: &[Scene] = &[
             };
             app.phase = RuntimePhase::Idle;
         }),
+        ("install-plugin-progress", |app| {
+            app.profile = Some(fixtures::panel_profile());
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
+            app.plugin_field = rune::TextEdit::new("@acme/dsh-tools");
+            app.plugin_install_ui.inspection = Some(crate::app::plugin_change::PluginInspection {
+                spec: "@acme/dsh-tools".to_string(),
+                accepted: true,
+                name: Some("@acme/dsh-tools".to_string()),
+                version: Some("1.2.3".to_string()),
+                kind: Some("registry".to_string()),
+                problem: None,
+                reason: None,
+            });
+            app.plugin_busy = Some("@acme/dsh-tools".to_string());
+            app.plugin_install_ui.active_request_id = Some("rune-install-1".to_string());
+            app.plugin_install_ui.progress_phase = Some("installing".to_string());
+            app.plugin_install_ui.progress_attempt = Some((1, 2));
+            app.overlay = Overlay::InstallPlugin {
+                action: crate::dsh_state::PluginAction::Add,
+            };
+            app.phase = RuntimePhase::Idle;
+        }),
         ("profile-editor", |app| {
             app.session = fixtures::chat();
             app.profile_files = Some(fixtures::panel_profile_files());

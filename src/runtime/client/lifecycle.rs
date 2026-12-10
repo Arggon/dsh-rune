@@ -243,14 +243,44 @@ impl Bridge {
         id
     }
 
-    /// Install one bundle spec through the plugin manager.
-    pub fn install_plugin(&self, spec: &str, enabled: bool) -> u64 {
+    /// Inspect one install spec through the plugin manager, without installing.
+    pub fn inspect_plugin(&self, spec: &str) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
-            "plugins/install",
-            json!({ "spec": spec, "enabled": enabled }),
-        );
+        self.send(id, "plugins/inspect", json!({ "spec": spec }));
+        id
+    }
+
+    /// Install one bundle spec through the plugin manager.
+    pub fn install_plugin(
+        &self,
+        spec: &str,
+        enabled: bool,
+        request_id: Option<&str>,
+        approved_builds: &[String],
+    ) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let mut params = json!({ "spec": spec, "enabled": enabled });
+        if let Some(request_id) = request_id {
+            params["requestId"] = json!(request_id);
+        }
+        if !approved_builds.is_empty() {
+            params["approvedBuilds"] = json!(approved_builds);
+        }
+        self.send(id, "plugins/install", params);
+        id
+    }
+
+    /// Recover one in-flight installation by its request id, without cancelling it.
+    pub fn wait_for_install(&self, request_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "plugins/wait-install", json!({ "requestId": request_id }));
+        id
+    }
+
+    /// Stop one in-flight installation by its request id.
+    pub fn cancel_install(&self, request_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "plugins/cancel-install", json!({ "requestId": request_id }));
         id
     }
 

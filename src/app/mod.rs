@@ -19,7 +19,7 @@ mod panels;
 mod prefs;
 mod poll;
 mod remote;
-mod plugin_change;
+pub(crate) mod plugin_change;
 mod prompt;
 mod update_binary;
 mod voice;

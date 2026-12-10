@@ -529,3 +529,82 @@ links are the accepted form), so the findings are valid references that
 the gate bans as a class, not broken or moved references. Decision:
 the historical sections are left unchanged (append-only record), the
 count stays 21, and no new hashes are added here.
+
+Unit 1 (build:check harness types): the five host-aggregate errors are fixed
+at their types — a string-field helper for nested wire objects in the fake
+runtime, typed mock parameters and a discriminated timing annotation in the
+host-management spec, and a conditional spread for the exact-optional job
+owner in the jobs spec. No casts to unknown and no weakened any types.
+Measured: `pnpm run build:check` passes both aggregates after the fix
+(host aggregate failed before with exactly those five errors). Honest
+distinction: the host aggregate resolves the SDK client through its built
+type entries, so the client and protocol built types were refreshed with
+`tsc -b` before the passing run; on a clean tree the artifacts step builds
+them first.
+
+Unit 2 (lint): the live count at this unit was 18 findings in the touched
+files (the two fake-runtime findings from the earlier count were resolved
+by the Unit 1 types). All are fixed without behavior change: justified
+require-await disables matching the Remote rejection convention,
+unknown-view validation at the two wire boundaries, an iterator-return
+guard, a removed assertion, a typed weekdays copy, typed mock arguments in
+place of asymmetric matchers inside object literals, and a bridged session
+id in place of a template literal. Measured: `pnpm run lint` exits 0.
+Before: host aggregate check failed and lint reported the findings above.
+After: both pass; `pnpm run test:docs` passes every gate except the
+repository-references count recorded in the Unit 3 paragraph above
+(21 findings, unchanged, no new hashes added by this closure).
+
+Unit 4 (row 78, plugin manager SDK exposure): Partial to Yes. The SDK now
+mirrors the Host plugin-manager install surface end to end. Protocol and
+server: `plugins/inspect` (accepted/refused spec inspection with registry
+choice), `plugins/install` extended with `requestId`, `approvedBuilds`,
+`registry`, and `saveExact` plus `approvedBuilds` on the result (with the
+existing `pendingBuilds`), `plugins/wait-install` lost-reply recovery,
+`plugins/cancel-install`, and `plugins.install-state` progress forwarding
+from the Host install-state event. TypeScript client: `inspectPlugin`,
+extended `installBundle`, `waitForPluginInstall`, `cancelPluginInstall`.
+Python client: `inspect_plugin`, `install_bundle`,
+`wait_for_plugin_install`, `cancel_plugin_install`. Rune: the install
+dialog inspects before installing (accepted name/version preview; a
+refusal stays in the retained dialog), installs under a generated request
+id with phase and registry-attempt progress and a Cancel action, lists
+pending build approvals with an Approve-and-retry action, and recovers an
+unconfirmed outcome through wait-install when the install reply is lost.
+Remote mode maps inspect, the extended install options, wait, and cancel
+to the gateway plugin-manager endpoints. Tests at every layer: server
+spec (inspection accept/refuse and bad-spec refusal, install option
+forwarding, wait recovery and null, cancel including unknown id,
+progress forwarding, absent-manager gates), TypeScript client through the
+fake runtime, Python client through its fake runtime, Rune pure tests
+(inspection parsing, pending-build extraction, progress recording,
+notification mapping, remote plans and shapes), and the
+`install-plugin-progress` scene (`docs/install-plugin-progress.png`; its
+element tree shows the inspection preview, Installing with attempt 1 of
+2, and the Cancel install action). Final counts: 113 Yes / 6 Partial /
+1 No across 120 rows. Remaining non-Yes rows and their exact unblocking:
+row 10 (owner mounts the liveshare bundle, saves a Relay address, and
+completes owner sign-in once; then an SDK shares wire plus a Share
+dialog), row 40 (custom palette editing and density settings beyond
+fonts), row 60 No (an open fork: port a dock framework or keep the fixed
+layout with more presets), row 82 (native in-Rune rendering of
+plugin-built page slots), row 107 (production feed origin, hosting,
+publish credentials, and signing-key custody at the owner wall), row
+111 (one live mic-to-draft transcription after preparing SenseVoice or
+provisioning a DeepSeek credential), and row 119 (expose a Host
+session-lock and multi-client coordination surface over the SDK, then
+Rune lock and presence handling).
+
+Final verification measured at this dispatch's end: `pnpm run
+build:check` passes both aggregates; `pnpm run lint` exits 0; `pnpm run
+test:docs` passes 20 gates and fails only repository references (21,
+recorded decision above); vitest for the SDK server and client suites
+742 passed; Python `test_client.py` 37 passed; `tsc -b` clean for
+protocol, server, and client; `cargo test` 420 passed / 6 ignored;
+`cargo clippy --all-targets -- -D warnings` clean; `check_i18n.py` and
+`check_a11y.py` pass with 0 findings; `check_line_cap.py` passes (max
+800 lines across 165 files); `check_parity.py` passes at 113 Yes / 6
+Partial / 1 No; translation pairing consistent for the SDK protocol,
+SDK server, and Rune README pairs; the `install-plugin-progress` scene
+rendered with all README image references resolving; `git diff --check`
+clean. No GUI was launched and nothing was pushed.

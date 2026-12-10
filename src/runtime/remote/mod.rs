@@ -14,6 +14,8 @@ mod fixture_tests;
 pub(super) mod events;
 pub(super) mod follow;
 pub(super) mod mapping;
+#[cfg(test)]
+mod mapping_tests;
 pub(super) mod mux;
 pub(super) mod rpc;
 

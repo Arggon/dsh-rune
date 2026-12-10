@@ -285,54 +285,13 @@ impl App {
             }
             return Ok(true);
         }
-        if Some(id) == self.plugin_install_request || Some(id) == self.plugin_remove_request {
-            let installed = Some(id) == self.plugin_install_request;
-            if installed {
-                self.plugin_install_request = None;
-            } else {
-                self.plugin_remove_request = None;
-            }
-            self.plugin_busy = None;
-            self.panel_busy = false;
-            match result {
-                Ok(value) => {
-                    self.plugin_failure = None;
-                    self.plugin_confirm_remove = false;
-                    self.overlay = Overlay::None;
-                    let application = value
-                        .get("application")
-                        .and_then(Value::as_str)
-                        .unwrap_or(crate::t!("notify.applied"));
-                    let bundle = value
-                        .get("bundle")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default();
-                    self.notify(
-                        if installed {
-                            crate::t!("notify.bundle_installed", bundle = bundle, application = application)
-                        } else {
-                            crate::t!("notify.bundle_removed", application = application)
-                        },
-                        tx,
-                    );
-                    self.track_install_result(bundle, true, None, 0);
-                    self.request_host_state();
-                    self.refresh_panels();
-                    self.restart_runtime(tx);
-                }
-                Err(error) => {
-                    self.track_install_result("", false, Some(&error.to_string()), 0);
-                    self.fail_plugin_change(
-                        if installed {
-                            crate::dsh_state::PluginAction::Add
-                        } else {
-                            crate::dsh_state::PluginAction::Remove
-                        },
-                        error.to_string(),
-                    );
-                    self.notify(crate::t!("notify.error.plugin_change", error = error), tx);
-                }
-            }
+        if Some(id) == self.plugin_install_ui.inspect_request
+            || Some(id) == self.plugin_install_ui.wait_request
+            || Some(id) == self.plugin_install_ui.cancel_request
+            || Some(id) == self.plugin_install_request
+            || Some(id) == self.plugin_remove_request
+        {
+            self.fold_plugin_change_response(id, result, tx);
             return Ok(true);
         }
         if Some(id) == self.connector_restart_request {

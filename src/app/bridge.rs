@@ -176,6 +176,9 @@ impl App {
                 cleared || self.approval_queue.len() != before
             }
             Event::QueryCompleted { .. } => false,
+            Event::PluginInstallState { request_id, phase, attempt_index, attempt_total } => {
+                self.note_plugin_install_progress(&request_id, &phase, attempt_index, attempt_total)
+            }
             Event::ScheduleChanged => {
                 self.invalidate_schedule_catalog();
                 true

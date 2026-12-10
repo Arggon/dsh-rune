@@ -143,6 +143,10 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | --- |
 | ![插件安装失败与重试](docs/install-plugin-failed.png) |
 
+| 插件安装进行中 |
+| --- |
+| ![包含规格检查、进度与取消的插件安装](docs/install-plugin-progress.png) |
+
 | 需要 GitHub 登录 |
 | --- |
 | ![显示 GitHub 需要登录徽标的拉取请求](docs/review-prs-signin.png) |
@@ -298,7 +302,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 这一轮让会话界面更接近 Web GUI，同时保持原生客户端模型。尚未完全对齐；下表记录已经原生的
 部分与仍待完成的部分。完整且持续更新的清单见 [docs/parity.md](docs/parity.md)。
 
-对齐计数：112 Yes / 7 Partial / 1 No，共 120 行。
+对齐计数：113 Yes / 6 Partial / 1 No，共 120 行。
 
 | 界面 | DSH Rune 现状 | 下一步 |
 | --- | --- | --- |

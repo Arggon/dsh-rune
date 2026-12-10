@@ -580,7 +580,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     pub fn install_market_entry(&mut self, spec: &str, tx: &mut Tx) {
         if self.phase.is_ready()
             && let Some(bridge) = &self.bridge {
-                self.plugin_install_request = Some(bridge.install_plugin(spec, true));
+                self.plugin_install_request = Some(bridge.install_plugin(spec, true, None, &[]));
                 self.panel_busy = true;
                 self.plugin_busy = Some(spec.to_string());
                 self.notify(crate::t!("notify.installing_spec", spec = spec), tx);
