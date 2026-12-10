@@ -61,6 +61,20 @@ pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .build(t.kit(), layer);
 }
 
+/// Whether a connected provider route matches the integrations
+/// search text: a case-insensitive substring of its label, provider
+/// id, or any model id. An empty query matches every route.
+fn connected_route_matches(route: &crate::dsh_state::ProviderRoute, query: &str) -> bool {
+    let needle = query.trim().to_lowercase();
+    needle.is_empty()
+        || route.label.to_lowercase().contains(&needle)
+        || route.provider.to_lowercase().contains(&needle)
+        || route
+            .models
+            .iter()
+            .any(|model| model.to_lowercase().contains(&needle))
+}
+
 fn catalog_body(app: &App, t: &Theme) -> El {
     let query = app.integrations_query.text.trim().to_string();
     let field = rune::text_input(&app.integrations_query, FONT_UI)
@@ -97,8 +111,16 @@ fn catalog_body(app: &App, t: &Theme) -> El {
             .child(rune::icon(&icons::MAGNIFYING_GLASS, 14.0).color(t.text_faint))
             .child(el().w_full().min_w(0.0).child(field)),
     );
-    body = body.child(section_heading(t, crate::t!("dialogs.integrations.connected"), ""));
-    for route in &app.model_picker_routes() {
+    let routes = app.model_picker_routes();
+    let connected: Vec<_> = routes
+        .iter()
+        .filter(|route| connected_route_matches(route, &query))
+        .collect();
+    let mut any_visible = !connected.is_empty();
+    if any_visible {
+        body = body.child(section_heading(t, crate::t!("dialogs.integrations.connected"), ""));
+    }
+    for route in &connected {
         let mut row_el = row()
             .key(format!("integrations-connected-{}", route.provider))
             .w_full()
@@ -143,7 +165,6 @@ fn catalog_body(app: &App, t: &Theme) -> El {
             crate::t!("dialogs.integrations.custom_section").to_string(),
         ),
     ];
-    let mut any_visible = false;
     for (section, heading) in &sections {
         let visible: Vec<_> = provider_templates()
             .iter()
@@ -560,4 +581,41 @@ fn zen_enable_row(app: &App, t: &Theme) -> El {
                 .color(t.text)
                 .wrap(),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn route() -> crate::dsh_state::ProviderRoute {
+        crate::dsh_state::ProviderRoute {
+            provider: "deepseek-official".to_string(),
+            label: "DeepSeek API".to_string(),
+            models: vec!["deepseek-flash".to_string(), "deepseek-v4-pro".to_string()],
+            model_efforts: std::collections::BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn connected_route_matches_empty_query() {
+        let route = route();
+        assert!(connected_route_matches(&route, ""));
+        assert!(connected_route_matches(&route, "  "));
+    }
+
+    #[test]
+    fn connected_route_matches_label_provider_and_models_case_insensitively() {
+        let route = route();
+        assert!(connected_route_matches(&route, "deepseek api"));
+        assert!(connected_route_matches(&route, "DEEPSEEK-OFFICIAL"));
+        assert!(connected_route_matches(&route, "V4-Pro"));
+        assert!(connected_route_matches(&route, "flash"));
+    }
+
+    #[test]
+    fn connected_route_rejects_non_matching_query() {
+        let route = route();
+        assert!(!connected_route_matches(&route, "zzzznope"));
+        assert!(!connected_route_matches(&route, "openai"));
+    }
 }
