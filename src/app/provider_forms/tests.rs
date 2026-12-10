@@ -279,18 +279,22 @@
     }
 
     #[test]
-    fn save_refuses_a_go_model_the_entry_cannot_serve() {
-        let mut app = App::default();
+    fn go_detail_add_of_a_catalog_unknown_model_writes_a_per_model_route() {
         let existing = go_spec(&["deepseek-v4.1-flash", "claude-haiku-5-5"]);
-        app.provider_detail = Some("opencode-go".into());
-        app.seed_provider_form(&existing);
-        app.provider_detail_spec = Some(existing);
-        app.provider_form_models =
-            TextEdit::new("deepseek-v4.1-flash, claude-haiku-5-5, muse-ember-1.1-free");
-        app.save_provider_detail(&mut rune::Tx::default());
-        let error = app.provider_error.expect("refusal stays in the detail page");
-        assert!(error.contains("muse-ember-1.1-free"), "{error}");
-        assert_eq!(app.provider_pending, None, "no broken entry is written");
+        let text = crate::profile_config::append_provider("[]\n", &existing).expect("append existing");
+        let mut edited = existing.clone();
+        edited.models.push("muse-ember-1.1-free".to_owned());
+        let resolution = crate::profile_config::resolve_route(&edited, Some(&existing))
+            .expect("the live derivation serves the new model");
+        assert_eq!(resolution.api, None, "catalog siblings keep their own protocols");
+        let out = crate::profile_config::replace_provider(&text, "opencode-go", &edited)
+            .expect("replace writes the per-model route");
+        assert!(
+            out.contains("            api: \"openai-completions\"\n"),
+            "muse-ember names its protocol on its own entry:\n{out}"
+        );
+        let parsed = crate::profile_config::parse_provider_block(&out, "opencode-go").expect("parse back");
+        assert_eq!(parsed.models, edited.models);
     }
 
     #[test]

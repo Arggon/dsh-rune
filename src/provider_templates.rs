@@ -376,6 +376,61 @@ pub fn catalog_model_base_url(provider: &str, model: &str) -> Option<&'static st
 pub fn is_catalog_template(template: &ProviderTemplate) -> bool {
     !template.custom && !catalog_model_ids(template.provider).is_empty()
 }
+
+/// OpenAI-compatible endpoint the live OpenCode Go model listing answers
+/// on, and the endpoint catalog-unknown Go models are served from. The
+/// listing endpoint is the same shape the shipped Go route speaks; a
+/// bearer credential alone lists the workspace models.
+pub const GO_LIVE_BASE_URL: &str = "https://opencode.ai/inference/go/openai/v1";
+/// Full URL of the live OpenCode Go model listing.
+pub const GO_LIVE_MODELS_URL: &str = "https://opencode.ai/inference/go/openai/v1/models";
+
+/// The wire protocol and endpoint one model resolves to when the
+/// written entry must name them: the installed catalog fact when the
+/// catalog describes the model, else the live-listing derivation for
+/// opencode-go (the OpenAI-compatible Go endpoint above, proven live
+/// for muse-ember-1.1-free). None when no source derives a route, so a
+/// caller refuses the model inline instead of writing an entry
+/// llm-pi-ai would refuse at initialize.
+pub fn live_model_route(provider: &str, model: &str) -> Option<(&'static str, &'static str)> {
+    if let Some(api) = catalog_model_api(provider, model) {
+        return catalog_model_base_url(provider, model).map(|base| (api, base));
+    }
+    if provider == "opencode-go" {
+        return Some(("openai-completions", GO_LIVE_BASE_URL));
+    }
+    None
+}
+
+/// Whether a template's model list is also refreshed from a live
+/// listing endpoint: the catalog Go template today.
+pub fn has_live_model_list(template: &ProviderTemplate) -> bool {
+    is_catalog_template(template) && template.provider == "opencode-go"
+}
+
+/// Union of the currently offered model ids and a live listing, in
+/// offered order first and then live-only ids in listing order. Blank
+/// and duplicate ids are dropped, so the checklist never lists one id
+/// twice and a live-only model (one the installed catalog has not
+/// caught up with) joins the catalog ids instead of replacing them.
+pub fn merge_live_model_ids(current: &[String], live: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for id in current.iter().chain(live.iter()) {
+        let id = id.trim();
+        if !id.is_empty() && !out.iter().any(|seen| seen == id) {
+            out.push(id.to_string());
+        }
+    }
+    out
+}
+
+/// Whether submitting a template must refuse because its route is
+/// already configured. Catalog templates merge into the existing entry
+/// instead (see profile_config merge), so only a hand-declared route
+/// refuses on an existing route id.
+pub fn submit_refused_as_configured(routes: &[ProviderRoute], template: &ProviderTemplate) -> bool {
+    already_configured(routes, template) && !is_catalog_template(template)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,7 +670,7 @@ mod tests {
     }
 
     #[test]
-    fn added_go_model_derives_the_sibling_protocol() {
+    fn added_go_model_writes_a_per_model_route() {
         let shipped = opencode_go(
             &["deepseek-v4.1-flash", "hy4-flash"],
             Some("https://opencode.ai/zen/go/v1"),
@@ -624,16 +679,24 @@ mod tests {
         assert!(!text.contains("api:"), "shipped entry carries no route protocol");
         let mut edited = shipped.clone();
         edited.models.push("muse-ember-1.1-free".to_owned());
-        let out = replace_provider(&text, "opencode-go", &edited).expect("replace derives api");
-        assert!(out.contains("        api: \"openai-completions\"\n"), "{out}");
+        let out = replace_provider(&text, "opencode-go", &edited).expect("replace writes per-model route");
+        assert!(!out.contains("\n        api:"), "no route protocol is written:\n{out}");
+        assert!(
+            out.contains("            api: \"openai-completions\"\n"),
+            "per-model protocol beside the catalog siblings:\n{out}"
+        );
+        assert!(
+            out.contains("            baseURL: \"https://opencode.ai/inference/go/openai/v1\"\n"),
+            "{out}"
+        );
         let parsed = parse_provider_block(&out, "opencode-go").expect("parse back");
-        assert_eq!(parsed.api.as_deref(), Some("openai-completions"));
+        assert_eq!(parsed.api, None);
         assert_eq!(parsed.models.len(), 3);
         assert_eq!(parsed.base_url.as_deref(), Some("https://opencode.ai/zen/go/v1"));
     }
 
     #[test]
-    fn mixed_siblings_refuse_an_unaccounted_model() {
+    fn mixed_siblings_write_the_unaccounted_model_per_model() {
         let shipped = opencode_go(
             &["deepseek-v4.1-flash", "claude-haiku-5-5"],
             Some("https://opencode.ai/zen/go/v1"),
@@ -641,31 +704,34 @@ mod tests {
         let text = append_provider("[]\n", &shipped).expect("append shipped entry");
         let mut edited = shipped.clone();
         edited.models.push("muse-ember-1.1-free".to_owned());
-        let error = replace_provider(&text, "opencode-go", &edited).expect_err("refused");
-        assert!(error.contains("muse-ember-1.1-free"), "{error}");
-        assert!(error.contains("needs an api"), "{error}");
-        assert_eq!(
-            resolve_route(&edited, Some(&shipped))
-                .err()
-                .map(|refusal| refusal.model),
-            Some("muse-ember-1.1-free".to_owned())
+        let resolution = resolve_route(&edited, Some(&shipped)).expect("mixed entry resolves per model");
+        assert_eq!(resolution.api, None, "no single route protocol fits every model");
+        let out = replace_provider(&text, "opencode-go", &edited).expect("replace writes per-model route");
+        assert!(
+            out.contains("            api: \"openai-completions\"\n"),
+            "the catalog-unknown model names its own protocol:\n{out}"
         );
+        let parsed = parse_provider_block(&out, "opencode-go").expect("parse back");
+        assert_eq!(parsed.models, ["deepseek-v4.1-flash", "claude-haiku-5-5", "muse-ember-1.1-free"]);
     }
 
     #[test]
-    fn unaccounted_model_derives_the_sibling_protocol_and_endpoint() {
+    fn unaccounted_model_writes_its_live_route_per_model() {
         let spec = opencode_go(&["deepseek-v4.1-flash", "muse-ember-1.1-free"], None);
-        let text = append_provider("[]\n", &spec).expect("append with derived endpoint");
-        let parsed = parse_provider_block(&text, "opencode-go").expect("parse back");
-        assert_eq!(parsed.api.as_deref(), Some("openai-completions"));
-        assert_eq!(
-            parsed.base_url.as_deref(),
-            Some("https://opencode.ai/inference/go/openai/v1")
+        let text = append_provider("[]\n", &spec).expect("append with per-model route");
+        assert!(!text.contains("\n        api:"), "no route protocol:\n{text}");
+        assert!(
+            text.contains("            baseURL: \"https://opencode.ai/inference/go/openai/v1\"\n"),
+            "the live endpoint is written on the model:\n{text}"
         );
+        let parsed = parse_provider_block(&text, "opencode-go").expect("parse back");
+        assert_eq!(parsed.api, None);
+        assert_eq!(parsed.base_url, None);
+        assert_eq!(parsed.models, ["deepseek-v4.1-flash", "muse-ember-1.1-free"]);
     }
 
     #[test]
-    fn template_add_of_an_unaccounted_go_model_writes_protocol_and_endpoint() {
+    fn template_add_of_an_unaccounted_go_model_writes_a_per_model_route() {
         let template = template_by_id("opencode-go").expect("template");
         assert_eq!(template.api_key_env, "OPENCODE_GO_API_KEY");
         assert_eq!(template.base_url, None);
@@ -680,12 +746,17 @@ mod tests {
             &["muse-ember-1.1-free".to_string()],
         );
         let patch = append_provider("[]\n", &spec).expect("append muse alone");
-        let parsed = parse_provider_block(&patch, "opencode-go").expect("parse back");
-        assert_eq!(parsed.api.as_deref(), Some("openai-completions"));
-        assert_eq!(
-            parsed.base_url.as_deref(),
-            Some("https://opencode.ai/inference/go/openai/v1")
+        assert!(
+            patch.contains("            api: \"openai-completions\"\n"),
+            "the model names its protocol:\n{patch}"
         );
+        assert!(
+            patch.contains("            baseURL: \"https://opencode.ai/inference/go/openai/v1\"\n"),
+            "{patch}"
+        );
+        let parsed = parse_provider_block(&patch, "opencode-go").expect("parse back");
+        assert_eq!(parsed.api, None);
+        assert_eq!(parsed.base_url, None);
         assert_eq!(parsed.api_key_env, "OPENCODE_GO_API_KEY");
         assert_eq!(parsed.models, ["muse-ember-1.1-free"]);
     }
@@ -725,6 +796,49 @@ mod tests {
         let text = append_provider("[]\n", &spec).expect("append moonshot");
         assert!(!text.contains("api:"), "no route protocol is invented:\n{text}");
     }
+    #[test]
+    fn live_model_route_prefers_the_catalog_then_derives_the_go_endpoint() {
+        assert_eq!(
+            live_model_route("opencode-go", "claude-haiku-5-5"),
+            Some(("anthropic-messages", "https://opencode.ai/inference/go/anthropic"))
+        );
+        assert_eq!(
+            live_model_route("opencode-go", "jev-1.14"),
+            Some(("typesafe-system-one", "https://opencode.ai/inference/go/systemone/v1"))
+        );
+        assert_eq!(
+            live_model_route("opencode-go", "muse-ember-1.1-free"),
+            Some(("openai-completions", "https://opencode.ai/inference/go/openai/v1"))
+        );
+        assert_eq!(live_model_route("moonshotai", "kimi-new"), None);
+    }
+
+    #[test]
+    fn live_listing_merges_into_the_catalog_without_duplicates() {
+        let current = catalog_model_ids("opencode-go")
+            .iter()
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>();
+        let live = vec![
+            "deepseek-v4.1-flash".to_string(),
+            "muse-ember-1.1-free".to_string(),
+            "muse-ember-1.1-free".to_string(),
+        ];
+        let merged = merge_live_model_ids(&current, &live);
+        assert_eq!(merged.len(), current.len() + 1);
+        assert!(merged.contains(&"muse-ember-1.1-free".to_string()));
+        assert_eq!(merged[..current.len()], current[..]);
+        assert_eq!(merged.last().map(String::as_str), Some("muse-ember-1.1-free"));
+    }
+
+    #[test]
+    fn go_submit_merges_where_a_hand_declared_route_refuses() {
+        let routes = vec![route("opencode-go"), route("moonshotai")];
+        assert!(already_configured(&routes, template_by_id("opencode-go").expect("go template")));
+        assert!(!submit_refused_as_configured(&routes, template_by_id("opencode-go").expect("go template")));
+        assert!(submit_refused_as_configured(&routes, template_by_id("moonshotai").expect("moonshot template")));
+    }
+
     #[test]
     fn templates_stay_inside_the_pi_ai_repertoire() {
         // OAuth-only and multi-env providers the profile shape cannot

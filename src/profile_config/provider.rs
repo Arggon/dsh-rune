@@ -212,6 +212,7 @@ pub fn resolve_route(
                 }
             }
             Some(_) => disagrees = true,
+            None if crate::provider_templates::live_model_route(provider, model).is_some() => {}
             None => unaccounted = unaccounted.or(Some(model)),
         }
     }
@@ -302,8 +303,18 @@ fn provider_lines(spec: &ProviderSpec) -> Vec<String> {
         lines.push(format!("        apiKeyEnv: {}", json_string(key)));
     }
     lines.push("        models:".to_string());
+    let route_api_named = spec.api.as_deref().map(str::trim).is_some_and(|api| !api.is_empty());
     for model in &spec.models {
-        lines.push(format!("          - id: {}", json_string(model.trim())));
+        let model = model.trim();
+        lines.push(format!("          - id: {}", json_string(model)));
+        if !route_api_named
+            && crate::provider_templates::catalog_model_api(spec.provider.trim(), model).is_none()
+            && let Some((api, base_url)) =
+                crate::provider_templates::live_model_route(spec.provider.trim(), model)
+        {
+            lines.push(format!("            api: {}", json_string(api)));
+            lines.push(format!("            baseURL: {}", json_string(base_url)));
+        }
     }
     lines
 }
