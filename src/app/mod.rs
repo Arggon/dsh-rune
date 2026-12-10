@@ -511,4 +511,165 @@ mod tests {
         assert_eq!(base64_encode(b"foo"), "Zm9v");
         assert_eq!(base64_encode(b"hello\n"), "aGVsbG8K");
     }
+
+    #[test]
+    fn open_edit_queued_seeds_editor_and_overlay() {
+        let mut app = App::default();
+        app.session.queued = Some("later".into());
+        app.queued_id = Some("q1".into());
+        let mut tx = rune::Tx::default();
+        app.open_edit_queued(&mut tx);
+        assert!(matches!(&app.overlay, Overlay::EditQueued { item } if item == "q1"));
+        assert_eq!(app.queued_edit.text, "later");
+        assert_eq!(app.queued_edit_item.as_deref(), Some("q1"));
+    }
+
+    #[test]
+    fn open_edit_queued_without_queued_prompt_is_noop() {
+        let mut app = App::default();
+        let mut tx = rune::Tx::default();
+        app.open_edit_queued(&mut tx);
+        assert!(matches!(app.overlay, Overlay::None));
+        assert_eq!(app.queued_edit.text, "");
+    }
+
+    #[test]
+    fn save_queued_edit_rejects_empty_text() {
+        let mut app = App::default();
+        app.session.queued = Some("later".into());
+        app.queued_id = Some("q1".into());
+        let mut tx = rune::Tx::default();
+        app.open_edit_queued(&mut tx);
+        app.queued_edit = rune::TextEdit::new("  ");
+        app.save_queued_edit(&mut tx);
+        assert!(app.toast.is_some());
+        assert!(matches!(app.overlay, Overlay::EditQueued { .. }));
+        assert_eq!(app.session.queued.as_deref(), Some("later"));
+    }
+
+    #[test]
+    fn save_queued_edit_updates_queued_and_closes_overlay() {
+        let mut app = App::default();
+        app.session.queued = Some("later".into());
+        app.queued_id = Some("q1".into());
+        let mut tx = rune::Tx::default();
+        app.open_edit_queued(&mut tx);
+        app.queued_edit = rune::TextEdit::new("edited");
+        app.save_queued_edit(&mut tx);
+        assert_eq!(app.session.queued.as_deref(), Some("edited"));
+        assert!(matches!(app.overlay, Overlay::None));
+    }
+
+    #[test]
+    fn remove_queued_clears_queued_state_and_toasts() {
+        let mut app = App::default();
+        app.session.queued = Some("later".into());
+        app.queued_id = Some("q1".into());
+        app.overlay = Overlay::EditQueued { item: "q1".into() };
+        let mut tx = rune::Tx::default();
+        app.remove_queued(&mut tx);
+        assert_eq!(app.session.queued, None);
+        assert_eq!(app.queued_id, None);
+        assert!(matches!(app.overlay, Overlay::None));
+        assert!(app.toast.is_some());
+    }
+
+    #[test]
+    fn steer_queued_without_bridge_leaves_queued_untouched() {
+        // Steer acts only with a bridge; without one queued state is untouched.
+        let mut app = App::default();
+        app.session.queued = Some("later".into());
+        app.queued_id = Some("q1".into());
+        let mut tx = rune::Tx::default();
+        app.steer_queued(&mut tx);
+        assert_eq!(app.session.queued.as_deref(), Some("later"));
+        assert_eq!(app.queued_id.as_deref(), Some("q1"));
+    }
+
+    #[test]
+    fn edit_prompt_at_missing_turn_toasts_no_editable() {
+        let mut app = App::default();
+        let mut tx = rune::Tx::default();
+        app.edit_prompt_at(5, &mut tx);
+        assert!(app.toast.is_some());
+        assert!(matches!(app.overlay, Overlay::None));
+    }
+
+    #[test]
+    fn edit_prompt_at_running_turn_waits() {
+        let mut app = App::default();
+        app.session.turns.push(crate::model::Turn {
+            index: 1,
+            status: crate::model::TurnStatus::Running,
+            prompt: Some("fix it".into()),
+            ..Default::default()
+        });
+        let mut tx = rune::Tx::default();
+        app.edit_prompt_at(0, &mut tx);
+        assert!(app.toast.is_some());
+        assert!(matches!(app.overlay, Overlay::None));
+    }
+
+    #[test]
+    fn edit_prompt_at_completed_turn_opens_editor() {
+        let mut app = App::default();
+        app.session.turns.push(crate::model::Turn {
+            index: 1,
+            status: crate::model::TurnStatus::Completed,
+            end_seq: Some(41),
+            ..Default::default()
+        });
+        app.session.turns.push(crate::model::Turn {
+            index: 2,
+            status: crate::model::TurnStatus::Completed,
+            prompt: Some("fix it".into()),
+            ..Default::default()
+        });
+        let mut tx = rune::Tx::default();
+        app.edit_prompt_at(1, &mut tx);
+        assert!(matches!(app.overlay, Overlay::EditPrompt));
+        assert_eq!(app.prompt_edit.text, "fix it");
+        assert_eq!(app.fork_boundary, Some(41));
+    }
+
+    #[test]
+    fn regenerate_turn_at_missing_turn_toasts() {
+        let mut app = App::default();
+        let mut tx = rune::Tx::default();
+        app.regenerate_turn_at(5, &mut tx);
+        assert!(app.toast.is_some());
+        assert!(matches!(app.overlay, Overlay::None));
+    }
+
+    #[test]
+    fn regenerate_turn_at_completed_without_session_id_toasts_start_before_edit() {
+        let mut app = App::default();
+        app.session.turns.push(crate::model::Turn {
+            index: 1,
+            status: crate::model::TurnStatus::Completed,
+            prompt: Some("fix it".into()),
+            ..Default::default()
+        });
+        let mut tx = rune::Tx::default();
+        app.regenerate_turn_at(0, &mut tx);
+        assert!(app.toast.is_some());
+        assert_eq!(app.fork_prompt, None);
+    }
+
+    #[test]
+    fn regenerate_turn_at_completed_with_session_id_and_no_bridge_is_quiet_noop() {
+        let mut app = App::default();
+        app.session.id = "s1".into();
+        app.session.turns.push(crate::model::Turn {
+            index: 1,
+            status: crate::model::TurnStatus::Completed,
+            prompt: Some("fix it".into()),
+            ..Default::default()
+        });
+        let mut tx = rune::Tx::default();
+        app.regenerate_turn_at(0, &mut tx);
+        assert_eq!(app.fork_prompt, None);
+        assert!(matches!(app.overlay, Overlay::None));
+        assert!(app.toast.is_none());
+    }
 }
