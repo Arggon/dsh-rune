@@ -79,6 +79,14 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- |
 | ![Integrations dialog with connected providers and add-provider templates](docs/integrations.png) | ![Provider detail page in Settings Models](docs/provider-detail.png) |
 
+| Integrations custom form |
+| --- |
+| ![Integrations custom-provider form at narrow width with wrapped protocol pills](docs/integrations-custom-form.png) |
+
+| Bundle detail | Bundle not installed |
+| --- | --- |
+| ![Bundle detail page for a core bundle](docs/extensions-bundle-detail.png) | ![Bundle detail page for a bundle that is not installed](docs/extensions-bundle-detail-not-installed.png) |
+
 | Extensions: Profile | Add connector | File editor |
 | --- | --- | --- |
 | ![Extensions Profile tab with patch and config paths](docs/extensions-profile.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
@@ -227,7 +235,7 @@ This is a community client, not an official DeepSeek product. See
   effective state and installed package version, and each row's Configure action opens its
   generated settings form. When the manager reports bundles, Installed groups them under Bundles with
   version, description, selection state, and Select/Deselect through
-  `plugins/set-bundle-enabled`; core base and SDK-app bundles are protected. Check updates queries each package's npm registry
+  `plugins/set-bundle-enabled`; core base and SDK-app bundles are protected. Each bundle row opens a detail page: shipped bundles select and deselect through the plugin manager, catalog bundles open a prefilled install dialog behind **Install bundle**, and core bundles show a note instead of an action. The detail page lists the bundle's members from the composed profile; a bundle outside the composed profile shows an empty state until it is installed. Check updates queries each package's npm registry
   latest version and shows a Registry badge when it differs. When the runtime mounts the plugin manager, install and remove use
   `plugins/install` / `plugins/remove`, Enable/Disable uses `plugins/set-enabled`, and
   `plugins/list` adds the live fiber phase and read-only mark. Without the manager the
@@ -467,7 +475,11 @@ panels, dialogs, settings, review, the terminal, attachments, and pull requests.
 surfaces have their own scenes: `extensions-installed`, `extensions-discover`,
 `extensions-connectors`, `extensions-skills`, and `extensions-profile` for the Extensions
 tabs, `activity` and `activity-drilldown` for the Activity tab and its step drill-down, and
-`attach-chooser` for the attach dialog.
+`attach-chooser` for the attach dialog, `extensions-bundle-detail` and
+`extensions-bundle-detail-not-installed` for bundle detail pages,
+`integrations-custom-form` and `integrations-opencode-zen-form` for the
+add-provider forms at narrow width, and `composer-worst-case` plus
+`composer-worst-case-inspector` for the composer at its widest chip load.
 
 `cargo run` needs a GPU for snapshots. On a headless host use a Vulkan software driver, or
 inspect the element tree with `--tree` where the renderer can fall back.

@@ -67,6 +67,22 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 | --- |
 | ![输入区权限芯片上的权限下拉菜单](docs/permission-dropdown.png) |
 
+| 模型选择器 | 管理模型 |
+| --- | --- |
+| ![带搜索、收藏和最近项的模型选择器](docs/model-picker.png) | ![管理模型可见性列表](docs/manage-models.png) |
+
+| Integrations | Provider 详情 |
+| --- | --- |
+| ![含已连接 provider 和添加模板的 Integrations 对话框](docs/integrations.png) | ![Settings Models 中的 Provider 详情页](docs/provider-detail.png) |
+
+| Integrations 自定义表单 |
+| --- |
+| ![窄宽下协议胶囊折行且仍在对话框内的 Integrations 自定义表单](docs/integrations-custom-form.png) |
+
+| Bundle 详情 | Bundle 未安装 |
+| --- | --- |
+| ![核心 bundle 的详情页](docs/extensions-bundle-detail.png) | ![未安装 bundle 的详情页](docs/extensions-bundle-detail-not-installed.png) |
+
 | Extensions: Profile | 添加连接器 | 文件编辑器 |
 | --- | --- | --- |
 | ![Extensions Profile 标签的 patch 与 config 路径](docs/extensions-profile.png) | ![MCP 连接器表单](docs/connector-form.png) | ![工作区文件编辑器](docs/file-editor.png) |
@@ -207,7 +223,9 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 - **Extensions。** Installed 标签按 bundle 分组列出已组合 `sdk` profile 的每个条目，并显示
   生效状态与已安装版本，每行还有 Configure 操作可打开生成的设置表单。manager 报告 bundle
   时，Installed 会在 Bundles 分组下列出版本、描述与选择状态，并通过
-  `plugins/set-bundle-enabled` 执行 Select/Deselect；核心 base 与 sdk-app bundle 受保护。
+  `plugins/set-bundle-enabled` 执行 Select/Deselect；核心 base 与 sdk-app bundle 受保护。每个 bundle 行都会打开详情页：已发布的 bundle 通过 plugin manager 选择或取消选择，
+目录中的 bundle 在 **Install bundle** 后打开预填的安装对话框，核心 bundle 则显示说明而非操作。
+详情页按已组合的 profile 列出该 bundle 的成员；不在已组合 profile 中的 bundle 在安装前显示空状态。
   Check updates 会查询各包的 npm registry 最新版本，不同时显示 Registry 标记。运行时挂载
   plugin manager 时，安装与移除使用 `plugins/install` / `plugins/remove`，Enable/Disable
   使用 `plugins/set-enabled`，`plugins/list` 补充实时 fiber 阶段与只读标记。没有该
@@ -413,7 +431,10 @@ cargo run -- --scene working --tree tree.json
 审查、终端、附件与 pull requests。统一后的界面有各自的场景：Extensions 标签为
 `extensions-installed`、`extensions-discover`、`extensions-connectors`、
 `extensions-skills` 与 `extensions-profile`；Activity 标签及其步骤钻取为 `activity` 与
-`activity-drilldown`；附加对话框为 `attach-chooser`。
+`activity-drilldown`；附加对话框为 `attach-chooser`。bundle 详情页为 `extensions-bundle-detail` 与
+`extensions-bundle-detail-not-installed`，窄宽下的添加 provider 表单为
+`integrations-custom-form` 与 `integrations-opencode-zen-form`，最满芯片负载的
+输入区为 `composer-worst-case` 与 `composer-worst-case-inspector`。
 
 渲染快照需要 GPU。无头主机可使用 Vulkan 软件驱动；在渲染器能够回退时，也可以用 `--tree`
 检查元素树。
