@@ -273,15 +273,22 @@ mod tests {
 
     fn routes() -> Vec<ProviderRoute> {
         vec![
-            ProviderRoute {
-                provider: "deepseek-official".into(),
-                label: "DeepSeek API".into(),
-                models: vec!["deepseek-flash".into(), "deepseek-v4-pro".into()],
-            },
+            ProviderRoute::with_model_efforts(
+                "deepseek-official".into(),
+                "DeepSeek API".into(),
+                vec!["deepseek-flash".into(), "deepseek-v4-pro".into()],
+                &crate::dsh_state::DEEPSEEK_EFFORTS,
+            ),
             ProviderRoute {
                 provider: "acme".into(),
                 label: "Acme Cloud".into(),
                 models: vec!["acme-fast".into(), "acme-deepseek-chat".into()],
+                model_efforts: [(
+                    "acme-deepseek-chat".to_string(),
+                    vec!["low".to_string(), "high".to_string()],
+                )]
+                .into_iter()
+                .collect(),
             },
         ]
     }

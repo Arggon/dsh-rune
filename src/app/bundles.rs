@@ -223,7 +223,6 @@ mod tests {
             routes: Vec::new(),
             default_provider: None,
             default_model: None,
-            efforts: Vec::new(),
         }
     }
 

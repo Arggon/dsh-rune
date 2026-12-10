@@ -311,7 +311,7 @@ fn reasoning_submenu(app: &App, t: &Theme, layer: &mut Vec<El>, entry: ModelEntr
     let effective = app.model_effective_level(&entry);
     let favorite = app.session_state.model_favorites.contains(&entry.key());
     let mut menu = col().w_full().focus_group().gap(2.0);
-    for level in app.model_reasoning_levels() {
+    for level in app.model_reasoning_levels(&entry.provider, &entry.model) {
         let selected = level == effective;
         let provider = entry.provider.clone();
         let model = entry.model.clone();

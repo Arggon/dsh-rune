@@ -115,20 +115,21 @@ pub fn panel_profile() -> crate::dsh_state::ProfileInventory {
             },
         ],
         routes: vec![
-            ProviderRoute {
-                provider: "deepseek-official".into(),
-                label: "DeepSeek API".into(),
-                models: vec!["deepseek-flash".into(), "deepseek-v4-pro".into()],
-            },
-            ProviderRoute {
-                provider: "deepseek-account".into(),
-                label: "DeepSeek account".into(),
-                models: vec!["deepseek-flash".into(), "deepseek-v4-pro".into()],
-            },
+            ProviderRoute::with_model_efforts(
+                "deepseek-official".into(),
+                "DeepSeek API".into(),
+                vec!["deepseek-flash".into(), "deepseek-v4-pro".into()],
+                &crate::dsh_state::DEEPSEEK_EFFORTS,
+            ),
+            ProviderRoute::with_model_efforts(
+                "deepseek-account".into(),
+                "DeepSeek account".into(),
+                vec!["deepseek-flash".into(), "deepseek-v4-pro".into()],
+                &crate::dsh_state::DEEPSEEK_EFFORTS,
+            ),
         ],
         default_provider: Some("deepseek-official".into()),
         default_model: Some("deepseek-flash".into()),
-        efforts: vec!["off".into(), "low".into(), "high".into(), "max".into()],
     }
 }
 

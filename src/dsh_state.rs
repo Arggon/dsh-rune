@@ -7,6 +7,7 @@
 //! error instead of panicking.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -99,6 +100,31 @@ pub struct ProviderRoute {
     pub label: String,
     /// Known model catalog; empty when the route supplies none.
     pub models: Vec<String>,
+    /// Reasoning efforts declared for each model id in this route, in
+    /// declaration order. A model absent here declares no selectable
+    /// effort and offers only the provider default; the llm seam rejects
+    /// any explicit effort for such a model.
+    pub model_efforts: BTreeMap<String, Vec<String>>,
+}
+
+/// Efforts the DeepSeek route models support, in picker order.
+pub const DEEPSEEK_EFFORTS: [&str; 4] = ["off", "low", "high", "max"];
+
+impl ProviderRoute {
+    /// Route whose every listed model supports each of `efforts`.
+    pub fn with_model_efforts(
+        provider: String,
+        label: String,
+        models: Vec<String>,
+        efforts: &[&str],
+    ) -> Self {
+        let effort_values: Vec<String> = efforts.iter().map(|effort| effort.to_string()).collect();
+        let model_efforts = models
+            .iter()
+            .map(|model| (model.clone(), effort_values.clone()))
+            .collect();
+        Self { provider, label, models, model_efforts }
+    }
 }
 
 /// Plugin and provider inventory of one composed profile.
@@ -114,8 +140,6 @@ pub struct ProfileInventory {
     pub default_provider: Option<String>,
     /// Default model id from `agent-default-model`, when configured.
     pub default_model: Option<String>,
-    /// Reasoning efforts offered for DeepSeek routes.
-    pub efforts: Vec<String>,
 }
 
 /// A profile plugin dependency change.
@@ -476,7 +500,15 @@ mod tests {
         assert_eq!(section("after-nameless"), Some("sdk-app"));
         assert_eq!(profile.default_provider.as_deref(), Some("deepseek-official"));
         assert_eq!(profile.default_model.as_deref(), Some("deepseek-flash"));
-        assert_eq!(profile.efforts, ["off", "low", "high", "max"]);
+        assert_eq!(
+            profile.routes[0].model_efforts.get("deepseek-flash").cloned(),
+            Some(vec!["off".to_string(), "low".to_string(), "high".to_string(), "max".to_string()]),
+            "deepseek route models carry their supported efforts"
+        );
+        assert!(
+            profile.routes[2].model_efforts.is_empty(),
+            "id-only pi-ai models declare no efforts"
+        );
         assert_eq!(
             profile
                 .routes
@@ -493,7 +525,7 @@ mod tests {
     }
 
     #[test]
-    fn profile_dump_skips_disabled_routes_and_offers_no_deepseek_efforts() {
+    fn profile_dump_skips_disabled_routes() {
         let dump = r"# == @deepseek-ai/dsh-base
 - id: llm-pi-ai
   name: '@deepseek-ai/dsh-llm-pi-ai'
@@ -507,7 +539,7 @@ mod tests {
         assert_eq!(profile.routes.len(), 1);
         assert_eq!(profile.routes[0].provider, "pi-ai");
         assert!(profile.routes[0].models.is_empty());
-        assert!(profile.efforts.is_empty());
+        assert!(profile.routes[0].model_efforts.is_empty());
         assert_eq!(profile.default_provider, None);
     }
 
@@ -540,6 +572,46 @@ mod tests {
         assert_eq!(profile.routes[1].models, ["llama-3.3-70b"]);
     }
 
+    #[test]
+    fn profile_dump_parses_declared_pi_ai_reasoning_efforts_per_model() {
+        let dump = r"# == @deepseek-ai/dsh-base
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      custom:
+        models:
+          - id: reasoning-model
+            reasoningEfforts:
+              low: low
+              max: max
+          - id: plain-model
+          - id: inline-model
+            reasoningEfforts: { high: high }
+          - id: disabled-model
+            reasoningEfforts: false
+";
+        let profile = parse_profile_dump(dump).expect("parse dump");
+        assert_eq!(profile.routes.len(), 1);
+        let route = &profile.routes[0];
+        assert_eq!(route.provider, "custom");
+        assert_eq!(
+            route.models,
+            ["reasoning-model", "plain-model", "inline-model", "disabled-model"]
+        );
+        assert_eq!(
+            route.model_efforts.get("reasoning-model").cloned(),
+            Some(vec!["low".to_string(), "max".to_string()]),
+            "block reasoningEfforts are captured per model"
+        );
+        assert_eq!(
+            route.model_efforts.get("inline-model").cloned(),
+            Some(vec!["high".to_string()]),
+            "inline reasoningEfforts are captured per model"
+        );
+        assert!(!route.model_efforts.contains_key("plain-model"), "id-only model declares no efforts");
+        assert!(!route.model_efforts.contains_key("disabled-model"), "reasoningEfforts false declares no efforts");
+    }
     #[test]
     fn profile_dump_dormant_pi_ai_providers_emit_no_route() {
         let dump = r"# == @deepseek-ai/dsh-base

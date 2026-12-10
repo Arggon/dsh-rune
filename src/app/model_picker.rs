@@ -16,21 +16,32 @@ impl App {
     pub fn model_picker_routes(&self) -> Vec<crate::dsh_state::ProviderRoute> {
         match &self.profile {
             Some(profile) if !profile.routes.is_empty() => profile.routes.clone(),
-            _ => vec![crate::dsh_state::ProviderRoute {
-                provider: "deepseek-official".into(),
-                label: "DeepSeek API".into(),
-                models: vec!["deepseek-flash".into(), "deepseek-v4-pro".into()],
-            }],
+            _ => vec![crate::dsh_state::ProviderRoute::with_model_efforts(
+                "deepseek-official".into(),
+                "DeepSeek API".into(),
+                vec!["deepseek-flash".into(), "deepseek-v4-pro".into()],
+                &crate::dsh_state::DEEPSEEK_EFFORTS,
+            )],
         }
     }
 
-    /// Reasoning levels offered for the current profile efforts.
-    pub fn model_reasoning_levels(&self) -> Vec<String> {
-        let efforts = self
-            .profile
-            .as_ref()
-            .map(|profile| profile.efforts.clone())
-            .unwrap_or_default();
+    /// Reasoning efforts one listed model declares support for, in
+    /// picker order. `None` when the route or model is not in the
+    /// known inventory, so callers cannot prove support either way;
+    /// a listed model with no declared efforts returns `Some(vec![])`.
+    pub fn model_supported_efforts(&self, provider: &str, model: &str) -> Option<Vec<String>> {
+        let routes = self.model_picker_routes();
+        let route = routes.iter().find(|route| route.provider == provider)?;
+        if !route.models.iter().any(|listed| listed == model) {
+            return None;
+        }
+        Some(route.model_efforts.get(model).cloned().unwrap_or_default())
+    }
+
+    /// Reasoning levels offered for one model: Default plus every
+    /// effort the model declares support for.
+    pub fn model_reasoning_levels(&self, provider: &str, model: &str) -> Vec<String> {
+        let efforts = self.model_supported_efforts(provider, model).unwrap_or_default();
         reasoning_levels(&efforts)
     }
 

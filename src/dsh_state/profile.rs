@@ -170,24 +170,12 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
         .find(|entry| entry.id == "agent-default-model");
     let default_provider = default_entry.and_then(|entry| config_scalar(entry, "provider"));
     let default_model = default_entry.and_then(|entry| config_scalar(entry, "model"));
-    let efforts = if routes
-        .iter()
-        .any(|route| route.provider.starts_with("deepseek-"))
-    {
-        ["off", "low", "high", "max"]
-            .iter()
-            .map(|effort| (*effort).to_owned())
-            .collect()
-    } else {
-        Vec::new()
-    };
     Ok(ProfileInventory {
         sections,
         plugins,
         routes,
         default_provider,
         default_model,
-        efforts,
     })
 }
 
@@ -302,6 +290,7 @@ pub(super) fn provider_routes(entries: &[Entry]) -> Vec<ProviderRoute> {
                     .iter()
                     .map(|model| (*model).to_owned())
                     .collect(),
+                model_efforts: deepseek_model_efforts(&DEEPSEEK_MODELS),
             }],
             "@deepseek-ai/dsh-llm-deepseek-account" => vec![ProviderRoute {
                 provider: "deepseek-account".to_owned(),
@@ -310,12 +299,17 @@ pub(super) fn provider_routes(entries: &[Entry]) -> Vec<ProviderRoute> {
                     .iter()
                     .map(|model| (*model).to_owned())
                     .collect(),
+                model_efforts: deepseek_model_efforts(&DEEPSEEK_MODELS),
             }],
             "@deepseek-ai/dsh-llm-pi-ai" => pi_ai_routes(entry).unwrap_or_else(|| {
-                vec![ProviderRoute {
-                    provider: "pi-ai".to_owned(),
-                    label: "Pi AI".to_owned(),
-                    models: pi_ai_models(entry),
+                vec![{
+                    let (models, model_efforts) = pi_ai_models(entry);
+                    ProviderRoute {
+                        provider: "pi-ai".to_owned(),
+                        label: "Pi AI".to_owned(),
+                        models,
+                        model_efforts,
+                    }
                 }]
             }),
             _ => Vec::new(),
@@ -391,19 +385,26 @@ pub(super) fn pi_ai_routes(entry: &Entry) -> Option<Vec<ProviderRoute>> {
                 .map(scalar)
         });
         let mut models = Vec::new();
-        collect_route_models(block, &mut models);
+        let mut model_efforts = std::collections::BTreeMap::new();
+        collect_route_models(block, &mut models, &mut model_efforts);
         routes.push(ProviderRoute {
             provider: provider.clone(),
             label: display.filter(|name| !name.is_empty()).unwrap_or(provider),
             models,
+            model_efforts,
         });
         index = end;
     }
     Some(routes)
 }
 
-/// Model ids from one pi-ai route block's `models:` list.
-pub(super) fn collect_route_models(block: &[String], models: &mut Vec<String>) {
+/// Model ids and declared reasoning efforts from one pi-ai route
+/// block's `models:` list.
+pub(super) fn collect_route_models(
+    block: &[String],
+    models: &mut Vec<String>,
+    model_efforts: &mut std::collections::BTreeMap<String, Vec<String>>,
+) {
     let Some(at) = block.iter().position(|line| {
         indent_of(line) == 8 && line.trim_start().starts_with("models:")
     }) else {
@@ -429,11 +430,15 @@ pub(super) fn collect_route_models(block: &[String], models: &mut Vec<String>) {
         }
         end += 1;
     }
-    collect_model_items(&block[at + 1..end], models);
+    collect_model_items(&block[at + 1..end], models, model_efforts);
 }
-/// Model ids listed by an `llm-pi-ai` config, across all provider rows.
-pub(super) fn pi_ai_models(entry: &Entry) -> Vec<String> {
+/// Model ids and declared reasoning efforts listed by an
+/// `llm-pi-ai` config, across all provider rows.
+pub(super) fn pi_ai_models(
+    entry: &Entry,
+) -> (Vec<String>, std::collections::BTreeMap<String, Vec<String>>) {
     let mut models = Vec::new();
+    let mut model_efforts = std::collections::BTreeMap::new();
     let mut index = 0;
     while index < entry.body.len() {
         let line = &entry.body[index];
@@ -463,14 +468,19 @@ pub(super) fn pi_ai_models(entry: &Entry) -> Vec<String> {
             }
             end += 1;
         }
-        collect_model_items(&entry.body[start..end], &mut models);
+        collect_model_items(&entry.body[start..end], &mut models, &mut model_efforts);
         index = end;
     }
-    models
+    (models, model_efforts)
 }
 
-/// Collect model ids from a `models:` list block.
-pub(super) fn collect_model_items(block: &[String], models: &mut Vec<String>) {
+/// Collect model ids and declared reasoning efforts from a `models:`
+/// list block.
+pub(super) fn collect_model_items(
+    block: &[String],
+    models: &mut Vec<String>,
+    model_efforts: &mut std::collections::BTreeMap<String, Vec<String>>,
+) {
     let Some(list_indent) = block
         .iter()
         .filter(|line| line.trim_start().starts_with("- "))
@@ -479,15 +489,16 @@ pub(super) fn collect_model_items(block: &[String], models: &mut Vec<String>) {
     else {
         return;
     };
+    let field_indent = list_indent + 2;
     let mut item: Option<(bool, String)> = None;
+    let mut item_efforts: Vec<String> = Vec::new();
+    let mut in_efforts = false;
     for line in block {
         let indent = indent_of(line);
         let trimmed = line.trim_start();
         if indent == list_indent && trimmed.starts_with("- ") {
-            if let Some((found, value)) = item.take()
-                && found {
-                    push_model(models, value);
-                }
+            flush_model_item(item.take(), &mut item_efforts, models, model_efforts);
+            in_efforts = false;
             let rest = trimmed[2..].trim();
             item = Some(if let Some(value) = rest.strip_prefix("id:") {
                 (true, scalar(value))
@@ -496,20 +507,102 @@ pub(super) fn collect_model_items(block: &[String], models: &mut Vec<String>) {
             } else {
                 (true, scalar(rest))
             });
+            if let Some(value) = rest.strip_prefix("reasoningEfforts:") {
+                in_efforts = parse_reasoning_efforts(value, &mut item_efforts);
+            }
             continue;
         }
-        if indent == list_indent + 2
-            && let Some((found, value)) = item.as_mut()
+        if in_efforts && indent > field_indent {
+            push_effort_level(trimmed, &mut item_efforts);
+            continue;
+        }
+        if indent <= field_indent {
+            in_efforts = false;
+        }
+        if indent == field_indent {
+            if let Some((found, value)) = item.as_mut()
                 && !*found
                     && let Some(raw) = trimmed.strip_prefix("id:") {
                         *found = true;
                         *value = scalar(raw);
+                        continue;
                     }
-    }
-    if let Some((found, value)) = item
-        && found {
-            push_model(models, value);
+            if let Some(value) = trimmed.strip_prefix("reasoningEfforts:") {
+                in_efforts = parse_reasoning_efforts(value, &mut item_efforts);
+            }
         }
+    }
+    flush_model_item(item, &mut item_efforts, models, model_efforts);
+}
+
+/// Record one finished `models:` item: its id joins the catalog and
+/// its declared efforts, when any, join the per-model map.
+fn flush_model_item(
+    item: Option<(bool, String)>,
+    item_efforts: &mut Vec<String>,
+    models: &mut Vec<String>,
+    model_efforts: &mut std::collections::BTreeMap<String, Vec<String>>,
+) {
+    if let Some((found, value)) = item
+        && found
+    {
+        push_model(models, value.clone());
+        if models.contains(&value) && !item_efforts.is_empty() {
+            model_efforts.insert(value, std::mem::take(item_efforts));
+            return;
+        }
+    }
+    item_efforts.clear();
+}
+
+/// Read the value after `reasoningEfforts:` on one dump line into
+/// `efforts`. Returns whether following deeper-indented lines are the
+/// block-dict form. `false`, an inline empty dict, and any other
+/// inline scalar declare no efforts here; the block form collects
+/// one level per `level: wire` line.
+fn parse_reasoning_efforts(value: &str, efforts: &mut Vec<String>) -> bool {
+    let value = value.trim();
+    if value.is_empty() {
+        return true;
+    }
+    if let Some(inner) = value.strip_prefix('{').and_then(|v| v.strip_suffix('}')) {
+        for pair in inner.split(',') {
+            push_effort_level(pair, efforts);
+        }
+    }
+    false
+}
+
+/// Append one declared effort level from a `level: wire` fragment.
+/// A level with no wire value counts only for `off`, which the picker
+/// reads as the provider default; other valueless levels declare
+/// nothing selectable.
+fn push_effort_level(fragment: &str, efforts: &mut Vec<String>) {
+    let Some((level, wire)) = fragment.split_once(':') else {
+        return;
+    };
+    let level = scalar(level);
+    let wire = wire.trim();
+    if level.is_empty() || efforts.contains(&level) {
+        return;
+    }
+    let declared = !wire.is_empty() && wire != "null" && wire != "~";
+    if declared || level == "off" {
+        efforts.push(level);
+    }
+}
+
+/// Efforts supported by every DeepSeek route model, keyed by model id.
+fn deepseek_model_efforts(models: &[&str]) -> std::collections::BTreeMap<String, Vec<String>> {
+    models
+        .iter()
+        .map(|model| {
+            (
+                (*model).to_string(),
+                DEEPSEEK_EFFORTS.iter().map(|effort| (*effort).to_string()).collect(),
+            )
+        })
+        .collect()
 }
 
 /// Append one deduplicated model id, within the route bound.

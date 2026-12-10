@@ -172,6 +172,7 @@ pub static EXTRA_SCENES: &[Scene] = &[
                 provider: "moonshotai".to_owned(),
                 label: "Moonshot AI".to_owned(),
                 models: vec!["kimi-k3".to_owned(), "kimi-k2".to_owned()],
+                model_efforts: std::collections::BTreeMap::new(),
             });
             app.profile = Some(profile);
             app.settings_tab = crate::app::SettingsTab::Models;

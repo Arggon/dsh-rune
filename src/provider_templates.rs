@@ -311,6 +311,7 @@ mod tests {
             provider: provider.to_string(),
             label: provider.to_string(),
             models: vec!["m".to_string()],
+            model_efforts: std::collections::BTreeMap::new(),
         }
     }
 
@@ -413,6 +414,7 @@ mod tests {
                 provider: parsed.provider.clone(),
                 label: parsed.display_name.clone(),
                 models: parsed.models.clone(),
+                model_efforts: std::collections::BTreeMap::new(),
             },
         ];
         let favorites = BTreeSet::from([crate::model_picker::model_key("moonshotai", "kimi-k2")]);

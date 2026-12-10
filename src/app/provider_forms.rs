@@ -544,10 +544,10 @@ mod tests {
                 provider: "moonshotai".into(),
                 label: "Moonshot AI".into(),
                 models: vec!["kimi-k3".into()],
+                model_efforts: std::collections::BTreeMap::new(),
             }],
             default_provider: None,
             default_model: None,
-            efforts: vec![],
         });
         app.submit_provider_form(&mut rune::Tx::default());
         assert!(app.integrations_error.is_some());
