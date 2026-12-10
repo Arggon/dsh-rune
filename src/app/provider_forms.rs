@@ -8,7 +8,17 @@ use std::sync::mpsc;
 use rune::{TextEdit, Tx};
 
 use super::App;
-use super::types::{EditableProvider, Overlay, ProfileEvent, ProviderJob, ProviderPending};
+use super::types::{
+    EditableProvider, ModelDetectionState, Overlay, ProfileEvent, ProviderJob, ProviderPending,
+};
+
+/// Template id of the loopback Zen proxy route; its form auto-detects
+/// models and offers to enable the proxy plugin on submit.
+pub(crate) const ZEN_PROXY_TEMPLATE: &str = "opencode-zen-proxy";
+/// Loader id of the llm-zen-proxy plugin in the SDK patch composition.
+pub(super) const ZEN_PROXY_PLUGIN_ID: &str = "llm-zen-proxy";
+/// Package name of the llm-zen-proxy plugin.
+pub(super) const ZEN_PROXY_PACKAGE: &str = "@deepseek-ai/dsh-llm-zen-proxy";
 
 impl App {
     /// Open the integrations dialog from the model picker.
@@ -42,12 +52,194 @@ impl App {
         self.provider_form_api = template.api.map(str::to_string);
         self.integrations_template = Some(template.id.to_string());
         self.integrations_error = None;
+        self.reset_model_detection();
+        self.provider_form_enable_zen_proxy = true;
     }
 
     /// Leave the add form for the template catalog, staying in the dialog.
     pub fn close_integrations_template(&mut self) {
         self.integrations_template = None;
         self.integrations_error = None;
+        self.reset_model_detection();
+    }
+
+    /// Reset the detection checklist for the next form open.
+    pub(super) fn reset_model_detection(&mut self) {
+        self.provider_form_detection = ModelDetectionState::Idle;
+        self.provider_form_detection_selection.clear();
+        self.provider_form_detect_filter = TextEdit::new("");
+        self.provider_form_detection_rx = None;
+        self.provider_form_detection_auto_zen = false;
+    }
+
+    /// Auto-run detection for the Zen proxy template against its
+    /// prefilled loopback endpoint; other templates stay manual.
+    pub fn auto_detect_zen_proxy(&mut self) {
+        if self.integrations_template.as_deref() == Some(ZEN_PROXY_TEMPLATE) {
+            self.start_model_detection(true);
+        }
+    }
+
+    /// Start one detection against the current form values, unless one
+    /// is already in flight. Returns whether a request started. The
+    /// credential snapshot is the typed key when present, else the
+    /// process environment value named by the credential reference;
+    /// it travels only into the request, never into app state.
+    pub fn start_model_detection(&mut self, zen_auto: bool) -> bool {
+        if matches!(self.provider_form_detection, ModelDetectionState::Detecting) {
+            return false;
+        }
+        let request = crate::model_detection::ModelDetectionRequest {
+            api: self.detection_api(),
+            base_url: self.provider_form_base_url.text.trim().to_string(),
+            api_key: self.detection_key(),
+        };
+        let wake = self.wake.clone();
+        let wake_fn: Box<dyn Fn() + Send> = match wake {
+            Some(wake) => Box::new(move || wake()),
+            None => Box::new(|| {}),
+        };
+        self.provider_form_detection_rx = Some(crate::model_detection::spawn_model_detection(
+            request, wake_fn,
+        ));
+        self.provider_form_detection_auto_zen = zen_auto;
+        self.provider_form_detection = ModelDetectionState::Detecting;
+        true
+    }
+
+    /// Drain one finished detection into typed form state. Returns
+    /// true when the view changed.
+    pub(super) fn drain_model_detection(&mut self) -> bool {
+        let Some(rx) = &self.provider_form_detection_rx else {
+            return false;
+        };
+        match rx.try_recv() {
+            Ok(Ok(ids)) => {
+                self.provider_form_detection_selection = ids.iter().cloned().collect();
+                self.provider_form_detection = ModelDetectionState::Done(ids);
+                self.provider_form_detection_rx = None;
+                true
+            }
+            Ok(Err(error)) => {
+                self.provider_form_detection = ModelDetectionState::Failed(error);
+                self.provider_form_detection_rx = None;
+                true
+            }
+            Err(mpsc::TryRecvError::Disconnected)
+                if matches!(self.provider_form_detection, ModelDetectionState::Detecting) =>
+            {
+                self.provider_form_detection =
+                    ModelDetectionState::Failed(crate::model_detection::ModelDetectionError::Network);
+                self.provider_form_detection_rx = None;
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Detection protocol for the open form: the template or chosen
+    /// protocol when declared, else the catalog shape the named
+    /// providers speak (Anthropic and Google ids, OpenAI style rest).
+    fn detection_api(&self) -> String {
+        if let Some(api) = self.provider_form_api.clone() {
+            return api;
+        }
+        match self.integrations_template.as_deref() {
+            Some("anthropic") => "anthropic-messages".to_string(),
+            Some("google") => "google-generative-ai".to_string(),
+            Some("custom") => "custom".to_string(),
+            _ => "openai-completions".to_string(),
+        }
+    }
+
+    /// Credential for one detection request: the typed key, else the
+    /// environment value named by the form reference. Never stored.
+    fn detection_key(&self) -> Option<String> {
+        let typed = self.provider_form_api_key.text.trim();
+        if !typed.is_empty() {
+            return Some(typed.to_string());
+        }
+        let reference = self.provider_form_api_key_env.text.trim();
+        if reference.is_empty() {
+            return None;
+        }
+        std::env::var(reference)
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+    }
+
+    /// Toggle one detected id in the checklist selection.
+    pub fn toggle_detected_model(&mut self, id: &str) {
+        if !self.provider_form_detection_selection.remove(id) {
+            self.provider_form_detection_selection.insert(id.to_string());
+        }
+    }
+
+    /// Detected ids passing the checklist filter, in listing order.
+    pub fn visible_detected_models(&self) -> Vec<String> {
+        let ModelDetectionState::Done(ids) = &self.provider_form_detection else {
+            return Vec::new();
+        };
+        let filter = self.provider_form_detect_filter.text.trim().to_lowercase();
+        ids.iter()
+            .filter(|id| filter.is_empty() || id.to_lowercase().contains(&filter))
+            .cloned()
+            .collect()
+    }
+
+    /// Check every detected id passing the current filter.
+    pub fn select_all_detected(&mut self) {
+        self.provider_form_detection_selection.extend(self.visible_detected_models());
+    }
+
+    /// Uncheck every detected id passing the current filter.
+    pub fn select_none_detected(&mut self) {
+        for id in self.visible_detected_models() {
+            self.provider_form_detection_selection.remove(&id);
+        }
+    }
+
+    /// Models a submit writes: the kept detected ids in listing order
+    /// when detection succeeded with a non-empty selection, else the
+    /// manual field ids.
+    pub(super) fn effective_form_models(&self) -> Vec<String> {
+        if let ModelDetectionState::Done(ids) = &self.provider_form_detection {
+            let selected: Vec<String> = ids
+                .iter()
+                .filter(|id| self.provider_form_detection_selection.contains(*id))
+                .cloned()
+                .collect();
+            if !selected.is_empty() {
+                return selected;
+            }
+        }
+        parse_model_ids(&self.provider_form_models.text)
+    }
+
+    /// Localized inline text for a detection failure. The Zen auto-run
+    /// reads as the proxy not being enabled or running; manual runs
+    /// map each typed error to its own message.
+    pub fn detection_error_text(&self, error: &crate::model_detection::ModelDetectionError) -> String {
+        use crate::model_detection::ModelDetectionError as E;
+        if self.provider_form_detection_auto_zen
+            && self.integrations_template.as_deref() == Some(ZEN_PROXY_TEMPLATE)
+        {
+            return crate::t!("dialogs.integrations.detect_zen_not_running").to_string();
+        }
+        match error {
+            E::InsecureBaseUrl => crate::t!("dialogs.integrations.detect_failed_insecure").to_string(),
+            E::InvalidBaseUrl => crate::t!("dialogs.integrations.detect_failed_invalid_url").to_string(),
+            E::UnsupportedProtocol(_) => {
+                crate::t!("dialogs.integrations.detect_failed_unsupported").to_string()
+            }
+            E::Timeout => crate::t!("dialogs.integrations.detect_failed_timeout").to_string(),
+            E::Network => crate::t!("dialogs.integrations.detect_failed_network").to_string(),
+            E::HttpStatus(status) => {
+                crate::t!("dialogs.integrations.detect_failed_http_status", status = status).to_string()
+            }
+            E::TooLarge => crate::t!("dialogs.integrations.detect_failed_too_large").to_string(),
+            E::Parse => crate::t!("dialogs.integrations.detect_failed_parse").to_string(),
+        }
     }
 
     /// The spec described by the provider form fields.
@@ -88,7 +280,7 @@ impl App {
             Some(self.provider_form_base_url.text.as_str()),
             self.provider_form_api.as_deref(),
             &self.provider_form_api_key_env.text,
-            &parse_model_ids(&self.provider_form_models.text),
+            &self.effective_form_models(),
         );
         if template.custom && spec.api_key_env.is_empty() {
             spec.api_key_env = crate::provider_templates::derive_key_ref(&spec.provider);
@@ -367,6 +559,87 @@ mod tests {
         assert!(app.provider_error.is_some(), "refusal is reported in place");
         assert!(!app.provider_confirm_remove, "refusal never arms removal");
         assert_eq!(app.provider_pending, None, "no profile job started");
+    }
+
+
+    #[test]
+    fn detected_selection_submits_kept_ids_in_listing_order() {
+        let mut app = app_with_template("opencode-zen-proxy");
+        app.provider_form_detection =
+            ModelDetectionState::Done(vec!["muse-ember-1.1-free".into(), "big-pickle".into(), "gpt-x".into()]);
+        app.provider_form_detection_selection = ["muse-ember-1.1-free".into(), "gpt-x".into()].into_iter().collect();
+        app.toggle_detected_model("big-pickle");
+        let models = app.effective_form_models();
+        assert_eq!(models, ["muse-ember-1.1-free", "big-pickle", "gpt-x"]);
+        let template = crate::provider_templates::template_by_id("opencode-zen-proxy").expect("template");
+        let spec = crate::provider_templates::template_spec(
+            template,
+            &app.provider_form_provider.text,
+            &app.provider_form_display_name.text,
+            Some(app.provider_form_base_url.text.as_str()),
+            app.provider_form_api.as_deref(),
+            &app.provider_form_api_key_env.text,
+            &models,
+        );
+        let text = crate::profile_config::append_provider("[]\n", &spec).expect("append provider");
+        let parsed = crate::profile_config::parse_provider_block(&text, "opencode-zen-proxy").expect("parse back");
+        assert_eq!(parsed.models, models);
+    }
+
+    #[test]
+    fn select_none_falls_back_to_manual_model_ids() {
+        let mut app = app_with_template("moonshotai");
+        app.provider_form_models = TextEdit::new("manual-1, manual-2");
+        app.provider_form_detection = ModelDetectionState::Done(vec!["a".into(), "b".into()]);
+        app.provider_form_detection_selection = ["a".into(), "b".into()].into_iter().collect();
+        app.select_none_detected();
+        assert!(app.provider_form_detection_selection.is_empty());
+        assert_eq!(app.effective_form_models(), ["manual-1", "manual-2"]);
+    }
+
+    #[test]
+    fn detecting_state_blocks_a_second_detection_start() {
+        let mut app = app_with_template("moonshotai");
+        app.provider_form_detection = ModelDetectionState::Detecting;
+        assert!(!app.start_model_detection(false), "no second request while detecting");
+        assert!(matches!(app.provider_form_detection, ModelDetectionState::Detecting));
+    }
+
+    #[test]
+    fn failed_detection_keeps_manual_models_and_typed_error() {
+        let mut app = app_with_template("moonshotai");
+        app.provider_form_models = TextEdit::new("kimi-k3");
+        app.provider_form_base_url = TextEdit::new("");
+        assert!(app.start_model_detection(false));
+        let mut drained = false;
+        for _ in 0..200 {
+            if app.drain_model_detection() {
+                drained = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(drained, "worker settled");
+        assert_eq!(
+            app.provider_form_detection,
+            ModelDetectionState::Failed(crate::model_detection::ModelDetectionError::InvalidBaseUrl)
+        );
+        assert_eq!(app.effective_form_models(), ["kimi-k3"], "manual field still submits");
+        let ModelDetectionState::Failed(error) = &app.provider_form_detection else {
+            panic!("failed state retained")
+        };
+        assert!(!app.detection_error_text(error).is_empty());
+    }
+
+    #[test]
+    fn zen_auto_failure_reads_as_proxy_not_running() {
+        let mut app = app_with_template("opencode-zen-proxy");
+        app.provider_form_detection_auto_zen = true;
+        let text = app.detection_error_text(&crate::model_detection::ModelDetectionError::Network);
+        assert!(text.contains("Zen proxy"), "auto-run failure names the proxy: {text}");
+        app.provider_form_detection_auto_zen = false;
+        let manual = app.detection_error_text(&crate::model_detection::ModelDetectionError::Network);
+        assert_ne!(manual, text, "manual failure keeps the generic typed message");
     }
 
     #[test]

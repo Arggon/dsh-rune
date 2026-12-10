@@ -21,6 +21,7 @@ impl App {
         }
         self.overlay_open_prev = overlay_open;
         let mut changed = self.sync_draft();
+        changed |= self.drain_model_detection();
         if let Some((_, until)) = &self.toast
             && time >= *until {
                 self.toast = None;

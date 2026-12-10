@@ -26,6 +26,8 @@ mod prompt;
 mod provider_forms;
 
 pub(crate) use provider_forms::is_shipped_provider;
+pub(crate) use provider_forms::ZEN_PROXY_TEMPLATE;
+pub(crate) use types::ModelDetectionState;
 mod update_binary;
 mod voice;
 mod state;
