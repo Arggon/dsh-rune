@@ -44,12 +44,12 @@ pub fn view(app: &App, t: &Theme, turn: &Turn) -> Option<El> {
         .radius(RADIUS_MD)
         .border(1.0, t.hairline_weak)
         .fill(t.panel)
-        .child(text(format!("Deliverables · {total} {}", if total == 1 { "file" } else { "files" })).font(FONT_CAPTION).color(t.text_faint));
+        .child(text(if total == 1 { crate::t!("deliverables.title_one", total = total) } else { crate::t!("deliverables.title_many", total = total) }).font(FONT_CAPTION).color(t.text_faint));
     for entry in entries.iter().take(shown) {
         card = card.child(file_row(t, entry));
     }
     if total > SHOWN {
-        let label = if expanded { "Show fewer".to_string() } else { format!("Show {} more", total - SHOWN) };
+        let label = if expanded { crate::t!("deliverables.show_fewer").to_string() } else { crate::t!("deliverables.show_more", count = total - SHOWN) };
         card = card.child(
             el()
                 .key(format!("deliverables-toggle-{}", turn.index))
@@ -83,13 +83,13 @@ fn file_row(t: &Theme, entry: &Entry) -> El {
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label(format!("Open {path} in Review"))
+        .label(crate::t!("deliverables.open_label", path = path))
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App| app.open_review_file(&path))
         .child(text(basename(&entry.path)).font(FONT_SMALL).color(t.text_secondary).single_line().truncate())
         .child(text(entry.path.clone()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().grow(1.0))
-        .child(text(if entry.presented { "Presented" } else { "" }).font(FONT_CAPTION).color(t.accent_text).single_line());
+        .child(text(if entry.presented { crate::t!("deliverables.presented") } else { "" }).font(FONT_CAPTION).color(t.accent_text).single_line());
     if entry.added + entry.removed > 0 {
         row_el = row_el
             .child(text(format!("+{}", entry.added)).font(FONT_CAPTION).color(t.success).single_line())

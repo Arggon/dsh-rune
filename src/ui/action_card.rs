@@ -13,27 +13,29 @@ use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
 
 /// Placement slots a personalized page card offers (wire value, label).
-const PAGE_SLOTS: &[(&str, &str)] = &[
-    ("sidebar-right", "Sidebar right"),
-    ("page", "Page"),
-    ("sidebar-left", "Sidebar left"),
-    ("custom", "Custom"),
-];
+fn page_slots() -> [(&'static str, &'static str); 4] {
+    [
+        ("sidebar-right", crate::t!("action_card.slot_sidebar_right")),
+        ("page", crate::t!("action_card.slot_page")),
+        ("sidebar-left", crate::t!("action_card.slot_sidebar_left")),
+        ("custom", crate::t!("action_card.slot_custom")),
+    ]
+}
 
 /// Human copy for one recorded card phase, with its failure code when present.
 pub(crate) fn phase_copy(phase: &str, error: Option<&str>) -> String {
     match phase {
-        "enabled" => "Enabled".to_string(),
-        "already-enabled" => "Already enabled".to_string(),
-        "failed" => error.map_or_else(|| "Failed".to_string(), |code| format!("Failed · {code}")),
-        "unconfirmed" => "Unconfirmed - retry".to_string(),
-        "dismissed" => "Dismissed".to_string(),
-        "creating" => "Creating…".to_string(),
-        "installing" => "Installing…".to_string(),
-        "cancelled" => "Cancelled".to_string(),
-        "installed" | "kept" => "Installed".to_string(),
-        "removed" => "Removed".to_string(),
-        "interrupted" => "Interrupted".to_string(),
+        "enabled" => crate::t!("extensions.state.enabled").to_string(),
+        "already-enabled" => crate::t!("action_card.phase_already_enabled").to_string(),
+        "failed" => error.map_or_else(|| crate::t!("action_card.phase_failed").to_string(), |code| crate::t!("action_card.phase_failed_code", code = code)),
+        "unconfirmed" => crate::t!("action_card.phase_unconfirmed").to_string(),
+        "dismissed" => crate::t!("action_card.phase_dismissed").to_string(),
+        "creating" => crate::t!("action_card.phase_creating").to_string(),
+        "installing" => crate::t!("action_card.phase_installing").to_string(),
+        "cancelled" => crate::t!("action_card.phase_cancelled").to_string(),
+        "installed" | "kept" => crate::t!("extensions.connectors.installed").to_string(),
+        "removed" => crate::t!("action_card.phase_removed").to_string(),
+        "interrupted" => crate::t!("action_card.phase_interrupted").to_string(),
         other => other.to_string(),
     }
 }
@@ -52,7 +54,7 @@ pub(crate) fn page_payload(chosen: &str, fallback_slot: &str, custom_text: &str)
 }
 
 fn slot_label(slot: &str) -> &'static str {
-    PAGE_SLOTS.iter().find(|(wire, _)| *wire == slot).map_or("Page", |(_, label)| label)
+    page_slots().iter().find(|(wire, _)| *wire == slot).map_or(crate::t!("action_card.slot_page"), |(_, label)| label)
 }
 
 fn detail_string(card: &ActionCard, key: &str) -> Option<String> {
@@ -89,7 +91,7 @@ fn phase_row(t: &Theme, decision: &CardDecision, settled: bool) -> El {
         .font(FONT_CAPTION)
         .color(if settled { t.success } else { t.danger }));
     if !decision.pending_builds.is_empty() {
-        out = out.child(text(format!("Install scripts awaiting approval: {}", decision.pending_builds.join(", ")))
+        out = out.child(text(crate::t!("action_card.pending_scripts", scripts = decision.pending_builds.join(", ")))
             .font(FONT_CAPTION).color(t.warning));
     }
     out
@@ -108,7 +110,7 @@ fn plugin_card(app: &App, t: &Theme, card: &ActionCard, card_id: &str, decision:
         body = body.child(phase_row(t, decision, settled));
     }
     if let Some(RecommendationDetails::Refused { reason }) = described {
-        body = body.child(text(format!("Catalog details unavailable ({reason})")).font(FONT_CAPTION).color(t.text_faint));
+        body = body.child(text(crate::t!("action_card.catalog_unavailable", reason = reason)).font(FONT_CAPTION).color(t.text_faint));
     }
     if settled {
         return body;
@@ -124,7 +126,7 @@ fn plugin_card(app: &App, t: &Theme, card: &ActionCard, card_id: &str, decision:
     let pending = decision.is_some_and(|d| !d.pending_builds.is_empty());
     if card.action == "enable_official_plugin" && failed && pending {
         let id = card_id.to_string();
-        actions = actions.child(button(t, "Approve install", false, false).on_press(
+        actions = actions.child(button(t, crate::t!("action_card.approve_install"), false, false).on_press(
             move |app: &mut App, tx: &mut rune::Tx| app.act_action_card(&id, "approve", tx),
         ));
     }
@@ -133,7 +135,7 @@ fn plugin_card(app: &App, t: &Theme, card: &ActionCard, card_id: &str, decision:
             let installed = app.sdk_bundles.as_ref().is_some_and(|bundles| {
                 bundles.iter().any(|bundle| bundle.name == name && bundle.installed)
             });
-            actions = actions.child(button(t, "Connect", false, false).on_press(
+            actions = actions.child(button(t, crate::t!("action_card.connect"), false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
                     if installed {
                         app.toggle_bundle(&name, true);
@@ -144,18 +146,18 @@ fn plugin_card(app: &App, t: &Theme, card: &ActionCard, card_id: &str, decision:
             ));
         } else {
             let id = card_id.to_string();
-            actions = actions.child(button(t, "Enable plugin", false, false).on_press(
+            actions = actions.child(button(t, crate::t!("extensions.installed.enable_label"), false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| app.act_action_card(&id, "enable", tx),
             ));
         }
         if matches!(described, Some(RecommendationDetails::Available { connector: true, .. })) {
-            actions = actions.child(button(t, "View in Extensions", false, false).on_press(
+            actions = actions.child(button(t, crate::t!("action_card.view_in_extensions"), false, false).on_press(
                 move |app: &mut App| app.open_extensions(ExtensionsTab::Connectors),
             ));
         }
     }
     let id = card_id.to_string();
-    actions = actions.child(button(t, "Dismiss", false, false).on_press(
+    actions = actions.child(button(t, crate::t!("action_card.dismiss"), false, false).on_press(
         move |app: &mut App, tx: &mut rune::Tx| app.act_action_card(&id, "dismiss", tx),
     ));
     body.child(actions)
@@ -176,27 +178,27 @@ fn page_card(app: &App, t: &Theme, card: &ActionCard, card_id: &str, decision: O
         let placement = decision
             .and_then(|d| d.custom_location.clone())
             .unwrap_or_else(|| slot_label(decision.and_then(|d| d.slot.as_deref()).unwrap_or(&detail_slot)).to_string());
-        body = body.child(text(format!("Location · {placement}")).font(FONT_CAPTION).color(t.text_faint));
+        body = body.child(text(crate::t!("action_card.location_value", placement = placement)).font(FONT_CAPTION).color(t.text_faint));
         if let Some(bundle) = decision.and_then(|d| d.bundle_name.as_deref()) {
-            body = body.child(text(format!("Bundle {bundle}")).font(FONT_CAPTION).color(t.text_faint));
+            body = body.child(text(crate::t!("action_card.bundle_value", bundle = bundle)).font(FONT_CAPTION).color(t.text_faint));
         }
         let phase = decision.map_or("", |d| d.phase.as_str());
         let mut actions = row().w_full().justify_end().gap(6.0);
         if phase == "creating" {
             let id = card_id.to_string();
-            actions = actions.child(button(t, "Cancel creation", false, false).on_press(
+            actions = actions.child(button(t, crate::t!("action_card.cancel_creation"), false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| app.act_action_card_payload(&id, "cancel", None, tx),
             ));
         }
         if matches!(phase, "installed" | "kept") {
             let id = card_id.to_string();
-            actions = actions.child(button(t, "Undo", false, false).on_press(
+            actions = actions.child(button(t, crate::t!("action_card.undo"), false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| app.act_action_card_payload(&id, "undo", None, tx),
             ));
         }
         if phase == "removed" {
             let id = card_id.to_string();
-            actions = actions.child(button(t, "Restore", true, false).on_press(
+            actions = actions.child(button(t, crate::t!("action_card.restore"), true, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| app.act_action_card_payload(&id, "restore", None, tx),
             ));
         }
@@ -209,9 +211,9 @@ fn page_card(app: &App, t: &Theme, card: &ActionCard, card_id: &str, decision: O
         .get(card_id)
         .cloned()
         .unwrap_or_else(|| fallback.clone());
-    body = body.child(text("Location").font(FONT_CAPTION).color(t.text_faint));
+    body = body.child(text(crate::t!("action_card.location")).font(FONT_CAPTION).color(t.text_faint));
     let mut slots = row().w_full().gap(6.0).wrap();
-    for (wire, label) in PAGE_SLOTS {
+    for (wire, label) in page_slots() {
         let wire_s = (*wire).to_string();
         let id_s = card_id.to_string();
         let active = chosen == *wire;
@@ -225,12 +227,12 @@ fn page_card(app: &App, t: &Theme, card: &ActionCard, card_id: &str, decision: O
     if chosen == "custom" {
         body = body.child(
             col().w_full().gap(4.0)
-                .child(text("Custom placement").font(FONT_CAPTION).color(t.text_faint))
+                .child(text(crate::t!("action_card.custom_placement")).font(FONT_CAPTION).color(t.text_faint))
                 .child(
                     rune::text_input(&app.page_custom_location, FONT_SMALL)
                         .key("page-custom-location")
-                        .label("Custom placement")
-                        .placeholder("Describe where the page should live…", t.text_faint)
+                        .label(crate::t!("action_card.custom_placement"))
+                        .placeholder(crate::t!("action_card.custom_placeholder"), t.text_faint)
                         .color(t.text)
                         .caret(t.accent, t.selected)
                         .padding(0.0)
@@ -242,11 +244,11 @@ fn page_card(app: &App, t: &Theme, card: &ActionCard, card_id: &str, decision: O
     let custom_text = app.page_custom_location.text.clone();
     let payload = page_payload(&chosen, &fallback, &custom_text);
     let create_disabled = chosen == "custom" && custom_text.trim().is_empty();
-    let create_label = if decision.is_none() { "Create page" } else { "Retry creation" };
+    let create_label = if decision.is_none() { crate::t!("action_card.create_page") } else { crate::t!("action_card.retry_creation") };
     let mut actions = row().w_full().justify_end().gap(6.0);
     let dismiss_payload = payload.clone();
     let id = card_id.to_string();
-    actions = actions.child(button(t, "Dismiss", false, false).on_press(
+    actions = actions.child(button(t, crate::t!("action_card.dismiss"), false, false).on_press(
         move |app: &mut App, tx: &mut rune::Tx| app.act_action_card_payload(&id, "dismiss", Some(dismiss_payload.clone()), tx),
     ));
     let id = card_id.to_string();
@@ -262,6 +264,8 @@ mod tests {
 
     #[test]
     fn phase_copy_covers_card_phases() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
         assert_eq!(phase_copy("enabled", None), "Enabled");
         assert_eq!(phase_copy("already-enabled", None), "Already enabled");
         assert_eq!(phase_copy("failed", Some("install-failed")), "Failed · install-failed");
@@ -271,6 +275,7 @@ mod tests {
         assert_eq!(phase_copy("installed", None), "Installed");
         assert_eq!(phase_copy("removed", None), "Removed");
         assert_eq!(phase_copy("mystery", None), "mystery");
+        crate::i18n::set_locale("");
     }
 
     #[test]

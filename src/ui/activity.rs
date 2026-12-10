@@ -29,8 +29,8 @@ fn overview(app: &App, t: &Theme) -> El {
         return crate::ui::panel::empty(
             t,
             &icons::TERMINAL,
-            "No activity recorded",
-            "A turn's steps, durations, token usage, tool calls, wall time, cache hits, and output speed appear here once the runtime starts working.",
+            crate::t!("activity.no_activity_title"),
+            crate::t!("activity.no_activity_body"),
             Vec::new(),
         );
     }
@@ -131,7 +131,7 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
     let back = crate::ui::panel::action(
         t,
         &icons::ARROW_LEFT,
-        "Back to activity",
+        crate::t!("activity.back"),
         |app: &mut App| app.set_activity_drill_down(ActivityDrillDown::Overview),
     );
     let mut body = col()
@@ -144,7 +144,7 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
     match find_step(&app.session.trajectory, turn, step_no) {
         None => {
             body = body.child(
-                text("Step not found")
+                text(crate::t!("activity.step_not_found"))
                     .font(FONT_SMALL)
                     .color(t.text_tertiary),
             )
@@ -157,7 +157,7 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
                         .gap(8.0)
                         .center_y()
                         .child(
-                            text(format!("Turn {} · Step {}", turn, step_no))
+                            text(crate::t!("activity.turn_step_title", turn = turn, step = step_no))
                                 .font(FONT_UI_MED)
                                 .color(t.text)
                                 .grow(1.0),
@@ -165,10 +165,10 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
                         .child(status_badge(t, step.status)),
                 )
                 .child(step_meta(t, step, app.performance_usage() != "compact"))
-                .child(section_label(t, "Tool calls"));
+                .child(section_label(t, crate::t!("activity.tool_calls")));
             if step.tools.is_empty() {
                 body = body.child(
-                    text("No tool calls in this step")
+                    text(crate::t!("activity.no_tool_calls"))
                         .font(FONT_SMALL)
                         .color(t.text_faint),
                 );
@@ -176,7 +176,7 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
             for tool in &step.tools {
                 body = body.child(tool_row(t, tool));
             }
-            body = body.child(section_label(t, "Session log"));
+            body = body.child(section_label(t, crate::t!("activity.session_log")));
             body = body.child(log_filter_input(app, t));
             body = log_rows(app, t, step, body);
         }
@@ -195,17 +195,11 @@ fn step_meta(t: &Theme, step: &StepRecord, detailed: bool) -> El {
     let duration = step
         .finished_ms
         .map(|end| ms_label(end.saturating_sub(step.started_ms)))
-        .unwrap_or_else(|| "running".to_string());
+        .unwrap_or_else(|| crate::t!("activity.running").to_string());
     let label = if detailed {
-        format!(
-            "{} · {} in · {} out · {} cache read",
-            duration,
-            compact(step.usage.input),
-            compact(step.usage.output),
-            compact(step.usage.cache_read)
-        )
+        crate::t!("activity.step_meta_detailed", duration = duration, input = compact(step.usage.input), output = compact(step.usage.output), cache = compact(step.usage.cache_read))
     } else {
-        format!("{} · {} in · {} out", duration, compact(step.usage.input), compact(step.usage.output))
+        crate::t!("activity.step_meta_short", duration = duration, input = compact(step.usage.input), output = compact(step.usage.output))
     };
     text(label)
     .font(FONT_CAPTION)
@@ -222,6 +216,7 @@ fn log_filter_input(app: &App, t: &Theme) -> El {
     row().w_full().child(
         rune::text_input(&app.log_filter, FONT_CAPTION)
             .key("log-filter")
+            .label(crate::t!("activity.log_filter_label"))
             .w_full()
             .h(26.0)
             .radius(5.0)
@@ -264,7 +259,7 @@ fn outside_steps_section(app: &App, t: &Theme, mut body: El) -> El {
     if events_outside_steps(&app.session.trajectory, &app.session.log, "").is_empty() {
         return body;
     }
-    body = body.child(section_label(t, "Outside steps"));
+    body = body.child(section_label(t, crate::t!("activity.outside_steps")));
     body = body.child(log_filter_input(app, t));
     for (index, entry) in
         events_outside_steps(&app.session.trajectory, &app.session.log, &app.log_filter.text)
@@ -280,7 +275,7 @@ fn log_rows(app: &App, t: &Theme, step: &StepRecord, mut body: El) -> El {
     let covering = events_for_step(&app.session.log, step, "");
     if covering.is_empty() {
         return body.child(
-            text("No events cover this step")
+            text(crate::t!("activity.no_events"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
@@ -315,7 +310,7 @@ fn turn_card(t: &Theme, turn: &TurnRecord) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(
-                    text(format!("Turn {}", turn.turn))
+                    text(crate::t!("activity.turn_title", turn = turn.turn))
                         .font(FONT_UI_MED)
                         .color(t.text)
                         .grow(1.0),
@@ -323,14 +318,14 @@ fn turn_card(t: &Theme, turn: &TurnRecord) -> El {
                 .child(status_badge(t, turn.status))
                 .child(duration_label(t, &duration))
                 .child(
-                    text(format!("{} tokens", compact(tokens)))
+                    text(crate::t!("activity.tokens_count", count = compact(tokens)))
                         .font(FONT_CAPTION)
                         .color(t.text_faint),
                 ),
         );
     if turn.steps.is_empty() {
         column = column.child(
-            text("No steps completed")
+            text(crate::t!("activity.no_steps"))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         );
@@ -339,7 +334,7 @@ fn turn_card(t: &Theme, turn: &TurnRecord) -> El {
         let step_duration = step
             .finished_ms
             .map(|end| ms_label(end.saturating_sub(step.started_ms)))
-            .unwrap_or_else(|| "running".to_string());
+            .unwrap_or_else(|| crate::t!("activity.running").to_string());
         let (turn_no, step_no) = (turn.turn, step.step);
         let mut step_col = col()
             .key(format!("turn-{}-step-{}", turn.turn, step.step))
@@ -355,7 +350,7 @@ fn turn_card(t: &Theme, turn: &TurnRecord) -> El {
                     .hover(t.hover)
                     .cursor(Cursor::Pointer)
                     .role("button")
-                    .label(format!("View turn {turn_no} step {step_no} details"))
+                    .label(crate::t!("activity.view_step_label", turn = turn_no, step = step_no))
                     .focusable(true)
                     .press_on_return()
                     .on_press(move |app: &mut App| {
@@ -366,22 +361,18 @@ fn turn_card(t: &Theme, turn: &TurnRecord) -> El {
                     })
                     .child(status_dot(t, step.status))
                     .child(
-                        text(format!("Step {}", step.step))
+                        text(crate::t!("activity.step_title", step = step.step))
                             .font(FONT_UI)
                             .color(t.text_secondary),
                     )
                     .child(text(step_duration).font(FONT_CAPTION).color(t.text_faint))
                     .child(el().grow(1.0))
                     .child(
-                        text(format!(
-                            "{} in · {} out",
-                            compact(step.usage.input),
-                            compact(step.usage.output)
-                        ))
+                        text(crate::t!("activity.io_counts", input = compact(step.usage.input), output = compact(step.usage.output)))
                         .font(FONT_CAPTION)
                         .color(t.text_faint),
                     )
-                    .child(text("Details").font(FONT_CAPTION).color(t.text_faint)),
+                    .child(text(crate::t!("extensions.discover.details")).font(FONT_CAPTION).color(t.text_faint)),
             );
         for tool in &step.tools {
             step_col = step_col.child(tool_row(t, tool));
@@ -395,7 +386,7 @@ fn tool_row(t: &Theme, tool: &ToolRecord) -> El {
     let duration = tool
         .finished_ms
         .map(|end| ms_label(end.saturating_sub(tool.started_ms)))
-        .unwrap_or_else(|| "running".to_string());
+        .unwrap_or_else(|| crate::t!("activity.running").to_string());
     let (icon, color) = if tool.finished_ms.is_none() {
         (&icons::OUTLINE_ROTATE_CLOCKWISE, t.text_faint)
     } else if tool.ok {
@@ -484,10 +475,10 @@ fn json_string_field(raw: &str, key: &str) -> Option<String> {
 
 fn status_badge(t: &Theme, status: StepStatus) -> El {
     let (label, color) = match status {
-        StepStatus::Running => ("Running", t.accent),
-        StepStatus::Completed => ("Completed", t.success),
-        StepStatus::Failed => ("Failed", t.danger),
-        StepStatus::Interrupted => ("Interrupted", t.warning),
+        StepStatus::Running => (crate::t!("workflow.status_running"), t.accent),
+        StepStatus::Completed => (crate::t!("workflow.status_completed"), t.success),
+        StepStatus::Failed => (crate::t!("workflow.status_failed"), t.danger),
+        StepStatus::Interrupted => (crate::t!("workflow.status_interrupted"), t.warning),
     };
     row()
         .h(18.0)
@@ -548,17 +539,17 @@ fn summary(t: &Theme, stats: &Statistics) -> El {
     row()
         .w_full()
         .gap(8.0)
-        .child(metric(t, "Turns", &stats.turns.len().to_string()))
-        .child(metric(t, "Steps", &stats.steps.to_string()))
-        .child(metric(t, "Tools", &stats.tools.to_string()))
-        .child(metric(t, "Tokens", &compact(stats.input + stats.output)))
+        .child(metric(t, crate::t!("activity.metric_turns"), &stats.turns.len().to_string()))
+        .child(metric(t, crate::t!("activity.metric_steps"), &stats.steps.to_string()))
+        .child(metric(t, crate::t!("activity.metric_tools"), &stats.tools.to_string()))
+        .child(metric(t, crate::t!("activity.metric_tokens"), &compact(stats.input + stats.output)))
         .child(metric(
             t,
-            "Cache",
+            crate::t!("activity.metric_cache"),
             &cache_ratio(stats.input, stats.cache_read),
         ))
-        .child(metric(t, "Wall", &ms_label(stats.wall_ms)))
-        .child(metric(t, "Speed", &format!("{speed} tok/s")))
+        .child(metric(t, crate::t!("activity.metric_wall"), &ms_label(stats.wall_ms)))
+        .child(metric(t, crate::t!("activity.metric_speed"), &crate::t!("activity.tok_per_sec", speed = speed)))
 }
 
 fn metric(t: &Theme, label: &str, value: &str) -> El {
@@ -587,19 +578,19 @@ fn table(t: &Theme, stats: &Statistics, narrow: bool) -> El {
     let mut rows = col().w_full().gap(1.0);
     let mut header = row().w_full().px(8.0).pb(4.0);
     header = header
-        .child(cell(t, "Turn", 48.0))
-        .child(cell(t, "Steps", 48.0))
-        .child(cell(t, "Tools", 48.0))
-        .child(cell(t, "Input", 72.0))
-        .child(cell(t, "Output", 72.0));
+        .child(cell(t, crate::t!("activity.col_turn"), 48.0))
+        .child(cell(t, crate::t!("activity.col_steps"), 48.0))
+        .child(cell(t, crate::t!("activity.col_tools"), 48.0))
+        .child(cell(t, crate::t!("activity.col_input"), 72.0))
+        .child(cell(t, crate::t!("activity.col_output"), 72.0));
     if !narrow {
-        header = header.child(cell(t, "Cache read", 84.0));
+        header = header.child(cell(t, crate::t!("activity.col_cache_read"), 84.0));
     }
-    header = header.child(cell(t, "Wall", 72.0));
+    header = header.child(cell(t, crate::t!("activity.col_wall"), 72.0));
     if !narrow {
-        header = header.child(cell(t, "Tool time", 76.0));
+        header = header.child(cell(t, crate::t!("activity.col_tool_time"), 76.0));
     }
-    rows = rows.child(header.child(cell(t, "Speed", 84.0)));
+    rows = rows.child(header.child(cell(t, crate::t!("activity.col_speed"), 84.0)));
     for turn in &stats.turns {
         let speed = output_speed(turn.output, turn.wall_ms, turn.tool_ms);
         let mut row_el = row()
@@ -609,7 +600,7 @@ fn table(t: &Theme, stats: &Statistics, narrow: bool) -> El {
             .py(7.0)
             .radius(4.0)
             .hover(t.hover)
-            .child(value_cell(t, &format!("Turn {}", turn.turn), 48.0, true))
+            .child(value_cell(t, &crate::t!("activity.turn_title", turn = turn.turn), 48.0, true))
             .child(value_cell(t, &turn.steps.to_string(), 48.0, false))
             .child(value_cell(t, &turn.tools.to_string(), 48.0, false))
             .child(value_cell(t, &compact(turn.input), 72.0, false))
@@ -621,7 +612,7 @@ fn table(t: &Theme, stats: &Statistics, narrow: bool) -> El {
         if !narrow {
             row_el = row_el.child(value_cell(t, &ms_label(turn.tool_ms), 76.0, false));
         }
-        rows = rows.child(row_el.child(value_cell(t, &format!("{speed} tok/s"), 84.0, false)));
+        rows = rows.child(row_el.child(value_cell(t, &crate::t!("activity.tok_per_sec", speed = speed), 84.0, false)));
     }
     col()
         .w_full()

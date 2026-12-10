@@ -24,7 +24,7 @@ pub fn view(t: &Theme, run: &WorkflowRun) -> El {
                 .child(text(run.name.clone()).font(FONT_UI_MED).color(t.text).single_line())
                 .child(status_chip(t, run.status))
                 .child(rune::el().grow(1.0))
-                .child(text(format!("{} agents", run.members.len())).font(FONT_CAPTION).color(t.text_faint)),
+                .child(text(crate::t!("workflow.agents_count", count = run.members.len())).font(FONT_CAPTION).color(t.text_faint)),
         );
     let mut phases: Vec<(Option<String>, Vec<&crate::model::WorkflowMember>)> = Vec::new();
     for member in &run.members {
@@ -34,7 +34,7 @@ pub fn view(t: &Theme, run: &WorkflowRun) -> El {
         }
     }
     if phases.is_empty() {
-        card = card.child(text("No agents started").font(FONT_SMALL).color(t.text_faint));
+        card = card.child(text(crate::t!("workflow.no_agents")).font(FONT_SMALL).color(t.text_faint));
     }
     for (phase, members) in &phases {
         if let Some(phase) = phase {
@@ -49,11 +49,11 @@ pub fn view(t: &Theme, run: &WorkflowRun) -> El {
 
 fn status_chip(t: &Theme, status: WorkflowRunStatus) -> El {
     let (label, color) = match status {
-        WorkflowRunStatus::Running => ("Running", t.accent_text),
-        WorkflowRunStatus::Completed => ("Completed", t.success),
-        WorkflowRunStatus::Failed => ("Failed", t.danger),
-        WorkflowRunStatus::Cancelled => ("Cancelled", t.warning),
-        WorkflowRunStatus::Interrupted => ("Interrupted", t.warning),
+        WorkflowRunStatus::Running => (crate::t!("workflow.status_running"), t.accent_text),
+        WorkflowRunStatus::Completed => (crate::t!("workflow.status_completed"), t.success),
+        WorkflowRunStatus::Failed => (crate::t!("workflow.status_failed"), t.danger),
+        WorkflowRunStatus::Cancelled => (crate::t!("workflow.status_cancelled"), t.warning),
+        WorkflowRunStatus::Interrupted => (crate::t!("workflow.status_interrupted"), t.warning),
     };
     rune::el()
         .h(20.0)
@@ -86,7 +86,7 @@ fn member_row(t: &Theme, member: &crate::model::WorkflowMember) -> El {
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
-            .label(format!("Open child session {child_id}"))
+            .label(crate::t!("workflow.open_child_label", child_id = child_id))
             .focusable(true)
             .press_on_return()
             .on_press(move |app: &mut App| app.open_session_window(&child_id));

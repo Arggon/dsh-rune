@@ -620,6 +620,8 @@ mod tests {
 
     #[test]
     fn interrupted_turn_marks_open_workflow_interrupted() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
         let mut session = Session::new("s", "/work");
         apply_event(&mut session, &event("turn/start", json!({"turn": 1})));
         apply_event(&mut session, &event("tool-workflow/run-start", json!({"runId": "run-9", "name": "audit"})));
@@ -628,6 +630,7 @@ mod tests {
         let run = session.turns[0].items.iter().find_map(|item| match item { Item::WorkflowRun { run } => Some(run), _ => None }).expect("workflow run");
         assert_eq!(run.status.label(), "interrupted");
         assert_eq!(run.members[0].status.label(), "interrupted");
+        crate::i18n::set_locale("");
     }
 
     #[test]

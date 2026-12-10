@@ -31,13 +31,13 @@ impl ToolVariant {
     /// Short row label for the variant chip.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Search => "Search",
-            Self::Read => "Read",
-            Self::Bash => "Bash",
-            Self::Write => "Write",
-            Self::Edit => "Edit",
-            Self::Code => "Code",
-            Self::Others => "Tool",
+            Self::Search => crate::t!("tool_card.variant_search"),
+            Self::Read => crate::t!("tool_card.variant_read"),
+            Self::Bash => crate::t!("tool_card.variant_bash"),
+            Self::Write => crate::t!("tool_card.variant_write"),
+            Self::Edit => crate::t!("tool_card.variant_edit"),
+            Self::Code => crate::t!("tool_card.variant_code"),
+            Self::Others => crate::t!("tool_card.variant_others"),
         }
     }
 }
@@ -123,9 +123,9 @@ pub fn tool_card(
 ) -> El {
     let open = app.expanded.contains(&format!("tool-{call_id}"));
     let (status_color, status_label) = match status {
-        ToolStatus::Running => (t.accent, "Running"),
-        ToolStatus::Ok => (t.success, "Done"),
-        ToolStatus::Error => (t.danger, "Failed"),
+        ToolStatus::Running => (t.accent, crate::t!("tool_card.status_running")),
+        ToolStatus::Ok => (t.success, crate::t!("tool_card.status_done")),
+        ToolStatus::Error => (t.danger, crate::t!("tool_card.status_failed")),
     };
     let icon = tool_icon(name);
     let summary = tool_summary(arguments);
@@ -144,7 +144,7 @@ pub fn tool_card(
         .cursor(Cursor::Pointer)
         .hover(t.hover)
         .role("button")
-        .label(format!("{name} {status_label}"))
+        .label(crate::t!("tool_card.tool_label", name = name, status = status_label))
         .focusable(true).press_on_return()
         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             app.toggle(toggle_id.clone());
@@ -186,10 +186,10 @@ pub fn tool_card(
             .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak);
         let diffs = diff_lines(name, arguments);
         if !diffs.is_empty() {
-            body = body.child(section_label(t, "Diff"));
+            body = body.child(section_label(t, crate::t!("tool_card.diff")));
             body = body.child(diff_block(t, &diffs));
         }
-        body = body.child(section_label(t, "Arguments"));
+        body = body.child(section_label(t, crate::t!("tool_card.arguments")));
         body = body.child(code_block(t, &prettify(arguments)));
         let mut actions = row().w_full().gap(6.0);
         if let Some(result) = result {
@@ -200,11 +200,11 @@ pub fn tool_card(
         }
         body = body.child(actions);
         if let Some(result) = result {
-            body = body.child(section_label(t, "Result"));
+            body = body.child(section_label(t, crate::t!("tool_card.result")));
             body = body.child(code_block(t, &clip_body(result, 6_000)));
         }
         if let Some(error) = error {
-            body = body.child(section_label(t, "Error"));
+            body = body.child(section_label(t, crate::t!("tool_card.error")));
             body = body.child(
                 text(error.to_string())
                     .font(t.code_font)
@@ -238,7 +238,8 @@ fn diff_block(t: &Theme, lines: &[(DiffKind, String)]) -> El {
             DiffKind::Removed => ("-", t.danger),
             DiffKind::Context => (" ", t.text_secondary),
         };
-        block = block.child(text(format!("{prefix}{line}")).font(t.code_font).color(color).single_line());
+        let rendered = format!("{prefix}{line}");
+        block = block.child(text(rendered).font(t.code_font).color(color).single_line());
     }
     block
 }
@@ -256,14 +257,14 @@ fn copy_result_button(t: &Theme, result: &str) -> El {
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label("Copy result")
+        .label(crate::t!("tool_card.copy_result"))
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             tx.copy(owned.clone());
-            app.notify("Copied result", tx);
+            app.notify(crate::t!("tool_card.copied_result"), tx);
         })
-        .child(text("Copy result").font(FONT_CAPTION).color(t.text_secondary))
+        .child(text(crate::t!("tool_card.copy_result")).font(FONT_CAPTION).color(t.text_secondary))
 }
 
 fn open_path_button(t: &Theme, path: String) -> El {
@@ -278,14 +279,14 @@ fn open_path_button(t: &Theme, path: String) -> El {
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label(format!("Open {path}"))
+        .label(crate::t!("tool_card.open_file_label", path = path))
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App| {
             app.inspector_open = true;
             app.open_file(&path);
         })
-        .child(text("Open file").font(FONT_CAPTION).color(t.text_secondary))
+        .child(text(crate::t!("tool_card.open_file")).font(FONT_CAPTION).color(t.text_secondary))
 }
 
 fn section_label(t: &Theme, label: &str) -> El {

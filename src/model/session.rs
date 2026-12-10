@@ -111,11 +111,11 @@ impl WorkflowRunStatus {
     /// Short label for cards and exports.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Running => "running",
-            Self::Completed => "completed",
-            Self::Failed => "failed",
-            Self::Cancelled => "cancelled",
-            Self::Interrupted => "interrupted",
+            Self::Running => crate::t!("workflow.member_status_running"),
+            Self::Completed => crate::t!("workflow.member_status_completed"),
+            Self::Failed => crate::t!("workflow.member_status_failed"),
+            Self::Cancelled => crate::t!("workflow.member_status_cancelled"),
+            Self::Interrupted => crate::t!("workflow.member_status_interrupted"),
         }
     }
 }

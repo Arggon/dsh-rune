@@ -1,41 +1,5 @@
 {
   "files": {
-    "src/ui/action_card.rs": {
-      "literals": [
-        "Approve install",
-        "Bundle {bundle}",
-        "Cancel creation",
-        "Catalog details unavailable ({reason})",
-        "Connect",
-        "Custom placement",
-        "Describe where the page should live…",
-        "Dismiss",
-        "Enable plugin",
-        "Install scripts awaiting approval: {}",
-        "Location",
-        "Location · {placement}",
-        "Restore",
-        "Undo",
-        "View in Extensions"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/activity.rs": {
-      "literals": [
-        "Details",
-        "No events cover this step",
-        "No steps completed",
-        "No tool calls in this step",
-        "Step not found",
-        "Step {}",
-        "Turn {}",
-        "Turn {} · Step {}",
-        "View turn {turn_no} step {step_no} details",
-        "{} in · {} out",
-        "{} tokens"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
     "src/ui/automation.rs": {
       "literals": [
         "Delete",
@@ -56,13 +20,6 @@
         "Open Host Web UI",
         "Open a page to start browsing.",
         "https://…"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/deliverables.rs": {
-      "literals": [
-        "Deliverables · {total} {}",
-        "Open {path} in Review"
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
@@ -122,55 +79,6 @@
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
-    "src/ui/timeline.rs": {
-      "literals": [
-        "@{path}",
-        "Compaction",
-        "Compaction {status}",
-        "Copy",
-        "Copy code",
-        "Copy reply",
-        "Edit",
-        "Edit prompt",
-        "Edit queued prompt",
-        "Edit this prompt",
-        "Open {path}",
-        "Plan",
-        "Preview",
-        "Queued",
-        "Regenerate",
-        "Regenerate this turn",
-        "Remove",
-        "Remove queued prompt",
-        "Reply stopped",
-        "Retry",
-        "Retry failed generation",
-        "Steer",
-        "Steer the running turn",
-        "Submitted plan: {title}",
-        "Working",
-        "{shadowed_messages} messages · {shadowed_tokens} tokens"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/tool_card.rs": {
-      "literals": [
-        "Copy result",
-        "Open file",
-        "Open {path}",
-        "{name} {status_label}",
-        "{prefix}{line}"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/workflow_card.rs": {
-      "literals": [
-        "No agents started",
-        "Open child session {child_id}",
-        "{} agents"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
     "src/ui/workspaces.rs": {
       "literals": [
         "New session",
@@ -180,5 +88,5 @@
     }
   },
   "global_literals": [],
-  "max_files": 12
+  "max_files": 6
 }
