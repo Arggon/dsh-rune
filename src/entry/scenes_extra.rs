@@ -20,6 +20,7 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.review_tab = crate::app::ReviewTab::PullRequests;
             app.pull_requests = Some(fixtures::pull_requests());
             app.forge_readiness = Some(crate::review::ForgeReadiness::Unauthenticated {
+                kind: crate::review::ForgeKind::GitHub,
                 host: "github.com".into(),
             });
             app.phase = RuntimePhase::Idle;
@@ -214,6 +215,17 @@ pub static EXTRA_SCENES: &[Scene] = &[
                 });
             }
             app.expanded.insert("tool-call-diff".to_string());
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("review-prs-gitlab", |app| {
+            app.session = fixtures::chat();
+            app.view = View::Review;
+            app.review_tab = crate::app::ReviewTab::PullRequests;
+            app.forge_readiness = Some(crate::review::ForgeReadiness::Unauthenticated {
+                kind: crate::review::ForgeKind::GitLab,
+                host: "gitlab.example.com".into(),
+            });
+            app.prs_error = Some(crate::t!("review.gitlab_mr_unavailable").to_string());
             app.phase = RuntimePhase::Idle;
         }),
 ];

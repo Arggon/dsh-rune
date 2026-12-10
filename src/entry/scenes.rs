@@ -378,6 +378,7 @@ pub fn scenes() -> &'static [Scene] {
             app.review_tab = crate::app::ReviewTab::PullRequests;
             app.pull_requests = Some(fixtures::pull_requests());
             app.forge_readiness = Some(crate::review::ForgeReadiness::Ready {
+                kind: crate::review::ForgeKind::GitHub,
                 host: "github.com".into(),
                 user: "arggon".into(),
             });

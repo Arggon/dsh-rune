@@ -10,6 +10,7 @@ mod bridge_session;
 mod diagnostics;
 mod runtime_presentation;
 mod failure;
+mod forge;
 mod helpers;
 mod hunk;
 mod jobs;

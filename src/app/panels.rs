@@ -15,6 +15,10 @@ impl App {
         if self.prs_busy {
             return;
         }
+        if self.forge_readiness.as_ref().is_some_and(|readiness| readiness.kind() == crate::forge::ForgeKind::GitLab) {
+            self.prs_error = Some(crate::t!("review.gitlab_mr_unavailable").to_string());
+            return;
+        }
         let (tx, rx) = mpsc::channel();
         self.prs_rx = Some(rx);
         self.prs_busy = true;
@@ -50,73 +54,6 @@ impl App {
                     Err(error) => Err(crate::t!("notify.cannot_run_gh", error = error)),
                 };
                 let _ = tx.send(result);
-                wake();
-            });
-    }
-
-    /// Probe GitHub readiness on a worker thread.
-    ///
-    /// The forge host comes from the repository's git remote (`origin`
-    /// first, then the first configured remote); `gh auth status
-    /// --hostname <host>` decides the typed readiness state. No network
-    /// is required beyond what `gh` itself does for the status check.
-    pub fn load_forge_readiness(&mut self) {
-        if self.forge_rx.is_some() {
-            return;
-        }
-        let (tx, rx) = mpsc::channel();
-        self.forge_rx = Some(rx);
-        let Some(wake) = self.wake.clone() else {
-            self.forge_rx = None;
-            return;
-        };
-        let repo = self.config.repo_root.clone();
-        let _ = std::thread::Builder::new()
-            .name("dsh-forge-readiness".into())
-            .spawn(move || {
-                let readiness =
-                    (|| -> crate::review::ForgeReadiness {
-                        use crate::review::{ForgeReadiness, forge_host_from_remote, parse_gh_auth_status};
-                        let run = |program: &str, args: &[&str]| {
-                            std::process::Command::new(program)
-                                .args(args)
-                                .current_dir(&repo)
-                                .output()
-                        };
-                        let remote_url = |args: &[&str]| {
-                            run("git", args).ok().filter(|out| out.status.success()).map(|out| {
-                                String::from_utf8_lossy(&out.stdout).trim().to_string()
-                            })
-                        };
-                        let url = remote_url(&["remote", "get-url", "origin"])
-                            .or_else(|| {
-                                let names = remote_url(&["remote"])?;
-                                let first = names.lines().next()?.trim().to_string();
-                                remote_url(&["remote", "get-url", &first])
-                            });
-                        let Some(url) = url.filter(|url| !url.is_empty()) else {
-                            return ForgeReadiness::Unavailable {
-                                reason: "No git remote is configured for this repository".into(),
-                            };
-                        };
-                        let Some(host) = forge_host_from_remote(&url) else {
-                            return ForgeReadiness::Unavailable {
-                                reason: format!("Cannot determine the forge host from remote {url:?}"),
-                            };
-                        };
-                        match run("gh", &["auth", "status", "--hostname", &host]) {
-                            Ok(out) => parse_gh_auth_status(
-                                &String::from_utf8_lossy(&out.stdout),
-                                &String::from_utf8_lossy(&out.stderr),
-                                out.status.success(),
-                                &host,
-                            ),
-                            Err(error) => ForgeReadiness::Unavailable {
-                                reason: format!("cannot run gh: {error}"),
-                            },
-                        }
-                    })();
-                let _ = tx.send(readiness);
                 wake();
             });
     }

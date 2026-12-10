@@ -86,8 +86,8 @@ pub fn view(app: &App, t: &Theme) -> El {
         )
         .child(
             if app.review_tab == ReviewTab::PullRequests {
-                button(t, crate::t!("review.github_sign_in"), false, false)
-                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.github_sign_in(tx))
+                button(t, if app.forge_readiness.as_ref().is_some_and(|readiness| readiness.kind() == crate::forge::ForgeKind::GitLab) { crate::t!("review.gitlab_sign_in") } else { crate::t!("review.github_sign_in") }, false, false)
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.forge_sign_in(tx))
             } else {
                 el()
             },

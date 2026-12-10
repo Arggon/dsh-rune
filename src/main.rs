@@ -20,6 +20,7 @@ mod notify;
 mod model;
 mod profile_config;
 mod remote_profile;
+mod forge;
 mod review;
 mod settings_form;
 mod session_state;
