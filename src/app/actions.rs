@@ -526,8 +526,11 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         if let Some(bridge) = &self.bridge {
             self.market_busy = true;
             self.market_error = None;
-            self.market_search_snapshot =
-                Some((url.clone(), text.clone(), self.market_category.clone()));
+            self.market_search_snapshot = Some(MarketSearchSnapshot::new(
+                url.clone(),
+                &text,
+                self.market_category.clone(),
+            ));
             self.market_search_request =
                 Some(bridge.market_search(&url, &text, self.market_category.as_deref(), 0, 30));
         }
@@ -633,20 +636,18 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     }
 }
 
-/// Whether an in-flight market search no longer matches the current
-/// index URL, trimmed query, or category.
 pub(super) fn market_snapshot_stale(
-    snapshot: Option<&(String, String, Option<String>)>,
+    snapshot: Option<&MarketSearchSnapshot>,
     url: Option<&str>,
     query: &str,
     category: Option<&str>,
 ) -> bool {
-    let Some((snap_url, snap_query, snap_category)) = snapshot else {
+    let Some(snapshot) = snapshot else {
         return true;
     };
-    url != Some(snap_url.as_str())
-        || snap_query.as_str() != query.trim()
-        || snap_category.as_deref() != category
+    url != Some(snapshot.index_url.as_str())
+        || snapshot.query.as_str() != query.trim()
+        || snapshot.category.as_deref() != category
 }
 
 /// Expand a leading ~/ in a user-typed path.

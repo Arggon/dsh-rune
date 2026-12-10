@@ -749,14 +749,9 @@ impl App {
         }
     }
 
-    /// Persist the composer draft per Session and restore it after navigation; a preset draft with no owner yet is adopted instead of overwritten.
     pub(super) fn sync_draft(&mut self) -> bool {
         let key = self.session.id.clone();
-        if self.draft_owner.is_empty() && !key.is_empty() && !self.draft.text.is_empty() {
-            self.draft_owner = key.clone();
-            self.draft_seen = self.draft.text.clone();
-            self.session_state.drafts.insert(key, self.draft_seen.clone());
-            self.session_state.save();
+        if self.adopt_unowned_preset_draft(&key) {
             return false;
         }
         let mut changed = false;

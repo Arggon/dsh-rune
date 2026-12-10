@@ -1,5 +1,3 @@
-//! About, quit, delete-schedule, and delete-workspace dialogs.
-
 use rune::{El, col, row, text};
 use rune_kit::Dialog;
 use crate::app::{App, Overlay};

@@ -16,15 +16,13 @@ pub(super) fn matches_query(query: &str, haystacks: &[&str]) -> bool {
             .any(|text| text.to_lowercase().contains(&needle))
 }
 
-/// Search placeholder scoped to the given tab. Profile has no search field;
-/// it falls back to the generic placeholder.
-pub(super) fn placeholder_for(tab: ExtensionsTab) -> &'static str {
+pub(super) fn placeholder_for(tab: ExtensionsTab) -> Option<&'static str> {
     match tab {
-        ExtensionsTab::Installed => crate::t!("extensions.search.placeholder_installed"),
-        ExtensionsTab::Connectors => crate::t!("extensions.search.placeholder_connectors"),
-        ExtensionsTab::Skills => crate::t!("extensions.search.placeholder_skills"),
-        ExtensionsTab::Discover => crate::t!("extensions.search.placeholder_discover"),
-        ExtensionsTab::Profile => crate::t!("extensions.search.placeholder"),
+        ExtensionsTab::Installed => Some(crate::t!("extensions.search.placeholder_installed")),
+        ExtensionsTab::Connectors => Some(crate::t!("extensions.search.placeholder_connectors")),
+        ExtensionsTab::Skills => Some(crate::t!("extensions.search.placeholder_skills")),
+        ExtensionsTab::Discover => Some(crate::t!("extensions.search.placeholder_discover")),
+        ExtensionsTab::Profile => None,
     }
 }
 
@@ -36,7 +34,7 @@ pub(super) fn search_row(app: &App, t: &Theme) -> El {
     let input = rune::text_input(&app.extensions_query, FONT_SMALL)
         .key("extensions-search")
         .label(crate::t!("extensions.search.label"))
-        .placeholder(placeholder_for(app.extensions_tab), t.text_faint)
+        .placeholder(placeholder_for(app.extensions_tab).unwrap_or(crate::t!("extensions.search.placeholder")), t.text_faint)
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(0.0)
@@ -262,11 +260,11 @@ mod tests {
         let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
         crate::i18n::set_locale("en");
         use crate::app::ExtensionsTab;
-        assert_eq!(placeholder_for(ExtensionsTab::Installed), "Search plugins, bundles, and settings");
-        assert_eq!(placeholder_for(ExtensionsTab::Connectors), "Search connectors");
-        assert_eq!(placeholder_for(ExtensionsTab::Skills), "Search skills");
-        assert_eq!(placeholder_for(ExtensionsTab::Discover), "Search the market");
-        assert_eq!(placeholder_for(ExtensionsTab::Profile), "Search plugins, bundles, and settings");
+        assert_eq!(placeholder_for(ExtensionsTab::Installed), Some("Search plugins, bundles, and settings"));
+        assert_eq!(placeholder_for(ExtensionsTab::Connectors), Some("Search connectors"));
+        assert_eq!(placeholder_for(ExtensionsTab::Skills), Some("Search skills"));
+        assert_eq!(placeholder_for(ExtensionsTab::Discover), Some("Search the market"));
+        assert_eq!(placeholder_for(ExtensionsTab::Profile), None);
     }
 
     #[test]

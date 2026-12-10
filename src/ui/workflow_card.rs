@@ -47,10 +47,6 @@ pub fn view(t: &Theme, run: &WorkflowRun) -> El {
     card
 }
 
-/// Header status: a failed member wins over every other status, then a
-/// running member; otherwise the run's own status stands (Completed for a
-/// completed run, Running while it has not ended, Cancelled/Interrupted
-/// when it was abandoned).
 fn header_status(run: &WorkflowRun) -> WorkflowRunStatus {
     if run.members.iter().any(|member| member.status == WorkflowRunStatus::Failed) {
         return WorkflowRunStatus::Failed;

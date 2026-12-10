@@ -1,14 +1,9 @@
-//! Confirm workspace removal from the registry.
-
 use rune::Tx;
 
 use super::App;
 use super::Overlay;
 
 impl App {
-    /// Delete the workspace named by the open confirmation, then close it.
-    ///
-    /// Does nothing when the DeleteWorkspace overlay is not open.
     /// The workspace files on disk are not deleted.
     pub fn confirm_delete_workspace(&mut self, tx: &mut Tx) {
         let Overlay::DeleteWorkspace { id, .. } = &self.overlay else {

@@ -10,6 +10,7 @@ pub(crate) mod bundles;
 mod bridge_session;
 mod delete_workspace;
 mod diagnostics;
+mod draft_sync;
 mod runtime_presentation;
 mod failure;
 mod forge;
@@ -576,7 +577,6 @@ mod tests {
 
     #[test]
     fn steer_queued_without_bridge_leaves_queued_untouched() {
-        // Steer acts only with a bridge; without one queued state is untouched.
         let mut app = App::default();
         app.session.queued = Some("later".into());
         app.queued_id = Some("q1".into());

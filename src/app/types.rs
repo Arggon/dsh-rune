@@ -285,16 +285,26 @@ pub struct FilePreview {
     pub truncated: bool,
 }
 
-/// A failed file preview for one workspace-relative path.
-///
-/// Rendered persistently in the inspector pane, gated by the relative
-/// path against the current selection, so the failure stays visible
-/// after the transient toast disappears.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MarketSearchSnapshot {
+    pub index_url: String,
+    pub query: String,
+    pub category: Option<String>,
+}
+
+impl MarketSearchSnapshot {
+    pub fn new(index_url: String, query: &str, category: Option<String>) -> Self {
+        Self {
+            index_url,
+            query: query.trim().to_string(),
+            category,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilePreviewError {
-    /// Workspace-relative path whose preview failed.
     pub relative: String,
-    /// Worker error message for the failed preview.
     pub message: String,
 }
 
@@ -553,7 +563,6 @@ pub enum Overlay {
     DeleteWorkspace {
         /// Workspace identity.
         id: String,
-        /// Workspace title.
         title: String,
     },
     /// Edit the selected workspace file.
@@ -572,7 +581,6 @@ pub enum Overlay {
     },
     /// Rename one workspace.
     RenameWorkspace {
-        /// Workspace identity.
         id: String,
     },
     /// Confirm a guarded hunk apply/revert write (`hunk: None` means the whole file).

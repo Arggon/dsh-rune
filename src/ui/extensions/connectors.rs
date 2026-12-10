@@ -23,9 +23,6 @@ pub(super) fn subtitle(app: &App) -> String {
     }
 }
 
-/// Configured connectors matching the Extensions search query, paired with
-/// their live SDK state row when the host has reported one. Shared by the
-/// subtitle count and the body rows so both use the same predicate.
 fn visible_connectors(
     app: &App,
 ) -> Vec<(&crate::connectors::Connector, Option<&crate::host_state::SdkConnector>)> {

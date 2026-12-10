@@ -60,10 +60,6 @@ pub fn current_locale_id() -> &'static str {
     I18N.info().id()
 }
 
-/// Localized display label for a general-settings cycle value.
-///
-/// Known stored values map to `settings.values.*`; any other value
-/// passes through unchanged so custom or future values stay visible.
 pub fn setting_value_label(value: &str) -> String {
     match value {
         "compact" => crate::t!("settings.values.compact").to_string(),
@@ -78,10 +74,6 @@ pub fn setting_value_label(value: &str) -> String {
     }
 }
 
-/// Localized display label for a permission preset id.
-///
-/// Known preset ids map to `composer.permission.*`; any other id
-/// passes through unchanged so custom presets stay visible.
 pub fn permission_preset_label(preset: &str) -> String {
     match preset {
         "read-only" => crate::t!("composer.permission.read_only").to_string(),

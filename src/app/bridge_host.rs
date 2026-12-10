@@ -744,9 +744,14 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::super::actions::market_snapshot_stale;
+    use super::super::types::MarketSearchSnapshot;
 
     fn market_stale(url: Option<&str>, query: &str, category: Option<&str>) -> bool {
-        let snap = ("https://example.com/index".to_string(), "foo".to_string(), Some("tools".to_string()));
+        let snap = MarketSearchSnapshot::new(
+            "https://example.com/index".to_string(),
+            "foo",
+            Some("tools".to_string()),
+        );
         market_snapshot_stale(Some(&snap), url, query, category)
     }
 

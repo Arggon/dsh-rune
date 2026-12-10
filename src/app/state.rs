@@ -190,7 +190,7 @@ pub struct App {
     pub(super) market_indexes_request: Option<u64>,
     pub(super) market_search_request: Option<u64>,
     /// (index url, trimmed query, category) of the in-flight market search.
-    pub(super) market_search_snapshot: Option<(String, String, Option<String>)>,
+    pub(super) market_search_snapshot: Option<MarketSearchSnapshot>,
     pub(super) market_set_request: Option<u64>,
     pub(super) market_detail_request: Option<u64>,
     pub(super) market_detail_name: Option<String>,
@@ -247,7 +247,6 @@ pub struct App {
     pub environment: crate::workspace_files::Environment,
     /// Loaded preview, when a file is selected.
     pub file_preview: Option<FilePreview>,
-    /// Failed preview for the selected file, when its last load failed.
     pub file_preview_error: Option<FilePreviewError>,
     /// Embedded browser host, created lazily.
     pub browser: Option<browser_pane::BrowserHost>,

@@ -61,9 +61,6 @@ pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .build(t.kit(), layer);
 }
 
-/// Whether a connected provider route matches the integrations
-/// search text: a case-insensitive substring of its label, provider
-/// id, or any model id. An empty query matches every route.
 fn connected_route_matches(route: &crate::dsh_state::ProviderRoute, query: &str) -> bool {
     let needle = query.trim().to_lowercase();
     needle.is_empty()

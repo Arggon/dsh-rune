@@ -217,8 +217,6 @@ fn inspector_image_narrow_scene(app: &mut App) {
     app.phase = RuntimePhase::Idle;
 }
 
-/// Inspector Files with a selected file whose preview load failed: the
-/// pane shows the persistent preview error instead of the select hint.
 fn inspector_preview_error_scene(app: &mut App) {
     app.session = fixtures::chat();
     app.inspector_open = true;
