@@ -76,7 +76,11 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
             row_el = row_el
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label(crate::t!("inspector.files.preview_label", path = relative))
+                .label(if dir {
+                    crate::t!("inspector.files.folder_label", path = relative.clone())
+                } else {
+                    crate::t!("inspector.files.preview_label", path = relative)
+                })
                 .focusable(true)
                 .focus_selected(selected)
                 .press_on_return()

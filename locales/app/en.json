@@ -611,6 +611,7 @@
   "inspector.files.copy_path": "Copy path",
   "inspector.files.edit": "Edit",
   "inspector.files.edit_label": "Edit file",
+  "inspector.files.folder_label": "Select folder {{path}}",
   "inspector.files.header": "Files",
   "inspector.files.no_files": "No files found",
   "inspector.files.open": "Open",
