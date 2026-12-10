@@ -300,6 +300,7 @@ pub(super) fn plan_with_context(method: &str, params: &Value, origin: &str, acti
             Plan::Unary { endpoint: "session/fork".to_owned(), args: json!({ "request": request }) }
         }
         "session/working-directory/set" => Plan::Unary { endpoint: "session/workingDirectorySet".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "path": text_field(params, "path") } }) },
+        "session/working-directory/get" => Plan::Unary { endpoint: "session/workingDirectoryGet".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }) },
         "session/retry" => retry_plan(params),
         "session/queue/edit" => queue_plan(params, json!({ "kind": "edit", "content": [{ "type": "text", "text": text_field(params, "text") }] })),
         "session/queue/remove" => queue_plan(params, json!({ "kind": "remove" })),
@@ -359,8 +360,12 @@ pub(super) fn plan_with_context(method: &str, params: &Value, origin: &str, acti
         "session-status/list" => Plan::WatchFirst { endpoint: "sessionStatus/follow".to_owned(), args: json!({}), shape: Shape::SessionStatusList },
         "session/context-pressure" => Plan::Shaped { endpoint: "session/projections".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }), shape: Shape::ContextPressure },
         "session-status/mark" => Plan::Unary { endpoint: "sessionStatus/mark".to_owned(), args: json!({ "sessionId": text_field(params, "sessionId"), "action": params.get("action").cloned().unwrap_or(Value::Null) }) },
-        "skills/list" => match opt_text_field(params, "sessionId").or_else(|| active_session.map(str::to_owned)) {
-            Some(session_id) => Plan::Unary { endpoint: "skills/list".to_owned(), args: json!({ "request": { "sessionId": session_id } }) },
+        "skills/list" | "skills/get" => match opt_text_field(params, "sessionId").or_else(|| active_session.map(str::to_owned)) {
+            Some(session_id) => {
+                let mut request = json!({ "sessionId": session_id });
+                if method == "skills/get" { request["name"] = json!(text_field(params, "name")); }
+                Plan::Unary { endpoint: method.to_owned(), args: json!({ "request": request }) }
+            }
             None => Plan::Unsupported,
         },
         "feedback/list" => Plan::Shaped { endpoint: "messageFeedback/list".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }), shape: Shape::FeedbackValue },
@@ -623,7 +628,7 @@ mod tests {
 
     #[test]
     fn leaves_unmapped_methods_unsupported() {
-        assert_eq!(plan("session/working-directory/get", &json!({ "sessionId": "s1" })), Plan::Unsupported);
+        assert_eq!(plan("session/working-directory/get", &json!({ "sessionId": "s1" })), Plan::Unary { endpoint: "session/workingDirectoryGet".to_owned(), args: json!({ "request": { "sessionId": "s1" } }) });
         assert_eq!(plan_with_context("skills/list", &json!({ "cwd": "/tmp" }), "", None), Plan::Unsupported);
         assert_eq!(plan("unknown/method", &json!({})), Plan::Unsupported);
     }
@@ -684,6 +689,10 @@ mod tests {
             plan_with_context("skills/list", &json!({ "cwd": "/local" }), "", Some("s9")),
             Plan::Unary { endpoint: "skills/list".to_owned(), args: json!({ "request": { "sessionId": "s9" } }) }
         );
+        assert_eq!(
+            plan_with_context("skills/get", &json!({ "name": "review", "cwd": "/local" }), "", Some("s9")),
+            Plan::Unary { endpoint: "skills/get".to_owned(), args: json!({ "request": { "sessionId": "s9", "name": "review" } }) }
+        );
     }
 
     #[test]
@@ -713,6 +722,7 @@ mod tests {
             Plan::Shaped { endpoint: "commands/list".to_owned(), args: json!({ "agentId": "s1" }), shape: Shape::CommandList }
         );
         assert_eq!(plan("skills/list", &json!({ "cwd": "/tmp" })), Plan::Unsupported);
+        assert_eq!(plan("skills/get", &json!({ "name": "review", "cwd": "/tmp" })), Plan::Unsupported);
         assert_eq!(
             plan("skills/list", &json!({ "sessionId": "s1" })),
             Plan::Unary { endpoint: "skills/list".to_owned(), args: json!({ "request": { "sessionId": "s1" } }) }
