@@ -45,7 +45,7 @@ impl ComposerTier {
             ComposerTier::Full => 200.0,
             ComposerTier::Reduced => 160.0,
             ComposerTier::Narrow => 130.0,
-            ComposerTier::Minimal => 110.0,
+            ComposerTier::Minimal => 90.0,
         }
     }
 
@@ -507,7 +507,7 @@ fn permission_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
                     ComposerTier::Full => 150.0,
                     ComposerTier::Reduced => 130.0,
                     ComposerTier::Narrow => 110.0,
-                    ComposerTier::Minimal => 95.0,
+                    ComposerTier::Minimal => 75.0,
                 })
                 .single_line()
                 .truncate(),

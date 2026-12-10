@@ -94,7 +94,7 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                 .gap(6.0)
                 .center_y()
                 .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
-                .child(text(crate::t!("inspector.files.header")).font(FONT_CAPTION).color(t.text_faint))
+                .child(text(crate::t!("inspector.files.header")).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().min_w(0.0))
                 .child(el().grow(1.0))
                 .child(file_action(t, crate::t!("inspector.files.upload"), "workspace-upload", |app: &mut App, tx: &mut rune::Tx| app.upload_files(tx))),
         )
@@ -159,6 +159,7 @@ fn preview(app: &App, t: &Theme) -> El {
                 .font(FONT_CODE)
                 .color(t.text_tertiary)
                 .grow(1.0)
+                .min_w(0.0)
                 .single_line()
                 .truncate(),
         );

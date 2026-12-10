@@ -160,6 +160,7 @@ fn content_card(
     col()
         .key("content-card")
         .grow(1.0)
+        .min_w(0.0)
         .h_full()
         .min_h(0.0)
         .fill(t.panel)
@@ -187,6 +188,7 @@ fn session_card(
         .key("session-card")
         .w_full()
         .grow(1.0)
+        .min_w(0.0)
         .h_full()
         .min_h(0.0)
         .child(header::view(

@@ -8,7 +8,7 @@ use crate::theme::{FONT_SMALL, FONT_UI_MED, HEADER_H, Theme};
 
 /// Header band: title, workspace, route, and status.
 pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
-    let mut left = row().min_w(0.0).center_y().gap(8.0);
+    let mut left = row().min_w(0.0).grow(1.0).center_y().gap(8.0);
     if show_toggle {
         left = left.child(icon_button(t, &icons::SIDEBAR, crate::t!("header.show_sidebar"), "toggle-sidebar", |app| {
             app.sidebar_open = !app.sidebar_open;
@@ -27,6 +27,7 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
                 .color(t.text)
                 .single_line()
                 .truncate()
+                .min_w(0.0)
                 .max_w(if narrow { 190.0 } else { 380.0 }),
         )
         .child(rune::text("/").font(FONT_SMALL).color(t.text_faint).max_w(10.0))
@@ -50,6 +51,7 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
                         .color(t.text_faint)
                         .single_line()
                         .truncate()
+                        .min_w(0.0)
                         .max_w(if narrow { 88.0 } else { 240.0 }),
                 ),
         )
@@ -82,6 +84,7 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
                 .color(t.text_secondary)
                 .single_line()
                 .truncate()
+                .min_w(0.0)
                 .max_w(if narrow { 74.0 } else { 180.0 }),
         );
     let settings = icon_button(t, &icons::SETTINGS_GEAR, crate::t!("header.settings_label"), "open-settings", |app| {
