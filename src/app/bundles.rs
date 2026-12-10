@@ -165,6 +165,7 @@ impl App {
     /// Inspection, progress, pending-build, and failure state reset so the
     /// dialog starts from the bundle spec alone.
     pub fn open_bundle_install_dialog(&mut self, name: &str) {
+        self.plugin_install_is_bundle = true;
         self.plugin_field = TextEdit::new(name);
         self.plugin_enabled_choice = true;
         self.plugin_failure = None;
@@ -368,6 +369,7 @@ mod tests {
             }
         ));
         assert_eq!(app.plugin_field.text, "@deepseek-ai/dsh-subagent-codex");
+        assert!(app.plugin_install_is_bundle, "catalog install is marked as a bundle install");
         assert!(app.plugin_enabled_choice);
         assert!(app.plugin_failure.is_none(), "stale dialog failure cleared");
     }

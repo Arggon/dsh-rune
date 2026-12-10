@@ -136,6 +136,7 @@ impl Default for App {
             plugin_field: TextEdit::new(""),
             plugin_enabled_choice: true,
             plugin_confirm_remove: false,
+            plugin_install_is_bundle: false,
             plugin_failure: None,
             plugin_install_ui: super::plugin_change::PluginInstallUi::default(),
             panel_tx: None,

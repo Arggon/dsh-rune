@@ -94,16 +94,11 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
     let action = crate::app::bundles::bundle_action(&bundle);
     let action_label = match action {
         crate::app::bundles::BundleAction::None => "",
-        crate::app::bundles::BundleAction::Toggle { enabled: true }
-            if kind == crate::app::bundles::BundleKind::Available =>
-        {
-            crate::t!("extensions.bundle_detail.install_label")
-        }
         crate::app::bundles::BundleAction::Toggle { enabled: true } => {
-            crate::t!("extensions.installed.select")
+            crate::t!("extensions.installed.enable_bundle_label")
         }
         crate::app::bundles::BundleAction::Toggle { enabled: false } => {
-            crate::t!("extensions.installed.deselect")
+            crate::t!("extensions.installed.disable_bundle_label")
         }
         crate::app::bundles::BundleAction::InstallDialog => crate::t!("extensions.bundle_detail.install_label"),
     };

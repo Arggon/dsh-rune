@@ -28,6 +28,7 @@ pub(super) fn actions(app: &App, t: &Theme) -> Vec<El> {
             app.check_plugin_updates();
         }),
         panel::primary_action(t, &icons::PLUS, crate::t!("extensions.installed.install_plugin"), |app: &mut App| {
+            app.plugin_install_is_bundle = false;
             app.overlay = Overlay::InstallPlugin { action: crate::dsh_state::PluginAction::Add };
         }),
     ]
@@ -239,7 +240,7 @@ fn bundle_row(
                     .hover(t.hover)
                     .cursor(rune::Cursor::Pointer)
                     .role("button")
-                    .label(if enable { crate::t!("extensions.installed.select_bundle_label") } else { crate::t!("extensions.installed.deselect_bundle_label") })
+                    .label(if enable { crate::t!("extensions.installed.enable_bundle_label") } else { crate::t!("extensions.installed.disable_bundle_label") })
                     .focusable(true)
                     .press_on_return()
                     .on_press(move |app: &mut App| app.install_bundle(&action_name))
@@ -247,16 +248,44 @@ fn bundle_row(
                         text(if busy {
                             crate::t!("dialogs.install_plugin.working")
                         } else if enable {
-                            crate::t!("extensions.installed.select")
+                            crate::t!("extensions.state.enable")
                         } else {
-                            crate::t!("extensions.installed.deselect")
+                            crate::t!("extensions.state.disable")
                         })
                         .font(FONT_CAPTION)
                         .color(t.text_tertiary),
                     ),
             );
         }
-        crate::app::bundles::BundleKind::Available | crate::app::bundles::BundleKind::Catalog => {
+        crate::app::bundles::BundleKind::Available => {
+            let action_name = name.clone();
+            card = card.child(
+                rune::el()
+                    .key(format!("bundle-toggle-{}", bundle.name))
+                    .h(22.0)
+                    .px(7.0)
+                    .center()
+                    .radius(4.0)
+                    .border(1.0, t.hairline_weak)
+                    .hover(t.hover)
+                    .cursor(rune::Cursor::Pointer)
+                    .role("button")
+                    .label(crate::t!("extensions.installed.enable_bundle_label"))
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press(move |app: &mut App| app.install_bundle(&action_name))
+                    .child(
+                        text(if busy {
+                            crate::t!("dialogs.install_plugin.working")
+                        } else {
+                            crate::t!("extensions.state.enable")
+                        })
+                        .font(FONT_CAPTION)
+                        .color(t.text_tertiary),
+                    ),
+            );
+        }
+        crate::app::bundles::BundleKind::Catalog => {
             let action_name = name.clone();
             card = card.child(
                 rune::el()
@@ -269,7 +298,7 @@ fn bundle_row(
                     .hover(t.hover)
                     .cursor(rune::Cursor::Pointer)
                     .role("button")
-                    .label(crate::t!("extensions.installed.install_plugin"))
+                    .label(crate::t!("extensions.bundle_detail.install_label"))
                     .focusable(true)
                     .press_on_return()
                     .on_press(move |app: &mut App| app.install_bundle(&action_name))
@@ -277,7 +306,7 @@ fn bundle_row(
                         text(if busy {
                             crate::t!("dialogs.install_plugin.working")
                         } else {
-                            crate::t!("extensions.common.install")
+                            crate::t!("extensions.bundle_detail.install_label")
                         })
                         .font(FONT_CAPTION)
                         .color(t.text_tertiary),

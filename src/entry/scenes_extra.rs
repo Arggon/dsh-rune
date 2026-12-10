@@ -552,6 +552,22 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.open_bundle_detail("@deepseek-ai/dsh-web");
             app.phase = RuntimePhase::Idle;
         }),
+        ("install-bundle", |app| {
+            app.profile = Some(fixtures::panel_profile());
+            app.sdk_bundles = Some(fixtures::sdk_bundles());
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
+            app.install_bundle("@deepseek-ai/dsh-subagent-codex");
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("extensions-bundle-detail-catalog", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.sdk_plugins = Some(fixtures::sdk_plugins());
+            app.sdk_bundles = Some(fixtures::sdk_bundles());
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
+            app.open_bundle_detail("@deepseek-ai/dsh-subagent-codex");
+            app.phase = RuntimePhase::Idle;
+        }),
         ("skill-detail", |app| {
             app.session = fixtures::chat();
             app.open_extensions(crate::app::ExtensionsTab::Skills);

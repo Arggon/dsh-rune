@@ -220,6 +220,8 @@ pub struct App {
     pub plugin_enabled_choice: bool,
     /// Removal confirmation armed in the install dialog.
     pub plugin_confirm_remove: bool,
+    /// Whether the install dialog was opened for a catalog bundle.
+    pub plugin_install_is_bundle: bool,
     /// Retained plugin-change failure detail shown in the dialog.
     pub plugin_failure: Option<String>,
     /// Inspection, progress, and build-approval state for the install dialog.

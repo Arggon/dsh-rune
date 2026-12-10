@@ -90,6 +90,24 @@ pub fn sdk_bundles() -> Vec<crate::host_state::SdkBundle> {
             removable: true,
             optional: true,
         },
+        crate::host_state::SdkBundle {
+            name: "@deepseek-ai/dsh-headless".into(),
+            enabled: true,
+            installed: true,
+            version: Some("0.2.3-alpha.4".into()),
+            description: Some("Headless host and client".into()),
+            removable: true,
+            optional: true,
+        },
+        crate::host_state::SdkBundle {
+            name: "@deepseek-ai/dsh-subagent-codex".into(),
+            enabled: false,
+            installed: false,
+            version: None,
+            description: Some("Codex subagent support".into()),
+            removable: true,
+            optional: true,
+        },
     ]
 }
 

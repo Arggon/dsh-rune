@@ -319,6 +319,8 @@ pub(super) fn install_plugin(
                     crate::t!("dialogs.install_plugin.retry")
                 } else if !add && app.plugin_confirm_remove {
                     crate::t!("dialogs.install_plugin.confirm_remove")
+                } else if add && app.plugin_install_is_bundle {
+                    crate::t!("extensions.bundle_detail.install_label")
                 } else if add {
                     crate::t!("dialogs.install_plugin.install_button")
                 } else {
@@ -336,7 +338,16 @@ pub(super) fn install_plugin(
                 }
             }),
         );
-    Dialog::new("plugin-dialog", if add { crate::t!("dialogs.install_plugin.install_title") } else { crate::t!("dialogs.install_plugin.remove_title") })
+    Dialog::new(
+        "plugin-dialog",
+        if add && app.plugin_install_is_bundle {
+            crate::t!("dialogs.install_plugin.install_bundle_title")
+        } else if add {
+            crate::t!("dialogs.install_plugin.install_title")
+        } else {
+            crate::t!("dialogs.install_plugin.remove_title")
+        },
+    )
         .open(true)
         .modal(true)
         .width(520.0)
