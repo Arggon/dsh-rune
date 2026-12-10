@@ -173,6 +173,7 @@
   "composer.permission.workspace_write": "Workspace Write",
   "composer.permission_label": "Permission mode",
   "composer.placeholder": "Ask anything…",
+  "composer.placeholder_offline": "Runtime offline. Reconnect to send.",
   "composer.plan_chip": "Plan ×",
   "composer.plan_label": "Plan mode on. Click to turn off.",
   "composer.preset_fallback": "Preset",

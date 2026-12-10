@@ -173,6 +173,7 @@
   "composer.permission.workspace_write": "工作区内修改",
   "composer.permission_label": "权限模式",
   "composer.placeholder": "输入任何内容…",
+  "composer.placeholder_offline": "运行时离线。重新连接后发送。",
   "composer.plan_chip": "计划 ×",
   "composer.plan_label": "计划模式已开启。点击关闭。",
   "composer.preset_fallback": "预设",

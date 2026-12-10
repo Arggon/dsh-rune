@@ -13,9 +13,11 @@ use crate::theme::{
 /// Width tier for the composer bar, derived from the real main-column
 /// width the shell hands down (window minus sidebar and docked
 /// inspector). Priority items (attach, model, permission, send) render
-/// at every tier; secondary chips degrade full label, then icon-only,
-/// then, at Minimal, hidden when the action stays reachable by typing
-/// its slash command (compact, plan).
+/// at every tier and send never wraps off the first row: secondary
+/// chips degrade from full label to icon-only, then hidden at
+/// Minimal when the action stays reachable by typing its slash
+/// command (compact), and the plan chip label truncates instead of
+/// hiding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComposerTier {
     Full,
@@ -52,6 +54,22 @@ impl ComposerTier {
     fn secondary_icon_only(self) -> bool {
         self != ComposerTier::Full
     }
+
+    fn plan_max_w(self) -> f32 {
+        match self {
+            ComposerTier::Full => 120.0,
+            ComposerTier::Reduced => 80.0,
+            ComposerTier::Narrow => 56.0,
+            ComposerTier::Minimal => 40.0,
+        }
+    }
+}
+
+/// Whether the composer input is disabled. Only the offline phase
+/// disables it: Idle is the preview phase and Starting is transient,
+/// so both keep the input enabled.
+fn composer_input_disabled(phase: &RuntimePhase) -> bool {
+    matches!(phase, RuntimePhase::Failed { .. })
 }
 
 /// The bottom dock. It stays a sibling below the transcript so it never covers rows.
@@ -64,11 +82,20 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         dock = dock.child(failure_banner(t, message));
     }
     if let Some(line) = mic_error_line(app, t) { dock = dock.child(line); }
+    let offline = composer_input_disabled(&app.phase);
     let editor = rune::text_input(&app.draft, crate::theme::FONT_PROMPT)
         .key("composer")
         .label(crate::t!("composer.message_label"))
-        .placeholder(crate::t!("composer.placeholder"), t.text_faint)
-        .color(t.text)
+        .placeholder(
+            if offline {
+                crate::t!("composer.placeholder_offline")
+            } else {
+                crate::t!("composer.placeholder")
+            },
+            t.text_faint,
+        )
+        .color(if offline { t.text_faint } else { t.text })
+        .disabled(offline)
         .caret(t.accent, t.selected)
         .padding(0.0)
         .autofocus()
@@ -88,7 +115,6 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .w_full()
         .center_y()
         .gap(6.0)
-        .flex_wrap()
         .child(add_button(t))
         .child(model_chip(app, t, tier))
         .child(preset_chip(app, t, tier))
@@ -97,7 +123,7 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .child(compact_chip(app, t, tier))
         .child(mic_control(app, t, tier))
         .child(if tier == ComposerTier::Full && !preset_present { spacer_hint(t) } else { el() })
-        .child(el().grow(1.0))
+        .child(el().grow(1.0).min_w(0.0))
         .child(context_meter(app, t, tier, !preset_present))
         .child(send_or_stop(app, t));
     let commands = command_menu(app, t).or_else(|| reference_menu(app, t));
@@ -304,6 +330,7 @@ fn add_button(t: &Theme) -> El {
     el()
         .key("composer-attach")
         .size(24.0, 24.0)
+        .shrink_by(0.0)
         .center()
         .radius(6.0)
         .border(1.0, t.hairline_weak)
@@ -382,6 +409,8 @@ fn preset_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
     } else {
         let row_el = row()
             .key("composer-preset")
+            .min_w(0.0)
+            .shrink()
             .h(26.0)
             .px(8.0)
             .center_y()
@@ -399,13 +428,21 @@ fn preset_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
 }
 
 fn plan_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
-    if !app.session.plan || tier == ComposerTier::Narrow || tier == ComposerTier::Minimal {
+    if !app.session.plan {
         return el();
     }
     chip(t, crate::t!("composer.plan_label"))
         .key("composer-plan")
         .on_press(|app: &mut App, tx: &mut Tx| app.run_slash_command("/plan off", tx))
-        .child(text(crate::t!("composer.plan_chip")).font(FONT_UI).color(t.accent_text))
+        .child(
+            text(crate::t!("composer.plan_chip"))
+                .font(FONT_UI)
+                .color(t.accent_text)
+                .min_w(0.0)
+                .max_w(tier.plan_max_w())
+                .single_line()
+                .truncate(),
+        )
 }
 
 fn compact_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
@@ -415,10 +452,17 @@ fn compact_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
     let chip_el = chip(t, crate::t!("composer.compact_label"))
         .key("composer-compact")
         .on_press(|app: &mut App, tx: &mut Tx| app.run_slash_command("/compact", tx));
-    if tier == ComposerTier::Narrow {
+    if tier.secondary_icon_only() {
         chip_el.child(rune::icon(&icons::COLLAPSE, 14.0).color(t.text_secondary))
     } else {
-        chip_el.child(text(crate::t!("composer.compact_chip")).font(FONT_UI).color(t.text_secondary))
+        chip_el.child(
+            text(crate::t!("composer.compact_chip"))
+                .font(FONT_UI)
+                .color(t.text_secondary)
+                .min_w(0.0)
+                .single_line()
+                .truncate(),
+        )
     }
 }
 
@@ -442,6 +486,8 @@ fn context_meter(app: &App, t: &Theme, tier: ComposerTier, show_detail: bool) ->
     };
     let mut meter = row()
         .key("composer-context-meter")
+        .min_w(0.0)
+        .shrink()
         .h(26.0)
         .px(8.0)
         .center_y()
@@ -457,7 +503,10 @@ fn context_meter(app: &App, t: &Theme, tier: ComposerTier, show_detail: bool) ->
         .child(
             text(crate::t!("composer.context_meter_percent", percent = percent))
                 .font(FONT_UI)
-                .color(color),
+                .color(color)
+                .min_w(0.0)
+                .single_line()
+                .truncate(),
         );
     if tier == ComposerTier::Full && show_detail {
         meter = meter.child(
@@ -468,7 +517,9 @@ fn context_meter(app: &App, t: &Theme, tier: ComposerTier, show_detail: bool) ->
             ))
             .font(FONT_CAPTION)
             .color(t.text_faint)
-            .single_line(),
+            .min_w(0.0)
+            .single_line()
+            .truncate(),
         );
     }
     meter
@@ -516,6 +567,8 @@ fn permission_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
 
 fn chip(t: &Theme, label: &str) -> El {
     row()
+        .min_w(0.0)
+        .shrink()
         .h(26.0)
         .px(8.0)
         .center_y()
@@ -532,7 +585,10 @@ fn spacer_hint(t: &Theme) -> El {
     text(crate::t!("composer.spacer_hint"))
         .font(FONT_CAPTION)
         .color(t.text_faint)
+        .min_w(0.0)
+        .shrink()
         .single_line()
+        .truncate()
 }
 
 fn send_or_stop(app: &App, t: &Theme) -> El {
@@ -540,6 +596,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
         return el()
             .key("stop")
             .size(28.0, 28.0)
+            .shrink_by(0.0)
             .center()
             .radius(6.0)
             .fill(t.danger)
@@ -556,6 +613,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
     el()
         .key("send")
         .size(28.0, 28.0)
+        .shrink_by(0.0)
         .center()
         .radius(6.0)
         .fill(if ready { t.accent } else { t.selected })
@@ -634,7 +692,12 @@ fn mic_control(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .child(if tier.secondary_icon_only() {
             rune::icon(&icons::WAVEFORM, 14.0).color(if recording { t.danger } else if has_finished { t.accent_text } else { t.text_secondary })
         } else {
-            text(label).font(FONT_UI).color(if recording { t.danger } else { t.text_secondary })
+            text(label)
+                .font(FONT_UI)
+                .color(if recording { t.danger } else { t.text_secondary })
+                .min_w(0.0)
+                .single_line()
+                .truncate()
         });
     if recording {
         control = control.child(text(format!("{:.1}", app.voice.capture.samples.len() as f64 / crate::voice::SAMPLE_RATE as f64)).font(FONT_CAPTION).color(t.text_faint));
@@ -658,7 +721,8 @@ fn mic_error_line(app: &App, t: &Theme) -> Option<El> {
 
 #[cfg(test)]
 mod tests {
-    use super::ComposerTier;
+    use super::{ComposerTier, composer_input_disabled};
+    use crate::app::{App, RuntimePhase};
 
     #[test]
     fn tier_thresholds_follow_main_width_boundaries() {
@@ -671,5 +735,45 @@ mod tests {
         assert_eq!(ComposerTier::for_main_width(488.0), ComposerTier::Narrow);
         assert_eq!(ComposerTier::for_main_width(487.0), ComposerTier::Minimal);
         assert_eq!(ComposerTier::for_main_width(200.0), ComposerTier::Minimal);
+    }
+
+    #[test]
+    fn composer_input_disabled_only_when_runtime_offline() {
+        assert!(!composer_input_disabled(&RuntimePhase::Ready));
+        assert!(!composer_input_disabled(&RuntimePhase::Idle));
+        assert!(!composer_input_disabled(&RuntimePhase::Starting));
+        assert!(composer_input_disabled(&RuntimePhase::Failed {
+            message: "boom".into()
+        }));
+    }
+
+    #[test]
+    fn draft_survives_offline_until_reconnect() {
+        let mut app = App::default();
+        app.draft = rune::TextEdit::new("draft typed before the drop");
+        app.phase = RuntimePhase::Failed {
+            message: "boom".into(),
+        };
+        assert!(composer_input_disabled(&app.phase));
+        assert_eq!(app.draft.text, "draft typed before the drop");
+        app.phase = RuntimePhase::Ready;
+        assert!(!composer_input_disabled(&app.phase));
+        assert_eq!(app.draft.text, "draft typed before the drop");
+    }
+
+    #[test]
+    fn secondary_chips_degrade_icon_only_below_full() {
+        assert!(!ComposerTier::Full.secondary_icon_only());
+        assert!(ComposerTier::Reduced.secondary_icon_only());
+        assert!(ComposerTier::Narrow.secondary_icon_only());
+        assert!(ComposerTier::Minimal.secondary_icon_only());
+    }
+
+    #[test]
+    fn plan_label_truncates_instead_of_hiding_at_narrow_tiers() {
+        assert!(ComposerTier::Full.plan_max_w() > ComposerTier::Reduced.plan_max_w());
+        assert!(ComposerTier::Reduced.plan_max_w() > ComposerTier::Narrow.plan_max_w());
+        assert!(ComposerTier::Narrow.plan_max_w() > ComposerTier::Minimal.plan_max_w());
+        assert!(ComposerTier::Minimal.plan_max_w() > 0.0);
     }
 }

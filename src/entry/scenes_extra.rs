@@ -627,6 +627,18 @@ pub static EXTRA_SCENES: &[Scene] = &[
         ("composer-worst-case-inspector", |app| {
             worst_case_composer(app, true);
         }),
+        ("offline-draft", |app| {
+            app.session = fixtures::chat();
+            let draft = "Reconnect the event stream and retry";
+            app.session_state
+                .drafts
+                .insert(app.session.id.clone(), draft.to_string());
+            app.draft = rune::TextEdit::new(draft);
+            app.phase = RuntimePhase::Failed {
+                message: "The runtime exited · spawn failed: node not found on PATH".into(),
+            };
+            app.session.status = crate::model::RunStatus::Failed;
+        }),
         ("context-meter", |app| {
             app.session = fixtures::chat();
             app.session.context_pressure = Some(crate::model::context_meter::ContextPressure {
