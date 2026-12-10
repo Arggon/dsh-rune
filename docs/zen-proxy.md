@@ -269,3 +269,32 @@ for model `muse-ember-1.1-free` on both `/responses` and
 `/chat/completions` (Node/Bun fetch). User directive: use
 `opencode-go/muse-ember-1.1-free` for exploratory tests now; proxy live
 tests stay paused until quota reset.
+
+## Quota probe automation spec
+
+- **Name**: `zen-proxy-quota-probe`
+- **Trigger**: hourly (`every: 1 hour`); expires 2026-12-24.
+- **Probe behavior**: a Code Mode probe runs a shaped Bun-fetch `POST` to the
+  Zen chat completions endpoint
+  (`https://opencode.ai/inference/openai/v1/chat/completions`) for model
+  `muse-ember-1.1-free` with the literal public credential
+  (`Authorization: Bearer public`). The request carries the reference
+  identity headers (`user-agent: opencode/latest/2.1.4/cli`,
+  `x-opencode-client: cli`, a sha1-hex `x-opencode-project`, a minted
+  `ses_...` session mirrored to the session headers, and per-request
+  `b3`/`traceparent`) and forces `stream: true`,
+  `stream_options.include_usage`, and `max_completion_tokens`. The probe is
+  minimal (one ping message); the full preamble and tool-manifest shaping
+  belong to the resumed implementation work, not the probe.
+- **Silence rule**: any non-200 response (including 429) and any fetch error
+  return silently. Only HTTP 200 marks the automation done and sends the
+  resume prompt below.
+- **Creation record**: automation id `aut_260ac8347001xuH2doTGF2o4sC`,
+  created 2026-12-10, status active, first due
+  `2026-12-10T13:57:28.235-03:00`, expires `2026-12-24`.
+
+Resume prompt (verbatim; copy exactly):
+
+```text
+Quota is back: zen-proxy-quota-probe received HTTP 200 for muse-ember-1.1-free. Resume the paused zen-proxy work in apps/rune/docs/zen-proxy.md (Live gate findings, 2026-12-10): implement the reference request shaping and the Bun-subprocess upstream leg for llm-zen-proxy, then re-run the live probes to confirm routing for muse-ember-1.1-free. Do not regress existing shaping. No GUI.
+```
