@@ -38,7 +38,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .into_iter()
         .partition(|(_, summary)| app.session_state.pinned.contains(&summary.id));
     if !pinned.is_empty() {
-        rows = rows.child(section_label(t, "Pinned"));
+        rows = rows.child(section_label(t, crate::t!("sidebar.pinned")));
         for (index, summary) in pinned {
             rows = rows.child(history_row(app, t, index, summary));
         }
@@ -74,7 +74,7 @@ pub fn view(app: &App, t: &Theme) -> El {
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label("Hide sidebar")
+                .label(crate::t!("sidebar.hide_label"))
                 .focusable(true).press_on_return()
                 .on_press(|app: &mut App| app.sidebar_open = false)
                 .child(rune::icon(&icons::SIDEBAR, 16.0).color(t.text_faint)),
@@ -91,17 +91,17 @@ pub fn view(app: &App, t: &Theme) -> El {
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label("New session")
+        .label(crate::t!("session.new_session"))
         .focusable(true).press_on_return()
         .on_press(|app: &mut App| app.new_session())
         .child(rune::icon(&icons::PLUS, 16.0).color(t.text_tertiary))
-        .child(rune::text("New session").font(FONT_UI).color(t.text_secondary).grow(1.0))
-        .child(rune::text("Ctrl N").font(FONT_CAPTION).color(t.text_faint));
+        .child(rune::text(crate::t!("session.new_session")).font(FONT_UI).color(t.text_secondary).grow(1.0))
+        .child(rune::text(crate::t!("sidebar.ctrl_n_keycap")).font(FONT_CAPTION).color(t.text_faint));
 
     let search = rune::text_input(&app.session_query, FONT_UI)
         .key("session-search")
-        .label("Search sessions")
-        .placeholder("Search sessions", t.text_faint)
+        .label(crate::t!("sidebar.search_label"))
+        .placeholder(crate::t!("sidebar.search_label"), t.text_faint)
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(6.0)
@@ -113,13 +113,13 @@ pub fn view(app: &App, t: &Theme) -> El {
         .w_full()
         .gap(2.0)
         .pt(4.0)
-        .child(nav_row(app, t, View::Session, &icons::COMMENT, "Sessions", None))
+        .child(nav_row(app, t, View::Session, &icons::COMMENT, crate::t!("sidebar.nav_sessions"), None))
         .child(nav_row(
             app,
             t,
             View::Workspaces,
             &icons::FOLDER,
-            "Workspaces",
+            crate::t!("sidebar.nav_workspaces"),
             (!app.workspaces.is_empty()).then_some(app.workspaces.len()),
         ))
         .child(nav_row(
@@ -127,7 +127,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             t,
             View::Automation,
             &icons::OUTLINE_ROTATE_CLOCKWISE,
-            "Automation tasks",
+            crate::t!("sidebar.nav_automation"),
             (automation_count > 0).then_some(automation_count),
         ))
         .child(nav_row(
@@ -135,7 +135,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             t,
             View::Extensions,
             &icons::EXTENSIONS,
-            "Extensions",
+            crate::t!("extensions.title"),
             app.profile.as_ref().map(|profile| profile.plugins.len()),
         ))
         .child(nav_row(
@@ -143,7 +143,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             t,
             View::Browser,
             &icons::WINDOW_ANALYTICS,
-            "Browser",
+            crate::t!("sidebar.nav_browser"),
             app.browser.as_ref().map(|browser| browser.tabs().len()),
         ));
 
@@ -241,14 +241,14 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
                 return rune::el();
             };
             (
-                if session.title.is_empty() { "New session".to_string() } else { session.title.clone() },
+                if session.title.is_empty() { crate::t!("session.new_session").to_string() } else { session.title.clone() },
                 session.workspace_label(),
                 session.status,
             )
         }
         None => (
             if app.session.title.is_empty() {
-                "New session".to_string()
+                crate::t!("session.new_session").to_string()
             } else {
                 app.session.title.clone()
             },
@@ -344,7 +344,7 @@ fn footer_row(t: &Theme, icon: &'static rune::Icon, label: &str) -> El {
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label(format!("Workspaces · {label}"))
+        .label(crate::t!("sidebar.workspaces_label", workspace = label))
         .focusable(true)
         .press_on_return()
         .on_press(|app: &mut App| app.view = View::Workspaces)
@@ -368,12 +368,12 @@ fn history_row(
     summary: &crate::history::SessionSummary,
 ) -> El {
     let title = if summary.title.is_empty() {
-        "Untitled session".to_string()
+        crate::t!("sidebar.untitled").to_string()
     } else {
         summary.title.clone()
     };
     let workspace = if app.held_sessions.contains(&summary.id) {
-        format!("{} · held by another host", workspace_label(&summary.workspace))
+        crate::t!("sidebar.held_workspace", workspace = workspace_label(&summary.workspace))
     } else {
         workspace_label(&summary.workspace)
     };
@@ -444,7 +444,7 @@ fn workspace_label(path: &str) -> String {
     match parts.as_slice() {
         [a, b] => format!("{b}/{a}"),
         [a] => (*a).to_string(),
-        _ => "No workspace".to_string(),
+        _ => crate::t!("sidebar.no_workspace").to_string(),
     }
 }
 
@@ -457,14 +457,14 @@ fn matches_query(query: &str, title: &str, workspace: &str, id: &str) -> bool {
 
 fn history_group(created_at: u64, now: u64) -> &'static str {
     if created_at == 0 {
-        return "Older";
+        return crate::t!("sidebar.group_older");
     }
     let days = now.saturating_sub(created_at) / 86_400_000;
     match days {
-        0 => "Today",
-        1 => "Yesterday",
-        2..=6 => "Earlier this week",
-        _ => "Older",
+        0 => crate::t!("sidebar.group_today"),
+        1 => crate::t!("sidebar.group_yesterday"),
+        2..=6 => crate::t!("sidebar.group_earlier_week"),
+        _ => crate::t!("sidebar.group_older"),
     }
 }
 
@@ -483,7 +483,7 @@ fn runtime_row(app: &App, t: &Theme) -> El {
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label("Runtime settings")
+        .label(crate::t!("sidebar.runtime_settings_label"))
         .focusable(true).press_on_return()
         .on_press(|app: &mut App| app.open_settings(SettingsTab::Runtime))
         .child(rune::el().size(6.0, 6.0).radius(3.0).fill(color))
@@ -505,10 +505,13 @@ mod tests {
 
     #[test]
     fn groups_recent_days() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
         let now = 10 * 86_400_000;
         assert_eq!(history_group(now, now), "Today");
         assert_eq!(history_group(now - 86_400_000, now), "Yesterday");
         assert_eq!(history_group(now - 3 * 86_400_000, now), "Earlier this week");
         assert_eq!(history_group(0, now), "Older");
+        crate::i18n::set_locale("");
     }
 }

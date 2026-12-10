@@ -75,7 +75,9 @@ fn inspector_overlay(app: &App, t: &Theme) -> El {
                 .fill(t.scrim)
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label("Close inspector")
+                .label(crate::t!("inspector.close_label"))
+                .focusable(true)
+                .press_on_return()
                 .on_press(|app: &mut App, tx: &mut rune::Tx| {
                     app.inspector_open = false;
                     tx.focus("inspector-toggle", true);
@@ -100,7 +102,9 @@ fn sidebar_drawer(app: &App, t: &Theme) -> El {
                 .fill(t.scrim)
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label("Close sidebar")
+                .label(crate::t!("shell.close_sidebar_label"))
+                .focusable(true)
+                .press_on_return()
                 .on_press(|app: &mut App, tx: &mut rune::Tx| {
                     app.sidebar_open = false;
                     tx.focus("toggle-sidebar", true);
@@ -205,9 +209,9 @@ fn goal_bar(app: &App, t: &Theme) -> El {
         return el();
     };
     let phase = goal.phase.clone();
-    let label = format!("Goal · {}", capitalize(&phase));
+    let label = crate::t!("shell.goal_label", phase = capitalize(&phase));
     let resume_command = if phase == "active" { "/goal pause" } else { "/goal resume" };
-    let resume_label = if phase == "active" { "Pause" } else { "Resume" };
+    let resume_label = if phase == "active" { crate::t!("shell.pause") } else { crate::t!("shell.resume") };
     let mut bar = col()
         .key("goal-bar")
         .w_full()
@@ -222,12 +226,12 @@ fn goal_bar(app: &App, t: &Theme) -> El {
                 .center_y()
                 .child(text(label).font(crate::theme::FONT_CAPTION).color(t.accent_text))
                 .child(text(goal.objective.clone()).font(crate::theme::FONT_CAPTION).color(t.text_secondary).single_line().truncate().grow(1.0))
-                .child(goal_button(t, "Edit", |app: &mut App, tx: &mut rune::Tx| { app.edit_current_goal(); tx.focus("composer", true); }))
-                .child(goal_button(t, "Clear", |app: &mut App, tx: &mut rune::Tx| { app.run_slash_command("/goal clear", tx); }))
+                .child(goal_button(t, crate::t!("extensions.common.edit"), |app: &mut App, tx: &mut rune::Tx| { app.edit_current_goal(); tx.focus("composer", true); }))
+                .child(goal_button(t, crate::t!("shell.clear"), |app: &mut App, tx: &mut rune::Tx| { app.run_slash_command("/goal clear", tx); }))
                 .child(goal_button(t, resume_label, move |app: &mut App, tx: &mut rune::Tx| { app.run_slash_command(resume_command, tx); })),
         );
     if let Some(reason) = &goal.blocked_reason {
-        bar = bar.child(text(format!("Blocked: {reason}")).font(crate::theme::FONT_CAPTION).color(t.warning).single_line().truncate());
+        bar = bar.child(text(crate::t!("shell.blocked", reason = reason)).font(crate::theme::FONT_CAPTION).color(t.warning).single_line().truncate());
     }
     bar
 }
@@ -293,7 +297,7 @@ fn todo_bar(app: &App, t: &Theme) -> El {
     }
     if total > 6 {
         rows = rows.child(
-            text(format!("and {} more", total - 6))
+            text(crate::t!("shell.and_more", count = total - 6))
                 .font(crate::theme::FONT_CAPTION)
                 .color(t.text_faint),
         );
@@ -305,7 +309,7 @@ fn todo_bar(app: &App, t: &Theme) -> El {
         .gap(3.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.hairline_weak)
         .child(
-            text(format!("Plan · {done}/{total} done"))
+            text(crate::t!("shell.plan_progress", done = done, total = total))
                 .font(crate::theme::FONT_CAPTION)
                 .color(t.text_faint),
         )

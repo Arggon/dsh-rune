@@ -22,8 +22,8 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
     if let Some(line) = mic_error_line(app, t) { dock = dock.child(line); }
     let editor = rune::text_input(&app.draft, crate::theme::FONT_PROMPT)
         .key("composer")
-        .label("Message")
-        .placeholder("Ask anything…", t.text_faint)
+        .label(crate::t!("composer.message_label"))
+        .placeholder(crate::t!("composer.placeholder"), t.text_faint)
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(0.0)
@@ -154,7 +154,7 @@ fn reference_menu(app: &App, t: &Theme) -> Option<El> {
                 })
                 .child(text(label).font(FONT_UI_MED).color(t.text))
                 .child(
-                    text(format!("{} B", file.bytes))
+                    text(crate::t!("composer.size_b", bytes = file.bytes))
                         .font(FONT_CAPTION)
                         .color(t.text_faint),
                 )
@@ -169,14 +169,14 @@ fn reference_menu(app: &App, t: &Theme) -> Option<El> {
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
-                        .label(format!("Preview {}", file.relative))
+                        .label(crate::t!("composer.preview_label", path = file.relative))
                         .focusable(true)
                         .press_on_return()
                         .on_press(move |app: &mut App| {
                             app.inspector_open = true;
                             app.open_file(&preview_path);
                         })
-                        .child(text("Preview").font(FONT_CAPTION).color(t.accent_text)),
+                        .child(text(crate::t!("composer.preview")).font(FONT_CAPTION).color(t.accent_text)),
                 ),
         );
     }
@@ -223,7 +223,7 @@ fn attachment_chip(app: &App, t: &Theme) -> El {
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
-                        .label("Remove attachment")
+                        .label(crate::t!("composer.remove_attachment_label"))
                         .focusable(true)
                         .press_on_return()
                         .on_press(move |app: &mut App, tx: &mut Tx| app.remove_attachment(index, tx))
@@ -236,11 +236,11 @@ fn attachment_chip(app: &App, t: &Theme) -> El {
 
 fn size_label(bytes: u64) -> String {
     if bytes >= 1024 * 1024 {
-        format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
+        crate::t!("composer.size_mib", value = format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)))
     } else if bytes >= 1024 {
-        format!("{} KiB", bytes / 1024)
+        crate::t!("composer.size_kib", kib = bytes / 1024)
     } else {
-        format!("{bytes} B")
+        crate::t!("composer.size_b", bytes = bytes)
     }
 }
 
@@ -255,7 +255,7 @@ fn add_button(t: &Theme) -> El {
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label("Attach")
+        .label(crate::t!("composer.attach_label"))
         .focusable(true)
         .press_on_return()
         .on_press(|app: &mut App| app.open_attach_chooser())
@@ -269,10 +269,8 @@ fn model_chip(app: &App, t: &Theme) -> El {
         .as_ref()
         .map(|route| route.label())
         .unwrap_or_else(|| crate::model::session::model_label(&app.config.model));
-    chip(t)
+    chip(t, crate::t!("composer.choose_model"))
         .key("composer-model")
-        .role("button")
-        .label("Choose model")
         .on_press(|app: &mut App| app.overlay = Overlay::Model)
         .child(rune::icon(&icons::MODELS, 14.0).color(t.text_faint))
         .child(text(label).font(FONT_UI).color(t.text_secondary))
@@ -301,12 +299,10 @@ fn preset_chip(app: &App, t: &Theme) -> El {
     let label = effective
         .as_deref()
         .map(crate::host_state::preset_label)
-        .unwrap_or_else(|| if blank { "Preset".to_string() } else { "Host plane".to_string() });
+        .unwrap_or_else(|| if blank { crate::t!("composer.preset_fallback").to_string() } else { crate::t!("composer.host_plane").to_string() });
     if blank {
-        chip(t)
+        chip(t, crate::t!("composer.choose_preset"))
             .key("composer-preset")
-            .role("button")
-            .label("Choose agent preset")
             .on_press(|app: &mut App| app.overlay = Overlay::Preset)
             .child(rune::icon(&icons::BRAIN, 14.0).color(t.text_faint))
             .child(text(label).font(FONT_UI).color(t.text_secondary))
@@ -320,7 +316,7 @@ fn preset_chip(app: &App, t: &Theme) -> El {
             .gap(6.0)
             .radius(RADIUS_MD)
             .border(1.0, t.hairline_weak)
-            .label(format!("Agent preset {label}"))
+            .label(crate::t!("composer.agent_preset_label", preset = label))
             .child(rune::icon(&icons::BRAIN, 14.0).color(t.text_faint))
             .child(text(label).font(FONT_UI).color(t.text_secondary))
     }
@@ -330,24 +326,20 @@ fn plan_chip(app: &App, t: &Theme) -> El {
     if !app.session.plan {
         return el();
     }
-    chip(t)
+    chip(t, crate::t!("composer.plan_label"))
         .key("composer-plan")
-        .role("button")
-        .label("Plan mode on. Click to turn off.")
         .on_press(|app: &mut App, tx: &mut Tx| app.run_slash_command("/plan off", tx))
-        .child(text("Plan ×").font(FONT_UI).color(t.accent_text))
+        .child(text(crate::t!("composer.plan_chip")).font(FONT_UI).color(t.accent_text))
 }
 
 fn compact_chip(app: &App, t: &Theme) -> El {
     if app.session.turns.is_empty() {
         return el();
     }
-    chip(t)
+    chip(t, crate::t!("composer.compact_label"))
         .key("composer-compact")
-        .role("button")
-        .label("Compact earlier context")
         .on_press(|app: &mut App, tx: &mut Tx| app.run_slash_command("/compact", tx))
-        .child(text("Compact").font(FONT_UI).color(t.text_secondary))
+        .child(text(crate::t!("composer.compact_chip")).font(FONT_UI).color(t.text_secondary))
 }
 
 fn permission_chip(app: &App, t: &Theme) -> El {
@@ -357,16 +349,14 @@ fn permission_chip(app: &App, t: &Theme) -> El {
         .clone()
         .or_else(|| app.session.sandbox.clone())
         .unwrap_or_else(|| "ask".to_string());
-    chip(t)
+    chip(t, crate::t!("composer.permission_label"))
         .key("composer-permission")
-        .role("button")
-        .label("Permission mode")
         .on_press(|app: &mut App| app.open_settings(SettingsTab::Permissions))
         .child(rune::icon(&icons::SHIELD, 14.0).color(t.text_faint))
         .child(text(label).font(FONT_UI).color(t.text_secondary))
 }
 
-fn chip(t: &Theme) -> El {
+fn chip(t: &Theme, label: &str) -> El {
     row()
         .h(26.0)
         .px(8.0)
@@ -375,11 +365,13 @@ fn chip(t: &Theme) -> El {
         .radius(RADIUS_MD)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label.to_string())
         .focusable(true).press_on_return()
 }
 
 fn spacer_hint(t: &Theme) -> El {
-    text("↵ send · ⇧↵ new line")
+    text(crate::t!("composer.spacer_hint"))
         .font(FONT_CAPTION)
         .color(t.text_faint)
         .single_line()
@@ -396,7 +388,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
             .hover(t.danger.alpha(0.85))
             .cursor(Cursor::Pointer)
             .role("button")
-            .label("Stop the turn")
+            .label(crate::t!("composer.stop_label"))
             .focusable(true).press_on_return()
             .on_press(|app: &mut App, tx: &mut Tx| app.stop(tx))
             .child(rune::icon(&icons::STOP, 12.0).color(t.on_accent));
@@ -412,7 +404,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
         .hover(if ready { t.accent_hover } else { t.selected })
         .cursor(if ready { Cursor::Pointer } else { Cursor::Default })
         .role("button")
-        .label("Send message")
+        .label(crate::t!("composer.send_label"))
         .focusable(true).press_on_return()
         .disabled(!ready)
         .on_press(|app: &mut App, tx: &mut Tx| app.send(tx))
@@ -445,7 +437,7 @@ fn failure_banner(t: &Theme, message: &str) -> El {
         .border(1.0, t.danger.alpha(0.25))
         .child(rune::icon(&icons::CIRCLE_EXCLAMATION, 14.0).color(t.danger))
         .child(
-            text(format!("Runtime offline · {message}"))
+            text(crate::t!("composer.runtime_offline", message = message))
                 .font(FONT_SMALL)
                 .color(t.danger)
                 .grow(1.0)
@@ -462,20 +454,18 @@ fn failure_banner(t: &Theme, message: &str) -> El {
                 .fill(t.panel)
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label("Reconnect")
+                .label(crate::t!("composer.reconnect"))
                 .focusable(true).press_on_return()
                 .on_press(|app: &mut App, tx: &mut Tx| app.restart_runtime(tx))
-                .child(text("Reconnect").font(FONT_UI_MED).color(t.danger)),
+                .child(text(crate::t!("composer.reconnect")).font(FONT_UI_MED).color(t.danger)),
         )
 }
 fn mic_control(app: &App, t: &Theme) -> El {
     let recording = app.voice.recording;
     let has_finished = app.voice.finished.is_some();
     let label = if recording { crate::t!("composer.mic_recording").to_string() } else if has_finished { format!("{} · {}", crate::t!("composer.mic_transcribe"), app.voice.finished.as_ref().map(|f| f.wav.len()).unwrap_or(0)) } else { crate::t!("composer.mic_label").to_string() };
-    let mut control = chip(t)
+    let mut control = chip(t, &label)
         .key("composer-mic")
-        .role("button")
-        .label(label.clone()).focusable(true)
         .on_press(|app: &mut App, tx: &mut Tx| {
             if app.voice.recording || app.voice.finished.is_some() {
                 if app.voice.recording { app.finish_recording(tx); } else { app.transcribe_finished(tx); }

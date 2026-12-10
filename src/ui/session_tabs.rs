@@ -39,7 +39,7 @@ fn open_sessions_row(app: &App, t: &Theme) -> El {
 /// One open-session tab with its activity dot and, for saved sessions, a
 /// park-close control.
 fn session_chip(app: &App, t: &Theme, index: Option<usize>, session: &crate::model::Session) -> El {
-    let title = if session.title.is_empty() { "New session".to_string() } else { session.title.clone() };
+    let title = if session.title.is_empty() { crate::t!("session.new_session").to_string() } else { session.title.clone() };
     let selected = index.is_none();
     let unread = app.session_state.is_unread(&session.id, session.updated_at);
     let dot = match crate::session_state::row_dot(session.status, unread) {
@@ -78,7 +78,9 @@ fn session_chip(app: &App, t: &Theme, index: Option<usize>, session: &crate::mod
                     .hover(t.hover)
                     .cursor(rune::Cursor::Pointer)
                     .role("button")
-                    .label("Close session tab")
+                    .label(crate::t!("session_tabs.close_label"))
+                    .focusable(true)
+                    .press_on_return()
                     .on_press(move |app: &mut App| app.close_session_tab(index))
                     .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
             ),
@@ -100,10 +102,10 @@ fn tab_bar(app: &App, t: &Theme) -> El {
     }
     bar.child(rune::el().grow(1.0))
         .child(
-            rune::text(format!(
-                "{} steps · {} tools",
-                app.session.trajectory.turns.iter().map(|turn| turn.steps.len()).sum::<usize>(),
-                app.session
+            rune::text(crate::t!(
+                "session_tabs.stats",
+                steps = app.session.trajectory.turns.iter().map(|turn| turn.steps.len()).sum::<usize>(),
+                tools = app.session
                     .trajectory
                     .turns
                     .iter()
@@ -123,7 +125,7 @@ fn tab_bar(app: &App, t: &Theme) -> El {
                 .hover(t.hover)
                 .cursor(rune::Cursor::Pointer)
                 .role("button")
-                .label("Toggle inspector")
+                .label(crate::t!("header.toggle_inspector"))
                 .focusable(true)
                 .press_on_return()
                 .on_press(|app: &mut App| app.toggle_inspector())

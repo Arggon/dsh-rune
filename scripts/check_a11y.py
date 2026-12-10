@@ -7,8 +7,10 @@ dot-calls chained directly on it. Calls nested inside an argument belong
 to their own root chain and are checked there. Rules:
 
 - (a) a chain with .on_press( needs .focusable(true) on the same chain,
-  unless the root is the button(...) helper in ui/dialogs/mod.rs, whose
-  call sites inherit role, label, focusable, and press-on-return.
+  unless the root is a helper (button(...) in ui/dialogs/mod.rs, chip(...)
+  in ui/composer.rs, action_button(...) in ui/automation.rs) whose own
+  definition chains role, label, focusable, and press-on-return, so call
+  sites inherit those semantics and only add on_press.
 - (b) a chain with .focusable(true) needs .label( on the same chain.
 - (c) a chain with .role("tab") and no ArrowLeft/ArrowRight handling
   nearby is a warning only, until tab keyboard support lands.
@@ -29,6 +31,7 @@ from pathlib import Path
 
 ROOT = re.compile(r"(?<![A-Za-z0-9_:.])([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\(")
 SKIP_ROOTS = {"format", "vec", "json", "some", "ok", "err", "if", "match", "while", "for", "return"}
+HELPER_ROOTS = {"button", "chip", "action_button"}
 
 
 def consume_parens(text, i):
@@ -96,7 +99,7 @@ def scan(ui_dir, rune_dir):
             lineno = text.count("\n", 0, match.start(1)) + 1
             snippet = lines[lineno - 1].strip()
             focusable_true = any(call == "focusable" and args == "(true)" for call, args in calls)
-            if "on_press" in names and not focusable_true and name != "button":
+            if "on_press" in names and not focusable_true and name not in HELPER_ROOTS:
                 violations.append({"file": rel, "rule": "a", "snippet": snippet, "line": lineno})
             if focusable_true and "label" not in names:
                 violations.append({"file": rel, "rule": "b", "snippet": snippet, "line": lineno})

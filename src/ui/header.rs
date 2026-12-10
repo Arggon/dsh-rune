@@ -10,12 +10,12 @@ use crate::theme::{FONT_SMALL, FONT_UI_MED, HEADER_H, Theme};
 pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
     let mut left = row().min_w(0.0).center_y().gap(8.0);
     if show_toggle {
-        left = left.child(icon_button(t, &icons::SIDEBAR, "Show sidebar", "toggle-sidebar", |app| {
+        left = left.child(icon_button(t, &icons::SIDEBAR, crate::t!("header.show_sidebar"), "toggle-sidebar", |app| {
             app.sidebar_open = !app.sidebar_open;
         }));
     }
     let title = if app.session.title.is_empty() {
-        "New session".to_string()
+        crate::t!("session.new_session").to_string()
     } else {
         app.session.title.clone()
     };
@@ -40,7 +40,7 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label(format!("Workspaces · {workspace_label}"))
+                .label(crate::t!("header.workspaces_label", workspace = workspace_label))
                 .focusable(true)
                 .press_on_return()
                 .on_press(|app: &mut App| app.view = View::Workspaces)
@@ -84,11 +84,11 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
                 .truncate()
                 .max_w(if narrow { 74.0 } else { 180.0 }),
         );
-    let settings = icon_button(t, &icons::SETTINGS_GEAR, "Settings", "open-settings", |app| {
+    let settings = icon_button(t, &icons::SETTINGS_GEAR, crate::t!("header.settings_label"), "open-settings", |app| {
         app.open_settings(SettingsTab::General);
     });
     let inspector_toggle = if narrow {
-        icon_button(t, &icons::SIDEBAR, "Toggle inspector", "header-inspector-toggle", |app| {
+        icon_button(t, &icons::SIDEBAR, crate::t!("header.toggle_inspector"), "header-inspector-toggle", |app| {
             app.toggle_inspector();
         })
     } else {
@@ -111,13 +111,13 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label("Review changes")
+                .label(crate::t!("header.review_changes_label"))
                 .focusable(true)
                 .press_on_return()
                 .on_press(|app: &mut App| app.open_review())
                 .child(rune::icon(&icons::UNIFIED, 14.0).color(t.text_tertiary))
                 .child(
-                    rune::text(format!("{changes} change(s)"))
+                    rune::text(crate::t!("header.changes_count", count = changes))
                         .font(FONT_SMALL)
                         .color(t.text_secondary),
                 ),

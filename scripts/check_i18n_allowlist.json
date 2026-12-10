@@ -59,31 +59,6 @@
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
-    "src/ui/composer.rs": {
-      "literals": [
-        "Agent preset {label}",
-        "Ask anything…",
-        "Attach",
-        "Choose agent preset",
-        "Choose model",
-        "Compact",
-        "Compact earlier context",
-        "Message",
-        "Permission mode",
-        "Plan mode on. Click to turn off.",
-        "Plan ×",
-        "Preview",
-        "Preview {}",
-        "Reconnect",
-        "Remove attachment",
-        "Runtime offline · {message}",
-        "Send message",
-        "Stop the turn",
-        "{} B",
-        "↵ send · ⇧↵ new line"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
     "src/ui/deliverables.rs": {
       "literals": [
         "Deliverables · {total} {}",
@@ -98,14 +73,6 @@
         "DSH Rune",
         "Got it",
         "Welcome to DSH Rune"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/header.rs": {
-      "literals": [
-        "Review changes",
-        "Workspaces · {workspace_label}",
-        "{changes} change(s)"
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
@@ -152,37 +119,6 @@
         "Review",
         "Review {path}",
         "{prefix}{}"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/session_tabs.rs": {
-      "literals": [
-        "Close session tab",
-        "Toggle inspector",
-        "{} steps · {} tools"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/shell.rs": {
-      "literals": [
-        "Blocked: {reason}",
-        "Clear",
-        "Close inspector",
-        "Close sidebar",
-        "Edit",
-        "Plan · {done}/{total} done",
-        "and {} more"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/sidebar.rs": {
-      "literals": [
-        "Ctrl N",
-        "Hide sidebar",
-        "New session",
-        "Runtime settings",
-        "Search sessions",
-        "Workspaces · {label}"
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
@@ -244,5 +180,5 @@
     }
   },
   "global_literals": [],
-  "max_files": 17
+  "max_files": 12
 }
