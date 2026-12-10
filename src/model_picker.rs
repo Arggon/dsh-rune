@@ -121,25 +121,30 @@ pub fn matches_query(entry: &ModelEntry, query: &str) -> bool {
     search_rank(entry, query).is_some()
 }
 
-/// Favorited entries in catalog order, excluding hidden models and
-/// query non-matches.
+/// Favorited entries excluding hidden models and query non-matches.
+/// Under a query they are search-ranked, with catalog order breaking
+/// ties; an empty query keeps catalog order.
 pub fn favorite_entries(
     entries: &[ModelEntry],
     favorites: &BTreeSet<String>,
     hidden: &BTreeSet<String>,
     query: &str,
 ) -> Vec<ModelEntry> {
-    entries
+    let mut result: Vec<ModelEntry> = entries
         .iter()
         .filter(|entry| favorites.contains(&entry.key()) && !hidden.contains(&entry.key()))
         .filter(|entry| matches_query(entry, query))
         .cloned()
-        .collect()
+        .collect();
+    result.sort_by_key(|entry| search_rank(entry, query).unwrap_or(u8::MAX));
+    result
 }
 
-/// Recent entries in stored order, most recent first, excluding
-/// favorites, hidden models, and query non-matches. Keys with no
-/// catalog entry are skipped; they carry no provider to render.
+/// Recent entries excluding favorites, hidden models, and query
+/// non-matches. Keys with no catalog entry are skipped; they carry no
+/// provider to render. Under a query they are search-ranked, with
+/// stored recency order breaking ties; an empty query keeps stored
+/// order, most recent first.
 pub fn recent_entries(
     entries: &[ModelEntry],
     recents: &[String],
@@ -147,13 +152,15 @@ pub fn recent_entries(
     hidden: &BTreeSet<String>,
     query: &str,
 ) -> Vec<ModelEntry> {
-    recents
+    let mut result: Vec<ModelEntry> = recents
         .iter()
         .filter(|key| !favorites.contains(key.as_str()) && !hidden.contains(key.as_str()))
         .filter_map(|key| entries.iter().find(|entry| &entry.key() == key))
         .filter(|entry| matches_query(entry, query))
         .cloned()
-        .collect()
+        .collect();
+    result.sort_by_key(|entry| search_rank(entry, query).unwrap_or(u8::MAX));
+    result
 }
 
 /// The full picker row list in section order: Favorites, Recent, then
@@ -319,6 +326,25 @@ mod tests {
         keys.iter().map(|key| key.to_string()).collect()
     }
 
+    fn search_entries() -> Vec<ModelEntry> {
+        let entry = |provider: &str, provider_label: &str, model: &str| ModelEntry {
+            provider: provider.into(),
+            provider_label: provider_label.into(),
+            model: model.into(),
+        };
+        vec![
+            entry("acme", "Acme Cloud", "x-deepseek-chat"),
+            entry("deepseek-official", "DeepSeek API", "plain-model"),
+            entry("acme", "Acme Cloud", "deepseek-fast"),
+            entry("acme", "Acme Cloud", "deepseek-slow"),
+            entry("acme", "Acme Cloud", "another-deepseek"),
+        ]
+    }
+
+    fn model_names(entries: &[ModelEntry]) -> Vec<String> {
+        entries.iter().map(|entry| entry.model.clone()).collect()
+    }
+
     #[test]
     fn search_ranks_label_prefix_before_substring_before_provider() {
         let entries = catalog_entries(&routes());
@@ -349,6 +375,92 @@ mod tests {
             vec!["deepseek-flash", "deepseek-v4-pro"]
         );
         assert!(provider_models("no-such-model").is_empty());
+    }
+
+    #[test]
+    fn favorites_rank_prefix_before_substring_before_provider_under_search() {
+        let entries = search_entries();
+        let favorites: BTreeSet<String> = entries.iter().map(|entry| entry.key()).collect();
+        let ranked = favorite_entries(&entries, &favorites, &BTreeSet::new(), "deepseek");
+        assert_eq!(
+            model_names(&ranked),
+            vec![
+                "deepseek-fast",
+                "deepseek-slow",
+                "x-deepseek-chat",
+                "another-deepseek",
+                "plain-model"
+            ]
+        );
+    }
+
+    #[test]
+    fn recents_rank_by_match_quality_then_stored_order_under_search() {
+        let entries = search_entries();
+        let by_model = |name: &str| entries.iter().find(|e| e.model == name).unwrap().key();
+        let recents = vec![
+            by_model("plain-model"),
+            by_model("another-deepseek"),
+            by_model("x-deepseek-chat"),
+            by_model("deepseek-slow"),
+            by_model("deepseek-fast"),
+        ];
+        let ranked = recent_entries(
+            &entries,
+            &recents,
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            "deepseek",
+        );
+        assert_eq!(
+            model_names(&ranked),
+            vec![
+                "deepseek-slow",
+                "deepseek-fast",
+                "another-deepseek",
+                "x-deepseek-chat",
+                "plain-model"
+            ]
+        );
+    }
+
+    #[test]
+    fn favorites_and_recents_keep_previous_order_under_empty_query() {
+        let entries = search_entries();
+        let favorites: BTreeSet<String> = entries.iter().map(|entry| entry.key()).collect();
+        assert_eq!(
+            model_names(&favorite_entries(
+                &entries,
+                &favorites,
+                &BTreeSet::new(),
+                ""
+            )),
+            model_names(&entries)
+        );
+        let by_model = |name: &str| entries.iter().find(|e| e.model == name).unwrap().key();
+        let recents = vec![
+            by_model("plain-model"),
+            by_model("another-deepseek"),
+            by_model("x-deepseek-chat"),
+            by_model("deepseek-slow"),
+            by_model("deepseek-fast"),
+        ];
+        assert_eq!(
+            model_names(&recent_entries(
+                &entries,
+                &recents,
+                &BTreeSet::new(),
+                &BTreeSet::new(),
+                ""
+            )),
+            vec![
+                "plain-model",
+                "another-deepseek",
+                "x-deepseek-chat",
+                "deepseek-slow",
+                "deepseek-fast"
+            ]
+        );
     }
 
     #[test]
