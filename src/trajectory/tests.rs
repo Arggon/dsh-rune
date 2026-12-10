@@ -235,6 +235,26 @@ fn usage_replaces_and_falls_back_to_input_plus_output() {
 }
 
 #[test]
+fn tool_result_text_blocks_become_the_tool_output() {
+    let mut trajectory = Trajectory::default();
+    trajectory.push("turn/start", 1_000, &json!({"turn": 1}));
+    trajectory.push("step/start", 1_100, &json!({"turn": 1, "step": 1}));
+    trajectory.push(
+        "tool/call",
+        1_200,
+        &json!({"turn": 1, "step": 1, "callId": "c1", "name": "bash", "arguments": "{}"}),
+    );
+    trajectory.push(
+        "tool/result",
+        1_300,
+        &json!({"turn": 1, "step": 1, "message": {"toolCallId": "c1", "content": [{"type": "text", "text": "apps\ndocs"}, {"type": "text", "text": "native"}]}}),
+    );
+    let tool = &trajectory.turns[0].steps[0].tools[0];
+    assert_eq!(tool.output, "apps\ndocs\nnative");
+    assert!(tool.ok);
+}
+
+#[test]
 fn tool_events_fall_back_to_newest_running_step_and_ignore_unmatched_results() {
     let mut trajectory = Trajectory::default();
     trajectory.push("turn/start", 10, &json!({"turn": 1}));

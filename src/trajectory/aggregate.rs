@@ -192,6 +192,7 @@ impl Trajectory {
             started_ms: time,
             finished_ms: None,
             ok: false,
+            output: String::new(),
         });
         cap(&mut step.tools, MAX_TOOLS);
     }
@@ -207,6 +208,7 @@ impl Trajectory {
         };
         tool.finished_ms = Some(time);
         tool.ok = !failed;
+        tool.output = clip(&result_text(data), MAX_TOOL_OUTPUT_CHARS);
     }
 
     /// Resolve the step a tool event targets, falling back to the newest running step.

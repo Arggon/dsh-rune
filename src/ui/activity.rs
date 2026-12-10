@@ -12,7 +12,11 @@ use rune_theme_opencode::icons;
 use crate::app::{ActivityDrillDown, App};
 use crate::model::session::LogEntry;
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
-use crate::trajectory::{Statistics, StepRecord, StepStatus, ToolRecord, Trajectory, TurnRecord};
+use crate::trajectory::{Statistics, StepRecord, StepStatus, Trajectory, TurnRecord};
+
+mod tool;
+
+pub(crate) use self::tool::tool_expansion_key;
 
 pub fn view(app: &App, t: &Theme) -> El {
     match app.activity_drill_down {
@@ -45,7 +49,7 @@ fn overview(app: &App, t: &Theme) -> El {
         body = body.child(summary(t, &stats));
         body = body.child(table(t, &stats, app.inspector_open));
         for turn in trajectory.turns.iter().rev() {
-            body = body.child(turn_card(t, turn));
+            body = body.child(turn_card(app, t, turn));
         }
     }
     body = outside_steps_section(app, t, body);
@@ -174,7 +178,7 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
                 );
             }
             for tool in &step.tools {
-                body = body.child(tool_row(t, tool));
+                body = body.child(tool::tool_row(app, t, tool));
             }
             body = body.child(section_label(t, crate::t!("activity.session_log")));
             body = body.child(log_filter_input(app, t));
@@ -289,7 +293,7 @@ fn log_rows(app: &App, t: &Theme, step: &StepRecord, mut body: El) -> El {
     body
 }
 
-fn turn_card(t: &Theme, turn: &TurnRecord) -> El {
+fn turn_card(app: &App, t: &Theme, turn: &TurnRecord) -> El {
     let duration = ms_label(
         turn.finished_ms
             .map(|end| end.saturating_sub(turn.started_ms))
@@ -375,102 +379,11 @@ fn turn_card(t: &Theme, turn: &TurnRecord) -> El {
                     .child(text(crate::t!("extensions.discover.details")).font(FONT_CAPTION).color(t.text_faint)),
             );
         for tool in &step.tools {
-            step_col = step_col.child(tool_row(t, tool));
+            step_col = step_col.child(tool::tool_row(app, t, tool));
         }
         column = column.child(step_col);
     }
     column
-}
-
-fn tool_row(t: &Theme, tool: &ToolRecord) -> El {
-    let duration = tool
-        .finished_ms
-        .map(|end| ms_label(end.saturating_sub(tool.started_ms)))
-        .unwrap_or_else(|| crate::t!("activity.running").to_string());
-    let (icon, color) = if tool.finished_ms.is_none() {
-        (&icons::OUTLINE_ROTATE_CLOCKWISE, t.text_faint)
-    } else if tool.ok {
-        (&icons::CHECK, t.success)
-    } else {
-        (&icons::CLOSE, t.danger)
-    };
-    row()
-        .key(format!("tool-{}", tool.call_id))
-        .w_full()
-        .pl(18.0)
-        .gap(6.0)
-        .center_y()
-        .child(rune::icon(icon, 11.0).color(color))
-        .child(
-            text(tool.name.clone())
-                .font(FONT_CODE)
-                .color(t.text_secondary),
-        )
-        .child(
-            text(tool_detail(tool))
-                .font(FONT_CODE)
-                .color(t.text_faint)
-                .grow(1.0)
-                .single_line()
-                .truncate(),
-        )
-        .child(text(duration).font(FONT_CAPTION).color(t.text_faint))
-}
-
-fn tool_detail(tool: &ToolRecord) -> String {
-    let keys: &[&str] = match tool.name.as_str() {
-        "bash" | "shell" | "pwsh" => &["command"],
-        "read" | "write" | "edit" | "apply_patch" => &["file_path", "path"],
-        "grep" | "glob" | "search" => &["pattern", "path", "query"],
-        _ => &[
-            "description",
-            "file_path",
-            "path",
-            "command",
-            "query",
-            "pattern",
-        ],
-    };
-    for key in keys {
-        if let Some(value) = json_string_field(&tool.summary, key) {
-            return value;
-        }
-    }
-    let fallback = tool.summary.trim();
-    if fallback.is_empty() {
-        tool.name.clone()
-    } else {
-        fallback.chars().take(72).collect()
-    }
-}
-
-/// Read one string field from a (possibly clipped) compact JSON argument line.
-fn json_string_field(raw: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\":\"");
-    let start = raw.find(&needle)? + needle.len();
-    let mut out = String::new();
-    let mut escaped = false;
-    for ch in raw[start..].chars() {
-        if escaped {
-            match ch {
-                'n' => out.push('\n'),
-                't' => out.push('\t'),
-                other => out.push(other),
-            }
-            escaped = false;
-            continue;
-        }
-        match ch {
-            '\\' => escaped = true,
-            '"' => break,
-            other => out.push(other),
-        }
-        if out.chars().count() >= 96 {
-            out.push('…');
-            break;
-        }
-    }
-    (!out.trim().is_empty()).then(|| out.replace('\n', " "))
 }
 
 fn status_badge(t: &Theme, status: StepStatus) -> El {

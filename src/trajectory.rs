@@ -27,6 +27,8 @@ const MAX_TASKS: usize = 500;
 const MAX_JOBS: usize = 500;
 /// Longest tool summary kept, in characters.
 const MAX_SUMMARY_CHARS: usize = 120;
+/// Longest tool result text kept for the Activity drill-down, in characters.
+const MAX_TOOL_OUTPUT_CHARS: usize = 64_000;
 
 /// Lifecycle state of a turn or step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +71,8 @@ pub struct ToolRecord {
     pub finished_ms: Option<u64>,
     /// Whether the call returned without an error member; `false` until a result arrives.
     pub ok: bool,
+    /// Text blocks of the result message, clipped; empty until a result arrives.
+    pub output: String,
 }
 
 /// One turn step and everything recorded inside it.
@@ -282,6 +286,28 @@ fn tool_call_id(data: &Value) -> Option<&str> {
                 .and_then(Value::as_str)
         })
         .filter(|id| !id.is_empty())
+}
+
+/// Text of a result message's content blocks, joined by newlines.
+fn result_text(data: &Value) -> String {
+    let blocks = data
+        .get("message")
+        .and_then(|message| message.get("content"))
+        .and_then(Value::as_array);
+    let Some(blocks) = blocks else {
+        return String::new();
+    };
+    let mut text = String::new();
+    for block in blocks {
+        if block.get("type").and_then(Value::as_str) == Some("text")
+            && let Some(chunk) = block.get("text").and_then(Value::as_str) {
+                if !text.is_empty() && !text.ends_with('\n') {
+                    text.push('\n');
+                }
+                text.push_str(chunk);
+            }
+    }
+    text
 }
 
 fn message_is_error(data: &Value) -> bool {

@@ -647,10 +647,13 @@ pub fn scenes() -> &'static [Scene] {
         ("activity-drilldown", |app| {
             app.session = fixtures::trajectory_session();
             app.log_filter = rune::TextEdit::new("tool");
-            app.set_activity_drill_down(crate::app::ActivityDrillDown::Step {
-                turn: 1,
-                step: 1,
-            });
+            app.set_activity_drill_down(crate::app::ActivityDrillDown::Step { turn: 1, step: 1 });
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("activity-tool-expanded", |app| {
+            app.session = fixtures::trajectory_session();
+            app.set_activity_drill_down(crate::app::ActivityDrillDown::Step { turn: 1, step: 1 });
+            app.expanded.insert(crate::ui::activity::tool_expansion_key("call-read-1"));
             app.phase = RuntimePhase::Idle;
         }),
         ("session-tabs", |app| {

@@ -344,7 +344,7 @@ pub fn trajectory_session() -> Session {
         "tool/result",
         t0 + 1_350,
         &serde_json::json!({"turn": 1, "step": 1,
-            "message": {"role": "tool", "toolCallId": "call-read-1", "content": []}}),
+            "message": {"role": "tool", "toolCallId": "call-read-1", "content": [{"type": "text", "text": "apps\ndocs\nnative\npackages"}]}}),
     );
     session.trajectory.push(
         "step/end",
