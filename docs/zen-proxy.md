@@ -283,6 +283,18 @@ that entry through the validated patch path, preserving its fields
 and credential reference; with nothing new to add it closes with an
 already-connected notice.
 
+GUI-proven on 2026-12-10 (fresh validation at `df41fe81ae`, no key typed):
+the Integrations OpenCode Go form pre-filled `opencode-go` and
+`OPENCODE_GO_API_KEY` with a blank API key and no Base URL field; checking
+`muse-ember-1.1-free` in the catalog checklist and submitting merge-added
+it into the existing `opencode-go` entry as a per-model `openai-completions`
+route at `https://opencode.ai/inference/go/openai/v1` (profile re-read
+confirmed the upgrade, the other models and the stored credential
+reference preserved, and a fresh `.bak` from the save path). The model
+picker then listed Muse Ember 1.1 Free under OpenCode Go, selecting it
+initialized Ready, and a tiny prompt through that route settled with the
+exact reply `proxy-ok`.
+
 ## Quota probe automation spec
 
 - **Name**: `zen-proxy-quota-probe`
