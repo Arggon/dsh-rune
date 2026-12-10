@@ -87,7 +87,8 @@ pub(crate) fn tool_row(app: &App, t: &Theme, tool: &ToolRecord) -> El {
 
 /// Recorded result text for one expanded tool row.
 fn tool_output(t: &Theme, tool: &ToolRecord) -> El {
-    let body = if tool.output.trim().is_empty() {
+    let has_output = !tool.output.trim().is_empty();
+    let body = if !has_output {
         if tool.finished_ms.is_none() {
             crate::t!("activity.running").to_string()
         } else {
@@ -96,7 +97,17 @@ fn tool_output(t: &Theme, tool: &ToolRecord) -> El {
     } else {
         tool.output.clone()
     };
-    col().w_full().pl(34.0).child(
+    let mut out_col = col().w_full().pl(34.0);
+    if has_output {
+        out_col = out_col
+            .gap(2.0)
+            .child(
+                text(crate::t!("activity.tool_output_label"))
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint),
+            );
+    }
+    out_col.child(
         text(body)
             .font(FONT_CODE)
             .color(t.text_secondary)
