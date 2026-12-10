@@ -470,11 +470,11 @@ pub fn scenes() -> &'static [Scene] {
         }),
         ("failed-turn", |app| {
             app.session = fixtures::chat();
-            if let Some(turn) = app.session.turns.first_mut() {
-                turn.status = crate::model::TurnStatus::Error("connection reset".into());
+            if let Some(turn) = app.session.turns.last_mut() {
+                turn.status = crate::model::TurnStatus::Error(r##"429: {"type":"FreeUsageLimitError","message":"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go"}"##.into());
                 turn.items.push(crate::model::Item::Notice {
                     level: crate::model::NoticeLevel::Error,
-                    text: "The model request failed: connection reset".into(),
+                    text: r##"429: {"type":"FreeUsageLimitError","message":"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go"}"##.into(),
                 });
             }
             app.phase = RuntimePhase::Idle;

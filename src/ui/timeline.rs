@@ -506,7 +506,7 @@ fn notice(t: &Theme, level: NoticeLevel, line: &str) -> El {
         .fill(fill)
         .border(1.0, color.alpha(0.25))
         .child(rune::icon(icon, 14.0).color(color))
-        .child(text(line.to_string()).font(FONT_SMALL).color(color).wrap())
+        .child(text(line.to_string()).font(FONT_SMALL).color(color).grow(1.0).min_w(0.0).wrap())
 }
 
 fn working_row(t: &Theme) -> El {

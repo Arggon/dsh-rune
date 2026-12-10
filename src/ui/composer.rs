@@ -580,7 +580,7 @@ fn toast(t: &Theme, message: &str) -> El {
         .radius(RADIUS_MD)
         .fill(t.selected)
         .border(1.0, t.hairline_weak)
-        .child(text(message.to_string()).font(FONT_SMALL).color(t.text_secondary).single_line().truncate())
+        .child(text(message.to_string()).font(FONT_SMALL).color(t.text_secondary).grow(1.0).min_w(0.0).single_line().truncate())
 }
 
 fn failure_banner(t: &Theme, message: &str) -> El {
