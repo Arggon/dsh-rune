@@ -112,6 +112,7 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .as_ref()
         .is_some_and(|presets| !presets.is_empty());
     let bar = row()
+        .key("composer-bar")
         .w_full()
         .center_y()
         .gap(6.0)
@@ -128,6 +129,7 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .child(send_or_stop(app, t));
     let commands = command_menu(app, t).or_else(|| reference_menu(app, t));
     let mut card = col()
+            .key("composer-card")
             .w_full()
             .max_w(DOCK_W)
             .padding(12.0)
@@ -140,10 +142,10 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
                 app.accept_dropped_paths(paths, tx)
             });
     if let Some(menu) = commands {
-        card = card.child(menu);
+        card = card.child(menu.key("composer-menu"));
     }
     dock.child(
-        card.child(el().w_full().child(field))
+        card.child(el().key("composer-field").w_full().child(field))
             .child(attachment_chip(app, t, tier))
             .child(bar),
     )
@@ -275,7 +277,7 @@ fn reference_menu(app: &App, t: &Theme) -> Option<El> {
 
 fn attachment_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
     if app.attachments.is_empty() {
-        return el();
+        return el().key("composer-attachments");
     }
     let mut bar = row().key("composer-attachments").w_full().gap(4.0).center_y().flex_wrap();
     for (index, staged) in app.attachments.iter().enumerate() {
@@ -632,6 +634,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
 
 fn toast(t: &Theme, message: &str) -> El {
     row()
+        .key("composer-toast")
         .max_w(DOCK_W)
         .padding(8.0)
         .px(12.0)
@@ -643,6 +646,7 @@ fn toast(t: &Theme, message: &str) -> El {
 
 fn failure_banner(t: &Theme, message: &str) -> El {
     row()
+        .key("composer-failure")
         .w_full()
         .max_w(DOCK_W)
         .padding(10.0)
@@ -716,7 +720,7 @@ fn mic_error_line(app: &App, t: &Theme) -> Option<El> {
         crate::voice::RecordingError::Cancelled | crate::voice::RecordingError::Interrupted => crate::t!("composer.mic_no_audio").to_string(),
     };
     let _ = denied;
-    Some(text(message).font(FONT_CAPTION).color(t.danger).wrap())
+    Some(text(message).font(FONT_CAPTION).color(t.danger).wrap().key("composer-mic-error"))
 }
 
 #[cfg(test)]

@@ -46,6 +46,7 @@ pub fn header(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
         .child(
             col()
+                .key("panel-header-title")
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(1.0)
@@ -77,6 +78,7 @@ pub fn header(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>) -> El {
 /// A neutral header action.
 pub fn action(t: &Theme, icon: &'static rune::Icon, label: &str, on_press: impl Fn(&mut App) + 'static) -> El {
     row()
+        .key(format!("panel-action-{label}"))
         .h(28.0)
         .px(10.0)
         .center_y()
@@ -104,6 +106,7 @@ pub fn action_tx(
     on_press: impl Fn(&mut App, &mut rune::Tx) + 'static,
 ) -> El {
     row()
+        .key(format!("panel-action-{label}"))
         .h(28.0)
         .px(10.0)
         .center_y()
@@ -125,6 +128,7 @@ pub fn action_tx(
 /// A prominent header action.
 pub fn primary_action(t: &Theme, icon: &'static rune::Icon, label: &str, on_press: impl Fn(&mut App) + 'static) -> El {
     row()
+        .key(format!("panel-action-{label}"))
         .h(28.0)
         .px(10.0)
         .center_y()
