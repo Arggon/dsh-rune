@@ -100,6 +100,12 @@ pub(super) enum Shape {
     AccountNotifications,
     /// feedback list -> {value: {...}} (the SDK result wrapper).
     FeedbackValue,
+    /// OAuth attempt view -> {id, phase, url?, error?} (the SDK connector authorization).
+    ConnectorAuthorization,
+    /// preset composition rows -> {presets: [...]} with fiber-state names (the SDK composition wire form).
+    PresetComposition,
+    /// sessionStatus baseline frame -> {items: [...]} (the SDK session-status list).
+    SessionStatusList,
 }
 
 /// Reshape one successful gateway result into the value the corresponding
@@ -174,6 +180,73 @@ pub(super) fn apply_shape(shape: Shape, value: Value) -> Value {
                 json!({ "notifications": value })
             }
         }
+        Shape::ConnectorAuthorization => {
+            let mut authorization = json!({
+                "id": value.get("id").cloned().unwrap_or(Value::Null),
+                "phase": value.get("phase").cloned().unwrap_or(Value::Null),
+            });
+            if let Some(url) = value.get("authorizationUrl").or_else(|| value.get("url")) {
+                authorization["url"] = url.clone();
+            }
+            if let Some(error) = value.get("lastError").or_else(|| value.get("error")) {
+                authorization["error"] = error.clone();
+            }
+            authorization
+        }
+        Shape::PresetComposition => {
+            const FIBER_STATES: [&str; 6] = ["PENDING", "LOADING", "ACTIVE", "FAILED", "DISPOSED", "UNLOADING"];
+            let rows = value.as_array().cloned().unwrap_or_default();
+            let presets: Vec<Value> = rows
+                .iter()
+                .map(|row| {
+                    let mut preset = json!({
+                        "id": row.get("id").cloned().unwrap_or(Value::Null),
+                        "isDefault": row.get("isDefault").cloned().unwrap_or_else(|| json!(false)),
+                    });
+                    for key in ["name", "description", "broken"] {
+                        if let Some(field) = row.get(key) {
+                            preset[key] = field.clone();
+                        }
+                    }
+                    let composition_rows: Vec<Value> = row
+                        .get("rows")
+                        .and_then(Value::as_array)
+                        .map(|entries| {
+                            entries
+                                .iter()
+                                .map(|entry| {
+                                    let mut shaped = json!({
+                                        "entryId": entry.get("entryId").cloned().unwrap_or(Value::Null),
+                                        "moduleName": entry.get("moduleName").cloned().unwrap_or(Value::Null),
+                                        "enabled": entry.get("enabled").cloned().unwrap_or(Value::Null),
+                                    });
+                                    if let Some(condition) = entry.get("condition") {
+                                        shaped["condition"] = condition.clone();
+                                    }
+                                    if let Some(state) = entry.get("fiberState") {
+                                        if let Some(index) = state.as_u64() {
+                                            if let Some(name) = FIBER_STATES.get(index as usize) {
+                                                shaped["fiberState"] = json!(name);
+                                            }
+                                        } else {
+                                            shaped["fiberState"] = state.clone();
+                                        }
+                                    }
+                                    shaped
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    preset["rows"] = Value::Array(composition_rows);
+                    preset
+                })
+                .collect();
+            json!({ "presets": presets })
+        }
+        Shape::SessionStatusList => {
+            let items = value.get("items").cloned().unwrap_or_else(|| json!([]));
+            json!({ "items": items })
+        }
         Shape::FeedbackValue => json!({ "value": value }),
     }
 }
@@ -194,6 +267,13 @@ pub(super) fn plan(method: &str, params: &Value) -> Plan {
 /// Like plan, with the host origin for endpoints that must echo it back
 /// (account sign-in callbackOrigin).
 pub(super) fn plan_with_origin(method: &str, params: &Value, origin: &str) -> Plan {
+    plan_with_context(method, params, origin, None)
+}
+
+/// Like plan_with_origin, with the active remote session for cwd-form
+/// session-scoped adaptations (skills/list derives its workspace host-side
+/// from the session; the local cwd param is ignored in remote mode).
+pub(super) fn plan_with_context(method: &str, params: &Value, origin: &str, active_session: Option<&str>) -> Plan {
     match method {
         "session/query" => prompt_or_command_plan(params),
         "session/resume" => Plan::Resume { session_id: text_field(params, "sessionId") },
@@ -212,6 +292,7 @@ pub(super) fn plan_with_origin(method: &str, params: &Value, origin: &str) -> Pl
             }
             Plan::Unary { endpoint: "session/fork".to_owned(), args: json!({ "request": request }) }
         }
+        "session/working-directory/set" => Plan::Unary { endpoint: "session/workingDirectorySet".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "path": text_field(params, "path") } }) },
         "session/retry" => retry_plan(params),
         "session/queue/edit" => queue_plan(params, json!({ "kind": "edit", "content": [{ "type": "text", "text": text_field(params, "text") }] })),
         "session/queue/remove" => queue_plan(params, json!({ "kind": "remove" })),
@@ -231,9 +312,14 @@ pub(super) fn plan_with_origin(method: &str, params: &Value, origin: &str) -> Pl
         "plugins/remove" => Plan::Shaped { endpoint: "pluginManager/removeBundle".to_owned(), args: json!({ "name": text_field(params, "name") }), shape: Shape::PluginChange },
         "plugins/set-bundle-enabled" => Plan::Shaped { endpoint: "pluginManager/setBundleEnabled".to_owned(), args: json!({ "name": text_field(params, "name"), "enabled": params.get("enabled").and_then(Value::as_bool).unwrap_or(false) }), shape: Shape::PluginChange },
         "connectors/restart" => Plan::Unary { endpoint: "mcpManager/restart".to_owned(), args: json!({ "name": text_field(params, "name") }) },
+        "connectors/authorize" => Plan::Shaped { endpoint: "mcpManager/startAuthorization".to_owned(), args: json!({ "name": text_field(params, "name") }), shape: Shape::ConnectorAuthorization },
+        "connectors/cancel-authorization" => Plan::Unary { endpoint: "mcpManager/cancelAuthorization".to_owned(), args: json!({ "name": text_field(params, "name"), "id": text_field(params, "id") }) },
+        "connectors/sign-out" => Plan::Unary { endpoint: "mcpManager/signOut".to_owned(), args: json!({ "name": text_field(params, "name") }) },
         "presets/list" => Plan::Unary { endpoint: "agentPresets/list".to_owned(), args: json!({}) },
         "presets/select" => Plan::Shaped { endpoint: "agentPresets/select".to_owned(), args: json!({ "agentId": text_field(params, "sessionId"), "agentPreset": text_field(params, "agentPreset") }), shape: Shape::PresetSelection },
         "presets/read" => Plan::Unary { endpoint: "agentPresets/read".to_owned(), args: json!({ "agentPreset": text_field(params, "agentPreset") }) },
+        "presets/composition" => Plan::Shaped { endpoint: "agentPresets/composition".to_owned(), args: preset_composition_args(params), shape: Shape::PresetComposition },
+        "presets/set-default" => Plan::Shaped { endpoint: "agentPresets/setDefault".to_owned(), args: preset_set_default_args(params), shape: Shape::PresetSelection },
         "settings/describe" => Plan::Unary { endpoint: "settings/describe".to_owned(), args: json!({}) },
         "productAnalytics/enabled" => Plan::Shaped { endpoint: "productAnalytics/enabled".to_owned(), args: json!({}), shape: Shape::Wrap { key: "enabled" } },
         "productAnalytics/report" => Plan::Unary { endpoint: "productAnalytics/report".to_owned(), args: json!({ "event": params.get("event").cloned().unwrap_or_else(|| json!({})) }) },
@@ -258,7 +344,14 @@ pub(super) fn plan_with_origin(method: &str, params: &Value, origin: &str) -> Pl
         "account/notifications" => Plan::Shaped { endpoint: "account/getNotifications".to_owned(), args: json!({ "client": account_client(params) }), shape: Shape::AccountNotifications },
         "account/notification-event" => Plan::Unary { endpoint: "account/reportNotificationEvent".to_owned(), args: json!({ "id": text_field(params, "id"), "event": text_field(params, "event"), "client": account_client(params) }) },
         "commands/list" => Plan::Shaped { endpoint: "commands/list".to_owned(), args: json!({ "agentId": text_field(params, "sessionId") }), shape: Shape::CommandList },
-        "skills/list" => match opt_text_field(params, "sessionId") {
+        "speech/transcribe" => Plan::Unary { endpoint: "speech/transcribe".to_owned(), args: json!({ "request": speech_transcribe_request(params) }) },
+        "speech/catalog" => Plan::Unary { endpoint: "speech/catalog".to_owned(), args: json!({}) },
+        "speech/configure" => Plan::Unary { endpoint: "speech/configure".to_owned(), args: json!({ "patch": params.get("patch").cloned().unwrap_or_else(|| json!({})) }) },
+        "speech/prepare" => Plan::Unary { endpoint: "speech/prepare".to_owned(), args: speech_prepare_args(params) },
+        "speech/cancel-preparation" => Plan::Unary { endpoint: "speech/cancelPreparation".to_owned(), args: json!({ "providerId": text_field(params, "providerId") }) },
+        "session-status/list" => Plan::WatchFirst { endpoint: "sessionStatus/follow".to_owned(), args: json!({}), shape: Shape::SessionStatusList },
+        "session-status/mark" => Plan::Unary { endpoint: "sessionStatus/mark".to_owned(), args: json!({ "sessionId": text_field(params, "sessionId"), "action": params.get("action").cloned().unwrap_or(Value::Null) }) },
+        "skills/list" => match opt_text_field(params, "sessionId").or_else(|| active_session.map(str::to_owned)) {
             Some(session_id) => Plan::Unary { endpoint: "skills/list".to_owned(), args: json!({ "request": { "sessionId": session_id } }) },
             None => Plan::Unsupported,
         },
@@ -267,6 +360,43 @@ pub(super) fn plan_with_origin(method: &str, params: &Value, origin: &str) -> Pl
         "feedback/delete" => Plan::Unary { endpoint: "messageFeedback/delete".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "messageId": text_field(params, "messageId"), "ifVersion": params.get("ifVersion").cloned().unwrap_or(Value::Null) } }) },
         _ => Plan::Unsupported,
     }
+}
+
+/// agentPresets/composition wire args: the preset identity only when named.
+fn preset_composition_args(params: &Value) -> Value {
+    match opt_text_field(params, "agentPreset") {
+        Some(agent_preset) => json!({ "agentPreset": agent_preset }),
+        None => json!({}),
+    }
+}
+
+/// agentPresets/setDefault wire args, forwarding the revision fence when supplied.
+fn preset_set_default_args(params: &Value) -> Value {
+    let mut args = json!({ "agentPreset": text_field(params, "agentPreset") });
+    if let Some(revision) = params.get("expectedRevision") {
+        args["expectedRevision"] = revision.clone();
+    }
+    args
+}
+
+/// speech/transcribe gateway request: canonical WAV base64 with optional selection hints.
+fn speech_transcribe_request(params: &Value) -> Value {
+    let mut request = json!({ "audioBase64": text_field(params, "audioBase64") });
+    for key in ["providerId", "language"] {
+        if let Some(value) = opt_text_field(params, key) {
+            request[key] = json!(value);
+        }
+    }
+    request
+}
+
+/// speech/prepare gateway args: provider identity plus optional preparation options.
+fn speech_prepare_args(params: &Value) -> Value {
+    let mut args = json!({ "providerId": text_field(params, "providerId") });
+    if let Some(options) = params.get("options") {
+        args["options"] = options.clone();
+    }
+    args
 }
 
 /// AccountClientMetadata from a Bridge account params object.
@@ -485,10 +615,67 @@ mod tests {
 
     #[test]
     fn leaves_unmapped_methods_unsupported() {
-        assert_eq!(plan("session/working-directory/set", &json!({ "sessionId": "s1", "path": "/x" })), Plan::Unsupported);
-        assert_eq!(plan("presets/set-default", &json!({ "agentPreset": "x" })), Plan::Unsupported);
-        assert_eq!(plan("presets/composition", &json!({ "agentPreset": "x" })), Plan::Unsupported);
-        assert_eq!(plan("connectors/authorize", &json!({ "name": "m" })), Plan::Unsupported);
+        assert_eq!(plan("session/working-directory/get", &json!({ "sessionId": "s1" })), Plan::Unsupported);
+        assert_eq!(plan_with_context("skills/list", &json!({ "cwd": "/tmp" }), "", None), Plan::Unsupported);
+        assert_eq!(plan("unknown/method", &json!({})), Plan::Unsupported);
+    }
+
+    #[test]
+    fn maps_closure_pack2_remote_methods() {
+        assert_eq!(
+            plan("session/working-directory/set", &json!({ "sessionId": "s1", "path": "/x" })),
+            Plan::Unary { endpoint: "session/workingDirectorySet".to_owned(), args: json!({ "request": { "sessionId": "s1", "path": "/x" } }) }
+        );
+        assert_eq!(
+            plan("presets/set-default", &json!({ "agentPreset": "x", "expectedRevision": 3 })),
+            Plan::Shaped { endpoint: "agentPresets/setDefault".to_owned(), args: json!({ "agentPreset": "x", "expectedRevision": 3 }), shape: Shape::PresetSelection }
+        );
+        assert_eq!(
+            plan("presets/composition", &json!({ "agentPreset": "x" })),
+            Plan::Shaped { endpoint: "agentPresets/composition".to_owned(), args: json!({ "agentPreset": "x" }), shape: Shape::PresetComposition }
+        );
+        assert_eq!(plan("presets/composition", &json!({})), Plan::Shaped { endpoint: "agentPresets/composition".to_owned(), args: json!({}), shape: Shape::PresetComposition });
+        assert_eq!(
+            plan("connectors/authorize", &json!({ "name": "m" })),
+            Plan::Shaped { endpoint: "mcpManager/startAuthorization".to_owned(), args: json!({ "name": "m" }), shape: Shape::ConnectorAuthorization }
+        );
+        assert_eq!(
+            plan("connectors/cancel-authorization", &json!({ "name": "m", "id": "a1" })),
+            Plan::Unary { endpoint: "mcpManager/cancelAuthorization".to_owned(), args: json!({ "name": "m", "id": "a1" }) }
+        );
+        assert_eq!(
+            plan("connectors/sign-out", &json!({ "name": "m" })),
+            Plan::Unary { endpoint: "mcpManager/signOut".to_owned(), args: json!({ "name": "m" }) }
+        );
+    }
+
+    #[test]
+    fn maps_speech_and_session_status_methods() {
+        assert_eq!(
+            plan("speech/transcribe", &json!({ "audioBase64": "AA==", "language": "en" })),
+            Plan::Unary { endpoint: "speech/transcribe".to_owned(), args: json!({ "request": { "audioBase64": "AA==", "language": "en" } }) }
+        );
+        assert_eq!(plan("speech/catalog", &json!({})), Plan::Unary { endpoint: "speech/catalog".to_owned(), args: json!({}) });
+        assert_eq!(
+            plan("speech/prepare", &json!({ "providerId": "p1" })),
+            Plan::Unary { endpoint: "speech/prepare".to_owned(), args: json!({ "providerId": "p1" }) }
+        );
+        assert_eq!(
+            plan("session-status/mark", &json!({ "sessionId": "s1", "action": { "type": "unread" } })),
+            Plan::Unary { endpoint: "sessionStatus/mark".to_owned(), args: json!({ "sessionId": "s1", "action": { "type": "unread" } }) }
+        );
+        assert_eq!(
+            plan("session-status/list", &json!({})),
+            Plan::WatchFirst { endpoint: "sessionStatus/follow".to_owned(), args: json!({}), shape: Shape::SessionStatusList }
+        );
+    }
+
+    #[test]
+    fn skills_list_cwd_form_uses_active_remote_session() {
+        assert_eq!(
+            plan_with_context("skills/list", &json!({ "cwd": "/local" }), "", Some("s9")),
+            Plan::Unary { endpoint: "skills/list".to_owned(), args: json!({ "request": { "sessionId": "s9" } }) }
+        );
     }
 
     #[test]
@@ -566,6 +753,18 @@ mod tests {
         assert_eq!(
             apply_shape(Shape::PluginChange, json!({ "application": "applied", "target": "pkg" })),
             json!({ "application": "applied", "target": "pkg", "bundle": "pkg" })
+        );
+        assert_eq!(
+            apply_shape(Shape::ConnectorAuthorization, json!({ "id": "a1", "phase": "waiting-browser", "authorizationUrl": "http://x", "lastError": "boom" })),
+            json!({ "id": "a1", "phase": "waiting-browser", "url": "http://x", "error": "boom" })
+        );
+        assert_eq!(
+            apply_shape(Shape::PresetComposition, json!([{ "id": "min", "isDefault": false, "rows": [{ "entryId": "e1", "moduleName": "mod", "enabled": true, "fiberState": 2 }] }])),
+            json!({ "presets": [{ "id": "min", "isDefault": false, "rows": [{ "entryId": "e1", "moduleName": "mod", "enabled": true, "fiberState": "ACTIVE" }] }] })
+        );
+        assert_eq!(
+            apply_shape(Shape::SessionStatusList, json!({ "type": "baseline", "items": [{ "sessionId": "s1" }] })),
+            json!({ "items": [{ "sessionId": "s1" }] })
         );
     }
 }

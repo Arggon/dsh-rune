@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::super::backend::{Backend, Route};
 use super::events::{DownlinkFrame, next_outcome, parse_downlink, rejected_outcome, result_outcome};
-use super::mapping::{Plan, apply_shape, plan_with_origin};
+use super::mapping::{Plan, apply_shape, plan_with_context};
 use super::mux::{MuxHandle, ServerFrame, cancel_frame, new_stream_id, open_frame, parse_server_frame};
 use super::rpc::{UnaryError, agent, post_unary};
 use crate::runtime::protocol::RpcError;
@@ -61,6 +61,7 @@ pub(super) struct RemoteInner {
     follows: Mutex<HashMap<String, String>>,
     watch_waiters: Mutex<HashMap<String, std::sync::mpsc::Sender<Result<Value, String>>>>,
     follow_by_session: Mutex<HashMap<String, String>>,
+    active_session: Mutex<Option<String>>,
     pub(super) snapshot_seen: Mutex<HashSet<String>>,
     follow_errors: Mutex<HashMap<String, String>>,
     pub(super) follow_cursors: Mutex<HashMap<String, i64>>,
@@ -100,6 +101,7 @@ impl RemoteBackend {
             follows: Mutex::new(HashMap::new()),
             watch_waiters: Mutex::new(HashMap::new()),
             follow_by_session: Mutex::new(HashMap::new()),
+            active_session: Mutex::new(None),
             snapshot_seen: Mutex::new(HashSet::new()),
             follow_errors: Mutex::new(HashMap::new()),
             follow_cursors: Mutex::new(HashMap::new()),
@@ -408,8 +410,25 @@ impl RemoteInner {
         self.post_event_result(event_id, waterfall_outcome(pending.kind, result));
     }
 
+    fn active_session(&self) -> Option<String> {
+        self.active_session.lock().ok().and_then(|active| active.clone())
+    }
+
+    fn set_active_session(&self, session_id: &str) {
+        if let Ok(mut active) = self.active_session.lock() {
+            *active = Some(session_id.to_owned());
+        }
+    }
+
     fn dispatch(self: &Arc<Self>, id: u64, method: &str, params: Value) {
-        match plan_with_origin(method, &params, &self.origin) {
+        let planned = plan_with_context(method, &params, &self.origin, self.active_session().as_deref());
+        match &planned {
+            Plan::Resume { session_id } => self.set_active_session(session_id),
+            Plan::Prompt { session_id, .. } => self.set_active_session(session_id),
+            Plan::Command { session_id, .. } => self.set_active_session(session_id),
+            _ => {}
+        }
+        match planned {
             Plan::Unsupported => self.emit_response(id, Err(unsupported_error(method))),
             Plan::Unary { endpoint, args } => {
                 let this = Arc::clone(self);
