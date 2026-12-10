@@ -151,6 +151,20 @@ pub fn provider_templates() -> &'static [ProviderTemplate] {
             custom: false,
         },
         ProviderTemplate {
+            id: "opencode-zen-proxy",
+            section: TemplateSection::Popular,
+            provider: "opencode-zen-proxy",
+            display_name: "OpenCode Zen (proxy)",
+            // Loopback llm-zen-proxy endpoint; like opencode-zen, the
+            // route id is not a pi-ai catalog key, so the route declares
+            // its openai-completions endpoint itself.
+            base_url: Some("http://127.0.0.1:8787/v1"),
+            api: Some("openai-completions"),
+            api_key_env: "OPENCODE_API_KEY",
+            model: Some("muse-ember-1.1-free"),
+            custom: false,
+        },
+        ProviderTemplate {
             id: "groq",
             section: TemplateSection::Services,
             provider: "groq",
@@ -335,10 +349,11 @@ mod tests {
     #[test]
     fn catalog_templates_name_no_protocol_and_custom_does() {
         for template in provider_templates() {
-            // opencode-zen declares a protocol because its route id is
-            // not a pi-ai catalog key; a route pi-ai does not ship must
-            // name one (llm-pi-ai config). Catalog routes keep None.
-            if template.custom || template.id == "opencode-zen" {
+            // opencode-zen and opencode-zen-proxy declare a protocol
+            // because their route ids are not pi-ai catalog keys; a
+            // route pi-ai does not ship must name one (llm-pi-ai
+            // config). Catalog routes keep None.
+            if template.custom || template.id == "opencode-zen" || template.id == "opencode-zen-proxy" {
                 assert!(template.api.is_some(), "{}", template.id);
             } else {
                 assert!(template.api.is_none(), "{}", template.id);
@@ -419,17 +434,24 @@ mod tests {
     #[test]
     fn opencode_templates_round_trip_through_the_patch() {
         // opencode-go keeps the catalog protocol and per-model
-        // endpoints; opencode-zen declares its own, because no pi-ai
-        // catalog route carries the opencode-zen id.
+        // endpoints; opencode-zen and opencode-zen-proxy declare
+        // their own, because no pi-ai catalog route carries their ids.
         let cases = [
-            ("opencode-go", None, None),
+            ("opencode-go", None, None, "deepseek-v4.1-flash"),
             (
                 "opencode-zen",
                 Some("openai-completions"),
                 Some("https://opencode.ai/inference/openai/v1"),
+                "deepseek-v4.1-flash",
+            ),
+            (
+                "opencode-zen-proxy",
+                Some("openai-completions"),
+                Some("http://127.0.0.1:8787/v1"),
+                "muse-ember-1.1-free",
             ),
         ];
-        for (id, api, base_url) in cases {
+        for (id, api, base_url, model) in cases {
             let template = template_by_id(id).unwrap_or_else(|| panic!("template {id}"));
             assert_eq!(template.provider, id);
             let spec = template_spec(
@@ -451,7 +473,7 @@ mod tests {
             assert_eq!(parsed.api.as_deref(), api);
             assert_eq!(parsed.base_url.as_deref(), base_url);
             assert_eq!(parsed.api_key_env, "OPENCODE_API_KEY");
-            assert_eq!(parsed.models, ["deepseek-v4.1-flash"]);
+            assert_eq!(parsed.models, [model]);
             // A second append of the same route is refused, not doubled.
             assert!(append_provider(&patch, &spec).is_err(), "{id} duplicate");
         }
@@ -478,8 +500,10 @@ mod tests {
             );
         }
         // The OpenCode gateways are addable: opencode-go is a catalog
-        // route, opencode-zen declares its own protocol and endpoint.
+        // route, opencode-zen declares its own protocol and endpoint,
+        // and opencode-zen-proxy declares its own loopback endpoint.
         assert!(template_by_id("opencode-go").is_some());
         assert!(template_by_id("opencode-zen").is_some());
+        assert!(template_by_id("opencode-zen-proxy").is_some());
     }
 }
