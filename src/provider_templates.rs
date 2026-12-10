@@ -123,6 +123,34 @@ pub fn provider_templates() -> &'static [ProviderTemplate] {
             custom: false,
         },
         ProviderTemplate {
+            id: "opencode-go",
+            section: TemplateSection::Popular,
+            provider: "opencode-go",
+            display_name: "OpenCode Go",
+            // Catalog route: pi-ai serves each model's own protocol and
+            // endpoint (inference/go/...), so no route endpoint is written.
+            base_url: None,
+            api: None,
+            api_key_env: "OPENCODE_API_KEY",
+            // Evidenced by the opencode-go models the rune profile
+            // fixtures route (deepseek-v4.1-flash).
+            model: Some("deepseek-v4.1-flash"),
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "opencode-zen",
+            section: TemplateSection::Popular,
+            provider: "opencode-zen",
+            display_name: "OpenCode Zen",
+            // The route id is not the pi-ai catalog key (opencode), so
+            // the route declares its openai-completions endpoint itself.
+            base_url: Some("https://opencode.ai/inference/openai/v1"),
+            api: Some("openai-completions"),
+            api_key_env: "OPENCODE_API_KEY",
+            model: Some("deepseek-v4.1-flash"),
+            custom: false,
+        },
+        ProviderTemplate {
             id: "groq",
             section: TemplateSection::Services,
             provider: "groq",
@@ -307,10 +335,15 @@ mod tests {
     #[test]
     fn catalog_templates_name_no_protocol_and_custom_does() {
         for template in provider_templates() {
-            if template.custom {
-                assert!(template.api.is_some());
+            // opencode-zen declares a protocol because its route id is
+            // not a pi-ai catalog key; a route pi-ai does not ship must
+            // name one (llm-pi-ai config). Catalog routes keep None.
+            if template.custom || template.id == "opencode-zen" {
+                assert!(template.api.is_some(), "{}", template.id);
             } else {
                 assert!(template.api.is_none(), "{}", template.id);
+            }
+            if !template.custom {
                 assert!(!template.provider.is_empty(), "{}", template.id);
                 assert!(!template.api_key_env.is_empty(), "{}", template.id);
             }
@@ -384,6 +417,47 @@ mod tests {
         );
     }
     #[test]
+    fn opencode_templates_round_trip_through_the_patch() {
+        // opencode-go keeps the catalog protocol and per-model
+        // endpoints; opencode-zen declares its own, because no pi-ai
+        // catalog route carries the opencode-zen id.
+        let cases = [
+            ("opencode-go", None, None),
+            (
+                "opencode-zen",
+                Some("openai-completions"),
+                Some("https://opencode.ai/inference/openai/v1"),
+            ),
+        ];
+        for (id, api, base_url) in cases {
+            let template = template_by_id(id).unwrap_or_else(|| panic!("template {id}"));
+            assert_eq!(template.provider, id);
+            let spec = template_spec(
+                template,
+                template.provider,
+                template.display_name,
+                template.base_url,
+                template.api,
+                template.api_key_env,
+                &[template.model.expect("model hint").to_string()],
+            );
+            spec.validate().expect("template spec validates");
+            let patch = append_provider("[]\n", &spec).expect("append provider");
+            assert!(crate::profile_config::provider_present(&patch, id));
+            let parsed = crate::profile_config::parse_provider_block(&patch, id)
+                .unwrap_or_else(|error| panic!("parse {id}: {error}"));
+            assert_eq!(parsed.provider, id);
+            assert_eq!(parsed.display_name, template.display_name);
+            assert_eq!(parsed.api.as_deref(), api);
+            assert_eq!(parsed.base_url.as_deref(), base_url);
+            assert_eq!(parsed.api_key_env, "OPENCODE_API_KEY");
+            assert_eq!(parsed.models, ["deepseek-v4.1-flash"]);
+            // A second append of the same route is refused, not doubled.
+            assert!(append_provider(&patch, &spec).is_err(), "{id} duplicate");
+        }
+    }
+
+    #[test]
     fn templates_stay_inside_the_pi_ai_repertoire() {
         // OAuth-only and multi-env providers the profile shape cannot
         // express must never be listed as addable.
@@ -403,5 +477,9 @@ mod tests {
                 "{walled} cannot be added end-to-end by one apiKeyEnv route"
             );
         }
+        // The OpenCode gateways are addable: opencode-go is a catalog
+        // route, opencode-zen declares its own protocol and endpoint.
+        assert!(template_by_id("opencode-go").is_some());
+        assert!(template_by_id("opencode-zen").is_some());
     }
 }

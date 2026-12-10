@@ -15,7 +15,7 @@ fn field(label: &str, t: &Theme) -> El {
 }
 
 fn selector_row(t: &Theme, options: &[(&str, &str)], selected: &str, set: fn(&mut App, String)) -> El {
-    let mut out = row().w_full().gap(6.0).wrap();
+    let mut out = row().w_full().gap(6.0).flex_wrap();
     for (kind, label) in options {
         let kind = (*kind).to_string();
         let active = kind == selected;

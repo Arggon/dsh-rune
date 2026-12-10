@@ -1,9 +1,58 @@
 //! Phase D PART 1 fixture scenes, merged into the registry by `scenes`.
 
-use crate::app::{Overlay, RuntimePhase, View};
+use crate::app::{App, Overlay, RuntimePhase, View};
 use crate::model::fixtures;
 
 use super::scenes::Scene;
+
+/// Worst-case composer fixture: every chip the bar can show at once,
+/// with the longest permission preset, the longest catalog model id,
+/// a context-pressure meter, and several staged attachments.
+fn worst_case_composer(app: &mut App, inspector: bool) {
+    app.session = fixtures::chat();
+    app.session.permission = Some("danger-full-access".into());
+    app.session.sandbox = Some("danger-full-access".into());
+    app.session.plan = true;
+    if let Some(route) = app.session.route.as_mut() {
+        route.model = "deepseek-v4.1-flash".into();
+    }
+    app.session.context_pressure = Some(crate::model::context_meter::ContextPressure {
+        pressure_tokens: Some(115_000),
+        projected_tokens: Some(118_000),
+        context_window: Some(128_000),
+    });
+    app.sdk_presets = Some(fixtures::sdk_presets());
+    // The draft sync restores the saved draft for the session id on the
+    // first tick, so seed the saved draft as well as the live edit.
+    let draft = "Fix the flaky reconnect and keep the sidebar updating";
+    app.session_state
+        .drafts
+        .insert(app.session.id.clone(), draft.to_string());
+    app.draft = rune::TextEdit::new(draft);
+    // Keep the sidebar drawer from dimming the narrow render; the
+    // inspector variant keeps the sidebar the tier math expects.
+    app.sidebar_open = inspector;
+    for name in [
+        "quarterly-reconnect-report.pdf",
+        "event-stream-trace-capture.txt",
+        "watchdog-silence-timer.diff",
+        "support-bundle-for-reconnect-repro.zip",
+    ] {
+        app.attachments.push(crate::app::StagedAttachment::File(
+            crate::app::FileAttachment {
+                name: name.into(),
+                receipt_id: format!("receipt-{name}"),
+                bytes: 2048,
+            },
+        ));
+    }
+    if inspector {
+        app.inspector_open = true;
+        app.files = fixtures::panel_files();
+        app.environment = fixtures::panel_environment();
+    }
+    app.phase = RuntimePhase::Idle;
+}
 
 /// Additional fixture scenes.
 pub static EXTRA_SCENES: &[Scene] = &[
@@ -28,6 +77,20 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.session = fixtures::chat();
             app.profile = Some(fixtures::panel_profile());
             app.overlay = Overlay::Integrations;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("integrations-custom-form", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.overlay = Overlay::Integrations;
+            app.open_integrations_template("custom");
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("integrations-opencode-zen-form", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.overlay = Overlay::Integrations;
+            app.open_integrations_template("opencode-zen");
             app.phase = RuntimePhase::Idle;
         }),
         ("provider-detail", |app| {
@@ -316,6 +379,12 @@ pub static EXTRA_SCENES: &[Scene] = &[
             }
             app.expanded.insert("tool-call-diff".to_string());
             app.phase = RuntimePhase::Idle;
+        }),
+        ("composer-worst-case", |app| {
+            worst_case_composer(app, false);
+        }),
+        ("composer-worst-case-inspector", |app| {
+            worst_case_composer(app, true);
         }),
         ("context-meter", |app| {
             app.session = fixtures::chat();

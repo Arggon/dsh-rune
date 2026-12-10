@@ -29,8 +29,8 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(text(label).font(FONT_UI_MED).color(t.text))
-        .child(text(provider.clone()).font(FONT_CODE).color(t.text_faint));
+        .child(text(label).font(FONT_UI_MED).color(t.text).min_w(0.0).single_line().truncate())
+        .child(text(provider.clone()).font(FONT_CODE).color(t.text_faint).min_w(0.0).single_line().truncate());
     if provider == app.config.provider {
         title_row = title_row.child(
             text(crate::t!("settings.models.default_label"))
@@ -144,7 +144,10 @@ fn credential_section(app: &App, t: &Theme, provider: &str) -> El {
                     text(reference.clone())
                         .font(FONT_CODE)
                         .color(t.text_secondary)
-                        .grow(1.0),
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .single_line()
+                        .truncate(),
                 )
                 .child(
                     text(match status {
@@ -229,9 +232,19 @@ fn models_section(app: &App, t: &Theme, provider: &str) -> El {
                 text(crate::model::session::model_label(&model))
                     .font(FONT_UI)
                     .color(if hidden { t.text_faint } else { t.text })
-                    .grow(1.0),
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .single_line()
+                    .truncate(),
             )
-            .child(text(model.clone()).font(FONT_CODE).color(t.text_faint));
+            .child(
+                text(model.clone())
+                    .font(FONT_CODE)
+                    .color(t.text_faint)
+                    .min_w(0.0)
+                    .single_line()
+                    .truncate(),
+            );
         if favorite {
             row_el = row_el.child(
                 text(crate::t!("settings.models.provider_favorite"))
@@ -381,11 +394,13 @@ fn edit_section(app: &App, t: &Theme, spec: &crate::profile_config::ProviderSpec
 fn field(t: &Theme, label: &str, input: El) -> El {
     col()
         .w_full()
+        .min_w(0.0)
         .gap(4.0)
-        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text))
+        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text).wrap())
         .child(
             row()
                 .w_full()
+                .min_w(0.0)
                 .padding(8.0)
                 .radius(RADIUS_MD)
                 .fill(t.code_bg)

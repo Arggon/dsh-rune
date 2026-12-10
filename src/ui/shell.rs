@@ -3,7 +3,7 @@
 use rune::{Cursor, El, Phase, col, el, row, text};
 
 use crate::app::{App, SessionTab, View};
-use crate::theme::{PAGE_GUTTER, RADIUS_XL, Theme};
+use crate::theme::{PAGE_GUTTER, RADIUS_XL, SIDEBAR_W, Theme};
 use crate::ui::{
     activity, automation, browser, composer, dialogs, empty, extensions, header, inspector,
     review, session_tabs, sidebar, timeline, workspaces,
@@ -38,11 +38,39 @@ pub fn inspector_presentation(width: f32, open: bool) -> InspectorPresentation {
     }
 }
 
+/// Minimum main-column width beside a docked inspector. Below it the
+/// inspector overlays instead, so the composer bar keeps a legible width
+/// even when a wide inspector width persists from a larger window.
+pub const DOCK_MIN_MAIN_W: f32 = 460.0;
+
+/// Whether a docked inspector of this width fits beside the main column.
+pub fn dock_fits(window_width: f32, show_sidebar: bool, inspector_width: f32) -> bool {
+    main_column_width(window_width, show_sidebar, Some(inspector_width)) >= DOCK_MIN_MAIN_W
+}
+
+/// Main-column width inside the page gutter, minus the sidebar when it
+/// is docked and the inspector (plus its resize handle) when docked.
+fn main_column_width(window_width: f32, show_sidebar: bool, docked_inspector: Option<f32>) -> f32 {
+    let sidebar = if show_sidebar { SIDEBAR_W } else { 0.0 };
+    let inspector = docked_inspector.map_or(0.0, |w| w + 5.0);
+    window_width - 2.0 * PAGE_GUTTER - sidebar - inspector
+}
+
 /// Build the root view for `app`.
 pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) -> El {
     let compact = width < 760.0;
-    let presentation = inspector_presentation(width, app.inspector_open);
-    let content = content_card(app, t, show_sidebar, compact, presentation, scale);
+    let mut presentation = inspector_presentation(width, app.inspector_open);
+    if presentation == InspectorPresentation::Docked
+        && !dock_fits(width, show_sidebar, app.inspector_width)
+    {
+        presentation = InspectorPresentation::Overlay;
+    }
+    let tier = composer::ComposerTier::for_main_width(main_column_width(
+        width,
+        show_sidebar,
+        (presentation == InspectorPresentation::Docked).then_some(app.inspector_width),
+    ));
+    let content = content_card(app, t, show_sidebar, compact, presentation, tier, scale);
     let mut page = row().key("app-root").w_full().h_full().fill(t.page).padding(PAGE_GUTTER);
     if show_sidebar {
         page = page.child(sidebar::view(app, t));
@@ -118,10 +146,11 @@ fn content_card(
     show_sidebar: bool,
     compact: bool,
     presentation: InspectorPresentation,
+    tier: composer::ComposerTier,
     scale: f32,
 ) -> El {
     let inner = match app.view {
-        View::Session => session_card(app, t, show_sidebar, compact, presentation),
+        View::Session => session_card(app, t, show_sidebar, compact, presentation, tier),
         View::Workspaces => workspaces::view(app, t),
         View::Automation => automation::view(app, t),
         View::Extensions => extensions::view(app, t),
@@ -146,6 +175,7 @@ fn session_card(
     show_sidebar: bool,
     compact: bool,
     presentation: InspectorPresentation,
+    tier: composer::ComposerTier,
 ) -> El {
     let empty = app.session.turns.is_empty() && app.session.queued.is_none();
     let body = match app.session_tab {
@@ -169,7 +199,7 @@ fn session_card(
         .child(body.key("session-body"))
         .child(goal_bar(app, t))
         .child(todo_bar(app, t))
-        .child(composer::view(app, t, compact));
+        .child(composer::view(app, t, tier));
     if presentation == InspectorPresentation::Docked {
         row()
             .w_full()
@@ -328,5 +358,21 @@ mod tests {
         assert_eq!(inspector_presentation(480.0, true), InspectorPresentation::Overlay);
         assert_eq!(inspector_presentation(1_280.0, false), InspectorPresentation::Hidden);
         assert_eq!(inspector_presentation(700.0, false), InspectorPresentation::Hidden);
+    }
+
+    #[test]
+    fn dock_fits_requires_a_legible_main_column() {
+        // 1100 - 24 gutters - 256 sidebar - (560 inspector + 5 handle) = 255.
+        assert!(!dock_fits(1_100.0, true, 560.0));
+        // 1280 - 24 - 256 - 285 = 715.
+        assert!(dock_fits(1_280.0, true, 280.0));
+        // Without the sidebar the same window fits more.
+        assert!(dock_fits(1_100.0, false, 560.0));
+    }
+
+    #[test]
+    fn main_column_width_subtracts_docked_chrome() {
+        assert_eq!(main_column_width(1_280.0, true, Some(280.0)), 715.0);
+        assert_eq!(main_column_width(900.0, false, None), 876.0);
     }
 }

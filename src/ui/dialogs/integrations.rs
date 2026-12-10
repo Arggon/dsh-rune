@@ -80,6 +80,7 @@ fn catalog_body(app: &App, t: &Theme) -> El {
         text(crate::t!("dialogs.integrations.subtitle"))
             .font(FONT_SMALL)
             .color(t.text_faint)
+            .wrap()
             .px(4.0)
             .pb(4.0),
     );
@@ -93,7 +94,7 @@ fn catalog_body(app: &App, t: &Theme) -> El {
             .fill(t.raised)
             .border(1.0, t.hairline_weak)
             .child(rune::icon(&icons::MAGNIFYING_GLASS, 14.0).color(t.text_faint))
-            .child(el().w_full().child(field)),
+            .child(el().w_full().min_w(0.0).child(field)),
     );
     body = body.child(section_heading(t, crate::t!("dialogs.integrations.connected"), ""));
     for route in &app.model_picker_routes() {
@@ -108,8 +109,9 @@ fn catalog_body(app: &App, t: &Theme) -> El {
             .child(
                 col()
                     .grow(1.0)
+                    .min_w(0.0)
                     .gap(1.0)
-                    .child(text(route.label.clone()).font(FONT_UI).color(t.text))
+                    .child(text(route.label.clone()).font(FONT_UI).color(t.text).w_full().single_line().truncate())
                     .child(
                         text(format!(
                             "{} · {}",
@@ -117,7 +119,10 @@ fn catalog_body(app: &App, t: &Theme) -> El {
                             crate::t!("settings.models.model_count", count = route.models.len())
                         ))
                         .font(FONT_SMALL)
-                        .color(t.text_faint),
+                        .color(t.text_faint)
+                        .w_full()
+                        .single_line()
+                        .truncate(),
                     ),
             );
         if route.provider == app.config.provider {
@@ -179,8 +184,9 @@ fn catalog_body(app: &App, t: &Theme) -> El {
                     .child(
                         col()
                             .grow(1.0)
+                            .min_w(0.0)
                             .gap(1.0)
-                            .child(text(title).font(FONT_UI_MED).color(t.text))
+                            .child(text(title).font(FONT_UI_MED).color(t.text).w_full().single_line().truncate())
                             .child(text(sub).font(FONT_SMALL).color(t.text_faint).wrap()),
                     )
                     .child(rune::icon(&icons::CHEVRON_RIGHT, 14.0).color(t.text_faint)),
@@ -192,6 +198,7 @@ fn catalog_body(app: &App, t: &Theme) -> El {
             text(crate::t!("dialogs.integrations.no_results", query = query))
                 .font(FONT_SMALL)
                 .color(t.text_faint)
+                .wrap()
                 .px(4.0)
                 .pt(6.0),
         );
@@ -201,13 +208,13 @@ fn catalog_body(app: &App, t: &Theme) -> El {
 
 fn form_body(app: &App, t: &Theme) -> El {
     let template_id = app.integrations_template.as_deref().unwrap_or_default();
-    let custom = crate::provider_templates::template_by_id(template_id)
-        .is_some_and(|template| template.custom);
+    let show_protocol = crate::provider_templates::template_by_id(template_id)
+        .is_some_and(|template| template.custom || template.api.is_some());
     let mut body = col().w_full().padding(16.0).gap(10.0);
     body = body.child(back_row(t, "integrations-form-back", |app: &mut App| {
         app.close_integrations_template();
     }));
-    if custom {
+    if show_protocol {
         body = body.child(protocol_picker(app, t));
     }
     body = body.child(field(
@@ -313,7 +320,7 @@ fn form_body(app: &App, t: &Theme) -> El {
 }
 
 fn protocol_picker(app: &App, t: &Theme) -> El {
-    let mut row_el = row().focus_group().w_full().gap(6.0).center_y();
+    let mut row_el = row().focus_group().w_full().gap(6.0).center_y().flex_wrap();
     for api in crate::profile_config::SUPPORTED_APIS {
         let selected = app.provider_form_api.as_deref() == Some(api);
         let value = api.to_string();
@@ -351,20 +358,23 @@ fn protocol_picker(app: &App, t: &Theme) -> El {
 }
 
 fn field(t: &Theme, label: &str, hint: &str, input: El) -> El {
-    let mut head = row()
+    let mut head = col()
         .w_full()
-        .gap(6.0)
-        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text));
+        .min_w(0.0)
+        .gap(1.0)
+        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text).wrap());
     if !hint.is_empty() {
-        head = head.child(text(hint.to_string()).font(FONT_CAPTION).color(t.text_faint));
+        head = head.child(text(hint.to_string()).font(FONT_CAPTION).color(t.text_faint).wrap());
     }
     col()
         .w_full()
+        .min_w(0.0)
         .gap(4.0)
         .child(head)
         .child(
             row()
                 .w_full()
+                .min_w(0.0)
                 .padding(8.0)
                 .radius(RADIUS_MD)
                 .fill(t.code_bg)
