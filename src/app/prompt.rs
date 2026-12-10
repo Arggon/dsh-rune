@@ -254,6 +254,24 @@ impl App {
             .name("dsh-profile-apply".into())
             .spawn(move || {
                 let result = (|| {
+                    let override_request = match &job {
+                        ProfileJob::Override {
+                            id,
+                            package,
+                            enabled,
+                        } => Some((id.clone(), package.clone(), *enabled)),
+                        _ => None,
+                    };
+                    if let Some((id, package, enabled)) = override_request {
+                        return crate::profile_config::apply_plugin_toggle(
+                            &repo_root,
+                            &home,
+                            "sdk",
+                            &id,
+                            &package,
+                            enabled,
+                        );
+                    }
                     let patch = crate::profile_config::read_patch(&home, "sdk")?;
                     let text = match job {
                         ProfileJob::Save(text) => text,

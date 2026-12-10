@@ -156,7 +156,7 @@ impl App {
             model: self.config.model.clone(),
             cwd: self.config.workspace.clone(),
             reasoning_effort: self.config.effort.clone(),
-            dsh_home: std::env::var_os("DSH_HOME").map(PathBuf::from),
+            dsh_home: crate::history::home(),
         };
         match Bridge::spawn(opts, Box::new(move || wake())) {
             Ok(bridge) => {

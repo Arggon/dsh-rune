@@ -440,31 +440,34 @@ impl App {
             .spawn(move || {
                 let result = (|| {
                     let patch = crate::profile_config::read_patch(&home, "sdk")?;
-                    let text = match job {
+                    let (text, enable_zen_proxy) = match job {
                         ProviderJob::Add {
                             spec,
                             enable_zen_proxy,
-                        } => {
-                            let text = crate::profile_config::append_provider(&patch.text, &spec)?;
-                            if enable_zen_proxy {
-                                crate::profile_config::set_plugin_entry_enabled(
-                                    &text,
-                                    ZEN_PROXY_PLUGIN_ID,
-                                    ZEN_PROXY_PACKAGE,
-                                    true,
-                                )?
-                            } else {
-                                text
-                            }
-                        }
-                        ProviderJob::Edit { original, spec } => {
-                            crate::profile_config::replace_provider(&patch.text, &original, &spec)?
-                        }
+                        } => (
+                            crate::profile_config::append_provider(&patch.text, &spec)?,
+                            enable_zen_proxy,
+                        ),
+                        ProviderJob::Edit { original, spec } => (
+                            crate::profile_config::replace_provider(&patch.text, &original, &spec)?,
+                            false,
+                        ),
                         ProviderJob::Remove { provider } => {
-                            crate::profile_config::remove_provider(&patch.text, &provider)?
+                            (crate::profile_config::remove_provider(&patch.text, &provider)?, false)
                         }
                     };
-                    crate::profile_config::apply(&repo_root, &home, "sdk", &text)
+                    let applied = crate::profile_config::apply(&repo_root, &home, "sdk", &text)?;
+                    if enable_zen_proxy {
+                        crate::profile_config::apply_rune_override(
+                            &repo_root,
+                            &home,
+                            "sdk",
+                            ZEN_PROXY_PLUGIN_ID,
+                            ZEN_PROXY_PACKAGE,
+                            true,
+                        )?;
+                    }
+                    Ok(applied)
                 })();
                 let _ = tx.send(ProfileEvent::ProviderApplied(result));
                 wake();

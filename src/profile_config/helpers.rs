@@ -77,12 +77,13 @@ pub(super) fn join_stream(handle: Option<JoinHandle<io::Result<String>>>) -> Res
         .map_err(|error| format!("cannot read node output: {error}"))
 }
 
-/// Interpret a finished config dump. A successful dump that names the profile
-/// patch in a warning is treated as a failure: the loader skipped that patch.
+/// Interpret a finished config dump. A successful dump that names any
+/// given patch file in a warning is treated as a failure: the loader
+/// skipped that patch.
 pub(super) fn dump_result(
     success: bool,
     code: Option<i32>,
-    patch: &Path,
+    patches: &[PathBuf],
     stdout: &str,
     stderr: &str,
 ) -> Result<(), String> {
@@ -99,8 +100,14 @@ pub(super) fn dump_result(
             format!("{} (exit code {code})", truncate(detail, MAX_DETAIL_CHARS))
         });
     }
-    let label = format!("[{}]", patch.display());
-    if let Some(line) = stderr.lines().find(|line| line.contains(&label)) {
+    let labels: Vec<String> = patches
+        .iter()
+        .map(|patch| format!("[{}]", patch.display()))
+        .collect();
+    if let Some(line) = stderr
+        .lines()
+        .find(|line| labels.iter().any(|label| line.contains(label)))
+    {
         return Err(format!(
             "the config dump skipped a patch: {}",
             truncate(line.trim(), MAX_DETAIL_CHARS)

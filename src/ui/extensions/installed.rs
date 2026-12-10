@@ -282,7 +282,14 @@ fn plugin_row(
         PluginState::Conditional => (crate::t!("extensions.state.conditional"), t.warning),
     };
     let enable = plugin.state != PluginState::Enabled;
-    let entry_id = live.map(|row| row.id.clone());
+    // A Rune-patch entry toggles through the profile overlay path: the
+    // live manager writes its override below the Rune patch, where the
+    // composer skips it.
+    let entry_id = if plugin.rune_patch {
+        None
+    } else {
+        live.map(|row| row.id.clone())
+    };
     let read_only = live.and_then(|row| row.read_only.clone()).is_some();
     let phase = live.map(|row| row.phase.clone()).unwrap_or_default();
     let id = plugin.id.clone();

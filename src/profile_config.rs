@@ -19,6 +19,8 @@ use std::thread::{self, JoinHandle};
 const PATCH_FILE_NAME: &str = "cordis.patch.yml";
 /// Backup file name kept beside the patch.
 const BACKUP_FILE_NAME: &str = "cordis.patch.yml.bak";
+/// File name of the per-profile Rune overlay patch layer.
+const RUNE_OVERLAY_FILE_NAME: &str = "rune.cordis.patch.yml";
 /// Input bound for one patch file, in bytes.
 const MAX_PATCH_BYTES: usize = 4 * 1024 * 1024;
 /// Longest diagnostic text reported to the UI.
@@ -53,7 +55,12 @@ pub struct Patch {
 /// Returns an error when the file exists but cannot be read, when it exceeds
 /// the 4 MiB bound, or when it is not valid UTF-8.
 pub fn read_patch(home: &Path, profile: &str) -> Result<Patch, String> {
-    let path = patch_path(home, profile);
+    read_patch_at(&patch_path(home, profile))
+}
+
+/// Read one patch file at `path`; see [`read_patch`] for the bounds.
+fn read_patch_at(path: &Path) -> Result<Patch, String> {
+    let path = path.to_path_buf();
     match fs::read(&path) {
         Ok(bytes) => {
             if bytes.len() > MAX_PATCH_BYTES {
@@ -88,12 +95,14 @@ mod connector_parse;
 mod entries;
 mod helpers;
 mod provider;
+mod rune_overlay;
 
 pub use self::apply::apply;
 #[cfg(test)]
 use self::apply::apply_with;
 pub use self::provider::*;
 pub use self::entries::*;
+pub use self::rune_overlay::*;
 use self::helpers::*;
 
 #[cfg(test)]
@@ -697,18 +706,18 @@ mod tests {
     #[test]
     fn dump_result_reports_failures_and_skipped_patches() {
         let patch = Path::new("/home/user/.dsh/profiles/sdk/cordis.patch.yml");
-        assert!(dump_result(true, Some(0), patch, "", "").is_ok());
+        assert!(dump_result(true, Some(0), &[patch.to_path_buf()], "", "").is_ok());
 
-        let failure = dump_result(false, Some(1), patch, "", "Cannot find package 'yaml'")
+        let failure = dump_result(false, Some(1), &[patch.to_path_buf()], "", "Cannot find package 'yaml'")
             .expect_err("failed dump");
         assert!(failure.contains("Cannot find package"));
         assert!(failure.contains("exit code 1"));
 
-        let empty = dump_result(false, None, patch, "", "").expect_err("signalled dump");
+        let empty = dump_result(false, None, &[patch.to_path_buf()], "", "").expect_err("signalled dump");
         assert!(empty.contains("signal"));
 
         let warning = format!("dsh: [{}] patch: entry \"x\" not found\n", patch.display());
-        let error = dump_result(true, Some(0), patch, "", &warning).expect_err("skipped patch");
+        let error = dump_result(true, Some(0), &[patch.to_path_buf()], "", &warning).expect_err("skipped patch");
         assert!(error.contains("skipped a patch"));
         assert!(error.contains("not found"));
     }
@@ -717,7 +726,7 @@ mod tests {
     fn dump_result_truncates_long_diagnostics() {
         let patch = Path::new("/home/user/.dsh/profiles/sdk/cordis.patch.yml");
         let long = "x".repeat(MAX_DETAIL_CHARS * 2);
-        let failure = dump_result(false, Some(1), patch, "", &long).expect_err("failed dump");
+        let failure = dump_result(false, Some(1), &[patch.to_path_buf()], "", &long).expect_err("failed dump");
         assert!(failure.chars().count() <= MAX_DETAIL_CHARS + 32);
     }
 

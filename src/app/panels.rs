@@ -313,7 +313,7 @@ impl App {
                     .as_deref()
                     .map(crate::dsh_state::read_automation)
                     .unwrap_or_default();
-                let (profile, error) = match crate::dsh_state::read_profile(&repo_root, "sdk") {
+                let (profile, error) = match crate::dsh_state::read_profile(&repo_root, home.as_deref(), "sdk") {
                     Ok(profile) => (Some(profile), None),
                     Err(error) => (None, Some(error)),
                 };

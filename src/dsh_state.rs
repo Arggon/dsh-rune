@@ -84,6 +84,10 @@ pub struct PluginRow {
     pub package: String,
     /// Whether the entry is enabled.
     pub state: PluginState,
+    /// Whether the shipped Rune launch patch inserts this entry. Its
+    /// toggle writes the per-profile Rune overlay above that patch
+    /// instead of the profile user patch.
+    pub rune_patch: bool,
 }
 
 /// One model provider route offered by an enabled adapter.
@@ -551,6 +555,36 @@ mod tests {
     fn profile_dump_rejects_empty_and_nameless_documents() {
         assert!(parse_profile_dump("").is_err());
         assert!(parse_profile_dump("# == @deepseek-ai/dsh-base\n- id: nameless\n").is_err());
+    }
+
+    #[test]
+    fn profile_dump_marks_rune_patch_rows_and_sections_them() {
+        let dump = r"# == @deepseek-ai/dsh-base, patched by /repo/apps/rune/sdk-rune.cordis.patch.yml
+- id: agent-preset-registry
+  name: '@deepseek-ai/dsh-agent-preset-registry'
+  disabled: false
+# == /repo/apps/rune/sdk-rune.cordis.patch.yml
+- id: llm-zen-proxy
+  name: '@deepseek-ai/dsh-llm-zen-proxy'
+  disabled: true
+  config:
+    port: 8787
+- id: rune-webserver
+  name: '@deepseek-ai/dsh-host-webserver'
+";
+        let profile = parse_profile_dump(dump).expect("parse dump");
+        let zen: Vec<_> = profile.plugins.iter().filter(|plugin| plugin.id == "llm-zen-proxy").collect();
+        assert_eq!(zen.len(), 1);
+        assert_eq!(zen[0].state, PluginState::Disabled);
+        assert!(zen[0].rune_patch);
+        assert_eq!(zen[0].section, "sdk-rune");
+        let registry: Vec<_> = profile.plugins.iter().filter(|plugin| plugin.id == "agent-preset-registry").collect();
+        assert_eq!(registry.len(), 1);
+        assert_eq!(registry[0].state, PluginState::Enabled);
+        assert!(!registry[0].rune_patch);
+        let webserver = profile.plugins.iter().find(|plugin| plugin.id == "rune-webserver").expect("webserver row");
+        assert_eq!(webserver.state, PluginState::Enabled);
+        assert!(webserver.rune_patch);
     }
 
     #[test]

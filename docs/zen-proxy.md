@@ -100,16 +100,16 @@ performs network I/O.
   as hand-typed ids); an empty selection falls back to the manual
   field, so clearing the checklist never strands the user. Re-running
   Detect replaces the list and selection.
-- **Enable affordance (atomic).** The shipped SDK patch mounts
+- **Enable affordance.** The shipped SDK patch mounts
   `llm-zen-proxy` disabled. The Zen (proxy) template form carries an
   "Enable the Zen proxy plugin" checkbox, checked by default; on
-  submit the same validated profile-patch write that appends the
-  provider route also flips the plugin user-patch entry to
-  `disabled: false` (appending the id-targeted override row the
-  Extensions toggle fallback writes, when the user patch has none).
-  One save, one dump validation, one restart: either both changes
-  land or the write rolls back. Unchecking leaves the plugin entry
-  untouched. The direct `opencode-zen` template has no checkbox.
+  submit the provider route is written to the profile patch and the
+  plugin is enabled in the per-profile Rune overlay
+  (`rune.cordis.patch.yml`), the layer launch passes above the Rune
+  patch that mounts the plugin. Each write is dump-validated with
+  backup and rollback, and the runtime restarts once after both land.
+  Unchecking leaves the plugin entry untouched. The direct
+  `opencode-zen` template has no checkbox.
 - **Port-change staleness.** The template bakes `127.0.0.1:8787` into
   the route base URL. Changing the plugin port in Extensions
   configuration afterwards does not rewrite the route; edit the

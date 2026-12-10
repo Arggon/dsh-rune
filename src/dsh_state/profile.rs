@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::runtime::launch::{RUNE_PATCH, SOURCE_PATCH};
+
 /// Read installed package versions for one composed profile's plugin entries.
 ///
 /// Resolves each package below `node_modules` and reads its manifest. Missing or
@@ -32,21 +34,28 @@ pub fn read_plugin_versions(
 
 /// Read the plugin inventory of `profile` by composing it through the DSH CLI.
 ///
-/// Runs `node --import tsx/esm apps/cli/src/bin.ts --profile <profile>
-/// --dump-config` with `repo_root` as the working directory and parses stdout.
-/// The CLI's stderr, or the exit code when it printed nothing, becomes the error.
-pub fn read_profile(repo_root: &Path, profile: &str) -> Result<ProfileInventory, String> {
-    let output = Command::new("node")
-        .args([
-            "--import",
-            "tsx/esm",
-            "apps/cli/src/bin.ts",
-            "--profile",
-            profile,
-            "--dump-config",
-        ])
+/// Runs the config dump with `repo_root` as the working directory and
+/// parses stdout. The dump carries the same launch overlays the runtime
+/// spawns with (source patch, Rune patch, and the per-profile Rune
+/// overlay when present), so entries only those layers insert appear
+/// with their effective state. `home` names the harness home the dump
+/// reads; when present it is also exported as `DSH_HOME`. The CLI's
+/// stderr, or the exit code when it printed nothing, becomes the error.
+pub fn read_profile(
+    repo_root: &Path,
+    home: Option<&Path>,
+    profile: &str,
+) -> Result<ProfileInventory, String> {
+    let mut command = Command::new("node");
+    command
+        .args(dump_overlay_args(home, profile))
         .current_dir(repo_root)
-        .env("TSX_TSCONFIG_PATH", "apps/cli/tsconfig.json")
+        .env("TSX_TSCONFIG_PATH", "apps/cli/tsconfig.json");
+    if let Some(home) = home {
+        let absolute = std::path::absolute(home).unwrap_or_else(|_| home.to_path_buf());
+        command.env("DSH_HOME", absolute);
+    }
+    let output = command
         .output()
         .map_err(|error| format!("cannot run node: {error}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -87,6 +96,7 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
     let mut sections: Vec<String> = Vec::new();
     let mut entries: Vec<Entry> = Vec::new();
     let mut section = String::new();
+    let mut section_rune = false;
     let mut pending: Option<Entry> = None;
     for line in dump.lines().take(MAX_DUMP_LINES) {
         if let Some(rest) = line.strip_prefix("# == ") {
@@ -94,6 +104,7 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
                 entries.push(entry);
             }
             let token = rest.split(',').next().unwrap_or_default().trim();
+            section_rune = token.ends_with("sdk-rune.cordis.patch.yml");
             let display = section_display(token);
             if !display.is_empty() {
                 if sections.len() < MAX_SECTIONS && !sections.contains(&display) {
@@ -115,6 +126,7 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
                 package: String::new(),
                 state: PluginState::Enabled,
                 section: section.clone(),
+                rune_patch: section_rune,
                 body: Vec::new(),
             });
             continue;
@@ -146,6 +158,7 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
             id: entry.id.clone(),
             package: entry.package.clone(),
             state: entry.state,
+            rune_patch: entry.rune_patch,
         })
         .collect();
     if plugins.is_empty() {
@@ -176,6 +189,34 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
         default_model,
         efforts,
     })
+}
+
+/// Arguments for the inventory dump: the profile plus the launch overlays
+/// the runtime spawns with, in launch order. The per-profile Rune overlay
+/// joins only when its file exists, matching launch resolution.
+fn dump_overlay_args(home: Option<&Path>, profile: &str) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "--import",
+        "tsx/esm",
+        "apps/cli/src/bin.ts",
+        "--profile",
+        profile,
+        "--patch",
+        SOURCE_PATCH,
+        "--patch",
+        RUNE_PATCH,
+    ]
+    .iter()
+    .map(|arg| (*arg).to_owned())
+    .collect();
+    if let Some(overlay) = home.map(|home| crate::profile_config::rune_overlay_path(home, profile))
+        && overlay.exists()
+    {
+        args.push("--patch".to_owned());
+        args.push(overlay.to_string_lossy().into_owned());
+    }
+    args.push("--dump-config".to_owned());
+    args
 }
 
 /// Validate `package` and change one profile plugin dependency through the DSH CLI.
@@ -241,6 +282,7 @@ pub(super) struct Entry {
     package: String,
     state: PluginState,
     section: String,
+    rune_patch: bool,
     body: Vec<String>,
 }
 
@@ -519,9 +561,12 @@ pub(super) fn section_display(token: &str) -> String {
     if token.is_empty() {
         return String::new();
     }
-    token
+    let base = token
         .strip_prefix("@deepseek-ai/dsh-")
-        .map_or_else(|| token.rsplit('/').next().unwrap_or(token).to_owned(), str::to_owned)
+        .map_or_else(|| token.rsplit('/').next().unwrap_or(token).to_owned(), str::to_owned);
+    base.strip_suffix(".cordis.patch.yml")
+        .unwrap_or(&base)
+        .to_owned()
 }
 
 /// Interpret an entry's `disabled:` value.
@@ -578,5 +623,34 @@ pub(super) fn failure_detail(detail: &str, code: Option<i32>, fallback: &str) ->
         format!("{fallback} (exit code {code})")
     } else {
         format!("{} (exit code {code})", detail.trim())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dump_args_always_carry_the_launch_patches() {
+        let args = dump_overlay_args(None, "sdk");
+        assert!(args.windows(2).any(|pair| pair == ["--patch", SOURCE_PATCH]));
+        assert!(args.windows(2).any(|pair| pair == ["--patch", RUNE_PATCH]));
+        assert_eq!(args.last().map(String::as_str), Some("--dump-config"));
+    }
+
+    #[test]
+    fn dump_args_add_the_rune_overlay_only_when_it_exists() {
+        let home = std::env::temp_dir().join(format!("dsh-rune-dump-args-{}", std::process::id()));
+        let overlay = crate::profile_config::rune_overlay_path(&home, "sdk");
+        let _ = std::fs::remove_file(&overlay);
+        let text = overlay.to_string_lossy().into_owned();
+        let args = dump_overlay_args(Some(&home), "sdk");
+        assert!(!args.iter().any(|arg| arg == &text));
+
+        std::fs::create_dir_all(overlay.parent().expect("overlay dir")).expect("create dirs");
+        std::fs::write(&overlay, "[]\n").expect("write overlay");
+        let args = dump_overlay_args(Some(&home), "sdk");
+        assert!(args.windows(2).any(|pair| pair == ["--patch", text.as_str()]));
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

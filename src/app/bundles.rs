@@ -206,6 +206,7 @@ mod tests {
             id: id.to_string(),
             package: package.to_string(),
             state: PluginState::Enabled,
+            rune_patch: false,
         };
         crate::dsh_state::ProfileInventory {
             sections: vec!["base".to_string(), "sdk-app".to_string()],

@@ -136,9 +136,19 @@ pub fn resolve(
 ) -> Result<LaunchSpec, LaunchError> {
     let repo_root = resolve_repo_root(options, environment)?;
     let program = resolve_node(environment)?;
+    let mut args = runtime_args();
+    // The per-profile Rune overlay, when present, applies above every
+    // launch patch: it carries overrides for Rune-patch entries.
+    if let Some(home) = &options.dsh_home {
+        let overlay = crate::profile_config::rune_overlay_path(home, "sdk");
+        if overlay.exists() {
+            args.push("--patch".to_owned());
+            args.push(overlay.to_string_lossy().into_owned());
+        }
+    }
     Ok(LaunchSpec {
         program,
-        args: runtime_args(),
+        args,
         cwd: repo_root.clone(),
         env: runtime_env(options, &repo_root),
     })
@@ -427,6 +437,25 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn resolve_adds_the_rune_overlay_only_when_present() {
+        let checkout = Checkout::new();
+        let home = checkout.root.join("home");
+        let mut options = options(&checkout.root, &checkout.root);
+        options.dsh_home = Some(home.clone());
+        let spec = resolve(&options, &node_on_path().expect("node")).expect("resolve");
+        assert_eq!(spec.args, runtime_args());
+
+        let overlay = crate::profile_config::rune_overlay_path(&home, "sdk");
+        std::fs::create_dir_all(overlay.parent().expect("overlay dir")).expect("create dirs");
+        std::fs::write(&overlay, "[]\n").expect("write overlay");
+        let spec = resolve(&options, &node_on_path().expect("node")).expect("resolve");
+        let mut expected = runtime_args();
+        expected.push("--patch".to_owned());
+        expected.push(overlay.to_string_lossy().into_owned());
+        assert_eq!(spec.args, expected);
+    }
 
     #[test]
     fn rune_patch_mounts_the_zen_proxy_disabled_with_its_config() {
