@@ -91,52 +91,6 @@
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
-    "src/ui/dialogs/account.rs": {
-      "literals": [
-        "Cancel",
-        "Feedback note",
-        "Optional details",
-        "Remove the local DeepSeek account grant? API keys stay configured.",
-        "Save",
-        "Save feedback",
-        "Sign out",
-        "Skip details",
-        "The value is sent to the Host once and never read back.",
-        "Value for {reference}"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/dialogs/files.rs": {
-      "literals": [
-        "/home/me/picture.png",
-        "/home/me/report.pdf",
-        "Attach",
-        "Browse…",
-        "Cancel",
-        "Close",
-        "Ctrl+S saves. Saves replace the file in place after a workspace path check.",
-        "File contents",
-        "File path",
-        "Image path",
-        "Images are inlined into the next prompt and shared with the session.",
-        "Save",
-        "The file is uploaded to the Host and sent as a durable file handle.",
-        "Upload"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/dialogs/general.rs": {
-      "literals": [
-        "A turn is still running. Quitting abandons the active work.",
-        "Built on DeepSeek Harness · drawn with Rune",
-        "Cancel",
-        "Close",
-        "Delete",
-        "Delete “{title}” and its delivery history?",
-        "Quit"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
     "src/ui/dialogs/model_actions.rs": {
       "literals": [
         "Applies to the next prompt while this session is blank.",
@@ -156,12 +110,6 @@
         "Remove",
         "Remove this package from the sdk profile? Confirm to continue.",
         "The package is installed into the sdk profile with pnpm. The runtime restarts when the command finishes, and the session resumes."
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/dialogs/plan.rs": {
-      "literals": [
-        "Close"
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
@@ -200,14 +148,6 @@
         "This writes the workspace file. {} refuses when the recorded text is missing or ambiguous, and writes nothing in that case.",
         "src/stream.ts",
         "{} {} in this file?"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/dialogs/schedule_create.rs": {
-      "literals": [
-        "Cancel",
-        "Create task",
-        "Creation options such as a preset for new sessions use the Host defaults."
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
@@ -516,5 +456,5 @@
     }
   },
   "global_literals": [],
-  "max_files": 36
+  "max_files": 31
 }

@@ -14,28 +14,30 @@ pub(super) fn attach_chooser(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .child(attach_row(
             t,
             &icons::CLOUD_UPLOAD,
-            "Attach image",
-            "Stage a PNG, JPEG, WebP, or GIF for the next prompt",
-            |app: &mut App, _tx: &mut rune::Tx| {
+            crate::t!("dialogs.attach_chooser.attach_image"),
+            crate::t!("dialogs.attach_chooser.attach_image_detail"),
+            |app: &mut App, tx: &mut rune::Tx| {
                 app.attachment_error = None;
                 app.overlay = Overlay::AttachImage;
+                tx.focus("attach-image", true);
             },
         ))
         .child(attach_row(
             t,
             &icons::CLOUD_UPLOAD,
-            "Attach file",
-            "Upload a non-image file for the next prompt",
-            |app: &mut App, _tx: &mut rune::Tx| {
+            crate::t!("dialogs.attach_chooser.attach_file"),
+            crate::t!("dialogs.attach_chooser.attach_file_detail"),
+            |app: &mut App, tx: &mut rune::Tx| {
                 app.attach_file_error = None;
                 app.overlay = Overlay::AttachFile;
+                tx.focus("attach-file", true);
             },
         ))
         .child(attach_row(
             t,
             &icons::FOLDER,
-            "Workspace reference",
-            "Insert a workspace file reference into the message",
+            crate::t!("dialogs.attach_chooser.workspace_reference"),
+            crate::t!("dialogs.attach_chooser.workspace_reference_detail"),
             |app: &mut App, tx: &mut rune::Tx| app.compose_reference(tx),
         ));
     let footer = row()
@@ -43,11 +45,11 @@ pub(super) fn attach_chooser(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .padding(12.0)
         .justify_end()
         .child(
-            button(t, "Close", false, false)
+            button(t, crate::t!("dialogs.common.close"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
     let _ = app;
-    Dialog::new("attach-chooser-dialog", "Attach")
+    Dialog::new("attach-chooser-dialog", crate::t!("dialogs.attach_chooser.title"))
         .open(true)
         .modal(true)
         .width(460.0)
@@ -100,8 +102,8 @@ fn attach_row(
 pub(super) fn attach_file(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let field = rune::text_input(&app.attach_file_path, FONT_UI)
         .key("attach-file")
-        .label("File path")
-        .placeholder("/home/me/report.pdf", t.text_faint)
+        .label(crate::t!("dialogs.attach_file.path_label"))
+        .placeholder(crate::t!("dialogs.attach_file.path_placeholder"), t.text_faint)
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(8.0)
@@ -121,7 +123,7 @@ pub(super) fn attach_file(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .child(field),
         )
         .child(
-            text("The file is uploaded to the Host and sent as a durable file handle.")
+            text(crate::t!("dialogs.attach_file.upload_note"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint)
                 .wrap(),
@@ -135,18 +137,18 @@ pub(super) fn attach_file(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Browse…", false, false)
+            button(t, crate::t!("dialogs.common.browse"), false, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.pick_attach_files(tx)),
         )
         .child(
-            button(t, "Upload", true, false)
+            button(t, crate::t!("dialogs.attach_file.upload_button"), true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.attach_file(tx)),
         );
-    Dialog::new("attach-file-dialog", "Attach file")
+    Dialog::new("attach-file-dialog", crate::t!("dialogs.attach_file.title"))
         .open(true)
         .modal(true)
         .width(520.0)
@@ -161,8 +163,8 @@ pub(super) fn attach_file(app: &App, t: &Theme, layer: &mut Vec<El>) {
 pub(super) fn attach_image(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let field = rune::text_input(&app.attachment_path, FONT_UI)
         .key("attach-image")
-        .label("Image path")
-        .placeholder("/home/me/picture.png", t.text_faint)
+        .label(crate::t!("dialogs.attach_image.path_label"))
+        .placeholder(crate::t!("dialogs.attach_image.path_placeholder"), t.text_faint)
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(8.0)
@@ -182,7 +184,7 @@ pub(super) fn attach_image(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .child(field),
         )
         .child(
-            text("Images are inlined into the next prompt and shared with the session.")
+            text(crate::t!("dialogs.attach_image.inline_note"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint)
                 .wrap(),
@@ -196,18 +198,18 @@ pub(super) fn attach_image(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Browse…", false, false)
+            button(t, crate::t!("dialogs.common.browse"), false, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.pick_attach_image(tx)),
         )
         .child(
-            button(t, "Attach", true, false)
+            button(t, crate::t!("dialogs.attach_image.attach_button"), true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.attach_image(tx)),
         );
-    Dialog::new("attach-image-dialog", "Attach image")
+    Dialog::new("attach-image-dialog", crate::t!("dialogs.attach_image.title"))
         .open(true)
         .modal(true)
         .width(520.0)
@@ -223,7 +225,7 @@ pub(super) fn file_editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let path = app.file_editor_path.clone().unwrap_or_default();
     let input = rune::text_input(&app.file_editor, FONT_CODE)
         .key("file-editor")
-        .label("File contents")
+        .label(crate::t!("dialogs.file_editor.contents_label"))
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(10.0)
@@ -250,7 +252,7 @@ pub(super) fn file_editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
         body = body.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
     }
     body = body.child(
-        text("Ctrl+S saves. Saves replace the file in place after a workspace path check.")
+        text(crate::t!("dialogs.file_editor.ctrl_s_note"))
             .font(FONT_CAPTION)
             .color(t.text_faint),
     );
@@ -260,15 +262,15 @@ pub(super) fn file_editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Save", true, false).on_press(|app: &mut App, tx: &mut rune::Tx| {
+            button(t, crate::t!("dialogs.common.save"), true, false).on_press(|app: &mut App, tx: &mut rune::Tx| {
                 app.save_file_editor(tx);
             }),
         );
-    Dialog::new("file-editor-dialog", "Edit file")
+    Dialog::new("file-editor-dialog", crate::t!("dialogs.file_editor.title"))
         .open(true)
         .modal(true)
         .width(760.0)

@@ -19,13 +19,13 @@ pub(super) fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &
         .padding(20.0)
         .gap(8.0)
         .child(
-            text(format!("Value for {reference}"))
+            text(crate::t!("dialogs.credential.value_for", reference = reference))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         )
         .child(input)
         .child(
-            text("The value is sent to the Host once and never read back.")
+            text(crate::t!("dialogs.credential.host_once_note"))
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
@@ -35,14 +35,14 @@ pub(super) fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, "Save", true, false)
+            button(t, crate::t!("dialogs.common.save"), true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.save_credential(tx)),
         );
-    Dialog::new("credential-dialog", format!("Set {reference}"))
+    Dialog::new("credential-dialog", crate::t!("dialogs.credential.title", reference = reference))
         .open(true)
         .modal(true)
         .width(480.0)
@@ -55,28 +55,28 @@ pub(super) fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &
 }
 
 pub(super) fn feedback_dialog(app: &App, t: &Theme, rating: &str, layer: &mut Vec<El>) {
-    const CATEGORIES: &[(&str, &str)] = &[
-        ("task-result", "Task result"),
-        ("instruction-following", "Instructions"),
-        ("product-interaction", "Interaction"),
-        ("service-stability", "Stability"),
-        ("resource-cost", "Cost"),
-        ("security-privacy-permission", "Security"),
-        ("other", "Other"),
+    let categories: &[(&str, &str)] = &[
+        ("task-result", crate::t!("dialogs.feedback.category_task_result")),
+        ("instruction-following", crate::t!("dialogs.feedback.category_instructions")),
+        ("product-interaction", crate::t!("dialogs.feedback.category_interaction")),
+        ("service-stability", crate::t!("dialogs.feedback.category_stability")),
+        ("resource-cost", crate::t!("dialogs.feedback.category_cost")),
+        ("security-privacy-permission", crate::t!("dialogs.feedback.category_security")),
+        ("other", crate::t!("dialogs.feedback.category_other")),
     ];
     let note = rune::text_input(&app.feedback_note, FONT_UI)
         .key("feedback-note")
-        .label("Feedback note")
-        .placeholder("Optional details", t.text_faint)
+        .label(crate::t!("dialogs.feedback.note_label"))
+        .placeholder(crate::t!("dialogs.feedback.details_placeholder"), t.text_faint)
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(8.0)
         .w_full()
         .on_edit(|app: &mut App| &mut app.feedback_note);
     let label = if rating == "negative" {
-        "What went wrong?"
+        crate::t!("dialogs.feedback.negative_prompt")
     } else {
-        "What worked well?"
+        crate::t!("dialogs.feedback.positive_prompt")
     };
     let mut body = col()
         .w_full()
@@ -84,7 +84,7 @@ pub(super) fn feedback_dialog(app: &App, t: &Theme, rating: &str, layer: &mut Ve
         .gap(10.0)
         .child(text(label).font(FONT_UI_MED).color(t.text));
     let mut rows = Vec::new();
-    for chunk in CATEGORIES.chunks(4) {
+    for chunk in categories.chunks(4) {
         let mut row_el = row().w_full().gap(6.0);
         for (value, text_label) in chunk {
             let value = value.to_string();
@@ -119,22 +119,22 @@ pub(super) fn feedback_dialog(app: &App, t: &Theme, rating: &str, layer: &mut Ve
         .padding(12.0)
         .justify_between()
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
             row()
                 .gap(8.0)
                 .child(
-                    button(t, "Skip details", false, false)
+                    button(t, crate::t!("dialogs.feedback.skip_details"), false, false)
                         .on_press(|app: &mut App| app.submit_feedback(false)),
                 )
                 .child(
-                    button(t, "Save feedback", true, false)
+                    button(t, crate::t!("dialogs.feedback.save_feedback"), true, false)
                         .on_press(|app: &mut App| app.submit_feedback(true)),
                 ),
         );
-    Dialog::new("feedback-dialog", "Feedback")
+    Dialog::new("feedback-dialog", crate::t!("dialogs.feedback.title"))
         .open(true)
         .modal(true)
         .width(520.0)
@@ -148,7 +148,7 @@ pub(super) fn feedback_dialog(app: &App, t: &Theme, rating: &str, layer: &mut Ve
 
 pub(super) fn sign_out_account(t: &Theme, layer: &mut Vec<El>) {
     let body = col().w_full().padding(20.0).gap(8.0).child(
-        text("Remove the local DeepSeek account grant? API keys stay configured.")
+        text(crate::t!("dialogs.sign_out.body"))
             .font(FONT_SMALL)
             .color(t.text)
             .wrap(),
@@ -159,14 +159,14 @@ pub(super) fn sign_out_account(t: &Theme, layer: &mut Vec<El>) {
         .justify_end()
         .gap(8.0)
         .child(
-            button(t, "Cancel", false, false)
+            button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
-        .child(button(t, "Sign out", true, false).on_press(|app: &mut App| {
+        .child(button(t, crate::t!("dialogs.common.sign_out"), true, false).on_press(|app: &mut App| {
             app.sign_out_account();
             app.overlay = Overlay::None;
         }));
-    Dialog::new("sign-out-account-dialog", "Sign out")
+    Dialog::new("sign-out-account-dialog", crate::t!("dialogs.sign_out.title"))
         .open(true)
         .modal(true)
         .width(440.0)
