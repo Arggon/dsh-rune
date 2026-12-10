@@ -65,10 +65,10 @@ pub fn install_tray(wake: rune::Waker) {
         .tooltip("DSH Rune")
         .menu_on_primary_click(true)
         .menu(vec![
-            rune::TrayItem::action("show", "Show window"),
-            rune::TrayItem::action("hide", "Hide to tray"),
-            rune::TrayItem::action("new-window", "New window"),
-            rune::TrayItem::action("quit", "Quit"),
+            rune::TrayItem::action("show", crate::t!("tray.show")),
+            rune::TrayItem::action("hide", crate::t!("tray.hide")),
+            rune::TrayItem::action("new-window", crate::t!("tray.new_window")),
+            rune::TrayItem::action("quit", crate::t!("tray.quit")),
         ]);
     match rune::Tray::new(spec, move |event| {
         match event {
