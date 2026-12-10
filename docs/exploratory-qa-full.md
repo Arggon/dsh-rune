@@ -153,7 +153,7 @@ the routing unit test covers it.
 | EditorSave | File-editor save/validation on real files unexercised | Unproven | Unproven | Forbidden to save a real `main.rs` in a scene; `write_file` escape/temp unit tests pass |
 | PDF | Real `pdftotext`/LibreOffice conversion branches unexercised visually | Unproven | Unproven | Tools present; `render_kind` unit-tested; no temp-workspace scene |
 | Term | Terminal clipboard/PTY paste-copy live effects unexercised | Unproven | Unproven | Buttons render; handlers code-traced only |
-| LiveBlocked | Live turns blocked in both attempts | Blocker for live evidence | Unproven | Zero turns in the pass; retry instructions in Live pass attempts |
+| LiveBlocked | Live turns blocked in both attempts | Blocker for live evidence | Unproven | Zero live turns in this pass; the Go template merge-add and live listing are unit-proved (parity row 67 evidence in `parity-audit-w0.md`), fresh GUI validation pending; retry instructions in Live pass attempts |
 | ZhNote | zh `danger_confirm_note` embeds preset id `danger-full-access` | Audit note | Audit note | Identifier by design; chip, footer and rows localized in `e44aca2102` |
 
 Counts: 26 Fixed (including 1 Fixed (part)), 13 Filed, 5 Unproven, 1 Audit

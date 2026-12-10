@@ -270,9 +270,18 @@ for model `muse-ember-1.1-free` on both `/responses` and
 `opencode-go/muse-ember-1.1-free` for exploratory tests now; proxy live
 tests stay paused until quota reset. The Integrations OpenCode Go
 template adds this route directly: it pre-fills `OPENCODE_GO_API_KEY`,
-lists the installed catalog models with no endpoint check, and derives
-the route protocol and endpoint from sibling catalog models when a
-catalog-unknown id such as `muse-ember-1.1-free` is added.
+shows no Base URL field, and lists the installed catalog models merged
+with the live Go listing
+(`GET https://opencode.ai/inference/go/openai/v1/models`), so a model
+the catalog has not caught up with, such as `muse-ember-1.1-free`, is
+selectable. Catalog-unknown models are written with their own
+per-model protocol and endpoint (`openai-completions` at the Go
+OpenAI endpoint); catalog models keep their catalog routing, so
+mixed-protocol selections initialize. Submitting the template when an
+`opencode-go` entry already exists merges the selected models into
+that entry through the validated patch path, preserving its fields
+and credential reference; with nothing new to add it closes with an
+already-connected notice.
 
 ## Quota probe automation spec
 
