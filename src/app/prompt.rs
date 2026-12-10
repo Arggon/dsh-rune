@@ -749,28 +749,28 @@ impl App {
         }
     }
 
-    /// Persist the composer draft per Session and restore it after navigation.
+    /// Persist the composer draft per Session and restore it after navigation; a preset draft with no owner yet is adopted instead of overwritten.
     pub(super) fn sync_draft(&mut self) -> bool {
         let key = self.session.id.clone();
+        if self.draft_owner.is_empty() && !key.is_empty() && !self.draft.text.is_empty() {
+            self.draft_owner = key.clone();
+            self.draft_seen = self.draft.text.clone();
+            self.session_state.drafts.insert(key, self.draft_seen.clone());
+            self.session_state.save();
+            return false;
+        }
         let mut changed = false;
         if self.draft_owner != key {
             if !self.draft_owner.is_empty() && self.draft.text != self.draft_seen {
                 if self.draft.text.is_empty() {
                     self.session_state.drafts.remove(&self.draft_owner);
                 } else {
-                    self.session_state
-                        .drafts
-                        .insert(self.draft_owner.clone(), self.draft.text.clone());
+                    self.session_state.drafts.insert(self.draft_owner.clone(), self.draft.text.clone());
                 }
                 self.session_state.save();
             }
             self.draft_owner = key.clone();
-            let restored = self
-                .session_state
-                .drafts
-                .get(&key)
-                .cloned()
-                .unwrap_or_default();
+            let restored = self.session_state.drafts.get(&key).cloned().unwrap_or_default();
             if self.draft.text != restored {
                 self.draft = TextEdit::new(restored.clone());
                 changed = true;
@@ -783,9 +783,7 @@ impl App {
             if self.draft_seen.is_empty() {
                 self.session_state.drafts.remove(&key);
             } else {
-                self.session_state
-                    .drafts
-                    .insert(key, self.draft_seen.clone());
+                self.session_state.drafts.insert(key, self.draft_seen.clone());
             }
             self.session_state.save();
             changed = true;
@@ -798,3 +796,5 @@ impl App {
 pub(crate) fn current_goal(session: &crate::model::Session) -> Option<&crate::trajectory::GoalRecord> {
     session.trajectory.goals.iter().rev().find(|goal| goal.phase != "complete")
 }
+
+#[cfg(test)] mod tests;

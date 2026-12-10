@@ -212,8 +212,11 @@ impl SessionState {
             .unwrap_or_default()
     }
 
-    /// Persist the state atomically, ignoring read-only homes.
+    /// Persist the state atomically, ignoring read-only homes and headless runs.
     pub fn save(&self) {
+        if save_is_suppressed(crate::entry::is_headless_run()) {
+            return;
+        }
         let Some(path) = state_path() else {
             return;
         };
@@ -438,6 +441,10 @@ impl SessionState {
     }
 }
 
+/// Whether persisting is suppressed for this run. Headless scene and script
+/// runs render fixture state and must not write the real state file.
+fn save_is_suppressed(headless: bool) -> bool { headless }
+
 fn state_path() -> Option<PathBuf> {
     crate::history::home().map(|home| home.join("rune").join("session-state.json"))
 }
@@ -625,5 +632,11 @@ mod tests {
         state.model_hidden.clear();
         state.model_reasoning.clear();
         state.save();
+    }
+
+    #[test]
+    fn headless_runs_suppress_saves_but_gui_runs_do_not() {
+        assert!(save_is_suppressed(true));
+        assert!(!save_is_suppressed(false));
     }
 }
