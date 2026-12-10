@@ -137,6 +137,9 @@ mod tests {
             status: ToolStatus::Ok,
             result: None,
             error: None,
+            started_ms: None,
+            finished_ms: None,
+            sub_calls: Vec::new(),
         });
         assert_eq!(turn_diff_counts(turn, "src/a.rs"), (1, 2));
         assert_eq!(turn_diff_counts(turn, "src/b.rs"), (0, 0));

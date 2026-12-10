@@ -9,8 +9,8 @@ use super::session::{
     clip, Item, LogEntry, NoticeLevel, Route, RunStatus, Session, ToolStatus, TurnStatus, Usage,
 };
 
-const MAX_RESULT_CHARS: usize = 64_000;
-const MAX_ARGUMENT_CHARS: usize = 8_000;
+pub(super) const MAX_RESULT_CHARS: usize = 64_000;
+pub(super) const MAX_ARGUMENT_CHARS: usize = 8_000;
 
 /// Apply one `session.event` payload (the event object, not the notification envelope).
 ///
@@ -221,9 +221,14 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 status: ToolStatus::Running,
                 result: None,
                 error: None,
+                started_ms: (at > 0).then_some(at),
+                finished_ms: None,
+                sub_calls: Vec::new(),
             });
             true
         }
+        "tool/ptc-dispatch-start" => super::ptc::apply_dispatch_start(session, data, at),
+        "tool/ptc-dispatch" => super::ptc::apply_dispatch(session, data, at),
         "tool/result" => {
             let message = data.get("message").unwrap_or(&Value::Null);
             let call_id = message
@@ -254,12 +259,14 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                         status,
                         result: stored,
                         error: stored_error,
+                        finished_ms,
                         ..
                     } = item
                         && id == call_id {
                             *status = if is_error { ToolStatus::Error } else { ToolStatus::Ok };
                             *stored = (!result.is_empty()).then(|| clip(&result, MAX_RESULT_CHARS));
                             *stored_error = error.clone();
+                            *finished_ms = (at > 0).then_some(at);
                             matched_turn = Some(turn.index);
                             changed = true;
                         }
@@ -456,7 +463,7 @@ fn notice(level: NoticeLevel, text: String) -> Item {
     Item::Notice { level, text }
 }
 
-fn text_blocks(content: Option<&Value>) -> String {
+pub(super) fn text_blocks(content: Option<&Value>) -> String {
     let Some(Value::Array(blocks)) = content else {
         return String::new();
     };

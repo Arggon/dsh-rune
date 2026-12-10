@@ -193,4 +193,27 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.files = fixtures::panel_files();
             app.phase = RuntimePhase::Idle;
         }),
+        ("ptc", |app| {
+            app.session = fixtures::ptc_session();
+            app.expanded.insert("tool-call-run-1".into());
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("tool-diff", |app| {
+            app.session = fixtures::chat();
+            if let Some(turn) = app.session.turns.last_mut() {
+                turn.items.push(crate::model::Item::Tool {
+                    call_id: "call-diff".into(),
+                    name: "edit".into(),
+                    arguments: r##"{"file_path":"apps/rune/src/event-stream.ts","old_string":"const timer = 30_000;","new_string":"const timer = 25_000; // silence watchdog"}"##.into(),
+                    status: crate::model::ToolStatus::Ok,
+                    result: Some("Updated 1 file".into()),
+                    error: None,
+                    started_ms: None,
+                    finished_ms: None,
+                    sub_calls: Vec::new(),
+                });
+            }
+            app.expanded.insert("tool-call-diff".to_string());
+            app.phase = RuntimePhase::Idle;
+        }),
 ];

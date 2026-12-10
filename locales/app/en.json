@@ -1133,6 +1133,8 @@
   "tool_card.status_done": "Done",
   "tool_card.status_failed": "Failed",
   "tool_card.status_running": "Running",
+  "tool_card.sub_calls": "Sub-calls",
+  "tool_card.sub_calls_count": "{{count}} sub-calls",
   "tool_card.tool_label": "{{name}} {{status}}",
   "tool_card.variant_bash": "Bash",
   "tool_card.variant_code": "Code",

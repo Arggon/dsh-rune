@@ -162,6 +162,9 @@ mod tests {
                     status: ToolStatus::Ok,
                     result: Some("file.rs".into()),
                     error: None,
+                    started_ms: None,
+                    finished_ms: None,
+                    sub_calls: Vec::new(),
                 },
             ],
             ..Turn::default()

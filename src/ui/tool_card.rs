@@ -4,7 +4,7 @@ use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
-use crate::model::ToolStatus;
+use crate::model::{SubCall, ToolStatus};
 use crate::theme::{FONT_CAPTION, FONT_UI_MED, RADIUS_LG, RADIUS_MD, Theme};
 
 /// Generic tool row variant, mirroring the Web TOOL_VARIANTS table.
@@ -120,6 +120,9 @@ pub fn tool_card(
     status: ToolStatus,
     result: Option<&str>,
     error: Option<&str>,
+    started_ms: Option<u64>,
+    finished_ms: Option<u64>,
+    sub_calls: &[SubCall],
 ) -> El {
     let open = app.expanded.contains(&format!("tool-{call_id}"));
     let (status_color, status_label) = match status {
@@ -136,7 +139,7 @@ pub fn tool_card(
         .radius(RADIUS_LG)
         .border(1.0, t.hairline_weak);
     let toggle_id = format!("tool-{call_id}");
-    let header = row()
+    let mut header = row()
         .w_full()
         .padding(10.0)
         .gap(8.0)
@@ -161,7 +164,14 @@ pub fn tool_card(
                 .truncate()
                 .grow(1.0)
                 .min_w(0.0),
-        )
+        );
+    if let Some(duration) = duration_text(started_ms, finished_ms) {
+        header = header.child(text(duration).font(FONT_CAPTION).color(t.text_faint).single_line());
+    }
+    if !sub_calls.is_empty() {
+        header = header.child(text(crate::t!("tool_card.sub_calls_count", count = sub_calls.len())).font(FONT_CAPTION).color(t.text_faint).single_line());
+    }
+    header = header
         .child(el().size(6.0, 6.0).radius(3.0).fill(status_color))
         .child(
             text(status_label)
@@ -215,11 +225,65 @@ pub fn tool_card(
                     .fill(t.danger_bg),
             );
         }
+        if !sub_calls.is_empty() {
+            body = body.child(section_label(t, crate::t!("tool_card.sub_calls")));
+            for sub in sub_calls {
+                body = body.child(sub_call_row(t, sub, 0));
+            }
+        }
         card = card.child(body);
     }
     card
 }
 
+/// Elapsed label for a settled call or sub-call, when both event times folded.
+fn duration_text(started_ms: Option<u64>, finished_ms: Option<u64>) -> Option<String> {
+    match (started_ms, finished_ms) {
+        (Some(started), Some(finished)) => Some(crate::ui::activity::ms_label(finished.saturating_sub(started))),
+        _ => None,
+    }
+}
+
+/// One nested sub-call row: name, argument summary, status, duration, and result preview.
+fn sub_call_row(t: &Theme, sub: &SubCall, depth: usize) -> El {
+    let (color, label) = match sub.status {
+        ToolStatus::Running => (t.accent, crate::t!("tool_card.status_running")),
+        ToolStatus::Ok => (t.success, crate::t!("tool_card.status_done")),
+        ToolStatus::Error => (t.danger, crate::t!("tool_card.status_failed")),
+    };
+    let mut block = col().w_full().gap(1.0).pl(depth as f32 * 12.0);
+    let mut head = row()
+        .w_full()
+        .gap(6.0)
+        .center_y()
+        .child(el().size(6.0, 6.0).radius(3.0).fill(color))
+        .child(text(sub.name.clone()).font(FONT_UI_MED).color(t.text_secondary).single_line());
+    head = head.child(
+        text(tool_summary(&sub.arguments))
+            .font(t.code_font)
+            .color(t.text_faint)
+            .single_line()
+            .truncate()
+            .grow(1.0)
+            .min_w(0.0),
+    );
+    if let Some(duration) = duration_text(sub.started_ms, sub.finished_ms) {
+        head = head.child(text(duration).font(FONT_CAPTION).color(t.text_faint).single_line());
+    }
+    head = head.child(text(label.to_string()).font(FONT_CAPTION).color(color).single_line());
+    block = block.child(head);
+    if let Some(result) = &sub.result {
+        let preview = result.lines().next().unwrap_or_default();
+        block = block.child(text(preview.to_string()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().pl(12.0));
+    }
+    if let Some(error) = &sub.error {
+        block = block.child(text(error.clone()).font(FONT_CAPTION).color(t.danger).single_line().truncate().pl(12.0));
+    }
+    for child in &sub.sub_calls {
+        block = block.child(sub_call_row(t, child, depth + 1));
+    }
+    block
+}
 fn variant_chip(t: &Theme, variant: ToolVariant) -> El {
     el()
         .h(20.0)

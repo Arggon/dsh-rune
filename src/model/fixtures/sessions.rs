@@ -31,6 +31,9 @@ fn tool(
         status,
         result: result.map(str::to_string),
         error: None,
+        started_ms: None,
+        finished_ms: None,
+        sub_calls: Vec::new(),
     }
 }
 
@@ -440,5 +443,29 @@ pub fn trajectory_session() -> Session {
         });
     }
     session.title = "Fix the flaky event-stream reconnect".into();
+    session
+}
+
+/// A session whose `run_code` call dispatched nested PTC sub-calls, folded through the reducer.
+pub fn ptc_session() -> Session {
+    let mut session = Session::default();
+    let t0 = 1_796_765_926_000_u64;
+    let mut seq = 0;
+    let mut apply = |session: &mut Session, kind: &str, at: u64, data: serde_json::Value| {
+        seq += 1;
+        crate::model::events::apply_event(session, &serde_json::json!({"type": kind, "seq": seq, "time": at, "data": data}));
+    };
+    apply(&mut session, "tool/call", t0, serde_json::json!({"turn": 1, "step": 1, "callId": "call-run-1", "name": "run_code", "arguments": "{\"code\":\"await tools.read({path:'a.ts'})\"}"}));
+    apply(&mut session, "tool/ptc-dispatch-start", t0 + 200, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:0", "name": "read", "arguments": {"path": "a.ts"}}));
+    apply(&mut session, "tool/ptc-dispatch", t0 + 700, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:0", "name": "read", "arguments": {"path": "a.ts"}, "isError": false, "content": [{"type": "text", "text": "export const x = 1"}]}));
+    apply(&mut session, "tool/ptc-dispatch-start", t0 + 800, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:1", "name": "bash", "arguments": {"command": "cargo test"}}));
+    apply(&mut session, "tool/ptc-dispatch", t0 + 1_500, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:1", "name": "bash", "arguments": {"command": "cargo test"}, "isError": true, "content": [], "error": {"name": "ExitError", "code": "exit_1", "reason": "exit code: 1"}}));
+    apply(&mut session, "tool/ptc-dispatch-start", t0 + 1_600, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:2", "name": "run_code", "arguments": {"code": "return tools.grep({pattern:'x'})"}}));
+    apply(&mut session, "tool/ptc-dispatch-start", t0 + 1_700, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1:ptc:2", "subCallId": "call-run-1:ptc:2:ptc:0", "name": "grep", "arguments": {"pattern": "x"}}));
+    apply(&mut session, "tool/ptc-dispatch", t0 + 1_900, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1:ptc:2", "subCallId": "call-run-1:ptc:2:ptc:0", "name": "grep", "arguments": {"pattern": "x"}, "isError": false, "content": [{"type": "text", "text": "2 matches"}]}));
+    apply(&mut session, "tool/result", t0 + 2_100, serde_json::json!({"turn": 1, "step": 1, "message": {"role": "tool", "toolCallId": "call-run-1", "content": [{"type": "text", "text": "done"}]}}));
+    session.id = "session-fixture-ptc".into();
+    session.title = "Programmatic tool calling fixture".into();
+    session.workspace = "/work/lumen".into();
     session
 }

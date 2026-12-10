@@ -148,6 +148,29 @@ pub struct WorkflowRun {
     pub members: Vec<WorkflowMember>,
 }
 
+/// One nested PTC sub-call dispatched inside a parent tool call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubCall {
+    /// Provider-issued sub-call correlation id.
+    pub call_id: String,
+    /// Tool name as dispatched.
+    pub name: String,
+    /// JSON arguments exactly as dispatched, stringified by the reducer.
+    pub arguments: String,
+    /// Execution state.
+    pub status: ToolStatus,
+    /// Result text, capped by the reducer.
+    pub result: Option<String>,
+    /// Failure reason when the sub-call failed.
+    pub error: Option<String>,
+    /// Dispatch start time in milliseconds, when a start event was folded.
+    pub started_ms: Option<u64>,
+    /// Settlement time in milliseconds.
+    pub finished_ms: Option<u64>,
+    /// Nested sub-calls dispatched by this sub-call, in dispatch order.
+    pub sub_calls: Vec<SubCall>,
+}
+
 /// One renderable row inside a turn.
 #[derive(Clone, Debug)]
 pub enum Item {
@@ -185,6 +208,12 @@ pub enum Item {
         result: Option<String>,
         /// Failure reason when the tool failed.
         error: Option<String>,
+        /// Call time in milliseconds; the duration source for tool cards.
+        started_ms: Option<u64>,
+        /// Result time in milliseconds, when settled.
+        finished_ms: Option<u64>,
+        /// Nested PTC sub-calls dispatched inside this call, in dispatch order.
+        sub_calls: Vec<SubCall>,
     },
     /// A system row: errors, retries, commands, compaction.
     Notice {
