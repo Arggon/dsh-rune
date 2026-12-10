@@ -202,6 +202,14 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         }
     }
     if matches!(event.key, rune::Key::Escape)
+        && app.view == View::Extensions
+        && matches!(app.overlay, Overlay::None)
+        && !app.extensions_query.text.trim().is_empty()
+    {
+        app.clear_extensions_query();
+        return true;
+    }
+    if matches!(event.key, rune::Key::Escape)
         && app.inspector_open
         && matches!(app.overlay, Overlay::None)
     {
@@ -473,6 +481,76 @@ mod tests {
         rt.elements().iter().any(|e| e.key.as_deref() == Some(key))
     }
 
+    fn extensions_search_app() -> App {
+        let mut app = App::default();
+        app.session = crate::model::fixtures::chat();
+        app.settings_namespaces = Some(crate::model::fixtures::settings_namespaces());
+        app.profile = Some(crate::model::fixtures::panel_profile());
+        app.sdk_plugins = Some(crate::model::fixtures::sdk_plugins());
+        app.sdk_bundles = Some(crate::model::fixtures::sdk_bundles());
+        app.profile.as_mut().expect("profile fixture").plugins.push(crate::dsh_state::PluginRow {
+            section: "sdk-rune".into(),
+            id: "llm-zen-proxy".into(),
+            package: "@deepseek-ai/dsh-llm-zen-proxy".into(),
+            state: crate::dsh_state::PluginState::Disabled,
+            rune_patch: true,
+        });
+        app.open_extensions(crate::app::ExtensionsTab::Installed);
+        app
+    }
+
+    #[test]
+    fn extensions_search_filters_rows_clear_button_and_escape_restore() {
+        let mut app = extensions_search_app();
+        app.extensions_query = rune::TextEdit::new("zen");
+        let mut rt = runtime_with(app);
+        assert!(has_key(&rt, "extensions-search"), "shared search field present");
+        assert!(has_key(&rt, "extensions-search-clear"), "clear affordance present for a non-empty query");
+        assert!(has_key(&rt, "plugin-llm-zen-proxy"), "the zen row stays visible");
+        assert!(has_key(&rt, "plugin-toggle-llm-zen-proxy"), "the zen toggle stays present");
+        assert!(!has_key(&rt, "plugin-agent"), "non-matching plugin rows are hidden");
+        assert_eq!(
+            rt.state.profile.as_ref().expect("profile fixture").plugins.len(),
+            8,
+            "filtering leaves the underlying inventory untouched"
+        );
+        rt.try_click("extensions-search-clear").expect("clear button present");
+        rt.frame(0.1);
+        assert_eq!(rt.state.extensions_query.text, "", "clear button empties the query");
+        assert!(has_key(&rt, "plugin-agent"), "clearing restores the full list");
+
+        let mut app = extensions_search_app();
+        app.extensions_query = rune::TextEdit::new("zen");
+        let mut rt = runtime_with(app);
+        assert!(!has_key(&rt, "plugin-agent"), "query filters again");
+        rt.try_click("extensions-search").expect("search field present");
+        rt.frame(0.1);
+        press_key(&mut rt, rune::Key::Escape);
+        assert_eq!(rt.state.extensions_query.text, "", "escape clears the query");
+        assert!(has_key(&rt, "plugin-agent"), "escape restores the full list");
+    }
+
+    #[test]
+    fn extensions_search_persists_across_tabs_and_hides_on_profile() {
+        let mut app = extensions_search_app();
+        app.extensions_query = rune::TextEdit::new("zen");
+        let mut rt = runtime_with(app);
+        rt.try_click("extensions-tab-Skills").expect("skills tab present");
+        rt.frame(0.1);
+        assert_eq!(rt.state.extensions_tab, crate::app::ExtensionsTab::Skills);
+        assert_eq!(rt.state.extensions_query.text, "zen", "query persists across tab switches");
+        assert!(has_key(&rt, "extensions-search"), "the one field shows on Skills");
+        rt.try_click("extensions-tab-Profile").expect("profile tab present");
+        rt.frame(0.1);
+        rt.frame(0.2);
+        assert!(!has_key(&rt, "extensions-search"), "the field hides on Profile");
+        rt.try_click("extensions-tab-Installed").expect("installed tab present");
+        rt.frame(0.1);
+        rt.frame(0.2);
+        assert_eq!(rt.state.extensions_query.text, "zen", "query still there back on Installed");
+        assert!(has_key(&rt, "plugin-llm-zen-proxy"), "filtered row still shown");
+        rt.state.extensions_query = rune::TextEdit::new("");
+    }
     #[test]
     fn permission_dropdown_opens_and_escape_returns_focus_to_the_chip() {
         let mut rt = runtime_with(permission_app());

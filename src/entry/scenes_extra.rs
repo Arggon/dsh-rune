@@ -54,6 +54,37 @@ fn worst_case_composer(app: &mut App, inspector: bool) {
     app.phase = RuntimePhase::Idle;
 }
 
+/// Installed Extensions with the Extensions search prefilled; the profile
+/// carries the disabled Rune-patch `llm-zen-proxy` row the search finds.
+fn extensions_search_scene(app: &mut App, query: &str) {
+    app.settings_namespaces = Some(fixtures::settings_namespaces());
+    app.credential_info = Some(std::collections::BTreeMap::from([(
+        "DEEPSEEK_API_KEY".into(),
+        crate::host_state::CredentialStatus {
+            configured: true,
+            writable: true,
+            source: Some("file".into()),
+            masked: Some("sk-\u{2026}9f2a".into()),
+        },
+    )]));
+    let mut profile = fixtures::panel_profile();
+    profile.plugins.push(crate::dsh_state::PluginRow {
+        section: "sdk-rune".into(),
+        id: "llm-zen-proxy".into(),
+        package: "@deepseek-ai/dsh-llm-zen-proxy".into(),
+        state: crate::dsh_state::PluginState::Disabled,
+        rune_patch: true,
+    });
+    app.profile = Some(profile);
+    app.connectors = fixtures::panel_connectors();
+    app.sdk_plugins = Some(fixtures::sdk_plugins());
+    app.sdk_connectors = Some(fixtures::sdk_connectors());
+    app.sdk_bundles = Some(fixtures::sdk_bundles());
+    app.extensions_query = rune::TextEdit::new(query);
+    app.open_extensions(crate::app::ExtensionsTab::Installed);
+    app.phase = RuntimePhase::Idle;
+}
+
 /// Additional fixture scenes.
 pub static EXTRA_SCENES: &[Scene] = &[
         ("model-picker", |app| {
@@ -446,5 +477,11 @@ pub static EXTRA_SCENES: &[Scene] = &[
             });
             app.prs_error = Some(crate::t!("review.gitlab_mr_unavailable").to_string());
             app.phase = RuntimePhase::Idle;
+        }),
+        ("extensions-installed-search", |app| {
+            extensions_search_scene(app, "zen");
+        }),
+        ("extensions-installed-search-none", |app| {
+            extensions_search_scene(app, "does-not-exist");
         }),
 ];

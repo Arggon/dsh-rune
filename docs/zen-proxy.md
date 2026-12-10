@@ -109,7 +109,11 @@ performs network I/O.
   patch that mounts the plugin. Each write is dump-validated with
   backup and rollback, and the runtime restarts once after both land.
   Unchecking leaves the plugin entry untouched. The direct
-  `opencode-zen` template has no checkbox.
+  `opencode-zen` template has no checkbox. The plugin row is
+  findable through the Extensions search field (typing `zen`
+  isolates the disabled `llm-zen-proxy` row with its toggle),
+  because the inventory dump now includes the launch overlays
+  that mount it.
 - **Port-change staleness.** The template bakes `127.0.0.1:8787` into
   the route base URL. Changing the plugin port in Extensions
   configuration afterwards does not rewrite the route; edit the

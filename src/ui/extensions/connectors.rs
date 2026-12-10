@@ -25,33 +25,84 @@ pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
 }
 
 pub(super) fn body(app: &App, t: &Theme) -> El {
+    let query = app.extensions_query.text.trim();
+    let searching = !query.is_empty();
+    let configured: Vec<(&crate::connectors::Connector, Option<&crate::host_state::SdkConnector>)> = app
+        .connectors
+        .iter()
+        .map(|connector| {
+            let live = app.sdk_connectors.as_ref().and_then(|connectors| {
+                connectors.iter().find(|row| row.name == connector.server)
+            });
+            (connector, live)
+        })
+        .filter(|(connector, live)| {
+            let label = if connector.enabled {
+                crate::t!("extensions.state.enabled").to_string()
+            } else {
+                crate::t!("extensions.state.disabled").to_string()
+            };
+            super::search::connector_matches_query(
+                connector,
+                &label,
+                live.map_or("", |row| row.state.as_str()),
+                query,
+            )
+        })
+        .collect();
+    let official: Vec<&crate::host_state::OfficialConnector> = app
+        .official_connectors
+        .as_deref()
+        .map_or_else(Vec::new, |catalog| {
+            catalog
+                .iter()
+                .filter(|entry| {
+                    let installed = app.sdk_bundles.as_ref().is_some_and(|bundles| {
+                        bundles.iter().any(|bundle| bundle.name == entry.package_name && bundle.installed)
+                    });
+                    let label = if installed {
+                        crate::t!("extensions.connectors.installed").to_string()
+                    } else {
+                        String::new()
+                    };
+                    super::search::official_matches_query(entry, &label, query)
+                })
+                .collect()
+        });
+    if searching && configured.is_empty() && official.is_empty() {
+        return super::search::no_matches(app, t);
+    }
     let mut body = col().w_full().gap(6.0);
-    if app.connectors.is_empty() {
+    if app.connectors.is_empty() && !searching {
         body = body.child(
             text(crate::t!("extensions.connectors.empty"))
                 .font(FONT_SMALL)
                 .color(t.text_faint)
                 .wrap(),
         );
-    } else {
+    } else if !configured.is_empty() {
         let mut rows = col().w_full().gap(4.0);
-        for connector in &app.connectors {
-            let live = app.sdk_connectors.as_ref().and_then(|connectors| {
-                connectors.iter().find(|row| row.name == connector.server)
-            });
+        for (connector, live) in configured {
             rows = rows.child(connector_row(app, t, connector, live));
         }
         body = body.child(rows);
     }
-    if let Some(catalog) = &app.official_connectors
-        && !catalog.is_empty()
+    if app
+        .official_connectors
+        .as_ref()
+        .is_some_and(|catalog| !catalog.is_empty())
+        && !official.is_empty()
     {
-        body = body.child(official_section(app, t, catalog));
+        body = body.child(official_section(app, t, &official));
     }
     body
 }
 
-fn official_section(app: &App, t: &Theme, catalog: &[crate::host_state::OfficialConnector]) -> El {
+fn official_section(
+    app: &App,
+    t: &Theme,
+    catalog: &[&crate::host_state::OfficialConnector],
+) -> El {
     let mut section = col().w_full().gap(6.0).pt(10.0);
     section = section.child(text(crate::t!("extensions.connectors.official")).font(FONT_UI_MED).color(t.text));
     let mut rows = col().w_full().gap(4.0);
@@ -60,7 +111,6 @@ fn official_section(app: &App, t: &Theme, catalog: &[crate::host_state::Official
     }
     section.child(rows)
 }
-
 fn official_row(app: &App, t: &Theme, entry: &crate::host_state::OfficialConnector) -> El {
     let installed = app.sdk_bundles.as_ref().is_some_and(|bundles| {
         bundles.iter().any(|bundle| bundle.name == entry.package_name && bundle.installed)

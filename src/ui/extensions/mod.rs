@@ -6,6 +6,7 @@ pub mod detail;
 pub mod discover;
 pub mod installed;
 pub mod profile;
+pub mod search;
 pub mod skills;
 
 use rune::{Cursor, El, ScrollSpec, col, el, row, text};
@@ -49,15 +50,33 @@ pub fn view(app: &App, t: &Theme) -> El {
     } else {
         body
     };
-    col()
+    let show_search = app.extensions_tab != ExtensionsTab::Profile
+        && app.extensions_detail.is_none()
+        && app.extensions_bundle.is_none()
+        && app.skill_detail_name.is_none();
+    let mut page = col()
         .key("extensions")
         .w_full()
         .h_full()
         .min_h(0.0)
         .child(panel::header(t, crate::app::View::Extensions.title(), &subtitle, actions))
-        .child(tab_bar(app, t))
-        .child(
+        .child(tab_bar(app, t));
+    if show_search {
+        page = page.child(
+            col().key("extensions-search-block").w_full().child(
+                col()
+                    .w_full()
+                    .max_w(920.0)
+                    .self_center()
+                    .px(24.0)
+                    .pt(16.0)
+                    .child(search::search_row(app, t)),
+            ),
+        );
+    }
+    page.child(
             col()
+                .key("extensions-body")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)

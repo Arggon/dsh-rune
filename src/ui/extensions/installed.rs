@@ -34,6 +34,7 @@ pub(super) fn actions(app: &App, t: &Theme) -> Vec<El> {
 }
 
 pub(super) fn body(app: &App, t: &Theme) -> El {
+    let query = app.extensions_query.text.trim();
     let profile = app.profile.as_ref();
     let mut body = col().w_full().gap(6.0);
     if let Some(package) = &app.plugin_busy {
@@ -52,8 +53,21 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 ),
         );
     }
-    body = body.child(settings_groups(app, t));
-    body = body.child(api_keys_group(app, t));
+    let (settings_el, settings_count) = settings_groups(app, t);
+    let (api_keys_el, api_keys_count) = api_keys_group(app, t);
+    let sections = profile.map_or_else(Vec::new, |profile| {
+        super::search::plugin_sections(&profile.plugins, query, plugin_state_label)
+    });
+    let composed_count: usize = sections.iter().map(|(_, rows)| rows.len()).sum();
+    let bundles = app.sdk_bundles.as_deref().map_or_else(Vec::new, |bundles| {
+        super::search::filter_bundles(bundles, query, bundle_state_label)
+    });
+    let matched = settings_count + api_keys_count + composed_count + bundles.len();
+    if !query.is_empty() && profile.is_some() && matched == 0 {
+        return body.child(super::search::no_matches(app, t));
+    }
+    body = body.child(settings_el);
+    body = body.child(api_keys_el);
     match profile {
         None => {
             body = body.child(panel::empty(
@@ -68,17 +82,11 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 })],
             ));
         }
-        Some(profile) => {
-            let mut sections: Vec<&str> = Vec::new();
-            for plugin in &profile.plugins {
-                if !sections.contains(&plugin.section.as_str()) {
-                    sections.push(&plugin.section);
-                }
-            }
-            for section in sections {
+        Some(_) => {
+            for (section, plugins) in &sections {
                 body = body.child(panel::group_label(t, &format!("@deepseek-ai/dsh-{section}")));
                 let mut rows = col().w_full().gap(4.0);
-                for plugin in profile.plugins.iter().filter(|plugin| plugin.section == section) {
+                for plugin in plugins {
                     let live = app.sdk_plugins.as_ref().and_then(|plugins| {
                         plugins.iter().find(|row| row.module == plugin.package)
                     });
@@ -108,16 +116,17 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 ),
         );
     }
-    if let Some(bundles) = &app.sdk_bundles
-        && !bundles.is_empty() {
-            body = body.child(panel::group_label(t, crate::t!("extensions.installed.bundles")));
-            let mut rows = col().w_full().gap(4.0);
-            for bundle in bundles {
-                let busy = app.bundle_busy.as_deref() == Some(bundle.name.as_str());
-                rows = rows.child(bundle_row(t, bundle, busy));
-            }
-            body = body.child(rows);
+    if app.sdk_bundles.as_ref().is_some_and(|bundles| !bundles.is_empty())
+        && !bundles.is_empty()
+    {
+        body = body.child(panel::group_label(t, crate::t!("extensions.installed.bundles")));
+        let mut rows = col().w_full().gap(4.0);
+        for bundle in &bundles {
+            let busy = app.bundle_busy.as_deref() == Some(bundle.name.as_str());
+            rows = rows.child(bundle_row(t, bundle, busy));
         }
+        body = body.child(rows);
+    }
     body = body.child(
         row()
             .w_full()
@@ -131,6 +140,22 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
     body
 }
 
+fn plugin_state_label(plugin: &crate::dsh_state::PluginRow) -> String {
+    match plugin.state {
+        PluginState::Enabled => crate::t!("extensions.state.enabled").to_string(),
+        PluginState::Disabled => crate::t!("extensions.state.disabled").to_string(),
+        PluginState::Conditional => crate::t!("extensions.state.conditional").to_string(),
+    }
+}
+
+fn bundle_state_label(bundle: &crate::host_state::SdkBundle) -> String {
+    if bundle.installed {
+        crate::t!("extensions.installed.installed").to_string()
+    } else {
+        crate::t!("extensions.installed.not_installed").to_string()
+    }
+}
+
 fn bundle_row(
     t: &Theme,
     bundle: &crate::host_state::SdkBundle,
@@ -138,14 +163,8 @@ fn bundle_row(
 ) -> El {
     let name = bundle.name.clone();
     let kind = crate::app::bundles::bundle_kind(bundle);
-    let (state_label, color) = if bundle.installed {
-        (
-            crate::t!("extensions.installed.installed"),
-            if bundle.enabled { t.success } else { t.text_faint },
-        )
-    } else {
-        (crate::t!("extensions.installed.not_installed"), t.text_faint)
-    };
+    let state_label = bundle_state_label(bundle);
+    let color = if bundle.installed && bundle.enabled { t.success } else { t.text_faint };
     let press_name = name.clone();
     let mut card = row()
         .key(format!("bundle-{}", bundle.name))
@@ -405,56 +424,118 @@ fn plugin_row(
         })
 }
 
-fn settings_groups(app: &App, t: &Theme) -> El {
+fn settings_groups(app: &App, t: &Theme) -> (El, usize) {
+    let query = app.extensions_query.text.trim();
     let mut body = col().w_full().gap(4.0);
-    body = body.child(panel::group_label(t, crate::t!("extensions.installed.built_in_settings")));
+    if query.is_empty() {
+        body = body.child(panel::group_label(t, crate::t!("extensions.installed.built_in_settings")));
+        let Some(rows) = &app.settings_namespaces else {
+            return (
+                body.child(
+                    row().w_full().padding(10.0).child(
+                        text(if app.settings_loading() {
+                            crate::t!("settings.config.loading")
+                        } else {
+                            crate::t!("settings.config.runtime_not_ready")
+                        })
+                        .font(FONT_SMALL)
+                        .color(t.text_faint),
+                    ),
+                ),
+                0,
+            );
+        };
+        if rows.is_empty() {
+            return (
+                body.child(
+                    row().w_full().padding(10.0).child(
+                        text(crate::t!("settings.config.no_entries"))
+                            .font(FONT_SMALL)
+                            .color(t.text_faint),
+                    ),
+                ),
+                0,
+            );
+        }
+        let owners = app.settings_plugin_owners();
+        let (groups, advanced) = crate::settings_form::group_namespaces(rows, &owners);
+        let count = groups.len() + advanced.len();
+        for group in &groups {
+            body = body.child(builtin_row(app, t, group));
+        }
+        if !advanced.is_empty() {
+            body = body.child(panel::group_label(t, crate::t!("extensions.installed.advanced_settings")));
+            let mut list = col().w_full().gap(4.0);
+            for name in &advanced {
+                let field_count = rows
+                    .iter()
+                    .find(|row| &row.ns == name)
+                    .map_or(0, |row| crate::settings_form::fields(row).len());
+                list = list.child(advanced_row(t, name, field_count));
+            }
+            body = body.child(list);
+        }
+        return (body, count);
+    }
     let Some(rows) = &app.settings_namespaces else {
-        return body.child(
-            row().w_full().padding(10.0).child(
-                text(if app.settings_loading() {
-                    crate::t!("settings.config.loading")
-                } else {
-                    crate::t!("settings.config.runtime_not_ready")
-                })
-                .font(FONT_SMALL)
-                .color(t.text_faint),
-            ),
-        );
+        return (el(), 0);
     };
     if rows.is_empty() {
-        return body.child(
-            row().w_full().padding(10.0).child(
-                text(crate::t!("settings.config.no_entries"))
-                    .font(FONT_SMALL)
-                    .color(t.text_faint),
-            ),
-        );
+        return (el(), 0);
     }
     let owners = app.settings_plugin_owners();
     let (groups, advanced) = crate::settings_form::group_namespaces(rows, &owners);
+    let mut count = 0;
+    let mut builtin_rows = col().w_full().gap(4.0);
+    let mut builtin_count = 0;
     for group in &groups {
-        body = body.child(builtin_row(app, t, group));
-    }
-    if !advanced.is_empty() {
-        body = body.child(panel::group_label(t, crate::t!("extensions.installed.advanced_settings")));
-        let mut list = col().w_full().gap(4.0);
-        for name in &advanced {
-            let count = rows
-                .iter()
-                .find(|row| &row.ns == name)
-                .map_or(0, |row| crate::settings_form::fields(row).len());
-            list = list.child(advanced_row(t, name, count));
+        let (title, description) = builtin_title_description(app, group);
+        if super::search::builtin_matches_query(
+            &title,
+            &group.owner.id,
+            &group.owner.package,
+            &description,
+            query,
+        ) {
+            builtin_rows = builtin_rows.child(builtin_row(app, t, group));
+            builtin_count += 1;
         }
-        body = body.child(list);
     }
-    body
+    if builtin_count > 0 {
+        count += builtin_count;
+        body = body
+            .child(panel::group_label(t, crate::t!("extensions.installed.built_in_settings")))
+            .child(builtin_rows);
+    }
+    let mut advanced_list = col().w_full().gap(4.0);
+    let mut advanced_count = 0;
+    for name in &advanced {
+        let field_count = rows
+            .iter()
+            .find(|row| &row.ns == name)
+            .map_or(0, |row| crate::settings_form::fields(row).len());
+        if super::search::advanced_matches_query(name, &advanced_description(field_count), query) {
+            advanced_list = advanced_list.child(advanced_row(t, name, field_count));
+            advanced_count += 1;
+        }
+    }
+    if advanced_count > 0 {
+        count += advanced_count;
+        body = body
+            .child(panel::group_label(t, crate::t!("extensions.installed.advanced_settings")))
+            .child(advanced_list);
+    }
+    if count == 0 {
+        (el(), 0)
+    } else {
+        (body, count)
+    }
 }
 
-fn builtin_row(
+fn builtin_title_description(
     app: &App,
-    t: &Theme,
     group: &crate::settings_form::PluginSettingsGroup,
-) -> El {
+) -> (String, String) {
     let title = group
         .owner
         .id
@@ -468,6 +549,15 @@ fn builtin_row(
         .and_then(|bundles| bundles.iter().find(|bundle| bundle.name == group.owner.package))
         .and_then(|bundle| bundle.description.clone())
         .unwrap_or_else(|| group.owner.package.clone());
+    (title, description)
+}
+
+fn builtin_row(
+    app: &App,
+    t: &Theme,
+    group: &crate::settings_form::PluginSettingsGroup,
+) -> El {
+    let (title, description) = builtin_title_description(app, group);
     let namespaces = group.namespaces.clone();
     let press_title = title.clone();
     let press_description = description.clone();
@@ -498,13 +588,17 @@ fn builtin_row(
         )
 }
 
-fn advanced_row(t: &Theme, name: &str, field_count: usize) -> El {
-    let title = name.to_string();
-    let description = if field_count == 1 {
+fn advanced_description(field_count: usize) -> String {
+    if field_count == 1 {
         crate::t!("extensions.installed.advanced_description_one").to_string()
     } else {
         crate::t!("extensions.installed.advanced_description", count = field_count).to_string()
-    };
+    }
+}
+
+fn advanced_row(t: &Theme, name: &str, field_count: usize) -> El {
+    let title = name.to_string();
+    let description = advanced_description(field_count);
     let press_title = title.clone();
     let press_description = description.clone();
     row()
@@ -534,20 +628,35 @@ fn advanced_row(t: &Theme, name: &str, field_count: usize) -> El {
         )
 }
 
-fn api_keys_group(app: &App, t: &Theme) -> El {
+fn api_keys_group(app: &App, t: &Theme) -> (El, usize) {
     let Some(rows) = &app.settings_namespaces else {
-        return el();
+        return (el(), 0);
     };
+    let query = app.extensions_query.text.trim();
     // Provider-tied references live on the provider detail page in
     // Settings > Models; only untied references stay in this group.
     let tied = crate::settings_form::provider_tied_refs(rows);
-    let refs: Vec<String> = crate::settings_form::credential_refs(rows)
+    let mut refs: Vec<String> = crate::settings_form::credential_refs(rows)
         .into_iter()
         .filter(|reference| !tied.contains(reference))
         .collect();
-    if refs.is_empty() {
-        return el();
+    if !query.is_empty() {
+        refs.retain(|reference| {
+            let status = app.credential_info.as_ref().and_then(|info| info.get(reference));
+            let label = if status.is_some_and(|status| status.configured) {
+                crate::t!("settings.config.configured").to_string()
+            } else if status.is_some() {
+                crate::t!("settings.config.not_set").to_string()
+            } else {
+                crate::t!("settings.config.unknown").to_string()
+            };
+            super::search::api_key_matches_query(reference, &label, query)
+        });
     }
+    if refs.is_empty() {
+        return (el(), 0);
+    }
+    let count = refs.len();
     let mut body = col().w_full().gap(4.0);
     body = body.child(panel::group_label(t, crate::t!("settings.config.api_keys")));
     let mut list = col().w_full().gap(4.0);
@@ -608,5 +717,5 @@ fn api_keys_group(app: &App, t: &Theme) -> El {
                 .color(t.text_faint),
         ),
     );
-    body
+    (body, count)
 }

@@ -176,8 +176,9 @@ pub struct App {
     pub market_selected: Option<String>,
     /// Selected category filter.
     pub market_category: Option<String>,
-    /// Market search text.
-    pub market_query: TextEdit,
+    /// Extensions search text shared across the Extensions tabs; on
+    /// Discover it is also the market search query.
+    pub extensions_query: TextEdit,
     /// New index URL draft.
     pub market_index_draft: TextEdit,
     /// Market failure message.
@@ -453,8 +454,6 @@ pub struct App {
     pub page_custom_location: TextEdit,
     /// Host skill inventory.
     pub skills: Option<Vec<crate::host_state::SkillInfo>>,
-    /// Skills tab search query.
-    pub skill_query: TextEdit,
     /// Loaded detail for the skill open in the Skills detail view.
     pub skill_detail: Option<crate::host_state::SkillDetail>,
     /// Name of the skill open in the detail view; None shows the inventory.

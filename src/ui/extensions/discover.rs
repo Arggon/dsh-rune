@@ -44,12 +44,10 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                         .font(FONT_SMALL)
                         .color(t.text_faint),
                 );
-            } else {
-                page = page.child(search_row(app, t));
-                if let Some(results) = &app.market_page
-                    && !results.categories.is_empty() {
-                        page = page.child(category_row(app, t, &results.categories));
-                    }
+            } else if let Some(results) = &app.market_page
+                && !results.categories.is_empty()
+            {
+                page = page.child(category_row(app, t, &results.categories));
             }
             if let Some(error) = &app.market_error {
                 page = page.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
@@ -170,24 +168,6 @@ fn category_row(app: &App, t: &Theme, categories: &[crate::market::MarketFilter]
         );
     }
     chips
-}
-
-fn search_row(app: &App, t: &Theme) -> El {
-    let input = rune::text_input(&app.market_query, FONT_SMALL)
-        .key("market-query")
-        .h(32.0)
-        .grow(1.0)
-        .placeholder(crate::t!("extensions.discover.search_placeholder"), t.text_faint);
-    row()
-        .w_full()
-        .gap(8.0)
-        .center_y()
-        .child(input)
-        .child(
-            panel::action(t, &icons::REFRESH, crate::t!("extensions.discover.search"), |app: &mut App| {
-                app.request_market_search()
-            }),
-        )
 }
 
 fn entry_row(t: &Theme, entry: &crate::market::MarketEntry) -> El {

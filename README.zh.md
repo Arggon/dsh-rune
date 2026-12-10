@@ -432,7 +432,8 @@ cargo run -- --scene working --tree tree.json
 `extensions-installed`、`extensions-discover`、`extensions-connectors`、
 `extensions-skills` 与 `extensions-profile`；Activity 标签及其步骤钻取为 `activity` 与
 `activity-drilldown`；附加对话框为 `attach-chooser`。bundle 详情页为 `extensions-bundle-detail` 与
-`extensions-bundle-detail-not-installed`，窄宽下的添加 provider 表单为
+`extensions-bundle-detail-not-installed`，Extensions 搜索字段为 `extensions-installed-search` 与
+`extensions-installed-search-none`（`zen` 匹配与无匹配空状态），窄宽下的添加 provider 表单为
 `integrations-custom-form` 与 `integrations-opencode-zen-form`，最满芯片负载的
 输入区为 `composer-worst-case` 与 `composer-worst-case-inspector`。
 
@@ -509,7 +510,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 
 ## 限制
 
-- 界面语言覆盖全部界面与应用标签，支持英文与简体中文：完整目录（每种语言 1,177 个键，`scripts/check_i18n.py` 白名单为空）支持每个界面，设置 > 通用 > 语言 会把选择持久化到本地并立即切换，简体中文文案为代理起草、待所有者审校。Host 提供的数据（会话标题、模型与提供方名称、文件路径、运行时错误）保持不翻译。
+- 界面语言覆盖全部界面与应用标签，支持英文与简体中文：完整目录（每种语言 1,263 个键，`scripts/check_i18n.py` 白名单为空）支持每个界面，设置 > 通用 > 语言 会把选择持久化到本地并立即切换，简体中文文案为代理起草、待所有者审校。Host 提供的数据（会话标题、模型与提供方名称、文件路径、运行时错误）保持不翻译。
 - 步骤运行期间会实时显示 assistant 文本：临时推理与正文以纯文本呈现（正文降低不透明度），
   位于 Working 行之前，步骤落地时由完整消息取代。工具调用参数只累积不渲染；中途加入的会话
   看不到临时文本。

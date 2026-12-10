@@ -477,6 +477,8 @@ surfaces have their own scenes: `extensions-installed`, `extensions-discover`,
 tabs, `activity` and `activity-drilldown` for the Activity tab and its step drill-down, and
 `attach-chooser` for the attach dialog, `extensions-bundle-detail` and
 `extensions-bundle-detail-not-installed` for bundle detail pages,
+`extensions-installed-search` and `extensions-installed-search-none` for the
+Extensions search field (the `zen` match and the no-match empty state),
 `integrations-custom-form` and `integrations-opencode-zen-form` for the
 add-provider forms at narrow width, and `composer-worst-case` plus
 `composer-worst-case-inspector` for the composer at its widest chip load.
@@ -563,7 +565,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 ## Limits
 
 - Interface language is English plus Simplified Chinese across all UI surfaces and app
-  labels: the full catalog (1,177 keys per locale, `scripts/check_i18n.py` allowlist
+  labels: the full catalog (1,263 keys per locale, `scripts/check_i18n.py` allowlist
   empty) backs every surface, Settings > General > Language persists the choice locally
   and switches immediately, and the Simplified Chinese copy is agent-drafted pending
   owner review. Host-supplied text (session titles, model and provider names, file

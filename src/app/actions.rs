@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::mpsc;
 
-use rune::Tx;
+use rune::{TextEdit, Tx};
 use serde_json::Value;
 
 use crate::model::RunStatus;
@@ -505,6 +505,15 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
+    /// Clear the shared Extensions search text. On Discover the cleared
+    /// query searches again so the unfiltered index results return.
+    pub fn clear_extensions_query(&mut self) {
+        self.extensions_query = TextEdit::new("");
+        if self.extensions_tab == ExtensionsTab::Discover {
+            self.request_market_search();
+        }
+    }
+
     /// Search the selected index with the current query.
     pub fn request_market_search(&mut self) {
         let Some(url) = self.market_selected.clone() else {
@@ -513,7 +522,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         if self.market_search_request.is_some() {
             return;
         }
-        let text = self.market_query.text.trim().to_string();
+        let text = self.extensions_query.text.trim().to_string();
         if let Some(bridge) = &self.bridge {
             self.market_busy = true;
             self.market_error = None;

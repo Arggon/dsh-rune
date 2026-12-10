@@ -38,7 +38,7 @@ pub(super) fn filter_skills<'a>(
 pub(super) fn subtitle(app: &App) -> String {
     match &app.skills {
         Some(skills) => {
-            let shown = filter_skills(skills, &app.skill_query.text).len();
+            let shown = filter_skills(skills, &app.extensions_query.text).len();
             if shown == skills.len() {
                 if skills.len() == 1 {
                     crate::t!("extensions.skills.subtitle_one", count = skills.len())
@@ -85,39 +85,18 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
         ),
         Some(skills) => {
             let mut body = col().w_full().gap(8.0);
-            body = body.child(
-                row()
-                    .w_full()
-                    .padding(10.0)
-                    .radius(RADIUS_MD)
-                    .fill(t.raised)
-                    .border(1.0, t.hairline_weak)
-                    .child(
-                        rune::text_input(&app.skill_query, FONT_SMALL)
-                            .key("skill-search")
-                            .label(crate::t!("extensions.skills.search_label"))
-                            .placeholder(crate::t!("extensions.skills.search_placeholder"), t.text_faint)
-                            .color(t.text)
-                            .caret(t.accent, t.selected)
-                            .padding(0.0)
-                            .w_full()
-                            .on_edit(|app: &mut App| &mut app.skill_query),
-                    ),
-            );
-            let shown = filter_skills(skills, &app.skill_query.text);
+            let shown = filter_skills(skills, &app.extensions_query.text);
             if shown.is_empty() {
                 body = body.child(panel::empty(
                     t,
                     &icons::GRADUATION_CAP,
                     crate::t!("extensions.skills.no_match_title"),
-                    &crate::t!("extensions.skills.no_match_body", query = format!("{:?}", app.skill_query.text.trim())),
+                    &crate::t!("extensions.skills.no_match_body", query = format!("{:?}", app.extensions_query.text.trim())),
                     vec![panel::action(
                         t,
                         &icons::REFRESH,
                         crate::t!("extensions.skills.clear_search"),
-                        |app: &mut App| {
-                            app.skill_query = rune::TextEdit::new("");
-                        },
+                        |app: &mut App| app.clear_extensions_query(),
                     )],
                 ));
             } else {
