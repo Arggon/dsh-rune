@@ -289,17 +289,28 @@ impl App {
                 }
                 InspectorEvent::Preview { relative, result } => match result {
                     Ok((preview, image)) => {
-                        if let (Some(cache), Some(bytes)) = (&self.image_cache, &image) {
-                            let _ = cache.load(bytes.clone());
+                        // Drop a preview overtaken by a newer selection; a
+                        // late load must not resurrect the previous file.
+                        if self.selected_file.as_deref() == Some(relative.as_str()) {
+                            if let (Some(cache), Some(bytes)) = (&self.image_cache, &image) {
+                                let _ = cache.load(bytes.clone());
+                            }
+                            self.file_image = image;
+                            self.file_preview = Some(FilePreview {
+                                relative,
+                                text: preview.text,
+                                truncated: preview.truncated,
+                            });
                         }
-                        self.file_image = image;
-                        self.file_preview = Some(FilePreview {
-                            relative,
-                            text: preview.text,
-                            truncated: preview.truncated,
-                        });
+                        // The read finished on a worker thread: poll must
+                        // report the change or the new preview stays
+                        // unpainted until an unrelated focus change.
+                        changed = true;
                     }
-                    Err(error) => self.notify(error, tx),
+                    Err(error) => {
+                        self.notify(error, tx);
+                        changed = true;
+                    }
                 },
                 InspectorEvent::Rendered { result } => match result {
                     Ok(path) => {
@@ -378,17 +389,22 @@ impl App {
                     }
                     changed = true;
                 }
-                ProfileEvent::ProviderLoaded(result) => {
+                ProfileEvent::ProviderLoaded(load) => {
                     self.profile_busy = false;
-                    match result {
-                        Ok(editable) => {
-                            self.seed_provider_form(&editable.spec);
-                            self.provider_detail_spec = Some(editable.spec);
-                            self.provider_error = None;
-                        }
-                        Err(error) => {
-                            self.provider_detail_spec = None;
-                            self.provider_error = Some(error);
+                    // A load overtaken by a provider switch (or by
+                    // leaving the detail page) must not seed another
+                    // provider's form under the current header.
+                    if self.provider_detail.as_deref() == Some(load.provider.as_str()) {
+                        match load.result {
+                            Ok(editable) => {
+                                self.seed_provider_form(&editable.spec);
+                                self.provider_detail_spec = Some(editable.spec);
+                                self.provider_error = None;
+                            }
+                            Err(error) => {
+                                self.provider_detail_spec = None;
+                                self.provider_error = Some(error);
+                            }
                         }
                     }
                     changed = true;
@@ -413,6 +429,7 @@ impl App {
                                 }
                                 Some(super::types::ProviderPending::Edit) => {
                                     if let Some(spec) = self.provider_pending_spec.take() {
+                                        self.provider_detail = Some(spec.provider.clone());
                                         self.seed_provider_form(&spec);
                                         self.provider_detail_spec = Some(spec);
                                     }
@@ -460,5 +477,76 @@ impl App {
             }
         }
         changed
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    /// App with an inspector channel installed and selection already landed,
+    /// as open_file leaves it before the worker thread reports back. The
+    /// first poll drains unrelated sync state so later change flags belong
+    /// to the preview event alone.
+    fn preview_app(selected: &str) -> (App, mpsc::Sender<InspectorEvent>) {
+        let mut app = App::default();
+        let (tx, rx) = mpsc::channel();
+        app.inspector_tx = Some(tx.clone());
+        app.inspector_rx = Some(rx);
+        app.selected_file = Some(selected.to_string());
+        let mut poll_tx = Tx::default();
+        app.poll(0.0, &mut poll_tx);
+        (app, tx)
+    }
+
+    fn preview_event(relative: &str, text: &str) -> InspectorEvent {
+        InspectorEvent::Preview {
+            relative: relative.to_string(),
+            result: Ok((
+                crate::workspace_files::Preview {
+                    text: text.to_string(),
+                    bytes: text.len() as u64,
+                    truncated: false,
+                },
+                None,
+            )),
+        }
+    }
+
+    #[test]
+    fn preview_completion_marks_view_changed_and_lands_preview() {
+        let (mut app, tx) = preview_app("notes.txt");
+        tx.send(preview_event("notes.txt", "hello preview")).expect("send preview");
+        let mut tx = Tx::default();
+        assert!(app.poll(0.1, &mut tx), "preview arrival must report a view change");
+        let preview = app.file_preview.expect("preview landed");
+        assert_eq!(preview.relative, "notes.txt");
+        assert_eq!(preview.text, "hello preview");
+    }
+
+    #[test]
+    fn stale_preview_is_dropped_without_resurrecting_the_previous_file() {
+        let (mut app, tx) = preview_app("newer.txt");
+        tx.send(preview_event("older.txt", "stale text")).expect("send preview");
+        let mut tx = Tx::default();
+        assert!(app.poll(0.1, &mut tx), "dropping a stale preview still repaints");
+        assert!(app.file_preview.is_none(), "stale preview must not land");
+        assert_eq!(app.selected_file.as_deref(), Some("newer.txt"));
+    }
+
+    #[test]
+    fn preview_failure_marks_view_changed() {
+        let (mut app, tx) = preview_app("broken.txt");
+        tx.send(InspectorEvent::Preview {
+            relative: "broken.txt".to_string(),
+            result: Err("binary file".to_string()),
+        })
+        .expect("send failure");
+        let mut tx = Tx::default();
+        assert!(app.poll(0.1, &mut tx), "preview failure must report a view change");
+        assert!(app.file_preview.is_none());
+        assert!(app.toast.is_some(), "failure surfaces as a toast");
     }
 }

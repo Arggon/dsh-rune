@@ -463,17 +463,27 @@ impl App {
         self.view = View::Review;
     }
 
-    /// Load one workspace file preview.
+    /// Select one workspace tree row and load its preview.
+    ///
+    /// Selection lands synchronously (a directory row selects and clears any
+    /// preview); the bounded text or image read then runs on a worker thread
+    /// and lands through InspectorEvent Preview, which the frame poll applies
+    /// and marks the view changed. Callers that already hold a Tx (keyboard
+    /// navigation) add tx.instant() so the selection paints in the same
+    /// interaction.
     pub fn open_file(&mut self, relative: &str) {
+        self.selected_file = Some(relative.to_string());
+        self.file_preview = None;
+        self.file_image = None;
+        if self.files.iter().any(|file| file.dir && file.relative == relative) {
+            return;
+        }
         let Some(root) = self.inspector_root.clone() else {
             return;
         };
         let (Some(tx), Some(wake)) = (self.inspector_tx.clone(), self.wake.clone()) else {
             return;
         };
-        self.selected_file = Some(relative.to_string());
-        self.file_preview = None;
-        self.file_image = None;
         let relative = relative.to_string();
         let _ = std::thread::Builder::new()
             .name("dsh-file-preview".into())

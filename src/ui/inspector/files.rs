@@ -69,15 +69,18 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                     row_el = row_el.child(file_action(t, crate::t!("inspector.files.copy_image"), &format!("file-copy-image-{index}"), move |app: &mut App, tx: &mut rune::Tx| app.copy_inspector_image(&image_relative.clone(), tx)));
                 }
             }
-            if !dir {
-                row_el = row_el
-                    .cursor(Cursor::Pointer)
-                    .role("button")
-                    .label(crate::t!("inspector.files.preview_label", path = relative))
-                    .focusable(true)
-                    .press_on_return()
-                    .on_press(move |app: &mut App| app.open_file(&relative));
-            }
+            // Every visible row is a focus-group item: arrows land on
+            // folders too, and focus-follows presses the landed row, so a
+            // folder press selects it (clearing any preview) and a file
+            // press loads its preview.
+            row_el = row_el
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(crate::t!("inspector.files.preview_label", path = relative))
+                .focusable(true)
+                .focus_selected(selected)
+                .press_on_return()
+                .on_press(move |app: &mut App| app.open_file(&relative));
             tree = tree.child(row_el);
         }
     }
@@ -101,6 +104,7 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
         .child(
             col()
                 .focus_group()
+                .focus_follows()
                 .role("tree")
                 .key("inspector-tree")
                 .w_full()
@@ -284,10 +288,16 @@ fn preview(app: &App, t: &Theme) -> El {
                 ),
         );
     } else {
+        // min_w(0) lets the text take the pane width instead of its
+        // intrinsic longest-token width, so wrap breaks long tokens at
+        // the pane edge instead of clipping them (D4).
         body = body.child(
             text(preview.text.clone())
                 .font(FONT_CODE)
                 .color(t.text_secondary)
+                .w_full()
+                .min_w(0.0)
+                .grow(1.0)
                 .wrap(),
         );
     }

@@ -86,6 +86,60 @@ fn extensions_search_scene(app: &mut App, query: &str) {
 }
 
 /// Additional fixture scenes.
+/// Inspector Files with a nested tree in depth-first pre-order (folders
+/// before files among siblings, children directly beneath their folder) and
+/// a nested file selected with its preview showing.
+fn inspector_files_tree_scene(app: &mut App) {
+    app.session = fixtures::chat();
+    app.inspector_open = true;
+    app.inspector_tab = crate::app::InspectorTab::Files;
+    app.environment = fixtures::panel_environment();
+    let entry = |name: &str, relative: &str, dir: bool, depth: usize| crate::workspace_files::FileEntry {
+        name: name.into(),
+        relative: relative.into(),
+        dir,
+        depth,
+        bytes: 0,
+    };
+    app.files = vec![
+        entry("apps", "apps", true, 0),
+        entry("rune", "apps/rune", true, 1),
+        entry("docs", "apps/rune/docs", true, 2),
+        entry("guide.md", "apps/rune/docs/guide.md", false, 3),
+        entry("src", "apps/rune/src", true, 2),
+        entry("ui", "apps/rune/src/ui", true, 3),
+        entry("timeline.rs", "apps/rune/src/ui/timeline.rs", false, 4),
+        entry("main.rs", "apps/rune/src/main.rs", false, 3),
+        entry("Cargo.toml", "apps/rune/Cargo.toml", false, 2),
+        entry("README.md", "apps/rune/README.md", false, 2),
+    ];
+    app.selected_file = Some("apps/rune/src/ui/timeline.rs".into());
+    let preview = fixtures::panel_preview();
+    app.file_preview = Some(crate::app::FilePreview {
+        relative: "apps/rune/src/ui/timeline.rs".into(),
+        text: preview.text,
+        truncated: preview.truncated,
+    });
+    app.phase = RuntimePhase::Idle;
+}
+
+/// Inspector narrowed to about 180pt with a preview whose long tokens have
+/// no spaces to wrap at: the pane must break them inside its own width.
+fn inspector_preview_narrow_scene(app: &mut App) {
+    app.session = fixtures::chat();
+    app.inspector_open = true;
+    app.inspector_tab = crate::app::InspectorTab::Files;
+    app.inspector_width = 180.0;
+    app.environment = fixtures::panel_environment();
+    app.files = fixtures::panel_files();
+    app.selected_file = Some("AGENTS.md".into());
+    app.file_preview = Some(crate::app::FilePreview {
+        relative: "AGENTS.md".into(),
+        text: "See .agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md for the full migration record.\nAveryveryverylongtokenwithoutanyspacesatallthatexceedsthenarrowinspectorwidthbyalot and normal words after it.\nShort line.\n".into(),
+        truncated: false,
+    });
+    app.phase = RuntimePhase::Idle;
+}
 pub static EXTRA_SCENES: &[Scene] = &[
         ("model-picker", |app| {
             app.session = fixtures::chat();
@@ -485,4 +539,6 @@ pub static EXTRA_SCENES: &[Scene] = &[
         ("extensions-installed-search-none", |app| {
             extensions_search_scene(app, "does-not-exist");
         }),
+        ("inspector-files-tree", inspector_files_tree_scene),
+        ("inspector-preview-narrow", inspector_preview_narrow_scene),
 ];
