@@ -257,7 +257,7 @@ impl App {
         }
         self.held_sessions.push(session_id);
         self.notify(
-            "This session is held by another host process. Reading still works; prompting is disabled.",
+            crate::t!("notify.session_held_prompting_disabled"),
             tx,
         );
     }
@@ -271,7 +271,7 @@ impl App {
     /// Returns true when the action was refused.
     pub(super) fn block_if_held(&mut self, session_id: &str, tx: &mut Tx) -> bool {
         if self.session_held(session_id) {
-            self.notify("This session is held by another host process; reading still works", tx);
+            self.notify(crate::t!("notify.session_held_reading"), tx);
             true
         } else {
             false

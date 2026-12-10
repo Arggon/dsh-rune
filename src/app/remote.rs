@@ -39,7 +39,7 @@ impl App {
     /// Persist the in-memory profile document; notify on failure.
     pub(super) fn save_remote_doc(&mut self, tx: &mut Tx) -> bool {
         let Some(store) = self.remote_store() else {
-            self.notify("No local harness home is available for profile storage", tx);
+            self.notify(crate::t!("notify.no_harness_home_profile"), tx);
             return false;
         };
         if self.remote_doc.version == 0 {
@@ -48,7 +48,7 @@ impl App {
         match store.save(&self.remote_doc) {
             Ok(()) => true,
             Err(error) => {
-                self.notify(format!("Could not save connection profiles · {error}"), tx);
+                self.notify(crate::t!("notify.error.could_not_save_connection_profiles", error = error), tx);
                 false
             }
         }
@@ -65,7 +65,7 @@ impl App {
             }
         };
         let Some(token) = token else {
-            self.notify("Paste the full dsh web URL including its token so Rune can pair once", tx);
+            self.notify(crate::t!("notify.paste_full_url"), tx);
             return;
         };
         let profile = RemoteProfile {
@@ -82,7 +82,7 @@ impl App {
     /// per-process, so the stored cookie stops authenticating.
     pub fn repair_remote_profile(&mut self, tx: &mut Tx) {
         let Some(active) = self.remote_doc.active().cloned() else {
-            self.notify("No active connection profile to re-pair", tx);
+            self.notify(crate::t!("notify.no_active_profile_repair"), tx);
             return;
         };
         let raw = self.remote_url_draft.text.clone();
@@ -94,11 +94,11 @@ impl App {
             }
         };
         if origin != active.origin {
-            self.notify("That URL names a different host than the active profile", tx);
+            self.notify(crate::t!("notify.url_different_host"), tx);
             return;
         }
         let Some(token) = token else {
-            self.notify("Paste a fresh dsh web URL (with its new token) to re-pair", tx);
+            self.notify(crate::t!("notify.paste_fresh_url"), tx);
             return;
         };
         self.spawn_exchange(origin, token, ExchangeMode::Repair(active.id), tx);
@@ -122,7 +122,7 @@ impl App {
         if !self.save_remote_doc(tx) {
             return;
         }
-        self.notify("Connection profile removed", tx);
+        self.notify(crate::t!("notify.connection_profile_removed"), tx);
         if was_active && self.remote_origin.is_some() {
             self.restart_runtime(tx);
         }
@@ -131,7 +131,7 @@ impl App {
     /// Disconnect the remote profile and restart on the local runtime.
     pub fn disconnect_remote(&mut self, tx: &mut Tx) {
         if self.remote_doc.active_id.is_none() && self.remote_origin.is_none() {
-            self.notify("No remote profile is active", tx);
+            self.notify(crate::t!("notify.no_remote_profile"), tx);
             return;
         }
         self.remote_doc.active_id = None;
@@ -144,7 +144,7 @@ impl App {
     fn spawn_exchange(&mut self, origin: String, token: String, mode: ExchangeMode, tx: &mut Tx) {
         let (sender, receiver): (Sender<RemoteExchange>, Receiver<RemoteExchange>) = channel();
         self.remote_exchange_rx = Some(receiver);
-        self.notify("Pairing with the host…", tx);
+        self.notify(crate::t!("notify.pairing_host"), tx);
         let _ = std::thread::Builder::new()
             .name("dsh-rune-pair".into())
             .spawn(move || {
@@ -170,7 +170,7 @@ impl App {
                 self.remote_doc.upsert(profile);
                 self.remote_doc.active_id = self.remote_doc.profiles.iter().find(|stored| stored.origin == origin).map(|stored| stored.id.clone());
                 if self.save_remote_doc(tx) {
-                    self.notify("Host paired; connecting…", tx);
+                    self.notify(crate::t!("notify.host_paired"), tx);
                     self.restart_runtime(tx);
                 }
             }
@@ -179,7 +179,7 @@ impl App {
                     profile.cookie_pair = cookie_pair;
                 }
                 if self.save_remote_doc(tx) {
-                    self.notify("Host re-paired; connecting…", tx);
+                    self.notify(crate::t!("notify.host_repaired"), tx);
                     self.restart_runtime(tx);
                 }
             }

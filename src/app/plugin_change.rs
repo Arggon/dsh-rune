@@ -17,7 +17,7 @@ impl App {
         tx: &mut Tx,
     ) {
         if package.trim().is_empty() {
-            self.notify("Enter a package name first", tx);
+            self.notify(crate::t!("notify.enter_package_first"), tx);
             return;
         }
         self.plugin_failure = None;
@@ -43,7 +43,7 @@ impl App {
             }
         }
         let (Some(tx_panel), Some(wake)) = (self.panel_tx.clone(), self.wake.clone()) else {
-            self.notify("Panel channel is not ready", tx);
+            self.notify(crate::t!("notify.panel_channel_not_ready"), tx);
             return;
         };
         let repo_root = self.config.repo_root.clone();

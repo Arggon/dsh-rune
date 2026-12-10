@@ -22,7 +22,7 @@ impl App {
                     Ok(plugins) => self.sdk_plugins = Some(plugins),
                     Err(error) => self.notify(error, tx),
                 },
-                Err(error) => self.notify(format!("Extensions inventory · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.extensions_inventory", error = error), tx),
             }
             return Ok(true);
         }
@@ -33,7 +33,7 @@ impl App {
                     Ok(rows) => self.official_connectors = Some(rows),
                     Err(error) => self.notify(error, tx),
                 },
-                Err(error) => self.notify(format!("Official connectors · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.official_connectors", error = error), tx),
             }
             return Ok(true);
         }
@@ -44,7 +44,7 @@ impl App {
                     Ok(connectors) => self.sdk_connectors = Some(connectors),
                     Err(error) => self.notify(error, tx),
                 },
-                Err(error) => self.notify(format!("Connectors inventory · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.connectors_inventory", error = error), tx),
             }
             return Ok(true);
         }
@@ -55,7 +55,7 @@ impl App {
                     Ok(bundles) => self.sdk_bundles = Some(bundles),
                     Err(error) => self.notify(error, tx),
                 },
-                Err(error) => self.notify(format!("Bundles inventory · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.bundles_inventory", error = error), tx),
             }
             return Ok(true);
         }
@@ -66,7 +66,7 @@ impl App {
                     Ok(presets) => self.sdk_presets = Some(presets),
                     Err(error) => self.notify(error, tx),
                 },
-                Err(error) => self.notify(format!("Preset inventory · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.preset_inventory", error = error), tx),
             }
             return Ok(true);
         }
@@ -84,7 +84,7 @@ impl App {
                 },
                 Err(error) => {
                     self.staged_preset = None;
-                    self.notify(format!("Preset selection · {error}"), tx);
+                    self.notify(crate::t!("notify.error.preset_selection", error = error), tx);
                 }
             }
             return Ok(true);
@@ -94,14 +94,14 @@ impl App {
             match result {
                 Ok(value) => match crate::host_state::parse_preset_selection(&value) {
                     Ok(preset) => {
-                        self.notify(format!("Default preset · {}", crate::host_state::preset_label(&preset)), tx);
+                        self.notify(crate::t!("notify.error.default_preset", error = crate::host_state::preset_label(&preset)), tx);
                         if let Some(bridge) = &self.bridge {
                             self.presets_request = Some(bridge.presets_list());
                         }
                     }
                     Err(error) => self.notify(error, tx),
                 },
-                Err(error) => self.notify(format!("Default preset · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.default_preset", error = error), tx),
             }
             return Ok(true);
         }
@@ -117,9 +117,9 @@ impl App {
                         self.preset_document = Some(document);
                         self.preset_editor_error = None;
                     }
-                    Err(error) => self.notify(format!("Preset editor · {error}"), tx),
+                    Err(error) => self.notify(crate::t!("notify.error.preset_editor", error = error), tx),
                 },
-                Err(error) => self.notify(format!("Preset editor · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.preset_editor", error = error), tx),
             }
             return Ok(true);
         }
@@ -128,9 +128,9 @@ impl App {
             match result {
                 Ok(value) => match crate::host_state::parse_preset_composition(&value) {
                     Ok(rows) => self.preset_composition = Some(rows),
-                    Err(error) => self.notify(format!("Preset editor · {error}"), tx),
+                    Err(error) => self.notify(crate::t!("notify.error.preset_editor", error = error), tx),
                 },
-                Err(error) => self.notify(format!("Preset editor · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.preset_editor", error = error), tx),
             }
             return Ok(true);
         }
@@ -141,13 +141,13 @@ impl App {
                     let application = value
                         .get("application")
                         .and_then(Value::as_str)
-                        .unwrap_or("applied");
-                    self.notify(format!("Bundle updated · {application}"), tx);
+                        .unwrap_or(crate::t!("notify.applied"));
+                    self.notify(crate::t!("notify.bundle_updated", application = application), tx);
                     self.request_host_state();
                     self.refresh_panels();
                     self.restart_runtime(tx);
                 }
-                Err(error) => self.notify(format!("Bundle change · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.bundle_change", error = error), tx),
             }
             return Ok(true);
         }
@@ -158,22 +158,19 @@ impl App {
                     let application = value
                         .get("application")
                         .and_then(Value::as_str)
-                        .unwrap_or("applied");
+                        .unwrap_or(crate::t!("notify.applied"));
                     let enabled = value
                         .get("enabled")
                         .and_then(Value::as_bool)
                         .unwrap_or(false);
                     self.notify(
-                        format!(
-                            "Plugin {} · {application}",
-                            if enabled { "enabled" } else { "disabled" }
-                        ),
+                        if enabled { crate::t!("notify.plugin_toggled_enabled", application = application) } else { crate::t!("notify.plugin_toggled_disabled", application = application) },
                         tx,
                     );
                     self.request_host_state();
                     self.refresh_panels();
                 }
-                Err(error) => self.notify(format!("Plugin change · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.plugin_change", error = error), tx),
             }
             return Ok(true);
         }
@@ -194,16 +191,16 @@ impl App {
                     let application = value
                         .get("application")
                         .and_then(Value::as_str)
-                        .unwrap_or("applied");
+                        .unwrap_or(crate::t!("notify.applied"));
                     let bundle = value
                         .get("bundle")
                         .and_then(Value::as_str)
                         .unwrap_or_default();
                     self.notify(
                         if installed {
-                            format!("Installed {bundle} · {application}")
+                            crate::t!("notify.bundle_installed", bundle = bundle, application = application)
                         } else {
-                            format!("Removed bundle · {application}")
+                            crate::t!("notify.bundle_removed", application = application)
                         },
                         tx,
                     );
@@ -222,7 +219,7 @@ impl App {
                         },
                         error.to_string(),
                     );
-                    self.notify(format!("Plugin change · {error}"), tx);
+                    self.notify(crate::t!("notify.error.plugin_change", error = error), tx);
                 }
             }
             return Ok(true);
@@ -231,10 +228,10 @@ impl App {
             self.connector_restart_request = None;
             match result {
                 Ok(_) => {
-                    self.notify("Restarting connector…", tx);
+                    self.notify(crate::t!("notify.restarting_connector"), tx);
                     self.request_host_state();
                 }
-                Err(error) => self.notify(format!("Connector restart · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.connector_restart", error = error), tx),
             }
             return Ok(true);
         }
@@ -272,10 +269,10 @@ impl App {
                 Ok(_) => {
                     self.connector_auth = None;
                     self.overlay = Overlay::None;
-                    self.notify("Authorization cancelled", tx);
+                    self.notify(crate::t!("notify.authorization_cancelled"), tx);
                     self.request_host_state();
                 }
-                Err(error) => self.notify(format!("Cancel authorization · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.cancel_authorization", error = error), tx),
             }
             return Ok(true);
         }
@@ -285,11 +282,11 @@ impl App {
                 Ok(_) => {
                     self.connector_auth = None;
                     self.overlay = Overlay::None;
-                    self.notify("Connector signed out", tx);
+                    self.notify(crate::t!("notify.connector_signed_out"), tx);
                     self.request_host_state();
                     self.refresh_panels();
                 }
-                Err(error) => self.notify(format!("Connector sign-out · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.connector_sign_out", error = error), tx),
             }
             return Ok(true);
         }
@@ -312,7 +309,7 @@ impl App {
                     }
                 }
                 Err(error) => {
-                    self.market_error = Some(format!("Market indexes · {error}"));
+                    self.market_error = Some(crate::t!("notify.error.market_indexes", error = error));
                 }
             }
             return Ok(true);
@@ -326,12 +323,12 @@ impl App {
                         self.market_detail = Some(detail);
                     } else {
                         self.overlay = Overlay::None;
-                        self.notify("No long description is available", tx);
+                        self.notify(crate::t!("notify.no_long_description"), tx);
                     }
                 }
                 Err(error) => {
                     self.overlay = Overlay::None;
-                    self.notify(format!("Market detail · {error}"), tx);
+                    self.notify(crate::t!("notify.error.market_detail", error = error), tx);
                 }
             }
             return Ok(true);
@@ -345,7 +342,7 @@ impl App {
                     self.market_error = None;
                 }
                 Err(error) => {
-                    self.market_error = Some(format!("Market search · {error}"));
+                    self.market_error = Some(crate::t!("notify.error.market_search", error = error));
                 }
             }
             return Ok(true);
@@ -360,7 +357,7 @@ impl App {
                     self.request_market_indexes();
                 }
                 Err(error) => {
-                    self.market_error = Some(format!("Market index · {error}"));
+                    self.market_error = Some(crate::t!("notify.error.market_index", error = error));
                 }
             }
             return Ok(true);
@@ -375,7 +372,7 @@ impl App {
         if Some(id) == self.credential_write_request {
             self.credential_write_request = None;
             if let Err(error) = result {
-                self.notify(format!("Credential · {error}"), tx);
+                self.notify(crate::t!("notify.error.credential", error = error), tx);
             } else {
                 self.credential_describe_request = None;
                 self.request_credentials();
@@ -407,7 +404,7 @@ impl App {
                     Err(error) => self.settings_error = Some(error),
                 },
                 Err(error) => {
-                    self.settings_error = Some(format!("Plugin settings · {error}"));
+                    self.settings_error = Some(crate::t!("notify.error.plugin_settings", error = error));
                 }
             }
             return Ok(true);
@@ -424,14 +421,14 @@ impl App {
                             }
                         self.seed_settings_edits();
                         self.settings_error = None;
-                        self.notify("Plugin settings saved", tx);
+                        self.notify(crate::t!("notify.plugin_settings_saved"), tx);
                     }
                     None => {
                         self.settings_error = Some("settings/mutate returned no namespace".into());
                     }
                 },
                 Err(error) => {
-                    self.settings_error = Some(format!("Save settings · {error}"));
+                    self.settings_error = Some(crate::t!("notify.error.save_settings", error = error));
                 }
             }
             return Ok(true);
@@ -456,14 +453,14 @@ impl App {
                     Ok(task) => {
                         self.schedule_create_error = None;
                         self.overlay = Overlay::None;
-                        self.notify(format!("Schedule created · {}", task.title), tx);
+                        self.notify(crate::t!("notify.schedule_created", title = task.title), tx);
                         self.request_host_state();
                         self.refresh_panels();
                     }
                     Err(error) => self.schedule_create_error = Some(error),
                 },
                 Err(error) => {
-                    self.schedule_create_error = Some(format!("Schedule create · {error}"));
+                    self.schedule_create_error = Some(crate::t!("notify.error.schedule_create", error = error));
                 }
             }
             return Ok(true);
@@ -491,7 +488,7 @@ impl App {
                     Err(error) => self.schedule_error = Some(error),
                 },
                 Err(error) => {
-                    self.schedule_error = Some(format!("Schedule catalog · {error}"));
+                    self.schedule_error = Some(crate::t!("notify.error.schedule_catalog", error = error));
                 }
             }
             if self.schedule_refresh_pending {
@@ -509,20 +506,20 @@ impl App {
                     self.notify(
                         match code {
                             Some("schedule_conflict") => {
-                                "Schedule changed elsewhere; refreshed".to_string()
+                                crate::t!("notify.schedule_changed_refreshed").to_string()
                             }
-                            Some("schedule_not_found") => "Schedule no longer exists".to_string(),
+                            Some("schedule_not_found") => crate::t!("notify.schedule_gone").to_string(),
                             Some("schedule_execution_pending") => {
-                                "A run is already in progress".to_string()
+                                crate::t!("notify.schedule_run_in_progress").to_string()
                             }
-                            _ => "Schedule updated".to_string(),
+                            _ => crate::t!("notify.schedule_updated").to_string(),
                         },
                         tx,
                     );
                     self.request_host_state();
                     self.refresh_panels();
                 }
-                Err(error) => self.schedule_error = Some(format!("Schedule action · {error}")),
+                Err(error) => self.schedule_error = Some(crate::t!("notify.error.schedule_action", error = error)),
             }
             return Ok(true);
         }
@@ -537,12 +534,12 @@ impl App {
             return;
         }
         let Some(bridge) = &self.bridge else {
-            self.notify("The runtime is not ready yet", tx);
+            self.notify(crate::t!("notify.runtime_not_ready"), tx);
             return;
         };
         let request = bridge.action_card_act(&self.session.id, card_id, verb, payload);
         self.action_card_request = Some((request, card_id.to_string(), verb.to_string()));
-        self.notify("Sending card action…", tx);
+        self.notify(crate::t!("notify.sending_card_action"), tx);
     }
 
     /// Request catalog details for every visible plugin card not yet cached.

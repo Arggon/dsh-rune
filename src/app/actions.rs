@@ -117,7 +117,7 @@ impl App {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) => {
-                self.attachment_error = Some(format!("Could not read the image · {error}"));
+                self.attachment_error = Some(crate::t!("notify.error.could_not_read_the_image", error = error));
                 return;
             }
         };
@@ -126,7 +126,7 @@ impl App {
                 self.attachments.push(StagedAttachment::Image(image));
                 self.attachment_error = None;
                 self.overlay = Overlay::None;
-                self.notify("Image attached", tx);
+                self.notify(crate::t!("notify.image_attached"), tx);
                 tx.focus("composer", true);
             }
             Err(error) => self.attachment_error = Some(error),
@@ -136,18 +136,18 @@ impl App {
     /// Copy one workspace image file to the clipboard.
     pub fn copy_inspector_image(&mut self, relative: &str, tx: &mut Tx) {
         let Some(root) = self.inspector_root.clone() else {
-            self.notify("The workspace file tree is not loaded", tx);
+            self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
             return;
         };
         let Some(cache) = self.image_cache.clone() else {
-            self.notify("Image preview is not ready", tx);
+            self.notify(crate::t!("notify.image_preview_not_ready"), tx);
             return;
         };
         match crate::workspace_files::read_image(&root, relative, 20 * 1024 * 1024) {
             Ok(bytes) => {
                 let image = cache.load(bytes);
                 tx.copy_image(&image);
-                self.notify("Copied image", tx);
+                self.notify(crate::t!("notify.copied_image"), tx);
             }
             Err(error) => self.notify(error, tx),
         }
@@ -164,7 +164,7 @@ impl App {
         }
         if !dropped.folders.is_empty() {
             self.notify(
-                format!("Ignored {} folder(s); drop individual files", dropped.folders.len()),
+                crate::t!("notify.ignored_folders", count = dropped.folders.len()),
                 tx,
             );
         }
@@ -176,7 +176,7 @@ impl App {
             Ok(image) => {
                 self.attachments.push(StagedAttachment::Image(image));
                 self.attachment_error = None;
-                self.notify("Image attached", tx);
+                self.notify(crate::t!("notify.image_attached"), tx);
                 tx.focus("composer", true);
             }
             Err(error) => self.attachment_error = Some(error),
@@ -236,7 +236,7 @@ impl App {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) => {
-                self.attach_file_error = Some(format!("Could not read the file · {error}"));
+                self.attach_file_error = Some(crate::t!("notify.error.could_not_read_the_file", error = error));
                 return;
             }
         };
@@ -251,13 +251,13 @@ impl App {
             self.session.status = RunStatus::Idle;
         }
         if self.bridge.is_none() {
-            self.attach_file_error = Some("The runtime is not running".into());
+            self.attach_file_error = Some(crate::t!("notify.runtime_not_running").into());
             return;
         }
         self.file_upload_queue.push_back((name, base64_encode(&bytes)));
         self.attach_file_error = None;
         self.overlay = Overlay::None;
-        self.notify("Uploading file…", tx);
+        self.notify(crate::t!("notify.uploading_file"), tx);
         self.start_next_file_upload();
     }
 
@@ -380,12 +380,12 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     /// Install or repair a `dsh` launcher in the user's local bin directory.
     pub fn install_cli_command(&mut self, tx: &mut Tx) {
         let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
-            self.notify("Cannot locate the home directory", tx);
+            self.notify(crate::t!("notify.home_dir_not_found"), tx);
             return;
         };
         let bin = home.join(".local/bin");
         if let Err(error) = std::fs::create_dir_all(&bin) {
-            self.notify(format!("CLI install · {error}"), tx);
+            self.notify(crate::t!("notify.error.cli_install", error = error), tx);
             return;
         }
         let path = bin.join("dsh");
@@ -395,10 +395,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 .unwrap_or(false);
             if !ours {
                 self.notify(
-                    format!(
-                        "{} already exists and is not Rune's launcher",
-                        path.display()
-                    ),
+                    crate::t!("notify.launcher_exists", path = path.display()),
                     tx,
                 );
                 return;
@@ -409,7 +406,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             "#!/bin/sh\n# Installed by DSH Rune.\nTSX_TSCONFIG_PATH=\"{repo}/apps/cli/tsconfig.json\" exec node --import tsx/esm \"{repo}/apps/cli/src/bin.ts\" \"$@\"\n"
         );
         if let Err(error) = std::fs::write(&path, script) {
-            self.notify(format!("CLI install · {error}"), tx);
+            self.notify(crate::t!("notify.error.cli_install", error = error), tx);
             return;
         }
         #[cfg(unix)]
@@ -417,28 +414,28 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
         }
-        self.notify(format!("Installed {}", path.display()), tx);
+        self.notify(crate::t!("notify.installed_path", path = path.display()), tx);
     }
 
     /// Copy the redacted stderr tail alone to the clipboard.
     pub fn copy_stderr(&mut self, tx: &mut Tx) {
         tx.copy(crate::diagnostics::redact(&self.stderr_tail));
-        self.notify("Stderr copied", tx);
+        self.notify(crate::t!("notify.stderr_copied"), tx);
     }
 
     /// Register Rune as the desktop handler for `dsh://` links.
     pub fn register_deep_links(&mut self, tx: &mut Tx) {
         let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
-            self.notify("Cannot locate the home directory", tx);
+            self.notify(crate::t!("notify.home_dir_not_found"), tx);
             return;
         };
         let applications = home.join(".local/share/applications");
         if let Err(error) = std::fs::create_dir_all(&applications) {
-            self.notify(format!("Link handler · {error}"), tx);
+            self.notify(crate::t!("notify.error.link_handler", error = error), tx);
             return;
         }
         let Ok(binary) = std::env::current_exe() else {
-            self.notify("Cannot locate the Rune binary", tx);
+            self.notify(crate::t!("notify.rune_binary_not_found"), tx);
             return;
         };
         let entry = format!(
@@ -447,7 +444,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         );
         let path = applications.join("dsh-rune.desktop");
         if let Err(error) = std::fs::write(&path, entry) {
-            self.notify(format!("Link handler · {error}"), tx);
+            self.notify(crate::t!("notify.error.link_handler", error = error), tx);
             return;
         }
         let status = std::process::Command::new("xdg-mime")
@@ -455,12 +452,12 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             .status();
         match status {
             Ok(status) if status.success() => {
-                self.notify("Registered dsh:// links", tx);
+                self.notify(crate::t!("notify.registered_links"), tx);
             }
             Ok(status) => {
-                self.notify(format!("xdg-mime exited with {status}"), tx);
+                self.notify(crate::t!("notify.xdg_mime_exited", status = status), tx);
             }
-            Err(error) => self.notify(format!("Cannot run xdg-mime: {error}"), tx),
+            Err(error) => self.notify(crate::t!("notify.cannot_run_xdg_mime", error = error), tx),
         }
     }
 
@@ -516,7 +513,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             self.market_detail_name = Some(name.to_string());
             self.market_detail_request = Some(bridge.market_detail(&url, name, version, "en"));
             self.overlay = Overlay::MarketDetail;
-            self.notify(format!("Reading {name}…"), tx);
+            self.notify(crate::t!("notify.reading_name", name = name), tx);
         }
     }
 
@@ -524,11 +521,11 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     pub fn add_market_index(&mut self, tx: &mut Tx) {
         let url = self.market_index_draft.text.trim().to_string();
         if url.is_empty() {
-            self.notify("Enter an index URL", tx);
+            self.notify(crate::t!("notify.enter_index_url"), tx);
             return;
         }
         if !url.starts_with("https://") && !url.starts_with("http://") && !url.starts_with("git+") {
-            self.notify("Index URLs use https://, http://, or git+", tx);
+            self.notify(crate::t!("notify.index_url_schemes"), tx);
             return;
         }
         let mut urls: Vec<String> = self
@@ -537,7 +534,7 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             .map(|indexes| indexes.iter().map(|index| index.url.clone()).collect())
             .unwrap_or_default();
         if urls.iter().any(|existing| existing == &url) {
-            self.notify("That index is already configured", tx);
+            self.notify(crate::t!("notify.index_already_configured"), tx);
             return;
         }
         urls.push(url);
@@ -586,10 +583,10 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 self.plugin_install_request = Some(bridge.install_plugin(spec, true));
                 self.panel_busy = true;
                 self.plugin_busy = Some(spec.to_string());
-                self.notify(format!("Installing {spec}"), tx);
+                self.notify(crate::t!("notify.installing_spec", spec = spec), tx);
                 return;
             }
-        self.notify("The runtime is not ready yet", tx);
+        self.notify(crate::t!("notify.runtime_not_ready"), tx);
     }
 }
 
@@ -605,7 +602,7 @@ fn pick_paths(single_image: bool) -> Result<Vec<std::path::PathBuf>, String> {
     if !single_image {
         cmd.args(["--multiple", "--separator=\n"]);
     }
-    let output = cmd.output().map_err(|error| format!("Could not open the file chooser · {error}"))?;
+    let output = cmd.output().map_err(|error| crate::t!("notify.error.could_not_open_the_file_chooser", error = error))?;
     if !output.status.success() {
         return Ok(Vec::new());
     }

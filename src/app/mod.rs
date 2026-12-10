@@ -27,8 +27,8 @@ mod workspace;
 
 pub use state::App;
 pub(crate) use prompt::current_goal;
+pub use runtime_presentation::runtime_presentation;
 #[allow(unused_imports)]
-pub use runtime_presentation::{RuntimePresentation, runtime_presentation};
 pub use types::RuntimeConfig;
 pub use types::{
     ActivityDrillDown, ApprovalRequest, ConnectorAuth, ConnectorTransport, ExtensionsTab,

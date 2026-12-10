@@ -69,7 +69,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         }
         list
     };
-    panel::page(t, crate::t!("automation.title"), &subtitle, actions, body)
+    panel::page(t, crate::app::View::Automation.title(), &subtitle, actions, body)
 }
 
 fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) -> El {
@@ -266,7 +266,7 @@ impl App {
         match build() {
             Ok(params) => {
                 let Some(bridge) = &self.bridge else {
-                    self.schedule_create_error = Some("The runtime is not ready yet".to_string());
+                    self.schedule_create_error = Some(crate::t!("notify.runtime_not_ready").to_string());
                     return;
                 };
                 self.schedule_create_request = Some(bridge.schedule_create(params));

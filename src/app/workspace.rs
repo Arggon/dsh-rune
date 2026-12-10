@@ -72,20 +72,20 @@ impl App {
     /// Open the previewed workspace file in the desktop's default application.
     pub fn open_inspector_file(&mut self, relative: &str, tx: &mut Tx) {
         let Some(root) = &self.inspector_root else {
-            self.notify("The workspace file tree is not loaded", tx);
+            self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
             return;
         };
         let path = root.join(relative);
         match std::process::Command::new("xdg-open").arg(&path).spawn() {
             Ok(_) => {}
-            Err(error) => self.notify(format!("Could not open the file · {error}"), tx),
+            Err(error) => self.notify(crate::t!("notify.error.could_not_open_the_file", error = error), tx),
         }
     }
 
     /// Save a copy of the previewed workspace file through the native save dialog.
     pub fn save_inspector_file_as(&mut self, relative: &str, tx: &mut Tx) {
         let Some(root) = &self.inspector_root else {
-            self.notify("The workspace file tree is not loaded", tx);
+            self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
             return;
         };
         let name = std::path::Path::new(relative)
@@ -107,7 +107,7 @@ impl App {
             }
             Ok(_) => return,
             Err(error) => {
-                self.notify(format!("Could not open the save dialog · {error}"), tx);
+                self.notify(crate::t!("notify.error.could_not_open_the_save_dialog", error = error), tx);
                 return;
             }
         };
@@ -115,15 +115,15 @@ impl App {
             return;
         }
         match std::fs::copy(root.join(relative), &target) {
-            Ok(_) => self.notify("Saved a copy", tx),
-            Err(error) => self.notify(format!("Could not save the file · {error}"), tx),
+            Ok(_) => self.notify(crate::t!("notify.saved_copy"), tx),
+            Err(error) => self.notify(crate::t!("notify.error.could_not_save_the_file", error = error), tx),
         }
     }
 
     /// Pick files with the native chooser and copy them into the workspace.
     pub fn upload_files(&mut self, tx: &mut Tx) {
         if self.inspector_root.is_none() {
-            self.notify("The workspace file tree is not loaded", tx);
+            self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
             return;
         }
         let output = std::process::Command::new("zenity")
@@ -133,7 +133,7 @@ impl App {
             Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout).into_owned(),
             Ok(_) => return,
             Err(error) => {
-                self.notify(format!("Could not open the file chooser · {error}"), tx);
+                self.notify(crate::t!("notify.error.could_not_open_the_file_chooser", error = error), tx);
                 return;
             }
         };
@@ -148,7 +148,7 @@ impl App {
         sources.extend(dropped.files);
         if !dropped.folders.is_empty() {
             self.notify(
-                format!("Ignored {} folder(s); drop individual files", dropped.folders.len()),
+                crate::t!("notify.ignored_folders", count = dropped.folders.len()),
                 tx,
             );
         }
@@ -158,7 +158,7 @@ impl App {
     /// Copy `sources` into the workspace root on the upload thread.
     pub fn start_workspace_upload(&mut self, sources: Vec<PathBuf>, tx: &mut Tx) {
         let Some(root) = self.inspector_root.clone() else {
-            self.notify("The workspace file tree is not loaded", tx);
+            self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
             return;
         };
         if sources.is_empty() {
@@ -169,7 +169,7 @@ impl App {
             match crate::workspace_files::confirm_overwrite(&conflicts) {
                 Ok(true) => {}
                 Ok(false) => {
-                    self.notify("Upload cancelled", tx);
+                    self.notify(crate::t!("notify.upload_cancelled"), tx);
                     return;
                 }
                 Err(error) => {
@@ -184,7 +184,7 @@ impl App {
             self.inspector_rx = Some(rx);
         }
         let (Some(upload_tx), Some(wake)) = (self.inspector_tx.clone(), self.wake.clone()) else {
-            self.notify("Panel channel is not ready", tx);
+            self.notify(crate::t!("notify.panel_channel_not_ready"), tx);
             return;
         };
         self.inspector_busy = true;
@@ -200,23 +200,23 @@ impl App {
     /// Copy the previewed image to the clipboard, when an image is showing.
     pub fn copy_preview_image(&mut self, tx: &mut Tx) {
         let (Some(cache), Some(bytes)) = (self.image_cache.clone(), self.file_image.clone()) else {
-            self.notify("Preview an image first", tx);
+            self.notify(crate::t!("notify.preview_image_first"), tx);
             return;
         };
         let image = cache.load(bytes);
         tx.copy_image(&image);
-        self.notify("Copied image", tx);
+        self.notify(crate::t!("notify.copied_image"), tx);
     }
 
     /// Render the previewed document at full fidelity in the browser.
     pub fn render_inspector_file(&mut self, relative: &str, tx: &mut Tx) {
         use crate::workspace_files::RenderKind;
         let Some(root) = self.inspector_root.clone() else {
-            self.notify("The workspace file tree is not loaded", tx);
+            self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
             return;
         };
         let Some(kind) = crate::workspace_files::render_kind(std::path::Path::new(relative)) else {
-            self.notify("This file has no rendered preview", tx);
+            self.notify(crate::t!("notify.no_rendered_preview"), tx);
             return;
         };
         let target = match crate::workspace_files::render_source(&root, relative) {
@@ -237,7 +237,7 @@ impl App {
                     self.inspector_rx = Some(rx);
                 }
                 let (Some(convert_tx), Some(wake)) = (self.inspector_tx.clone(), self.wake.clone()) else {
-                    self.notify("Panel channel is not ready", tx);
+                    self.notify(crate::t!("notify.panel_channel_not_ready"), tx);
                     return;
                 };
                 let _ = std::thread::Builder::new()
@@ -255,8 +255,8 @@ impl App {
     pub fn open_workspace(&mut self, tx: &mut Tx) {
         let path = self.config.workspace.display().to_string();
         match std::process::Command::new("xdg-open").arg(&path).spawn() {
-            Ok(_) => self.notify("Opened the workspace", tx),
-            Err(error) => self.notify(format!("Could not open the workspace · {error}"), tx),
+            Ok(_) => self.notify(crate::t!("notify.opened_workspace"), tx),
+            Err(error) => self.notify(crate::t!("notify.error.could_not_open_the_workspace", error = error), tx),
         }
     }
 
@@ -274,31 +274,31 @@ impl App {
             return;
         };
         let Some(home) = crate::history::home() else {
-            self.notify("The Harness home is unavailable", tx);
+            self.notify(crate::t!("notify.harness_home_unavailable"), tx);
             return;
         };
         match crate::dsh_state::rename_workspace(&home, &id, &self.workspace_rename_field.text) {
             Ok(()) => {
                 self.workspaces = crate::dsh_state::read_workspaces(&home);
                 self.overlay = Overlay::None;
-                self.notify("Workspace renamed", tx);
+                self.notify(crate::t!("notify.workspace_renamed"), tx);
             }
-            Err(error) => self.notify(format!("Workspace · {error}"), tx),
+            Err(error) => self.notify(crate::t!("notify.error.workspace", error = error), tx),
         }
     }
 
     /// Remove one workspace from the Host store.
     pub fn delete_workspace(&mut self, id: &str, tx: &mut Tx) {
         let Some(home) = crate::history::home() else {
-            self.notify("The Harness home is unavailable", tx);
+            self.notify(crate::t!("notify.harness_home_unavailable"), tx);
             return;
         };
         match crate::dsh_state::delete_workspace(&home, id) {
             Ok(()) => {
                 self.workspaces = crate::dsh_state::read_workspaces(&home);
-                self.notify("Workspace removed", tx);
+                self.notify(crate::t!("notify.workspace_removed"), tx);
             }
-            Err(error) => self.notify(format!("Workspace · {error}"), tx),
+            Err(error) => self.notify(crate::t!("notify.error.workspace", error = error), tx),
         }
     }
 
@@ -313,7 +313,7 @@ impl App {
             }
             Ok(_) => return,
             Err(error) => {
-                self.notify(format!("Could not open the file chooser · {error}"), tx);
+                self.notify(crate::t!("notify.error.could_not_open_the_file_chooser", error = error), tx);
                 return;
             }
         };
@@ -321,15 +321,15 @@ impl App {
             return;
         }
         let Some(home) = crate::history::home() else {
-            self.notify("The Harness home is unavailable", tx);
+            self.notify(crate::t!("notify.harness_home_unavailable"), tx);
             return;
         };
         match crate::dsh_state::create_workspace(&home, std::path::Path::new(&path), "") {
             Ok(workspace) => {
                 self.workspaces = crate::dsh_state::read_workspaces(&home);
-                self.notify(format!("Added workspace {}", workspace.title), tx);
+                self.notify(crate::t!("notify.workspace_added", title = workspace.title), tx);
             }
-            Err(error) => self.notify(format!("Workspace · {error}"), tx),
+            Err(error) => self.notify(crate::t!("notify.error.workspace", error = error), tx),
         }
     }
 
@@ -403,7 +403,7 @@ impl App {
         }
         self.inspector_open = true;
         self.inspector_tab = InspectorTab::Terminal;
-        self.notify("Complete GitHub sign-in in the terminal", tx);
+        self.notify(crate::t!("notify.complete_github_terminal"), tx);
     }
 
     /// Close one terminal tab and keep the active index in range.
@@ -532,11 +532,11 @@ impl App {
     /// Open the selected file in a text editor overlay.
     pub fn open_file_editor(&mut self, tx: &mut Tx) {
         let Some(preview) = &self.file_preview else {
-            self.notify("Select a text file first", tx);
+            self.notify(crate::t!("notify.select_text_file_first"), tx);
             return;
         };
         if preview.truncated {
-            self.notify("Truncated previews cannot be edited safely", tx);
+            self.notify(crate::t!("notify.truncated_preview_edit"), tx);
             return;
         }
         self.file_editor = TextEdit::new(&preview.text);
@@ -566,7 +566,7 @@ impl App {
         if let Some(preview) = &mut self.file_preview {
             preview.text = self.file_editor.text.clone();
         }
-        self.notify(format!("Saved {relative}"), tx);
+        self.notify(crate::t!("notify.saved_value", value = relative), tx);
         self.overlay = Overlay::None;
     }
 
@@ -744,7 +744,7 @@ impl App {
     /// Rate one assistant message, or remove the rating when it is already active.
     pub fn rate_message(&mut self, message_id: &str, rating: &str, tx: &mut Tx) {
         if self.bridge.is_none() {
-            self.notify("Feedback needs a live runtime", tx);
+            self.notify(crate::t!("notify.feedback_needs_runtime"), tx);
             return;
         }
         let existing = self.feedback.get(message_id);

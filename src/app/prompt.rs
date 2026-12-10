@@ -361,11 +361,11 @@ impl App {
             return;
         }
         if !self.phase.is_ready() {
-            self.notify("The runtime is not ready yet", tx);
+            self.notify(crate::t!("notify.runtime_not_ready"), tx);
             return;
         }
         let Some(bridge) = &self.bridge else {
-            self.notify("The runtime is not running", tx);
+            self.notify(crate::t!("notify.runtime_not_running"), tx);
             return;
         };
         if self.session.id.is_empty() {
@@ -432,7 +432,7 @@ impl App {
     /// Retry the latest failed generation by submitting an empty prompt.
     pub fn retry_turn(&mut self, tx: &mut Tx) {
         if !self.phase.is_ready() || self.bridge.is_none() {
-            self.notify("The runtime is not ready yet", tx);
+            self.notify(crate::t!("notify.runtime_not_ready"), tx);
             return;
         }
         let session_id = self.session.id.clone();
@@ -500,7 +500,7 @@ impl App {
         self.phase = RuntimePhase::Starting;
         self.init_request = None;
         self.prompt_request = None;
-        self.notify("Restarting the runtime to stop the turn…", tx);
+        self.notify(crate::t!("notify.restarting_to_stop"), tx);
         self.start_runtime();
     }
 
@@ -514,7 +514,7 @@ impl App {
         self.prompt_request = None;
         self.phase = RuntimePhase::Starting;
         self.start_runtime();
-        self.notify("Runtime restarted", tx);
+        self.notify(crate::t!("notify.runtime_restarted"), tx);
     }
 
     /// Open a transient toast.

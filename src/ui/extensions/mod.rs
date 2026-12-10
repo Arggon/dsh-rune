@@ -45,7 +45,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .child(panel::header(t, crate::t!("extensions.title"), &subtitle, actions))
+        .child(panel::header(t, crate::app::View::Extensions.title(), &subtitle, actions))
         .child(tab_bar(app, t))
         .child(
             col()

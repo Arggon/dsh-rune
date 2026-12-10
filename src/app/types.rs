@@ -3,9 +3,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::model::{RunStatus, Session};
+use crate::model::Session;
 use crate::runtime::RpcId;
-use crate::theme::Theme;
 
 /// Review page surfaces.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

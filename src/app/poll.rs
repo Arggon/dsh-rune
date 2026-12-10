@@ -160,18 +160,18 @@ impl App {
                             self.plugin_confirm_remove = false;
                             self.overlay = Overlay::None;
                             let verb = match action {
-                                crate::dsh_state::PluginAction::Add => "Installed",
-                                crate::dsh_state::PluginAction::Remove => "Removed",
+                                crate::dsh_state::PluginAction::Add => crate::t!("notify.plugin_verb_installed"),
+                                crate::dsh_state::PluginAction::Remove => crate::t!("notify.plugin_verb_removed"),
                             };
                             self.track_install_result(&package, true, None, 0);
-                            self.notify(format!("{verb} {package}"), tx);
+                            self.notify(crate::t!("notify.plugin_verb_result", verb = verb, package = package), tx);
                             self.refresh_panels();
                             self.restart_runtime(tx);
                         }
                         Err(error) => {
                             self.track_install_result(&package, false, Some(&error), 0);
                             self.fail_plugin_change(action, error.clone());
-                            self.notify(format!("{package}: {error}"), tx);
+                            self.notify(crate::t!("notify.package_error", package = package, error = error), tx);
                         }
                     }
                     changed = true;
@@ -229,10 +229,10 @@ impl App {
                 self.pr_review_busy = false;
                 match result {
                     Ok(()) => {
-                        self.notify("Pull-request review submitted", tx);
+                        self.notify(crate::t!("notify.pr_review_submitted"), tx);
                         self.load_pull_requests();
                     }
-                    Err(error) => self.notify(format!("PR review · {error}"), tx),
+                    Err(error) => self.notify(crate::t!("notify.error.pr_review", error = error), tx),
                 }
                 changed = true;
             }
@@ -242,10 +242,10 @@ impl App {
                 self.pr_inline_busy = false;
                 match result {
                     Ok(()) => {
-                        self.notify("Inline review comment added", tx);
+                        self.notify(crate::t!("notify.inline_comment_added"), tx);
                         self.load_pull_requests();
                     }
-                    Err(error) => self.notify(format!("Inline review · {error}"), tx),
+                    Err(error) => self.notify(crate::t!("notify.error.inline_review", error = error), tx),
                 }
                 changed = true;
             }
@@ -295,7 +295,7 @@ impl App {
                         self.open_browser_file(&path, roots);
                         changed = true;
                     }
-                    Err(error) => self.notify(format!("Render failed · {error}"), tx),
+                    Err(error) => self.notify(crate::t!("notify.error.render_failed", error = error), tx),
                 },
                 InspectorEvent::Uploaded { result } => {
                     self.inspector_busy = false;
@@ -304,9 +304,9 @@ impl App {
                             self.inspector_root = None;
                             self.files.clear();
                             self.refresh_inspector();
-                            self.notify(format!("Uploaded {count} {}", if count == 1 { "file" } else { "files" }), tx);
+                            self.notify(if count == 1 { crate::t!("notify.uploaded_one", count = count) } else { crate::t!("notify.uploaded_many", count = count) }, tx);
                         }
-                        Err(error) => self.notify(format!("Upload failed · {error}"), tx),
+                        Err(error) => self.notify(crate::t!("notify.error.upload_failed", error = error), tx),
                     }
                     changed = true;
                 }
@@ -361,7 +361,7 @@ impl App {
                         }
                         Err(error) => {
                             self.profile_error = Some(error.clone());
-                            self.notify(format!("Connector edit · {error}"), tx);
+                            self.notify(crate::t!("notify.error.connector_edit", error = error), tx);
                         }
                     }
                     changed = true;
@@ -373,7 +373,7 @@ impl App {
                             self.connector_edit_id = None;
                             self.connector_confirm_remove = None;
                             self.overlay = Overlay::None;
-                            self.notify("Profile updated · restarting the runtime", tx);
+                            self.notify(crate::t!("notify.profile_updated_restart"), tx);
                             self.refresh_panels();
                             self.restart_runtime(tx);
                         }

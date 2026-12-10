@@ -87,7 +87,7 @@ impl App {
             self.settings_busy = true;
             self.settings_error = None;
         } else {
-            self.notify("The runtime is not ready yet", tx);
+            self.notify(crate::t!("notify.runtime_not_ready"), tx);
         }
     }
 

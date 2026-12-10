@@ -47,7 +47,7 @@ impl App {
                         let stderr = String::from_utf8_lossy(&output.stderr);
                         Err(stderr.trim().to_string())
                     }
-                    Err(error) => Err(format!("cannot run gh: {error}")),
+                    Err(error) => Err(crate::t!("notify.cannot_run_gh", error = error)),
                 };
                 let _ = tx.send(result);
                 wake();
@@ -151,12 +151,12 @@ impl App {
                         let stderr = String::from_utf8_lossy(&output.stderr);
                         Err(stderr.trim().to_string())
                     }
-                    Err(error) => Err(format!("cannot run gh: {error}")),
+                    Err(error) => Err(crate::t!("notify.cannot_run_gh", error = error)),
                 };
                 let _ = tx_channel.send(result);
                 wake();
             });
-        self.notify(format!("Loading diff for #{number}…"), tx);
+        self.notify(crate::t!("notify.loading_diff", number = number), tx);
     }
 
     /// Open the approve or comment review dialog for one pull request.
@@ -175,7 +175,7 @@ impl App {
         }
         let body = self.pr_review_body.text.trim().to_string();
         if !approve && body.is_empty() {
-            self.notify("Enter a review comment", tx);
+            self.notify(crate::t!("notify.enter_review_comment"), tx);
             return;
         }
         let (tx_channel, rx) = mpsc::channel();
@@ -202,16 +202,16 @@ impl App {
                         let stderr = String::from_utf8_lossy(&output.stderr);
                         Err(stderr.trim().to_string())
                     }
-                    Err(error) => Err(format!("cannot run gh: {error}")),
+                    Err(error) => Err(crate::t!("notify.cannot_run_gh", error = error)),
                 };
                 let _ = tx_channel.send(result);
                 wake();
             });
         self.notify(
             if approve {
-                format!("Approving #{number}…")
+                crate::t!("notify.approving_pr", number = number)
             } else {
-                format!("Commenting on #{number}…")
+                crate::t!("notify.commenting_pr", number = number)
             },
             tx,
         );
@@ -242,15 +242,15 @@ impl App {
         let path = self.pr_inline_path.text.trim().to_string();
         let line = self.pr_inline_line.text.trim().parse::<u64>();
         if body.is_empty() || path.is_empty() {
-            self.notify("Enter a file path and comment", tx);
+            self.notify(crate::t!("notify.enter_path_comment"), tx);
             return;
         }
         let Ok(line) = line else {
-            self.notify("Line must be a positive number", tx);
+            self.notify(crate::t!("notify.line_positive_number"), tx);
             return;
         };
         if line == 0 {
-            self.notify("Line must be a positive number", tx);
+            self.notify(crate::t!("notify.line_positive_number"), tx);
             return;
         }
         let (tx_channel, rx) = mpsc::channel();
@@ -328,7 +328,7 @@ impl App {
                 let _ = tx_channel.send(result);
                 wake();
             });
-        self.notify(format!("Adding inline comment to #{number}…"), tx);
+        self.notify(crate::t!("notify.adding_inline_comment", number = number), tx);
     }
 
     /// Open a pull request in the desktop browser.
@@ -504,8 +504,8 @@ impl App {
             return;
         };
         match std::process::Command::new("xdg-open").arg(url).spawn() {
-            Ok(_) => self.notify("Opened the authorization page", tx),
-            Err(error) => self.notify(format!("Could not open the browser · {error}"), tx),
+            Ok(_) => self.notify(crate::t!("notify.opened_auth_page"), tx),
+            Err(error) => self.notify(crate::t!("notify.error.could_not_open_the_browser", error = error), tx),
         }
     }
 
@@ -525,16 +525,16 @@ impl App {
             return;
         }
         let Some(bridge) = &self.bridge else {
-            self.notify("The runtime is not ready yet", tx);
+            self.notify(crate::t!("notify.runtime_not_ready"), tx);
             return;
         };
         let request = bridge.action_card_act(&self.session.id, card_id, verb, None);
         self.action_card_request = Some((request, card_id.to_string(), verb.to_string()));
         self.notify(
             if verb == "enable" {
-                "Enabling the recommended plugin…"
+                crate::t!("notify.enabling_recommended_plugin")
             } else {
-                "Dismissing the recommendation…"
+                crate::t!("notify.dismissing_recommendation")
             },
             tx,
         );
@@ -586,13 +586,13 @@ impl App {
         };
         let value = self.credential_value.text.trim().to_string();
         if value.is_empty() {
-            self.notify("Enter a credential value", tx);
+            self.notify(crate::t!("notify.enter_credential_value"), tx);
             return;
         }
         if let Some(bridge) = &self.bridge {
             self.credential_write_request = Some(bridge.credential_set(&reference, &value));
             self.overlay = Overlay::None;
-            self.notify(format!("Saved {reference}"), tx);
+            self.notify(crate::t!("notify.saved_value", value = reference), tx);
         }
     }
 
@@ -600,7 +600,7 @@ impl App {
     pub fn remove_credential(&mut self, reference: &str, tx: &mut Tx) {
         if let Some(bridge) = &self.bridge {
             self.credential_write_request = Some(bridge.credential_unset(reference));
-            self.notify(format!("Removed {reference}"), tx);
+            self.notify(crate::t!("notify.removed_value", value = reference), tx);
         }
     }
 
@@ -702,7 +702,7 @@ impl App {
             }
         };
         if ops.is_empty() {
-            self.notify("No settings changes to save", tx);
+            self.notify(crate::t!("notify.no_settings_changes"), tx);
             return;
         }
         let ns = namespace.ns.clone();
@@ -761,7 +761,7 @@ impl App {
             self.settings_busy = true;
             self.settings_error = None;
         } else {
-            self.notify("The runtime is not ready yet", tx);
+            self.notify(crate::t!("notify.runtime_not_ready"), tx);
         }
     }
 

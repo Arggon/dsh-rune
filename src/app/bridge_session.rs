@@ -25,7 +25,7 @@ impl App {
                     self.history = remote_session_summaries(&value);
                     self.try_open_pending_session();
                 }
-                Err(error) => self.notify(format!("Remote session list · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.remote_session_list", error = error), tx),
             }
             return true;
         }
@@ -44,9 +44,9 @@ impl App {
                         }
                     self.overlay = Overlay::None;
                     self.start_history();
-                    self.notify(format!("Renamed session to {title}"), tx);
+                    self.notify(crate::t!("notify.session_renamed", title = title), tx);
                 }
-                Err(error) => self.notify(format!("Rename session · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.rename_session", error = error), tx),
             }
             return true;
         }
@@ -70,7 +70,7 @@ impl App {
                     }
                 }
                 Err(error) => {
-                    self.account_error = Some(format!("Account status · {error}"));
+                    self.account_error = Some(crate::t!("notify.error.account_status", error = error));
                 }
             }
             return true;
@@ -82,7 +82,7 @@ impl App {
                     self.account_profile = crate::host_state::parse_account_profile(&value);
                 }
                 Err(error) => {
-                    self.account_error = Some(format!("Account profile · {error}"));
+                    self.account_error = Some(crate::t!("notify.error.account_profile", error = error));
                 }
             }
             return true;
@@ -94,7 +94,7 @@ impl App {
                     self.account_balance = crate::host_state::parse_account_balance(&value);
                 }
                 Err(error) => {
-                    self.account_error = Some(format!("Account balance · {error}"));
+                    self.account_error = Some(crate::t!("notify.error.account_balance", error = error));
                 }
             }
             return true;
@@ -107,7 +107,7 @@ impl App {
                         crate::host_state::parse_account_notifications(&value);
                 }
                 Err(error) => {
-                    self.account_error = Some(format!("Account notifications · {error}"));
+                    self.account_error = Some(crate::t!("notify.error.account_notifications", error = error));
                 }
             }
             return true;
@@ -122,10 +122,10 @@ impl App {
                     self.account_balance = None;
                     self.account_notifications.clear();
                     self.account_error = None;
-                    self.notify("Signed out of DeepSeek account", tx);
+                    self.notify(crate::t!("notify.signed_out_deepseek"), tx);
                 }
                 Err(error) => {
-                    self.account_error = Some(format!("Sign out · {error}"));
+                    self.account_error = Some(crate::t!("notify.error.sign_out", error = error));
                 }
             }
             return true;
@@ -143,11 +143,11 @@ impl App {
                         .and_then(|state| state.attempt_url.as_deref())
                         .is_some()
                     {
-                        self.notify("Complete sign-in in the browser", tx);
+                        self.notify(crate::t!("notify.complete_signin_browser"), tx);
                     }
                 }
                 Err(error) => {
-                    self.account_error = Some(format!("Sign in · {error}"));
+                    self.account_error = Some(crate::t!("notify.error.sign_in", error = error));
                 }
             }
             return true;
@@ -160,7 +160,7 @@ impl App {
                     self.account_state = crate::host_state::parse_account_state(&value);
                 }
                 Err(error) => {
-                    self.account_error = Some(format!("Cancel sign-in · {error}"));
+                    self.account_error = Some(crate::t!("notify.error.cancel_sign_in", error = error));
                 }
             }
             return true;
@@ -173,7 +173,7 @@ impl App {
                     self.commands_session = Some(self.session.id.clone());
                 }
                 Err(error) => {
-                    self.notify(format!("Commands · {error}"), tx);
+                    self.notify(crate::t!("notify.error.commands", error = error), tx);
                 }
             }
             return true;
@@ -201,7 +201,7 @@ impl App {
                         self.request_feedback();
                     }
                 }
-                Err(error) => self.notify(format!("Feedback · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.feedback", error = error), tx),
             }
             return true;
         }
@@ -217,18 +217,18 @@ impl App {
                         if verb == "enable" {
                             self.request_host_state();
                         }
-                        self.notify("Recommendation updated", tx);
+                        self.notify(crate::t!("notify.recommendation_updated"), tx);
                     }
                     Some("refused") | Some("unconfirmed") => {
                         let reason = value
                             .get("reason")
                             .and_then(Value::as_str)
                             .unwrap_or("unavailable");
-                        self.notify(format!("Recommendation · {reason}"), tx);
+                        self.notify(crate::t!("notify.error.recommendation", error = reason), tx);
                     }
-                    _ => self.notify("Recommendation · unexpected result", tx),
+                    _ => self.notify(crate::t!("notify.recommendation_unexpected"), tx),
                 },
-                Err(error) => self.notify(format!("Recommendation · {error}"), tx),
+                Err(error) => self.notify(crate::t!("notify.error.recommendation", error = error), tx),
             }
             return true;
         }
@@ -242,7 +242,7 @@ impl App {
                         .unwrap_or_default()
                         .to_string();
                     if child.is_empty() {
-                        self.notify("Fork returned no session", tx);
+                        self.notify(crate::t!("notify.fork_no_session"), tx);
                     } else {
                         let parent_title = self.session.title.clone();
                         let workspace = self.session.workspace.clone();
@@ -268,16 +268,16 @@ impl App {
                                 self.prompt_request = Some(bridge.prompt(&child, &prompt, None, None));
                                 self.session.status = RunStatus::Running;
                                 self.awaiting_turn = true;
-                                self.notify("Replaying the edited prompt", tx);
+                                self.notify(crate::t!("notify.replaying_edited_prompt"), tx);
                             }
                         } else {
-                            self.notify("Session forked", tx);
+                            self.notify(crate::t!("notify.session_forked"), tx);
                         }
                     }
                 }
                 Err(error) => {
                     self.fork_prompt = None;
-                    self.notify(format!("Fork · {error}"), tx);
+                    self.notify(crate::t!("notify.error.fork", error = error), tx);
                 }
             }
             return true;
@@ -285,7 +285,7 @@ impl App {
         if Some(id) == self.queued_request {
             self.queued_request = None;
             if let Err(error) = result {
-                self.notify(format!("Queued prompt · {error}"), tx);
+                self.notify(crate::t!("notify.error.queued_prompt", error = error), tx);
             }
             return true;
         }
@@ -297,7 +297,7 @@ impl App {
                 }
                 Err(error) => {
                     self.skills = Some(Vec::new());
-                    self.notify(format!("Skills · {error}"), tx);
+                    self.notify(crate::t!("notify.error.skills", error = error), tx);
                 }
             }
             return true;
@@ -317,7 +317,7 @@ impl App {
                     Err(error) => self.skill_detail_error = Some(error),
                 },
                 Err(error) => {
-                    self.skill_detail_error = Some(format!("Skill detail · {error}"));
+                    self.skill_detail_error = Some(crate::t!("notify.error.skill_detail", error = error));
                 }
             }
             return true;
@@ -327,7 +327,7 @@ impl App {
             if let Err(error) = result {
                 self.session.status = RunStatus::Idle;
                 self.awaiting_turn = false;
-                self.notify(format!("Retry · {error}"), tx);
+                self.notify(crate::t!("notify.error.retry", error = error), tx);
             }
             return true;
         }
@@ -352,18 +352,18 @@ impl App {
                         .and_then(Value::as_u64)
                         .unwrap_or(0);
                     if receipt.is_empty() {
-                        self.notify("File upload returned no receipt", tx);
+                        self.notify(crate::t!("notify.upload_no_receipt"), tx);
                     } else {
                         self.attachments.push(StagedAttachment::File(FileAttachment {
                             name: name.clone(),
                             receipt_id: receipt,
                             bytes,
                         }));
-                        self.notify(format!("{name} attached"), tx);
+                        self.notify(crate::t!("notify.name_attached", name = name), tx);
                     }
                 }
                 Err(error) => {
-                    self.notify(format!("File upload · {error}"), tx);
+                    self.notify(crate::t!("notify.error.file_upload", error = error), tx);
                 }
             }
             self.start_next_file_upload();
@@ -383,7 +383,7 @@ impl App {
                     self.session.queued = None;
                     self.session.status = RunStatus::Idle;
                     self.awaiting_turn = false;
-                    self.notify(format!("Could not open the workspace · {error}"), tx);
+                    self.notify(crate::t!("notify.error.could_not_open_the_workspace", error = error), tx);
                 }
             }
             return true;
@@ -403,7 +403,7 @@ impl App {
                     self.session.queued = None;
                     self.session.status = RunStatus::Idle;
                     self.awaiting_turn = false;
-                    self.notify(format!("Could not resume the session · {error}"), tx);
+                    self.notify(crate::t!("notify.error.could_not_resume_the_session", error = error), tx);
                 }
             }
             return true;
@@ -437,7 +437,7 @@ impl App {
                     self.session.queued = None;
                     self.session.status = RunStatus::Idle;
                     self.awaiting_turn = false;
-                    self.notify(format!("Prompt failed · {error}"), tx);
+                    self.notify(crate::t!("notify.error.prompt_failed", error = error), tx);
                     return true;
                 }
             }

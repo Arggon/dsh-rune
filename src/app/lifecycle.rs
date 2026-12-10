@@ -384,24 +384,24 @@ impl App {
     /// Write the active session to a Markdown export.
     pub fn export_session(&mut self, tx: &mut Tx) {
         if self.session.id.is_empty() {
-            self.notify("There is no session to export yet", tx);
+            self.notify(crate::t!("notify.no_session_to_export"), tx);
             return;
         }
         match crate::export::write(&self.session) {
-            Ok(path) => self.notify(format!("Exported to {}", path.display()), tx),
-            Err(error) => self.notify(format!("Export · {error}"), tx),
+            Ok(path) => self.notify(crate::t!("notify.exported_to", path = path.display()), tx),
+            Err(error) => self.notify(crate::t!("notify.error.export", error = error), tx),
         }
     }
 
     /// Copy the persisted session log into the export directory.
     pub fn export_session_archive(&mut self, tx: &mut Tx) {
         if self.session.id.is_empty() {
-            self.notify("There is no session to export yet", tx);
+            self.notify(crate::t!("notify.no_session_to_export"), tx);
             return;
         }
         match crate::export::archive(&self.session.id) {
-            Ok(path) => self.notify(format!("Archive exported to {}", path.display()), tx),
-            Err(error) => self.notify(format!("Archive export · {error}"), tx),
+            Ok(path) => self.notify(crate::t!("notify.archive_exported_to", path = path.display()), tx),
+            Err(error) => self.notify(crate::t!("notify.error.archive_export", error = error), tx),
         }
     }
 
@@ -481,7 +481,7 @@ impl App {
         self.session_state.terminal_shell = shell;
         self.session_state.terminal_scrollback = scrollback;
         self.session_state.save();
-        self.notify("Terminal settings saved for new tabs", tx);
+        self.notify(crate::t!("notify.terminal_settings_saved"), tx);
     }
 
     pub(super) fn notify_event(&self, event: crate::notify::NotifyEvent) {
@@ -503,7 +503,7 @@ impl App {
     /// Play the attention sound regardless of the toggles, for the settings test button.
     pub fn play_test_sound(&mut self, tx: &mut Tx) {
         crate::notify::play_sound();
-        self.notify("Played test sound", tx);
+        self.notify(crate::t!("notify.test_sound_played"), tx);
     }
 
     /// Open the rename dialog for one session.
@@ -524,7 +524,7 @@ impl App {
         };
         let title = self.rename_field.text.trim().to_string();
         if title.is_empty() {
-            self.notify("A session title is required", tx);
+            self.notify(crate::t!("notify.session_title_required"), tx);
             return;
         }
         if self.block_if_held(&id.clone(), tx) {
@@ -538,13 +538,13 @@ impl App {
     /// Fork the active session and prepare to open its persisted prefix.
     pub fn fork_session(&mut self, tx: &mut Tx) {
         if self.session.id.is_empty() {
-            self.notify("Start a session before forking it", tx);
+            self.notify(crate::t!("notify.start_before_fork"), tx);
             return;
         }
         self.track_branch_click(&self.session.id.clone());
         if let Some(bridge) = &self.bridge {
             self.fork_request = Some(bridge.fork_session(&self.session.id));
-            self.notify("Forking session…", tx);
+            self.notify(crate::t!("notify.forking_session"), tx);
         }
     }
 
@@ -571,11 +571,11 @@ impl App {
             .get(position)
             .and_then(|turn| turn.prompt.clone())
         else {
-            self.notify("This turn has no editable prompt", tx);
+            self.notify(crate::t!("notify.no_editable_prompt"), tx);
             return;
         };
         let Some(boundary) = self.turn_boundary(position) else {
-            self.notify("Wait for the current turn to finish", tx);
+            self.notify(crate::t!("notify.wait_turn_finish"), tx);
             return;
         };
         self.prompt_edit = TextEdit::new(&text);
@@ -592,11 +592,11 @@ impl App {
             .get(position)
             .and_then(|turn| turn.prompt.clone())
         else {
-            self.notify("This turn has no prompt to regenerate", tx);
+            self.notify(crate::t!("notify.no_prompt_to_regenerate"), tx);
             return;
         };
         let Some(boundary) = self.turn_boundary(position) else {
-            self.notify("Wait for the current turn to finish", tx);
+            self.notify(crate::t!("notify.wait_turn_finish"), tx);
             return;
         };
         self.start_fork_prompt(text, boundary, tx);
@@ -606,7 +606,7 @@ impl App {
     pub fn submit_prompt_edit(&mut self, tx: &mut Tx) {
         let text = self.prompt_edit.text.trim().to_string();
         if text.is_empty() {
-            self.notify("Enter a prompt", tx);
+            self.notify(crate::t!("notify.enter_prompt"), tx);
             return;
         }
         let Some(boundary) = self.fork_boundary else {
@@ -619,13 +619,13 @@ impl App {
     pub(super) fn start_fork_prompt(&mut self, text: String, boundary: u64, tx: &mut Tx) {
         let session_id = self.session.id.clone();
         if session_id.is_empty() {
-            self.notify("Start a session before editing its prompt", tx);
+            self.notify(crate::t!("notify.start_before_edit_prompt"), tx);
             return;
         }
         if let Some(bridge) = &self.bridge {
             self.fork_prompt = Some(text);
             self.fork_request = Some(bridge.fork_session_at(&session_id, boundary));
-            self.notify("Forking before the latest turn…", tx);
+            self.notify(crate::t!("notify.forking_before_turn"), tx);
         }
     }
 
@@ -651,7 +651,7 @@ impl App {
         };
         let text = self.queued_edit.text.trim().to_string();
         if text.is_empty() {
-            self.notify("Queued text cannot be empty", tx);
+            self.notify(crate::t!("notify.queued_empty"), tx);
             return;
         }
         if let Some(bridge) = &self.bridge {
@@ -676,7 +676,7 @@ impl App {
         self.session.queued = None;
         self.queued_id = None;
         self.overlay = Overlay::None;
-        self.notify("Queued prompt removed", tx);
+        self.notify(crate::t!("notify.queued_removed"), tx);
     }
 
     /// Ask the Host to steer the running turn toward the queued prompt.
@@ -690,7 +690,7 @@ impl App {
         };
         if let Some(bridge) = &self.bridge {
             self.queued_request = Some(bridge.queued_steer(&self.session.id, &item));
-            self.notify("Steering the current turn…", tx);
+            self.notify(crate::t!("notify.steering_turn"), tx);
         }
     }
 
@@ -777,15 +777,15 @@ impl App {
             .retain(|notification| notification.id != id);
         if target == "account" {
             self.open_settings(SettingsTab::Account);
-            self.notify("Opened account settings", tx);
+            self.notify(crate::t!("notify.opened_account_settings"), tx);
         }
     }
 
     /// Open an external URL in the desktop browser.
     pub fn open_url(&mut self, url: &str, tx: &mut Tx) {
         match std::process::Command::new("xdg-open").arg(url).spawn() {
-            Ok(_) => self.notify("Opened in the browser", tx),
-            Err(error) => self.notify(format!("Could not open the browser · {error}"), tx),
+            Ok(_) => self.notify(crate::t!("notify.opened_browser"), tx),
+            Err(error) => self.notify(crate::t!("notify.error.could_not_open_the_browser", error = error), tx),
         }
     }
 }

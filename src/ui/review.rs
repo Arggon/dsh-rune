@@ -438,7 +438,7 @@ fn diff_pane(t: &Theme, file: &ReviewFile) -> El {
                     .px(10.0)
                     .fill(fill)
                     .child(
-                        text(diff_line_text(&prefix, &line.text))
+                        text(diff_line_text(prefix, &line.text))
                             .font(FONT_CODE)
                             .color(ink)
                             .wrap(),

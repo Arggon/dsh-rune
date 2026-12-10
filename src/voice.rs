@@ -121,11 +121,6 @@ impl VoiceCapture {
     }
 }
 
-/// Typed refusal until the SDK speech wire lands: transcription needs a
-/// Host speechToText mount plus a wire method, neither of which the
-/// pinned SDK profile serves today.
-pub const TRANSCRIBE_UNSUPPORTED: &str = "speech transcription is not available in this build";
-
 /// Live input device ids for the picker; empty when none enumerate.
 #[allow(dead_code)]
 pub fn input_devices() -> Vec<String> {

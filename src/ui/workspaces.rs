@@ -42,7 +42,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         }
         list
     };
-    panel::page(t, crate::t!("sidebar.nav_workspaces"), &subtitle, header_actions, body)
+    panel::page(t, crate::app::View::Workspaces.title(), &subtitle, header_actions, body)
 }
 
 fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usize) -> El {

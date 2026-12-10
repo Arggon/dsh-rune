@@ -14,7 +14,7 @@ impl App {
         let diagnostics = self.diagnostics_json();
         let text = serde_json::to_string_pretty(&diagnostics).unwrap_or_else(|_| "diagnostics unavailable".into());
         tx.copy(text);
-        self.notify("Diagnostics copied", tx);
+        self.notify(crate::t!("notify.diagnostics_copied"), tx);
     }
 
     /// SDK profile patch path served by this build.

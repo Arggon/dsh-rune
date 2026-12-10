@@ -87,7 +87,7 @@ impl App {
     pub fn transcribe_finished(&mut self, tx: &mut Tx) {
         let _ = self.voice.finished.as_ref();
         self.voice.error = Some(crate::voice::RecordingError::Unavailable);
-        self.notify(crate::voice::TRANSCRIBE_UNSUPPORTED, tx);
+        self.notify(crate::t!("notify.transcription_unavailable"), tx);
     }
 }
 
