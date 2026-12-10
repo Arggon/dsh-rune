@@ -427,6 +427,25 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn rune_patch_mounts_the_zen_proxy_disabled_with_its_config() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("sdk-rune.cordis.patch.yml");
+        let text = std::fs::read_to_string(&path).expect("read the rune patch");
+        for needle in [
+            "- id: llm-zen-proxy",
+            "name: '@deepseek-ai/dsh-llm-zen-proxy'",
+            "disabled: true",
+            "host: 127.0.0.1",
+            "port: 8787",
+            "upstreamBase: https://opencode.ai/inference/openai/v1",
+            "modelsBase: https://opencode.ai/inference/v1",
+            "credentialRef: OPENCODE_API_KEY",
+        ] {
+            assert!(text.contains(needle), "patch is missing {needle:?}");
+        }
+    }
+
     #[test]
     fn discovers_checkout_from_environment_override() {
         let checkout = Checkout::new();

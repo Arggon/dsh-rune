@@ -263,6 +263,13 @@ impl App {
         Ok(spec)
     }
 
+    /// Whether this submit should also enable the llm-zen-proxy plugin:
+    /// only the Zen proxy template with its checkbox checked.
+    pub(super) fn zen_proxy_enable_on_submit(&self) -> bool {
+        self.integrations_template.as_deref() == Some(ZEN_PROXY_TEMPLATE)
+            && self.provider_form_enable_zen_proxy
+    }
+
     /// Validate and submit the integrations add form. An invalid form
     /// writes nothing: the error stays in the dialog and no profile job
     /// or credential write starts.
@@ -315,7 +322,14 @@ impl App {
         self.integrations_error = None;
         self.provider_pending = Some(ProviderPending::Add);
         self.provider_pending_spec = None;
-        self.spawn_provider_job(ProviderJob::Add(spec), tx);
+        let enable_zen_proxy = self.zen_proxy_enable_on_submit();
+        self.spawn_provider_job(
+            ProviderJob::Add {
+                spec,
+                enable_zen_proxy,
+            },
+            tx,
+        );
     }
 
     /// Open one provider's detail page inside Settings > Models. For a
@@ -453,8 +467,21 @@ impl App {
                 let result = (|| {
                     let patch = crate::profile_config::read_patch(&home, "sdk")?;
                     let text = match job {
-                        ProviderJob::Add(spec) => {
-                            crate::profile_config::append_provider(&patch.text, &spec)?
+                        ProviderJob::Add {
+                            spec,
+                            enable_zen_proxy,
+                        } => {
+                            let text = crate::profile_config::append_provider(&patch.text, &spec)?;
+                            if enable_zen_proxy {
+                                crate::profile_config::set_plugin_entry_enabled(
+                                    &text,
+                                    ZEN_PROXY_PLUGIN_ID,
+                                    ZEN_PROXY_PACKAGE,
+                                    true,
+                                )?
+                            } else {
+                                text
+                            }
                         }
                         ProviderJob::Edit { original, spec } => {
                             crate::profile_config::replace_provider(&patch.text, &original, &spec)?
@@ -640,6 +667,17 @@ mod tests {
         app.provider_form_detection_auto_zen = false;
         let manual = app.detection_error_text(&crate::model_detection::ModelDetectionError::Network);
         assert_ne!(manual, text, "manual failure keeps the generic typed message");
+    }
+
+
+    #[test]
+    fn zen_proxy_checkbox_gates_plugin_enablement_on_submit() {
+        let mut app = app_with_template("opencode-zen-proxy");
+        assert!(app.zen_proxy_enable_on_submit(), "checked by default");
+        app.provider_form_enable_zen_proxy = false;
+        assert!(!app.zen_proxy_enable_on_submit(), "unchecked leaves the plugin disabled");
+        let direct = app_with_template("opencode-zen");
+        assert!(!direct.zen_proxy_enable_on_submit(), "direct Zen template never enables the proxy");
     }
 
     #[test]

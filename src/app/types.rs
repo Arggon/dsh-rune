@@ -361,8 +361,14 @@ pub(super) struct EditableProvider {
 
 /// One provider profile patch operation executed on a worker thread.
 pub(super) enum ProviderJob {
-    /// Append one provider route.
-    Add(crate::profile_config::ProviderSpec),
+    /// Append one provider route, optionally enabling the llm-zen-proxy
+    /// plugin in the same validated patch write (Zen proxy template).
+    Add {
+        /// Route spec from the form.
+        spec: crate::profile_config::ProviderSpec,
+        /// Whether to flip the proxy plugin entry to enabled.
+        enable_zen_proxy: bool,
+    },
     /// Replace one provider route block.
     Edit {
         /// Route id the block was written under.

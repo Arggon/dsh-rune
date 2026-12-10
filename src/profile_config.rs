@@ -721,6 +721,47 @@ mod tests {
         assert!(failure.chars().count() <= MAX_DETAIL_CHARS + 32);
     }
 
+
+    #[test]
+    fn plugin_entry_enable_appends_override_and_flips_existing() {
+        let appended = set_plugin_entry_enabled("[]\n", "llm-zen-proxy", "@deepseek-ai/dsh-llm-zen-proxy", true)
+            .expect("append override");
+        assert!(appended.contains("- id: llm-zen-proxy\n"));
+        assert!(appended.contains("disabled: false\n"));
+        let again = set_plugin_entry_enabled(&appended, "llm-zen-proxy", "@deepseek-ai/dsh-llm-zen-proxy", true)
+            .expect("idempotent enable");
+        assert_eq!(again, appended);
+        let disabled = set_plugin_entry_enabled(&appended, "llm-zen-proxy", "@deepseek-ai/dsh-llm-zen-proxy", false)
+            .expect("disable");
+        assert!(disabled.contains("disabled: true\n"));
+        let inserted = "- insert:\n    - id: llm-zen-proxy\n      name: '@deepseek-ai/dsh-llm-zen-proxy'\n      disabled: true\n      config:\n        port: 8787\n";
+        let flipped = set_plugin_entry_enabled(inserted, "llm-zen-proxy", "@deepseek-ai/dsh-llm-zen-proxy", true)
+            .expect("flip inserted entry");
+        assert!(flipped.contains("      disabled: false\n"), "{flipped}");
+        assert!(flipped.contains("        port: 8787\n"), "config preserved: {flipped}");
+        assert!(set_plugin_entry_enabled("[]", "", "pkg", true).is_err());
+    }
+
+    #[test]
+    fn zen_provider_add_and_plugin_enable_share_one_patch_text() {
+        let spec = ProviderSpec {
+            provider: "opencode-zen-proxy".to_owned(),
+            display_name: "OpenCode Zen (proxy)".to_owned(),
+            api: Some("openai-completions".to_owned()),
+            base_url: Some("http://127.0.0.1:8787/v1".to_owned()),
+            api_key_env: "OPENCODE_API_KEY".to_owned(),
+            models: vec!["muse-ember-1.1-free".to_owned()],
+        };
+        let with_provider = append_provider("[]\n", &spec).expect("append provider");
+        assert!(!with_provider.contains("llm-zen-proxy"), "unchecked submit writes no plugin entry");
+        let enabled = set_plugin_entry_enabled(&with_provider, "llm-zen-proxy", "@deepseek-ai/dsh-llm-zen-proxy", true)
+            .expect("enable plugin");
+        assert!(enabled.contains("- id: llm-zen-proxy\n"));
+        assert!(enabled.contains("disabled: false\n"));
+        let parsed = parse_provider_block(&enabled, "opencode-zen-proxy").expect("provider still parses");
+        assert_eq!(parsed, spec);
+    }
+
     #[test]
     fn scalars_quote_json_style_and_round_trip() {
         assert_eq!(yaml_scalar("office-kit"), "office-kit");

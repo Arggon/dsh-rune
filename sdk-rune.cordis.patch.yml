@@ -51,6 +51,18 @@
 
     # Host-shared session reading records (ctx.sessionStatus) behind the SDK
     # session-status wire, as the Web profile mounts them.
+    # OpenCode Zen proxy: loopback translator in front of the Zen
+    # upstream. Disabled by default; the Zen (proxy) add-provider
+    # template enables it in the user patch on submit.
+    - id: llm-zen-proxy
+      name: '@deepseek-ai/dsh-llm-zen-proxy'
+      disabled: true
+      config:
+        host: 127.0.0.1
+        port: 8787
+        upstreamBase: https://opencode.ai/inference/openai/v1
+        modelsBase: https://opencode.ai/inference/v1
+        credentialRef: OPENCODE_API_KEY
     - id: ui-session-status
       name: '@deepseek-ai/dsh-client-ui-session-status'
 - id: agent-preset-registry

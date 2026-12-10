@@ -54,6 +54,59 @@ pub fn append_plugin_override(
     Ok(append_entry(text, &entry))
 }
 
+/// Set one plugin entry's enabled state in the user patch text.
+///
+/// When the patch already carries an entry with `id`, its entry-level
+/// `disabled:` line is rewritten in place (or inserted after `name:`),
+/// preserving every other line. Otherwise an id-targeted override row
+/// is appended via [`append_plugin_override`], the same row the
+/// Extensions toggle fallback writes.
+///
+/// # Errors
+///
+/// Returns an error for an invalid id or package, or when the patch
+/// has an `id` entry whose block cannot be located.
+pub fn set_plugin_entry_enabled(
+    text: &str,
+    id: &str,
+    package: &str,
+    enabled: bool,
+) -> Result<String, String> {
+    validate_token("plugin id", id)?;
+    validate_token("package name", package)?;
+    let lines: Vec<&str> = text.lines().collect();
+    let Some((start, end)) = connector_block_range(&lines, id) else {
+        return append_plugin_override(text, id, package, enabled);
+    };
+    let mut block: Vec<String> = lines[start..end].iter().map(|line| line.to_string()).collect();
+    let disabled_at = block
+        .iter()
+        .position(|line| line.trim_start().starts_with("disabled:"));
+    let value = if enabled { "false" } else { "true" };
+    match disabled_at {
+        Some(at) => {
+            let indent_len = block[at].len() - block[at].trim_start().len();
+            block[at] = format!("{}disabled: {value}", " ".repeat(indent_len));
+        }
+        None => {
+            let name_at = block
+                .iter()
+                .position(|line| line.trim_start().starts_with("name:"));
+            let at = name_at.map_or(block.len(), |index| index + 1);
+            let indent = name_at.map_or_else(
+                || "  ".to_string(),
+                |index| {
+                    let line = &block[index];
+                    " ".repeat(line.len() - line.trim_start().len())
+                },
+            );
+            block.insert(at, format!("{indent}disabled: {value}"));
+        }
+    }
+    let replacement: Vec<&str> = block.iter().map(String::as_str).collect();
+    Ok(splice_block(text, (start, end), &replacement))
+}
+
 /// Structural checks for an edited preset `plugins` YAML list, before any profile write.
 ///
 /// The list must be non-empty, tab-free (YAML indentation forbids tabs), free of
