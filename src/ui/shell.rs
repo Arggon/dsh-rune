@@ -38,6 +38,37 @@ pub fn inspector_presentation(width: f32, open: bool) -> InspectorPresentation {
     }
 }
 
+/// Minimum window width that docks the sidebar in flow beside the
+/// content card. Below it an open sidebar presents as a drawer overlay
+/// instead of pushing the content column (and its composer) narrower.
+pub const SIDEBAR_DOCK_MIN_W: f32 = 760.0;
+
+/// How the sidebar presents at one window width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SidebarPresentation {
+    /// In flow beside the content card, pushing it narrower.
+    Docked,
+    /// Floating over the content with a scrim (compact widths only).
+    Drawer,
+    /// Not rendered.
+    Hidden,
+}
+
+/// Pick the sidebar presentation for one width and open state.
+///
+/// At or above [`SIDEBAR_DOCK_MIN_W`] an open sidebar stays in flow, so
+/// resizing below the wide docked threshold narrows the content instead
+/// of covering the composer with a drawer. Only compact widths overlay.
+pub fn sidebar_presentation(width: f32, open: bool) -> SidebarPresentation {
+    if !open {
+        SidebarPresentation::Hidden
+    } else if width >= SIDEBAR_DOCK_MIN_W {
+        SidebarPresentation::Docked
+    } else {
+        SidebarPresentation::Drawer
+    }
+}
+
 /// Minimum main-column width beside a docked inspector. Below it the
 /// inspector overlays instead, so the composer bar keeps a legible width
 /// even when a wide inspector width persists from a larger window.
@@ -58,7 +89,9 @@ fn main_column_width(window_width: f32, show_sidebar: bool, docked_inspector: Op
 
 /// Build the root view for `app`.
 pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) -> El {
-    let compact = width < 760.0;
+    let compact = width < SIDEBAR_DOCK_MIN_W;
+    let presentation_sidebar = sidebar_presentation(width, app.sidebar_open);
+    let show_sidebar = show_sidebar || presentation_sidebar == SidebarPresentation::Docked;
     let mut presentation = inspector_presentation(width, app.inspector_open);
     if presentation == InspectorPresentation::Docked
         && !dock_fits(width, show_sidebar, app.inspector_width)
@@ -78,7 +111,7 @@ pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) ->
     let body = col().w_full().h_full().fill(t.page).child(page.child(content));
 
     let mut layer = Vec::new();
-    if width < 940.0 && app.sidebar_open {
+    if presentation_sidebar == SidebarPresentation::Drawer {
         layer.push(sidebar_drawer(app, t));
     }
     if presentation == InspectorPresentation::Overlay {
@@ -360,6 +393,19 @@ mod tests {
         assert_eq!(inspector_presentation(480.0, true), InspectorPresentation::Overlay);
         assert_eq!(inspector_presentation(1_280.0, false), InspectorPresentation::Hidden);
         assert_eq!(inspector_presentation(700.0, false), InspectorPresentation::Hidden);
+    }
+
+    #[test]
+    fn sidebar_docks_in_flow_until_compact_widths() {
+        // Resizing from wide to 900 keeps the sidebar in flow beside a
+        // narrower content card instead of covering the composer.
+        assert_eq!(sidebar_presentation(1_280.0, true), SidebarPresentation::Docked);
+        assert_eq!(sidebar_presentation(940.0, true), SidebarPresentation::Docked);
+        assert_eq!(sidebar_presentation(900.0, true), SidebarPresentation::Docked);
+        assert_eq!(sidebar_presentation(SIDEBAR_DOCK_MIN_W, true), SidebarPresentation::Docked);
+        assert_eq!(sidebar_presentation(700.0, true), SidebarPresentation::Drawer);
+        assert_eq!(sidebar_presentation(900.0, false), SidebarPresentation::Hidden);
+        assert_eq!(sidebar_presentation(700.0, false), SidebarPresentation::Hidden);
     }
 
     #[test]
