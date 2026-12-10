@@ -1,6 +1,9 @@
 //! Application entry points shared by the window host and headless tooling.
 
-use crate::app::{App, Overlay, View};
+use crate::app::App;
+
+#[cfg(test)]
+use crate::app::{Overlay, View};
 
 mod keyboard;
 mod scenes;
