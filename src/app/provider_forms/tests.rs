@@ -1,0 +1,252 @@
+    use super::*;
+
+    fn app_with_template(template: &str) -> App {
+        let mut app = App::default();
+        app.open_integrations_from_picker();
+        app.open_integrations_template(template);
+        app
+    }
+
+    #[test]
+    fn template_form_seeds_from_the_template_facts() {
+        let app = app_with_template("moonshotai");
+        assert_eq!(app.provider_form_provider.text, "moonshotai");
+        assert_eq!(app.provider_form_api_key_env.text, "MOONSHOT_API_KEY");
+        assert_eq!(app.provider_form_models.text, "kimi-k3");
+        assert_eq!(app.provider_form_api, None);
+    }
+
+    #[test]
+    fn form_spec_parses_model_ids_and_validates() {
+        let mut app = app_with_template("openai");
+        app.provider_form_models = TextEdit::new("gpt-a, gpt-b  gpt-c\n");
+        let spec = app.provider_form_spec().expect("valid form");
+        assert_eq!(spec.models, ["gpt-a", "gpt-b", "gpt-c"]);
+        assert_eq!(spec.provider, "openai");
+    }
+
+    #[test]
+    fn invalid_form_writes_nothing() {
+        let mut app = app_with_template("openai");
+        app.provider_form_models = TextEdit::new("");
+        app.submit_provider_form(&mut rune::Tx::default());
+        assert!(app.integrations_error.is_some(), "error stays in the dialog");
+        assert_eq!(app.provider_pending, None, "no profile job started");
+        assert!(matches!(app.overlay, Overlay::Integrations), "dialog stays open");
+    }
+
+    #[test]
+    fn duplicate_template_writes_nothing() {
+        let app = app_with_template("deepseek");
+        assert_eq!(app.integrations_template, None, "deepseek pi-ai is not listed");
+    }
+
+    #[test]
+    fn configured_template_is_refused_before_writing() {
+        let mut app = app_with_template("moonshotai");
+        app.profile = Some(crate::dsh_state::ProfileInventory {
+            sections: vec![],
+            plugins: vec![],
+            routes: vec![crate::dsh_state::ProviderRoute {
+                provider: "moonshotai".into(),
+                label: "Moonshot AI".into(),
+                models: vec!["kimi-k3".into()],
+                model_efforts: std::collections::BTreeMap::new(),
+            }],
+            default_provider: None,
+            default_model: None,
+        });
+        app.submit_provider_form(&mut rune::Tx::default());
+        assert!(app.integrations_error.is_some());
+        assert_eq!(app.provider_pending, None);
+    }
+
+    #[test]
+    fn removing_the_current_provider_is_refused() {
+        let mut app = App::default();
+        app.config.provider = "moonshotai".into();
+        app.provider_detail = Some("moonshotai".into());
+        app.request_remove_provider(&mut rune::Tx::default());
+        assert!(app.provider_error.is_some(), "refusal is reported in place");
+        assert!(!app.provider_confirm_remove, "refusal never arms removal");
+        assert_eq!(app.provider_pending, None, "no profile job started");
+    }
+
+
+    #[test]
+    fn detected_selection_submits_kept_ids_in_listing_order() {
+        let mut app = app_with_template("opencode-zen-proxy");
+        app.provider_form_detection =
+            ModelDetectionState::Done(vec!["muse-ember-1.1-free".into(), "big-pickle".into(), "gpt-x".into()]);
+        app.provider_form_detection_selection = ["muse-ember-1.1-free".into(), "gpt-x".into()].into_iter().collect();
+        app.toggle_detected_model("big-pickle");
+        let models = app.effective_form_models();
+        assert_eq!(models, ["muse-ember-1.1-free", "big-pickle", "gpt-x"]);
+        let template = crate::provider_templates::template_by_id("opencode-zen-proxy").expect("template");
+        let spec = crate::provider_templates::template_spec(
+            template,
+            &app.provider_form_provider.text,
+            &app.provider_form_display_name.text,
+            Some(app.provider_form_base_url.text.as_str()),
+            app.provider_form_api.as_deref(),
+            &app.provider_form_api_key_env.text,
+            &models,
+        );
+        let text = crate::profile_config::append_provider("[]\n", &spec).expect("append provider");
+        let parsed = crate::profile_config::parse_provider_block(&text, "opencode-zen-proxy").expect("parse back");
+        assert_eq!(parsed.models, models);
+    }
+
+    #[test]
+    fn select_none_falls_back_to_manual_model_ids() {
+        let mut app = app_with_template("moonshotai");
+        app.provider_form_models = TextEdit::new("manual-1, manual-2");
+        app.provider_form_detection = ModelDetectionState::Done(vec!["a".into(), "b".into()]);
+        app.provider_form_detection_selection = ["a".into(), "b".into()].into_iter().collect();
+        app.select_none_detected();
+        assert!(app.provider_form_detection_selection.is_empty());
+        assert_eq!(app.effective_form_models(), ["manual-1", "manual-2"]);
+    }
+
+    #[test]
+    fn detecting_state_blocks_a_second_detection_start() {
+        let mut app = app_with_template("moonshotai");
+        app.provider_form_detection = ModelDetectionState::Detecting;
+        assert!(!app.start_model_detection(false), "no second request while detecting");
+        assert!(matches!(app.provider_form_detection, ModelDetectionState::Detecting));
+    }
+
+    #[test]
+    fn failed_detection_keeps_manual_models_and_typed_error() {
+        let mut app = app_with_template("moonshotai");
+        app.provider_form_models = TextEdit::new("kimi-k3");
+        app.provider_form_base_url = TextEdit::new("");
+        assert!(app.start_model_detection(false));
+        let mut drained = false;
+        for _ in 0..200 {
+            if app.drain_model_detection() {
+                drained = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(drained, "worker settled");
+        assert_eq!(
+            app.provider_form_detection,
+            ModelDetectionState::Failed(crate::model_detection::ModelDetectionError::InvalidBaseUrl)
+        );
+        assert_eq!(app.effective_form_models(), ["kimi-k3"], "manual field still submits");
+        let ModelDetectionState::Failed(error) = &app.provider_form_detection else {
+            panic!("failed state retained")
+        };
+        assert!(!app.detection_error_text(error).is_empty());
+    }
+
+    #[test]
+    fn zen_auto_failure_reads_as_proxy_not_running() {
+        let mut app = app_with_template("opencode-zen-proxy");
+        app.provider_form_detection_auto_zen = true;
+        let text = app.detection_error_text(&crate::model_detection::ModelDetectionError::Network);
+        assert!(text.contains("Zen proxy"), "auto-run failure names the proxy: {text}");
+        app.provider_form_detection_auto_zen = false;
+        let manual = app.detection_error_text(&crate::model_detection::ModelDetectionError::Network);
+        assert_ne!(manual, text, "manual failure keeps the generic typed message");
+    }
+
+
+    #[test]
+    fn zen_proxy_checkbox_gates_plugin_enablement_on_submit() {
+        let mut app = app_with_template("opencode-zen-proxy");
+        assert!(app.zen_proxy_enable_on_submit(), "checked by default");
+        app.provider_form_enable_zen_proxy = false;
+        assert!(!app.zen_proxy_enable_on_submit(), "unchecked leaves the plugin disabled");
+        let direct = app_with_template("opencode-zen");
+        assert!(!direct.zen_proxy_enable_on_submit(), "direct Zen template never enables the proxy");
+    }
+
+    fn go_spec(models: &[&str]) -> crate::profile_config::ProviderSpec {
+        crate::profile_config::ProviderSpec {
+            provider: "opencode-go".to_owned(),
+            display_name: "OpenCode Go".to_owned(),
+            api: None,
+            base_url: Some("https://opencode.ai/zen/go/v1".to_owned()),
+            api_key_env: "OPENCODE_API_KEY".to_owned(),
+            models: models.iter().map(|model| model.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn integrations_open_clears_detail_identity_and_shared_form() {
+        let mut app = App {
+            provider_detail: Some("opencode-go".into()),
+            provider_detail_spec: Some(go_spec(&["deepseek-v4.1-flash"])),
+            provider_form_provider: TextEdit::new("opencode-go-direct"),
+            ..App::default()
+        };
+        app.open_integrations_from_picker();
+        assert_eq!(app.provider_detail, None);
+        assert!(app.provider_detail_spec.is_none());
+        assert_eq!(app.provider_form_provider.text, "", "stale fields never survive");
+    }
+
+    #[test]
+    fn save_with_a_mismatched_spec_writes_nothing() {
+        let mut other = go_spec(&["deepseek-v4.1-flash"]);
+        other.provider = "moonshotai".into();
+        let mut app = App {
+            provider_detail: Some("opencode-go".into()),
+            provider_detail_spec: Some(other),
+            ..App::default()
+        };
+        app.save_provider_detail(&mut rune::Tx::default());
+        assert!(app.provider_error.is_some(), "identity mismatch is reported in place");
+        assert_eq!(app.provider_pending, None, "no profile job started");
+    }
+
+    #[test]
+    fn save_refuses_a_go_model_the_entry_cannot_serve() {
+        let mut app = App::default();
+        let existing = go_spec(&["deepseek-v4.1-flash", "claude-haiku-5-5"]);
+        app.provider_detail = Some("opencode-go".into());
+        app.seed_provider_form(&existing);
+        app.provider_detail_spec = Some(existing);
+        app.provider_form_models =
+            TextEdit::new("deepseek-v4.1-flash, claude-haiku-5-5, muse-ember-1.1-free");
+        app.save_provider_detail(&mut rune::Tx::default());
+        let error = app.provider_error.expect("refusal stays in the detail page");
+        assert!(error.contains("muse-ember-1.1-free"), "{error}");
+        assert_eq!(app.provider_pending, None, "no broken entry is written");
+    }
+
+    #[test]
+    fn stale_provider_load_never_seeds_another_provider() {
+        use crate::app::types::{EditableProvider, ProfileEvent, ProviderLoad};
+        let mut app = App::default();
+        let (tx, rx) = mpsc::channel();
+        app.profile_rx = Some(rx);
+        app.provider_detail = Some("moonshotai".into());
+        app.provider_form_provider = TextEdit::new("untouched");
+        let go = ProviderLoad {
+            provider: "opencode-go".into(),
+            result: Ok(EditableProvider { spec: go_spec(&["deepseek-v4.1-flash"]) }),
+        };
+        tx.send(ProfileEvent::ProviderLoaded(go)).expect("send stale load");
+        app.poll(0.0, &mut rune::Tx::default());
+        assert!(app.provider_detail_spec.is_none(), "stale spec dropped");
+        assert_eq!(app.provider_form_provider.text, "untouched", "stale form dropped");
+        let mut moon_spec = go_spec(&["kimi-k3"]);
+        moon_spec.provider = "moonshotai".into();
+        let moon = ProviderLoad {
+            provider: "moonshotai".into(),
+            result: Ok(EditableProvider { spec: moon_spec }),
+        };
+        tx.send(ProfileEvent::ProviderLoaded(moon)).expect("send current load");
+        app.poll(0.1, &mut rune::Tx::default());
+        assert_eq!(app.provider_detail_spec.as_ref().map(|spec| spec.provider.as_str()), Some("moonshotai"));
+        assert_eq!(app.provider_form_provider.text, "moonshotai", "current load seeds the form");
+    }
+    #[test]
+    fn parse_model_ids_splits_commas_and_whitespace() {
+        assert_eq!(parse_model_ids("a, b  c\nd,,e"), ["a", "b", "c", "d", "e"]);
+        assert!(parse_model_ids(" , ").is_empty());
+    }
