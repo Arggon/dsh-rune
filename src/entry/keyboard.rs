@@ -68,6 +68,16 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         tx.focus("inspector-toggle", true);
         return true;
     }
+    if matches!(event.key, rune::Key::Escape)
+        && app.sidebar_open
+        && app.view == View::Session
+        && matches!(app.overlay, Overlay::None)
+    {
+        app.sidebar_open = false;
+        tx.focus("toggle-sidebar", true);
+        tx.instant();
+        return true;
+    }
     if event.is_command('k') {
         app.open_attach_chooser();
         return true;
@@ -672,5 +682,66 @@ mod tests {
         assert_eq!(rt.presented_focus_key(), Some("composer"));
         assert_eq!(rt.presented_focus_key(), Some("composer"));
         assert_eq!(rt.state.draft.text, "one\ntwo");
+    }
+
+    #[test]
+    fn escape_closes_sidebar_and_focuses_toggle() {
+        let mut app = App::default();
+        app.sidebar_open = true;
+        app.view = View::Session;
+        app.inspector_open = false;
+        let mut rt = runtime_with(app);
+        press_key(&mut rt, rune::Key::Escape);
+        assert!(!rt.state.sidebar_open, "escape closes the sidebar layer");
+        assert_eq!(rt.presented_focus_key(), Some("toggle-sidebar"));
+    }
+
+    #[test]
+    fn escape_with_permission_menu_open_leaves_sidebar_open() {
+        let mut app = App::default();
+        app.sidebar_open = true;
+        app.view = View::Session;
+        app.overlay = Overlay::PermissionMenu;
+        let (handled, _tx) = plain(&mut app, rune::Key::Escape);
+        assert!(handled, "the permission branch handles escape");
+        assert!(matches!(app.overlay, Overlay::None));
+        assert!(app.sidebar_open, "the higher layer wins; the sidebar stays");
+    }
+
+    #[test]
+    fn escape_with_sidebar_closed_is_not_handled() {
+        let mut app = App::default();
+        app.sidebar_open = false;
+        app.view = View::Session;
+        app.inspector_open = false;
+        let (handled, _tx) = plain(&mut app, rune::Key::Escape);
+        assert!(!handled);
+        assert!(!app.sidebar_open);
+    }
+
+    #[test]
+    fn escape_closes_inspector_before_sidebar() {
+        let mut app = App::default();
+        app.sidebar_open = true;
+        app.view = View::Session;
+        app.inspector_open = true;
+        let (handled, _tx) = plain(&mut app, rune::Key::Escape);
+        assert!(handled);
+        assert!(!app.inspector_open);
+        assert!(app.sidebar_open, "one escape closes one layer");
+    }
+
+    #[test]
+    fn escape_in_composer_does_not_close_sidebar() {
+        let mut app = App::default();
+        app.sidebar_open = true;
+        app.view = View::Session;
+        app.inspector_open = false;
+        let mut rt = runtime_with(app);
+        rt.try_click("composer").expect("composer present");
+        rt.frame(0.1);
+        assert_eq!(rt.presented_focus_key(), Some("composer"));
+        press_key(&mut rt, rune::Key::Escape);
+        assert!(rt.state.sidebar_open, "the focused field keeps its own escape");
     }
 }
