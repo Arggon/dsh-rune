@@ -66,6 +66,20 @@ impl App {
                     return false;
                 }
                 let changed = crate::model::events::apply_event(&mut self.session, &event);
+                // A rename appends its title event before the RPC response
+                // lands; close the dialog in that same transition, but only
+                // while the submitted title is still what the field shows.
+                let rename_overlay_open = matches!(&self.overlay, Overlay::RenameSession { id } if id == &self.session.id);
+                let mut rename_applied = false;
+                if event.get("type").and_then(Value::as_str) == Some("session/title")
+                    && rename_overlay_open
+                    && self.rename_request.is_some()
+                    && self.rename_target.as_deref() == Some(self.session.id.as_str())
+                    && self.session.title == self.rename_field.text.trim()
+                {
+                    self.overlay = Overlay::None;
+                    rename_applied = true;
+                }
                 if self.session.queued.is_none() {
                     self.queued_id = None;
                 }
@@ -100,7 +114,7 @@ impl App {
                     }
                     _ => {}
                 }
-                changed
+                changed || rename_applied
             }
             Event::AssistantStream { session_id, frame } => {
                 if session_id != self.session.id {
@@ -385,6 +399,64 @@ mod tests {
         assert_eq!(schedule_delivery_text(&other), None);
         let blank = json!({"type": "user/message", "data": {"source": {"kind": "schedule"}, "content": [{"type": "text", "text": "  "}]}});
         assert_eq!(schedule_delivery_text(&blank), None);
+    }
+
+    fn rename_pending_app(field_title: &str) -> App {
+        let mut app = App::default();
+        app.session = crate::model::Session::new("session-a", "/work");
+        app.session.title = "Old title".into();
+        app.rename_field = rune::TextEdit::new(field_title);
+        app.rename_target = Some("session-a".into());
+        app.rename_request = Some(7);
+        app.overlay = Overlay::RenameSession { id: "session-a".into() };
+        app
+    }
+
+    #[test]
+    fn session_title_event_clears_pending_rename_overlay_on_match() {
+        let mut app = rename_pending_app("New title");
+        let mut tx = rune::Tx::default();
+        let changed = app.handle_bridge(
+            Event::Session {
+                session_id: "session-a".into(),
+                event: json!({"type": "session/title", "data": {"title": "New title"}, "seq": 1, "time": 1}),
+            },
+            &mut tx,
+        );
+        assert!(changed);
+        assert_eq!(app.session.title, "New title");
+        assert!(matches!(app.overlay, Overlay::None));
+    }
+
+    #[test]
+    fn session_title_event_keeps_rename_overlay_when_field_edited_after_submit() {
+        let mut app = rename_pending_app("Edited after submit");
+        let mut tx = rune::Tx::default();
+        app.handle_bridge(
+            Event::Session {
+                session_id: "session-a".into(),
+                event: json!({"type": "session/title", "data": {"title": "New title"}, "seq": 1, "time": 1}),
+            },
+            &mut tx,
+        );
+        assert_eq!(app.session.title, "New title");
+        assert!(matches!(app.overlay, Overlay::RenameSession { .. }));
+    }
+
+    #[test]
+    fn rename_success_response_applies_title_and_clears_overlay() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let mut app = rename_pending_app("New title");
+        app.remote_origin = Some("http://127.0.0.1:1".into());
+        app.phase = RuntimePhase::Idle;
+        let mut tx = rune::Tx::default();
+        assert!(app.handle_session_response(7, Ok(json!({"title": "New title"})), &mut tx));
+        assert_eq!(app.session.title, "New title");
+        assert!(matches!(app.overlay, Overlay::None));
+        assert_eq!(app.rename_request, None);
+        assert_eq!(app.rename_target, None);
+        crate::i18n::set_locale("");
     }
 
     #[test]
