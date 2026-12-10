@@ -434,6 +434,10 @@ pub enum Overlay {
     Preset,
     /// Composer permission dropdown anchored to the permission chip.
     PermissionMenu,
+    /// Manage-models visibility list opened from the model picker.
+    ManageModels,
+    /// Integrations add-provider dialog opened from the model picker.
+    Integrations,
     /// Appearance and runtime details.
     Settings,
     /// Attach choices for the next prompt.

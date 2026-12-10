@@ -7,7 +7,23 @@ use super::scenes::Scene;
 
 /// Additional fixture scenes.
 pub static EXTRA_SCENES: &[Scene] = &[
-        ("permission-dropdown", |app| {
+        ("model-picker", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            let favorite = crate::model_picker::model_key("deepseek-official", "deepseek-v4-pro");
+            app.session_state.model_favorites.insert(favorite.clone());
+            app.session_state.model_recents = vec![crate::model_picker::model_key("deepseek-account", "deepseek-flash")];
+            app.session_state.model_reasoning.insert(favorite, "high".into());
+            app.overlay = Overlay::Model;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("manage-models", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.session_state.model_hidden.insert(crate::model_picker::model_key("deepseek-account", "deepseek-v4-pro"));
+            app.overlay = Overlay::ManageModels;
+            app.phase = RuntimePhase::Idle;
+        }),        ("permission-dropdown", |app| {
             app.session = fixtures::chat();
             app.settings_namespaces = Some(vec![fixtures::permission_namespace()]);
             app.overlay = Overlay::PermissionMenu;

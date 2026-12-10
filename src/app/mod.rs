@@ -15,6 +15,7 @@ mod helpers;
 mod hunk;
 mod jobs;
 mod lifecycle;
+mod model_picker;
 mod panels;
 mod prefs;
 mod poll;
@@ -24,6 +25,7 @@ mod prompt;
 mod update_binary;
 mod voice;
 mod state;
+mod state_default;
 mod types;
 mod workspace;
 

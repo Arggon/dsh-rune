@@ -173,6 +173,34 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         tx.focus("composer-permission", true);
         return true;
     }
+    if matches!(event.key, rune::Key::Escape) && matches!(app.overlay, Overlay::Model) && app.model_submenu.is_some() {
+        app.close_model_submenu(tx);
+        return true;
+    }
+    if matches!(event.key, rune::Key::Escape) && matches!(app.overlay, Overlay::ManageModels) {
+        app.close_manage_models();
+        tx.focus("model-search", true);
+        return true;
+    }
+    if matches!(event.key, rune::Key::Escape) && matches!(app.overlay, Overlay::Integrations) {
+        app.close_integrations();
+        tx.focus("model-search", true);
+        return true;
+    }
+    if matches!(app.overlay, Overlay::Model)
+        && event.is_command('f')
+        && !event.mods.shift
+        && app.toggle_selected_model_favorite(tx)
+    {
+        return true;
+    }
+    if matches!(app.overlay, Overlay::Model) && app.model_submenu.is_none() {
+        match event.key {
+            rune::Key::Down if app.move_model_selection(1, tx) => return true,
+            rune::Key::Up if app.move_model_selection(-1, tx) => return true,
+            _ => {}
+        }
+    }
     if matches!(event.key, rune::Key::Escape)
         && app.inspector_open
         && matches!(app.overlay, Overlay::None)
@@ -497,6 +525,105 @@ mod tests {
         rt.frame(0.1);
     }
 
+    fn model_picker_app() -> App {
+        let mut app = App::default();
+        app.profile = Some(crate::model::fixtures::panel_profile());
+        app.session_state.model_favorites.clear();
+        app.session_state.model_recents.clear();
+        app.session_state.model_hidden.clear();
+        app.session_state.model_reasoning.clear();
+        app.overlay = Overlay::Model;
+        app
+    }
+
+    fn press_command_key(rt: &mut rune::Runtime<App>, key: char) {
+        rt.key(rune::KeyEvent {
+            key: rune::Key::Command(key),
+            mods: rune::Mods { cmd: true, ..Default::default() },
+        });
+        rt.frame(0.1);
+    }
+
+    #[test]
+    fn model_picker_arrows_move_and_ctrl_f_favorites_the_selected_row() {
+        let mut rt = runtime_with(model_picker_app());
+        assert!(has_key(&rt, "model-search"), "search field present");
+        assert!(has_key(&rt, "model-manage"), "manage-models button present");
+        assert!(has_key(&rt, "model-add-provider"), "add-provider button present");
+        press_key(&mut rt, rune::Key::Down);
+        assert_eq!(rt.presented_focus_key(), Some("model-row-1"), "arrows move rows");
+        press_command_key(&mut rt, 'f');
+        let key = crate::model_picker::model_key("deepseek-official", "deepseek-v4-pro");
+        assert!(
+            rt.state.session_state.model_favorites.contains(&key),
+            "ctrl+f favorites the selected model"
+        );
+        assert_eq!(
+            rt.presented_focus_key(),
+            Some("model-row-0"),
+            "focus follows the row into Favorites"
+        );
+        // The toggle persisted to the real state file; undo it.
+        rt.state.session_state.toggle_model_favorite(&key);
+    }
+
+    #[test]
+    fn model_picker_escape_closes_submenu_before_the_dialog() {
+        let mut rt = runtime_with(model_picker_app());
+        rt.try_click("model-reasoning-0").expect("reasoning affordance present");
+        rt.frame(0.1);
+        assert!(rt.state.model_submenu.is_some(), "submenu opens");
+        assert!(has_key(&rt, "model-level-high"), "reasoning levels present");
+        press_key(&mut rt, rune::Key::Escape);
+        assert!(rt.state.model_submenu.is_none(), "first escape closes only the submenu");
+        assert!(matches!(rt.state.overlay, Overlay::Model), "dialog stays open");
+        press_key(&mut rt, rune::Key::Escape);
+        assert!(matches!(rt.state.overlay, Overlay::None), "second escape closes the dialog");
+    }
+
+    #[test]
+    fn model_picker_reasoning_choice_stores_level_records_recent_and_applies() {
+        let mut rt = runtime_with(model_picker_app());
+        rt.try_click("model-reasoning-0").expect("reasoning affordance present");
+        rt.frame(0.1);
+        rt.try_click("model-level-high").expect("high level present");
+        rt.frame(0.1);
+        let key = crate::model_picker::model_key("deepseek-official", "deepseek-flash");
+        assert_eq!(rt.state.config.effort.as_deref(), Some("high"), "route applies the level");
+        assert_eq!(
+            rt.state.session_state.model_reasoning_level(&key),
+            Some("high".to_string()),
+            "level stored per model"
+        );
+        assert_eq!(rt.state.session_state.model_recents.first(), Some(&key));
+        assert!(matches!(rt.state.overlay, Overlay::None));
+        // The choice persisted to the real state file; restore defaults.
+        rt.state.session_state.model_reasoning.clear();
+        rt.state.session_state.model_recents.clear();
+        rt.state.session_state.save();
+    }
+
+    #[test]
+    fn model_picker_manage_back_preserves_search_and_integrations_returns() {
+        let mut app = model_picker_app();
+        app.model_query = rune::TextEdit::new("deepseek");
+        let mut rt = runtime_with(app);
+        rt.try_click("model-manage").expect("manage-models button present");
+        rt.frame(0.1);
+        assert!(matches!(rt.state.overlay, Overlay::ManageModels));
+        assert!(has_key(&rt, "model-manage-back"), "manage view has a back affordance");
+        rt.try_click("model-manage-back").expect("back button present");
+        rt.frame(0.1);
+        assert!(matches!(rt.state.overlay, Overlay::Model), "back returns to the picker");
+        assert_eq!(rt.state.model_query.text, "deepseek", "search preserved across manage");
+        rt.try_click("model-add-provider").expect("add-provider button present");
+        rt.frame(0.1);
+        assert!(matches!(rt.state.overlay, Overlay::Integrations), "plus opens integrations");
+        assert!(has_key(&rt, "integrations-search"), "integrations search stub present");
+        rt.try_click("integrations-back").expect("integrations back present");
+        rt.frame(0.1);
+        assert!(matches!(rt.state.overlay, Overlay::Model), "integrations back returns");
+    }
     #[test]
     fn install_plugin_dialog_focuses_its_package_field_on_open() {
         let mut app = App::default();

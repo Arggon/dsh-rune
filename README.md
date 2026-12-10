@@ -71,6 +71,10 @@ This is a community client, not an official DeepSeek product. See
 | --- |
 | ![Permission dropdown on the composer chip](docs/permission-dropdown.png) |
 
+| Model picker | Manage models |
+| --- | --- |
+| ![Model picker with search, favorites, and recents](docs/model-picker.png) | ![Manage models visibility list](docs/manage-models.png) |
+
 | Extensions: Profile | Add connector | File editor |
 | --- | --- | --- |
 | ![Extensions Profile tab with patch and config paths](docs/extensions-profile.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |

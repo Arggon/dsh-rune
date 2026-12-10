@@ -248,7 +248,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 - Row 60 stays No: split and dock layout customization is an open fork between
   porting a dock framework (`dockkit`-style) and keeping the fixed layout with
   more presets; no toggle is faked in the meantime.
-- Row 38 is Yes: the catalog carries 1,177 keys per locale with identical en/zh key sets
+- Row 38 is Yes: the catalog carries 1,204 keys per locale with identical en/zh key sets
   (asserted by the catalog parity test), `scripts/check_i18n.py` passes with an empty
   allowlist, and Settings > General > Language persists the choice and switches
   immediately (scenes `settings-zh` and `chat-zh`). The Simplified Chinese strings are
@@ -268,3 +268,4 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
   focus back to the pre-dialog element captured at the poll edge. The default keyboard
   focus ring is wired from the theme focus token in the entry view
   (`Cx::focus_ring`), and the locked keyboard-map enumeration test stays green.
+- Row 90 is Yes: the model picker opens with a search field matching model name, model id, and provider (ranked label/id prefix, then substring, then provider), plus and sliders buttons, Favorites and Recent sections (recents capped at eight successful selections, favorites excluded from Recent), provider groups that collapse when nothing matches, and a no-results state offering Add provider. Each row's reasoning affordance opens an anchored submenu (Default, Low, High, Max from the profile efforts) that checks the effective level, stores the choice per model, and applies it through the same route path as a row click; Ctrl+F toggles the selected model's favorite. The sliders button opens Manage models, where every catalog model carries a visibility toggle; hidden models leave all picker sections until re-enabled, and Back returns with the search text intact. Favorites, recents, hidden marks, and per-model reasoning persist in client-local session state, extended additively so older state files load with empty picker stores. The picker catalog carries no pricing or capability fields, so no Free badge is shown and the submenu footer carries only provider label and route id. Evidence: `model-picker`, `manage-models`, and `providers` scenes (`docs/model-picker.png`, `docs/manage-models.png`, `docs/providers.png`) plus the picker unit and runtime tests. Row 67 stays Yes on the same picker evidence: Settings > Models opens this picker and shows the current route and reasoning.

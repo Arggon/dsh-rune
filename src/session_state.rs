@@ -83,6 +83,18 @@ pub struct SessionState {
     /// value means the command was cleared and has no binding.
     #[serde(default)]
     pub keymap: BTreeMap<String, String>,
+    /// Favorite model keys; see the model picker key encoding.
+    #[serde(default)]
+    pub model_favorites: BTreeSet<String>,
+    /// Recent model keys, most recent first, capped by the picker.
+    #[serde(default)]
+    pub model_recents: Vec<String>,
+    /// Hidden model keys excluded from the picker until re-enabled.
+    #[serde(default)]
+    pub model_hidden: BTreeSet<String>,
+    /// Stored reasoning level by model key; absent means no stored level.
+    #[serde(default)]
+    pub model_reasoning: BTreeMap<String, String>,
 }
 
 /// One configurable font role: conversation text, code, or the sidebar terminal.
@@ -180,6 +192,10 @@ impl Default for SessionState {
             font_terminal_family: String::new(),
             language: None,
             keymap: BTreeMap::new(),
+            model_favorites: BTreeSet::new(),
+            model_recents: Vec::new(),
+            model_hidden: BTreeSet::new(),
+            model_reasoning: BTreeMap::new(),
         }
     }
 }
@@ -386,6 +402,40 @@ impl SessionState {
         self.save();
         archived
     }
+
+    /// Toggle one model favorite and persist; returns the new state.
+    pub fn toggle_model_favorite(&mut self, key: &str) -> bool {
+        let favorite = crate::model_picker::toggle_key(&mut self.model_favorites, key);
+        self.save();
+        favorite
+    }
+
+    /// Record one model selection as most recent and persist.
+    pub fn record_model_recent(&mut self, key: &str) {
+        crate::model_picker::record_recent(&mut self.model_recents, key);
+        self.save();
+    }
+
+    /// Toggle one model hidden mark and persist; returns the new state.
+    pub fn toggle_model_hidden(&mut self, key: &str) -> bool {
+        let hidden = crate::model_picker::toggle_key(&mut self.model_hidden, key);
+        self.save();
+        hidden
+    }
+
+    /// Stored reasoning level for one model key, normalized.
+    pub fn model_reasoning_level(&self, key: &str) -> Option<String> {
+        self.model_reasoning
+            .get(key)
+            .map(|level| crate::model_picker::normalize_level(level))
+    }
+
+    /// Store the reasoning level chosen for one model and persist.
+    pub fn set_model_reasoning(&mut self, key: &str, level: &str) {
+        self.model_reasoning
+            .insert(key.to_string(), crate::model_picker::normalize_level(level));
+        self.save();
+    }
 }
 
 fn state_path() -> Option<PathBuf> {
@@ -525,5 +575,55 @@ mod tests {
         let state: SessionState = serde_json::from_str("{\"pinned\":[\"s\"]}").expect("legacy state");
         assert!(state.manual_unread.is_empty());
         assert!(state.pinned.contains("s"));
+    }
+
+    #[test]
+    fn legacy_state_without_model_picker_fields_loads_defaults() {
+        let state: SessionState = serde_json::from_str("{\"pinned\":[\"s\"]}").expect("legacy state");
+        assert!(state.model_favorites.is_empty());
+        assert!(state.model_recents.is_empty());
+        assert!(state.model_hidden.is_empty());
+        assert!(state.model_reasoning.is_empty());
+    }
+
+    #[test]
+    fn model_picker_state_survives_a_temp_file_round_trip() {
+        let mut state = SessionState::default();
+        let favorite = crate::model_picker::model_key("deepseek-official", "deepseek-v4-pro");
+        let recent = crate::model_picker::model_key("acme", "acme-fast");
+        state.model_favorites.insert(favorite.clone());
+        state.model_recents = vec![recent.clone(), favorite.clone()];
+        state.model_hidden.insert(recent.clone());
+        state.model_reasoning.insert(favorite.clone(), "high".into());
+        let path = std::env::temp_dir().join(format!("dsh-rune-session-state-{}.json", std::process::id()));
+        std::fs::write(&path, serde_json::to_string_pretty(&state).unwrap()).unwrap();
+        let loaded: SessionState = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(loaded.model_favorites.contains(&favorite));
+        assert_eq!(loaded.model_recents, vec![recent, favorite.clone()]);
+        assert!(!loaded.model_hidden.is_empty());
+        assert_eq!(loaded.model_reasoning_level(&favorite), Some("high".to_string()));
+    }
+
+    #[test]
+    fn model_picker_methods_toggle_record_and_normalize() {
+        let mut state = SessionState::default();
+        let key = crate::model_picker::model_key("deepseek-official", "deepseek-flash");
+        assert!(state.toggle_model_favorite(&key));
+        assert!(!state.toggle_model_favorite(&key));
+        state.record_model_recent(&key);
+        state.record_model_recent(&key);
+        assert_eq!(state.model_recents, vec![key.clone()], "recents dedup on record");
+        assert!(state.toggle_model_hidden(&key));
+        state.set_model_reasoning(&key, "off");
+        assert_eq!(state.model_reasoning_level(&key), Some("default".to_string()));
+        state.set_model_reasoning(&key, "MAX");
+        assert_eq!(state.model_reasoning_level(&key), Some("max".to_string()));
+        // Methods above persisted to the real state file; restore defaults.
+        state.model_favorites.clear();
+        state.model_recents.clear();
+        state.model_hidden.clear();
+        state.model_reasoning.clear();
+        state.save();
     }
 }

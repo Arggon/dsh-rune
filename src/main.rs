@@ -16,6 +16,7 @@ mod i18n;
 mod keymap;
 mod host_state;
 mod market;
+mod model_picker;
 mod notify;
 mod model;
 mod profile_config;

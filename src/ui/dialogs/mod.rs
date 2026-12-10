@@ -4,6 +4,7 @@ pub mod account;
 pub mod files;
 pub mod general;
 pub mod model_actions;
+pub mod model_picker;
 pub mod permission;
 pub mod plan;
 pub mod prompt;
@@ -19,7 +20,8 @@ use crate::ui::settings;
 use self::account::{credential, feedback_dialog, sign_out_account};
 use self::files::{attach_chooser, attach_file, attach_image, file_editor};
 use self::general::{about, confirm_quit, delete_schedule};
-use self::model_actions::{install_plugin, model, preset};
+use self::model_actions::{install_plugin, preset};
+use self::model_picker::{integrations, manage_models, model};
 use self::permission::permission_menu;
 use self::prompt::{approval, connector_auth, edit_prompt, question};
 use self::schedule_create::schedule_create;
@@ -33,6 +35,8 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::Approval(request) => approval(app, t, request, layer),
         Overlay::Question(request) => question(t, request, layer),
         Overlay::Model => model(app, t, layer),
+        Overlay::ManageModels => manage_models(app, t, layer),
+        Overlay::Integrations => integrations(app, t, layer),
         Overlay::Preset => preset(app, t, layer),
         Overlay::PermissionMenu => permission_menu(app, t, layer),
         Overlay::AttachChooser => attach_chooser(app, t, layer),
