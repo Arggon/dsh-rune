@@ -301,6 +301,21 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.provider_form_detection = crate::app::ModelDetectionState::Done(detected);
             app.phase = RuntimePhase::Idle;
         }),
+        ("integrations-opencode-go-form", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.overlay = Overlay::Integrations;
+            app.open_integrations_template("opencode-go");
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("integrations-opencode-go-catalog-models", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.overlay = Overlay::Integrations;
+            app.open_integrations_template("opencode-go");
+            app.provider_form_models = rune::TextEdit::new("muse-ember-1.1-free");
+            app.phase = RuntimePhase::Idle;
+        }),
         ("integrations-zen-proxy-unreachable", |app| {
             app.session = fixtures::chat();
             app.profile = Some(fixtures::panel_profile());
