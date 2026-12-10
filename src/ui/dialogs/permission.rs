@@ -73,7 +73,7 @@ fn default_section(app: &App, t: &Theme) -> El {
     let overridden = settings_form::permission_is_overridden(namespace);
     section = section.child(section_heading(
         t,
-        &crate::t!("settings.permissions.default_for_new", current = current),
+        &crate::t!("settings.permissions.default_for_new", current = crate::i18n::permission_preset_label(&current)),
     ));
     for option in &options {
         let selected = option == &current;
@@ -234,12 +234,7 @@ fn current_session_preset(app: &App) -> String {
 }
 
 fn preset_label(preset: &str) -> String {
-    match preset {
-        "read-only" => crate::t!("composer.permission.read_only").to_string(),
-        "workspace-write" => crate::t!("composer.permission.workspace_write").to_string(),
-        "danger-full-access" => crate::t!("composer.permission.full_access").to_string(),
-        _ => preset.to_string(),
-    }
+    crate::i18n::permission_preset_label(preset)
 }
 
 #[cfg(test)]

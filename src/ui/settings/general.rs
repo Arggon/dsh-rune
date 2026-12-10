@@ -331,7 +331,7 @@ fn general_cycle_row(app: &App, t: &Theme, label: &str, ns: &'static str, field:
         return row_el.child(text(crate::t!("settings.general.not_served")).font(FONT_CAPTION).color(t.text_faint));
     }
     let next = crate::settings_form::next_choice(current, choices);
-    let shown = current.to_string();
+    let shown = crate::i18n::setting_value_label(current);
     row_el.child(
         button(t, &shown, false, false)
             .on_press(move |app: &mut App, tx: &mut rune::Tx| {

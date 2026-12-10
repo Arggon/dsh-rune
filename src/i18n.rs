@@ -60,6 +60,38 @@ pub fn current_locale_id() -> &'static str {
     I18N.info().id()
 }
 
+/// Localized display label for a general-settings cycle value.
+///
+/// Known stored values map to `settings.values.*`; any other value
+/// passes through unchanged so custom or future values stay visible.
+pub fn setting_value_label(value: &str) -> String {
+    match value {
+        "compact" => crate::t!("settings.values.compact").to_string(),
+        "standard" => crate::t!("settings.values.standard").to_string(),
+        "detailed" => crate::t!("settings.values.detailed").to_string(),
+        "verbose" => crate::t!("settings.values.verbose").to_string(),
+        "sidebar" => crate::t!("settings.values.sidebar").to_string(),
+        "new-tab" => crate::t!("settings.values.new-tab").to_string(),
+        "queue" => crate::t!("settings.values.queue").to_string(),
+        "steer" => crate::t!("settings.values.steer").to_string(),
+        _ => value.to_string(),
+    }
+}
+
+/// Localized display label for a permission preset id.
+///
+/// Known preset ids map to `composer.permission.*`; any other id
+/// passes through unchanged so custom presets stay visible.
+pub fn permission_preset_label(preset: &str) -> String {
+    match preset {
+        "read-only" => crate::t!("composer.permission.read_only").to_string(),
+        "workspace-write" => crate::t!("composer.permission.workspace_write").to_string(),
+        "danger-full-access" => crate::t!("composer.permission.full_access").to_string(),
+        "ask" => crate::t!("composer.permission.ask").to_string(),
+        _ => preset.to_string(),
+    }
+}
+
 /// Serializes tests that switch the process-global active locale.
 #[cfg(test)]
 pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -89,6 +121,43 @@ mod tests {
         set_locale("");
         assert_eq!(current_locale_id(), "en");
         assert_eq!(crate::t!("settings.general.appearance"), "Appearance");
+        set_locale("en");
+    }
+
+    #[test]
+    fn setting_value_label_localizes_known_values_and_passes_unknown_through() {
+        let _guard = TEST_LOCK.lock().expect("locale test lock");
+        set_locale("en");
+        assert_eq!(setting_value_label("compact"), "Compact");
+        assert_eq!(setting_value_label("detailed"), "Detailed");
+        assert_eq!(setting_value_label("new-tab"), "New tab");
+        assert_eq!(setting_value_label("steer"), "Steer");
+        assert_eq!(setting_value_label("custom-value"), "custom-value");
+        set_locale("zh");
+        assert_eq!(setting_value_label("compact"), "紧凑");
+        assert_eq!(setting_value_label("detailed"), "详细");
+        assert_eq!(setting_value_label("new-tab"), "新标签页");
+        assert_eq!(setting_value_label("steer"), "引导");
+        assert_eq!(setting_value_label("queue"), "排队");
+        assert_eq!(setting_value_label("custom-value"), "custom-value");
+        set_locale("en");
+    }
+
+    #[test]
+    fn permission_preset_label_localizes_known_presets_and_passes_unknown_through() {
+        let _guard = TEST_LOCK.lock().expect("locale test lock");
+        set_locale("en");
+        assert_eq!(permission_preset_label("read-only"), "Read Only");
+        assert_eq!(permission_preset_label("workspace-write"), "Workspace Write");
+        assert_eq!(permission_preset_label("danger-full-access"), "Full access");
+        assert_eq!(permission_preset_label("ask"), "Ask");
+        assert_eq!(permission_preset_label("ops-only"), "ops-only");
+        set_locale("zh");
+        assert_eq!(permission_preset_label("read-only"), "仅可查看");
+        assert_eq!(permission_preset_label("workspace-write"), "工作区内修改");
+        assert_eq!(permission_preset_label("danger-full-access"), "完全权限");
+        assert_eq!(permission_preset_label("ask"), "询问");
+        assert_eq!(permission_preset_label("ops-only"), "ops-only");
         set_locale("en");
     }
 

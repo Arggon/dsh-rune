@@ -501,7 +501,7 @@ fn permission_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
         })
         .child(rune::icon(&icons::SHIELD, 14.0).color(t.text_faint))
         .child(
-            text(label)
+            text(crate::i18n::permission_preset_label(&label))
                 .font(FONT_UI)
                 .color(t.text_secondary)
                 .min_w(0.0)
