@@ -29,7 +29,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 12 | Markdown, tables, and syntax highlighting | Yes | Yes | Yes | S2 |
 | 13 | Code block copy and message copy | Yes | Yes | Yes | S2 |
 | 14 | Reasoning disclosure | Yes | Yes | Yes | — |
-| 15 | Tool call tree and result inspection | Yes | Yes | Partial | S2 |
+| 15 | Tool call tree and result inspection | Yes | Yes | Yes | S2 |
 | 16 | Approvals | Yes | Yes | Yes | — |
 | 17 | Structured user questions | Yes | Yes | Yes | — |
 | 18 | Plan mode cards and approval | Yes | Yes | Yes | S3 |
@@ -176,6 +176,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 - Row 8 stays Partial: manual unread, the session-menu item, and the unified
   sidebar dot (failed > running > unread) are client-local in `SessionState`;
   the remainder is Host-shared read records visible to every client.
+- Row 15 is Yes: `tool/ptc-dispatch-start` and `tool/ptc-dispatch` fold into nested sub-call rows under their root `run_code` card, keyed by `parentCallId`/`subCallId` like the Web fold. Rows show name, argument summary, status, duration (from the two events' envelope times, which the dispatch type contracts name as the timing source), result preview, and error text, recursing for nested dispatches; the root card shows its own duration and a sub-call count. A settle without a start lands as a settled row with no start time, duplicate starts and unknown roots or parents are dropped, and an unsettled sub-call stays Running. Recorded divergences from Web: sub-call rows are previews rather than individually expandable blocks, there is no shared-activity header, and an interrupted sub-call is not rewritten into a synthetic interrupted result.
 - Row 21 is Yes: the SDK carries `jobs/list`, `jobs/kill`, and `jobs/observe` plus the `jobs.changed` notification (protocol, server, TypeScript and Python clients), mirroring the Host `job` controller's roster, kill, and follow shapes over the job registry. Rune overlays the live roster on the session-log fold, refetches on lifecycle notices, resumes output reads on output notices, and the Environment panel's running rows carry the two-press Stop control (arm, then confirm; a `job_not_found` refusal notifies and refetches) with an expandable live-output viewer showing the last output lines, gap, and error state. One recorded divergence from Web: an armed kill stays armed until another press or a session switch (Rune's confirmations do not timer-disarm), and running-row duration is not ticked live.
 - Row 32 stays Partial: compaction cards fold counts and the expandable summary
   and the composer Compact chip dispatches `/compact`; the remainder is the
