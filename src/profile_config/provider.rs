@@ -14,6 +14,10 @@ use super::entries::{
     yaml_scalar,
 };
 
+mod upgrade;
+
+use upgrade::models_needing_route_upgrade;
+
 /// Loader id of the pi-ai adapter entry targeted by provider overrides.
 const PI_AI_ENTRY_ID: &str = "llm-pi-ai";
 /// Longest accepted provider route id.
@@ -525,12 +529,14 @@ pub fn append_provider(text: &str, spec: &ProviderSpec) -> Result<String, String
 /// What a merge-add of one provider into the patch did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProviderMergeOutcome {
-    /// The route was absent and appended, or the existing entry gained
-    /// the listed models. The patch text changed.
+    /// The route was absent and appended, the existing entry gained
+    /// the listed models, or a listed model already present gained the
+    /// per-model route it lacked. The patch text changed.
     Added {
         /// Route id that was merged under.
         provider: String,
-        /// Model ids the entry did not carry before, in form order.
+        /// Model ids newly joined or newly given a per-model route, in
+        /// form order.
         added_models: Vec<String>,
     },
     /// The existing entry already carried every submitted model, so
@@ -549,7 +555,9 @@ pub enum ProviderMergeOutcome {
 /// form order. A catalog-unknown model is written with the per-model
 /// protocol and endpoint `crate::provider_templates::live_model_route`
 /// derives, so a mixed-protocol entry initializes with each model on
-/// its own protocol.
+/// its own protocol. A submitted catalog-unknown model the entry
+/// already carries without a route is rewritten with that per-model
+/// route instead of reporting already-connected.
 ///
 /// # Errors
 ///
@@ -604,7 +612,12 @@ pub fn merge_provider(
         .map(|model| model.trim().to_string())
         .filter(|model| !existing.models.iter().any(|seen| seen.trim() == model))
         .collect();
-    if added_models.is_empty() {
+    let upgraded_models = if added_models.is_empty() {
+        models_needing_route_upgrade(text, &provider, &spec.models)
+    } else {
+        Vec::new()
+    };
+    if added_models.is_empty() && upgraded_models.is_empty() {
         return Ok((text.to_string(), ProviderMergeOutcome::AlreadyConnected { provider }));
     }
     let existing_display = existing.display_name.trim();
@@ -626,6 +639,7 @@ pub fn merge_provider(
         models,
     };
     let text = replace_provider(text, &provider, &merged)?;
+    let added_models = added_models.into_iter().chain(upgraded_models).collect();
     Ok((text, ProviderMergeOutcome::Added { provider, added_models }))
 }
 /// Replace the patch block for `original` with `spec`, preserving every

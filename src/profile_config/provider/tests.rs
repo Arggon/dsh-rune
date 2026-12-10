@@ -248,6 +248,43 @@
     }
 
     #[test]
+    fn merge_upgrades_a_reselected_plain_catalog_unknown_model() {
+        let text = "- id: llm-pi-ai\n  config:\n    providers:\n      opencode-go:\n        baseURL: \"https://opencode.ai/zen/go/v1\"\n        apiKeyEnv: \"OPENCODE_API_KEY\"\n        models:\n          - deepseek-v4.1-flash\n          - hy4-flash\n          - muse-ember-1.1-free\n";
+        let (out, outcome) =
+            merge_provider(text, &go_template_spec(&["muse-ember-1.1-free"])).expect("merge");
+        assert_eq!(
+            outcome,
+            ProviderMergeOutcome::Added {
+                provider: "opencode-go".to_owned(),
+                added_models: vec!["muse-ember-1.1-free".to_owned()],
+            }
+        );
+        assert!(out.contains("          - id: \"muse-ember-1.1-free\"\n            api: \"openai-completions\"\n            baseURL: \"https://opencode.ai/inference/go/openai/v1\"\n"), "reselected plain model gains its per-model route:\n{out}");
+        assert!(!out.contains("- muse-ember-1.1-free\n"), "plain entry remains:\n{out}");
+        let parsed = parse_provider_block(&out, "opencode-go").expect("parse merged");
+        assert_eq!(parsed.api_key_env, "OPENCODE_API_KEY");
+        assert_eq!(parsed.base_url.as_deref(), Some("https://opencode.ai/zen/go/v1"));
+        assert_eq!(
+            parsed.models,
+            ["deepseek-v4.1-flash", "hy4-flash", "muse-ember-1.1-free"]
+        );
+    }
+
+    #[test]
+    fn merge_reselecting_a_routed_catalog_unknown_model_stays_unchanged() {
+        let text = "- id: llm-pi-ai\n  config:\n    providers:\n      opencode-go:\n        baseURL: \"https://opencode.ai/zen/go/v1\"\n        apiKeyEnv: \"OPENCODE_API_KEY\"\n        models:\n          - id: \"deepseek-v4.1-flash\"\n          - id: \"muse-ember-1.1-free\"\n            api: \"openai-completions\"\n            baseURL: \"https://opencode.ai/inference/go/openai/v1\"\n";
+        let (out, outcome) =
+            merge_provider(text, &go_template_spec(&["muse-ember-1.1-free"])).expect("merge");
+        assert_eq!(
+            outcome,
+            ProviderMergeOutcome::AlreadyConnected {
+                provider: "opencode-go".to_owned()
+            }
+        );
+        assert_eq!(out, text, "already-routed entry is untouched");
+    }
+
+    #[test]
     fn merge_into_an_absent_route_appends_it() {
         let (out, outcome) = merge_provider("[]\n", &go_template_spec(&["muse-ember-1.1-free"]))
             .expect("merge appends");
