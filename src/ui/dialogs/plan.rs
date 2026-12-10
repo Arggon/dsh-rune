@@ -1,6 +1,6 @@
 //! Submitted plan preview dialog.
 
-use rune::{El, col, row, text};
+use rune::{El, col, row};
 use rune_kit::Dialog;
 
 use crate::app::Overlay;
@@ -15,7 +15,12 @@ pub(super) fn plan_preview(t: &Theme, title: &str, markdown: &str, layer: &mut V
         .padding(20.0)
         .gap(8.0)
         .scroll(rune::ScrollSpec::default())
-        .child(text(markdown.to_string()).font(t.text_font).color(t.text).wrap());
+        .child(
+            rune_kit::Markdown::new(markdown.to_string())
+                .selectable(true)
+                .wrap_anywhere(true)
+                .build(t.kit()),
+        );
     let footer = row()
         .w_full()
         .padding(12.0)

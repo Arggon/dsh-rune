@@ -387,6 +387,16 @@ fn tool_summary(arguments: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(arguments) else {
         return clip_line(arguments, 72);
     };
+    if let Some(plan) = value.get("plan").and_then(serde_json::Value::as_str) {
+        let heading = plan.lines().map(str::trim).find_map(|line| {
+            let title = line.trim_start_matches('#').trim();
+            if line.starts_with('#') && !title.is_empty() { Some(title) } else { None }
+        });
+        let summary = heading.or_else(|| plan.lines().map(str::trim).find(|line| !line.is_empty()));
+        if let Some(summary) = summary {
+            return clip_line(summary, 96);
+        }
+    }
     let keys = ["command", "path", "file_path", "pattern", "query", "url", "description"];
     for key in keys {
         if let Some(value) = value.get(key).and_then(serde_json::Value::as_str) {
@@ -455,6 +465,13 @@ mod tests {
         assert_eq!(write, vec![(DiffKind::Added, "fn main() {}".to_string())]);
         assert!(diff_lines("read", r##"{"path":"b.rs"}"##).is_empty());
         assert!(diff_lines("edit", "not json").is_empty());
+    }
+
+    #[test]
+    fn tool_summary_plan_uses_heading() {
+        assert_eq!(tool_summary(r##"{"plan":"# Ship the watchdog\n\n1. Add the silence timer."}"##), "Ship the watchdog");
+        assert_eq!(tool_summary(r###"{"description":"ignored","plan":"##  Phase two\n\nSteps"}"###), "Phase two");
+        assert_eq!(tool_summary(r##"{"plan":"\n\nAdd the silence timer.\n2. Reconnect."}"##), "Add the silence timer.");
     }
 
     #[test]
