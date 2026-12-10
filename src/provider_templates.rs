@@ -477,21 +477,23 @@ mod tests {
     #[test]
     fn opencode_templates_round_trip_through_the_patch() {
         let cases = [
-            ("opencode-go", None, None, "deepseek-v4.1-flash"),
+            ("opencode-go", None, None, "deepseek-v4.1-flash", "OPENCODE_GO_API_KEY"),
             (
                 "opencode-zen",
                 Some("openai-completions"),
                 Some("https://opencode.ai/inference/openai/v1"),
                 "deepseek-v4.1-flash",
+                "OPENCODE_API_KEY",
             ),
             (
                 "opencode-zen-proxy",
                 Some("openai-completions"),
                 Some("http://127.0.0.1:8787/v1"),
                 "muse-ember-1.1-free",
+                "OPENCODE_API_KEY",
             ),
         ];
-        for (id, api, base_url, model) in cases {
+        for (id, api, base_url, model, key_ref) in cases {
             let template = template_by_id(id).unwrap_or_else(|| panic!("template {id}"));
             assert_eq!(template.provider, id);
             let spec = template_spec(
@@ -512,7 +514,7 @@ mod tests {
             assert_eq!(parsed.display_name, template.display_name);
             assert_eq!(parsed.api.as_deref(), api);
             assert_eq!(parsed.base_url.as_deref(), base_url);
-            assert_eq!(parsed.api_key_env, "OPENCODE_API_KEY");
+            assert_eq!(parsed.api_key_env, key_ref);
             assert_eq!(parsed.models, [model]);
             assert!(append_provider(&patch, &spec).is_err(), "{id} duplicate");
         }
@@ -535,7 +537,7 @@ mod tests {
             display_name: "OpenCode Go".to_owned(),
             api: None,
             base_url: base_url.map(str::to_string),
-            api_key_env: "OPENCODE_API_KEY".to_owned(),
+            api_key_env: "OPENCODE_GO_API_KEY".to_owned(),
             models: models.iter().map(|model| model.to_string()).collect(),
         }
     }
@@ -587,10 +589,60 @@ mod tests {
     }
 
     #[test]
-    fn unaccounted_model_without_an_endpoint_is_refused() {
+    fn unaccounted_model_derives_the_sibling_protocol_and_endpoint() {
         let spec = opencode_go(&["deepseek-v4.1-flash", "muse-ember-1.1-free"], None);
-        let error = append_provider("[]\n", &spec).expect_err("no endpoint, no entry");
-        assert!(error.contains("muse-ember-1.1-free"), "{error}");
+        let text = append_provider("[]\n", &spec).expect("append with derived endpoint");
+        let parsed = parse_provider_block(&text, "opencode-go").expect("parse back");
+        assert_eq!(parsed.api.as_deref(), Some("openai-completions"));
+        assert_eq!(
+            parsed.base_url.as_deref(),
+            Some("https://opencode.ai/inference/go/openai/v1")
+        );
+    }
+
+    #[test]
+    fn template_add_of_an_unaccounted_go_model_writes_protocol_and_endpoint() {
+        let template = template_by_id("opencode-go").expect("template");
+        assert_eq!(template.api_key_env, "OPENCODE_GO_API_KEY");
+        assert_eq!(template.base_url, None);
+        assert_eq!(template.api, None);
+        let spec = template_spec(
+            template,
+            template.provider,
+            template.display_name,
+            template.base_url,
+            template.api,
+            template.api_key_env,
+            &["muse-ember-1.1-free".to_string()],
+        );
+        let patch = append_provider("[]\n", &spec).expect("append muse alone");
+        let parsed = parse_provider_block(&patch, "opencode-go").expect("parse back");
+        assert_eq!(parsed.api.as_deref(), Some("openai-completions"));
+        assert_eq!(
+            parsed.base_url.as_deref(),
+            Some("https://opencode.ai/inference/go/openai/v1")
+        );
+        assert_eq!(parsed.api_key_env, "OPENCODE_GO_API_KEY");
+        assert_eq!(parsed.models, ["muse-ember-1.1-free"]);
+    }
+
+    #[test]
+    fn template_add_of_catalog_go_models_writes_no_route_protocol_or_endpoint() {
+        let template = template_by_id("opencode-go").expect("template");
+        let spec = template_spec(
+            template,
+            template.provider,
+            template.display_name,
+            template.base_url,
+            template.api,
+            template.api_key_env,
+            &["deepseek-v4.1-flash".to_string(), "claude-haiku-5-5".to_string()],
+        );
+        let patch = append_provider("[]\n", &spec).expect("append catalog models");
+        let parsed = parse_provider_block(&patch, "opencode-go").expect("parse back");
+        assert_eq!(parsed.api, None);
+        assert_eq!(parsed.base_url, None);
+        assert_eq!(parsed.models, ["deepseek-v4.1-flash", "claude-haiku-5-5"]);
     }
 
     #[test]

@@ -17,6 +17,81 @@
     }
 
     #[test]
+    fn go_template_form_seeds_the_catalog_checklist() {
+        let app = app_with_template("opencode-go");
+        assert_eq!(app.provider_form_provider.text, "opencode-go");
+        assert_eq!(app.provider_form_api_key_env.text, "OPENCODE_GO_API_KEY");
+        assert_eq!(app.provider_form_base_url.text, "");
+        assert_eq!(app.provider_form_models.text, "");
+        assert_eq!(app.provider_form_api, None);
+        let ModelDetectionState::Done(ids) = &app.provider_form_detection else {
+            panic!("catalog list is offered without detection");
+        };
+        assert_eq!(ids.len(), 33);
+        assert!(ids.contains(&"deepseek-v4.1-flash".to_string()));
+        assert!(ids.contains(&"claude-haiku-5-5".to_string()));
+        assert!(!ids.contains(&"muse-ember-1.1-free".to_string()));
+        assert_eq!(
+            app.provider_form_detection_selection,
+            ["deepseek-v4.1-flash".to_string()].into_iter().collect()
+        );
+    }
+
+    #[test]
+    fn go_effective_models_join_selection_and_manual_additions() {
+        let mut app = app_with_template("opencode-go");
+        app.provider_form_models = TextEdit::new("muse-ember-1.1-free");
+        assert_eq!(
+            app.effective_form_models(),
+            ["deepseek-v4.1-flash", "muse-ember-1.1-free"]
+        );
+        app.select_none_detected();
+        assert_eq!(app.effective_form_models(), ["muse-ember-1.1-free"]);
+    }
+
+    #[test]
+    fn go_detection_never_starts() {
+        let mut app = app_with_template("opencode-go");
+        assert!(!app.start_model_detection(false));
+        assert!(matches!(
+            app.provider_form_detection,
+            ModelDetectionState::Done(_)
+        ));
+    }
+
+    #[test]
+    fn configured_go_refuses_before_protocol_derivation() {
+        let mut app = app_with_template("opencode-go");
+        app.profile = Some(crate::dsh_state::ProfileInventory {
+            sections: vec![],
+            plugins: vec![],
+            routes: vec![crate::dsh_state::ProviderRoute {
+                provider: "opencode-go".into(),
+                label: "OpenCode Go".into(),
+                models: vec!["deepseek-v4.1-flash".into()],
+                model_efforts: std::collections::BTreeMap::new(),
+            }],
+            default_provider: None,
+            default_model: None,
+        });
+        app.provider_form_models = TextEdit::new("muse-ember-1.1-free");
+        app.submit_provider_form(&mut rune::Tx::default());
+        let error = app.integrations_error.as_deref().expect("refused");
+        assert!(error.contains("already configured"), "{error}");
+        assert_eq!(app.provider_pending, None);
+    }
+
+    #[test]
+    fn detection_http_error_names_the_path_tried() {
+        let app = app_with_template("moonshotai");
+        let text = app.detection_error_text(
+            &crate::model_detection::ModelDetectionError::HttpStatus(404),
+        );
+        assert!(text.contains("404"), "{text}");
+        assert!(text.contains("/models"), "{text}");
+    }
+
+    #[test]
     fn form_spec_parses_model_ids_and_validates() {
         let mut app = app_with_template("openai");
         app.provider_form_models = TextEdit::new("gpt-a, gpt-b  gpt-c\n");
