@@ -478,10 +478,11 @@ fn detection_section(app: &App, t: &Theme) -> El {
                     .wrap(),
                 );
             }
+            let mut list = col().w_full().gap(2.0);
             for id in visible.iter().take(80) {
                 let checked = app.provider_form_detection_selection.contains(id);
                 let row_id = id.clone();
-                col_el = col_el.child(
+                list = list.child(
                     row()
                         .key(format!("provider-form-detected-{row_id}"))
                         .w_full()
@@ -509,6 +510,7 @@ fn detection_section(app: &App, t: &Theme) -> El {
                         ),
                 );
             }
+            col_el = col_el.child(list.max_h(180.0).scroll(rune::ScrollSpec::default()));
             let _ = ids;
         }
         _ => {}

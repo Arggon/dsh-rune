@@ -56,12 +56,65 @@ Chat Completions. This is reference `modelFormat` in `zen-proxy.mjs` lines
     `jev-*` models route like any other non-matching model and the
     upstream answers.
 
-## Detection design
+## Model detection in Rune
 
-Placeholder for a later wave: a Rune-side detection surface that notices a
-running proxy (or its absence) and reports which routing the configured
-model actually took. No detection code ships yet; this note only reserves
-the section so the live-verification conventions below have a home.
+The add-provider form detects the models an endpoint advertises so the
+user picks from a checklist instead of hand-typing ids. Detection is a
+Rune-side core (`apps/rune/src/model_detection.rs`) plus form state in
+`app/provider_forms.rs`; the view renders typed state only and never
+performs network I/O.
+
+- **Protocols and listing URLs.** The form protocol (template or
+  chosen, with Anthropic and Google catalog ids mapped to their wire
+  protocols) selects the parser: `openai-completions` and
+  `openai-responses` read the OpenAI `data[].id` listing,
+  `anthropic-messages` reads the same shape with an `x-api-key`
+  header and the `anthropic-version` header, and
+  `google-generative-ai` reads `models[].name` with the `models/`
+  prefix stripped and an `x-goog-api-key` header. The listing URL is
+  the base URL plus `/models` (the Anthropic shape appends
+  `/v1/models` when the base does not end in `/v1`). The credential
+  is the key typed into the form when present, else the environment
+  value named by the form credential reference; it travels only in
+  the request header and never enters app state, logs, or errors.
+- **URL rule.** Plain `http` is accepted only for loopback hosts
+  (`127.0.0.1`, `localhost`, `::1`); every other endpoint must be
+  `https`, so a typed key never crosses the wire in the clear.
+- **Bounds.** One request runs on a worker thread with a 10 second
+  overall budget and a 2 MiB response cap. Failures are typed
+  (insecure or invalid URL, unsupported protocol, timeout, network,
+  HTTP status, oversize, unparsable) and each renders its own
+  localized message; HTTP failures carry only the status number.
+- **Zen proxy auto-run.** Opening the `opencode-zen-proxy` template
+  starts one detection against its prefilled loopback base
+  (`http://127.0.0.1:8787/v1`, no downstream key needed). A failed
+  auto-run reads as "Zen proxy plugin is not enabled or running";
+  re-clicking Detect afterwards reports the generic typed error. The
+  10 second budget bounds the wait, and the manual Model IDs field
+  stays usable throughout.
+- **Checklist and submission.** A successful detection preselects
+  every advertised id. The checklist is filterable by text and offers
+  Select all / Select none over the visible rows plus a selected
+  count. On submit, a non-empty selection is written as the route
+  model list (in listing order, through the same profile-patch path
+  as hand-typed ids); an empty selection falls back to the manual
+  field, so clearing the checklist never strands the user. Re-running
+  Detect replaces the list and selection.
+- **Enable affordance (atomic).** The shipped SDK patch mounts
+  `llm-zen-proxy` disabled. The Zen (proxy) template form carries an
+  "Enable the Zen proxy plugin" checkbox, checked by default; on
+  submit the same validated profile-patch write that appends the
+  provider route also flips the plugin user-patch entry to
+  `disabled: false` (appending the id-targeted override row the
+  Extensions toggle fallback writes, when the user patch has none).
+  One save, one dump validation, one restart: either both changes
+  land or the write rolls back. Unchecking leaves the plugin entry
+  untouched. The direct `opencode-zen` template has no checkbox.
+- **Port-change staleness.** The template bakes `127.0.0.1:8787` into
+  the route base URL. Changing the plugin port in Extensions
+  configuration afterwards does not rewrite the route; edit the
+  provider so its base URL names the new port (the auto-run then
+  probes the edited endpoint).
 
 ## Limitations
 

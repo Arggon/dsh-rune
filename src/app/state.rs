@@ -383,7 +383,7 @@ pub struct App {
     pub(super) provider_form_detection_rx: Option<mpsc::Receiver<Result<Vec<String>, crate::model_detection::ModelDetectionError>>>,
     /// Whether the current detection was the Zen template auto-run, whose
     /// failure reads as the proxy not being enabled or running.
-    pub(super) provider_form_detection_auto_zen: bool,
+    pub(crate) provider_form_detection_auto_zen: bool,
     /// Provider form: enable the llm-zen-proxy plugin on submit (Zen
     /// proxy template only).
     pub provider_form_enable_zen_proxy: bool,

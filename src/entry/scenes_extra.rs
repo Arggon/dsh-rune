@@ -93,6 +93,47 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.open_integrations_template("opencode-zen");
             app.phase = RuntimePhase::Idle;
         }),
+        ("integrations-detected-models", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.overlay = Overlay::Integrations;
+            app.open_integrations_template("moonshotai");
+            let detected = vec![
+                "kimi-k3".to_owned(),
+                "kimi-k2".to_owned(),
+                "moonshot-v1-8k".to_owned(),
+            ];
+            app.provider_form_detect_filter = rune::TextEdit::new("kimi");
+            app.provider_form_detection_selection =
+                ["kimi-k3".to_owned(), "kimi-k2".to_owned()].into_iter().collect();
+            app.provider_form_detection = crate::app::ModelDetectionState::Done(detected);
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("integrations-zen-proxy-form", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.overlay = Overlay::Integrations;
+            app.open_integrations_template("opencode-zen-proxy");
+            let detected = vec![
+                "muse-ember-1.1-free".to_owned(),
+                "big-pickle".to_owned(),
+                "deepseek-v4.1-flash".to_owned(),
+            ];
+            app.provider_form_detection_selection = detected.iter().cloned().collect();
+            app.provider_form_detection = crate::app::ModelDetectionState::Done(detected);
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("integrations-zen-proxy-unreachable", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.overlay = Overlay::Integrations;
+            app.open_integrations_template("opencode-zen-proxy");
+            app.provider_form_detection_auto_zen = true;
+            app.provider_form_detection = crate::app::ModelDetectionState::Failed(
+                crate::model_detection::ModelDetectionError::Network,
+            );
+            app.phase = RuntimePhase::Idle;
+        }),
         ("provider-detail", |app| {
             app.session = fixtures::chat();
             let mut profile = fixtures::panel_profile();
