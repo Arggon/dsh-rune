@@ -84,6 +84,13 @@ pub fn view(app: &App, t: &Theme) -> El {
                 .scroll_edge_fade(16.0)
                 .child(
                     col()
+                        .key(format!(
+                            "extensions-body-inner-{}-{}-{}-{}",
+                            app.extensions_tab.stable_name(),
+                            app.extensions_detail.is_some(),
+                            app.extensions_bundle.is_some(),
+                            app.skill_detail_name.is_some()
+                        ))
                         .w_full()
                         .max_w(920.0)
                         .self_center()

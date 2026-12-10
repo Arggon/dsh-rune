@@ -94,7 +94,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                     &crate::t!("extensions.skills.no_match_body", query = format!("{:?}", app.extensions_query.text.trim())),
                     vec![panel::action(
                         t,
-                        &icons::REFRESH,
+                        &icons::CLOSE,
                         crate::t!("extensions.skills.clear_search"),
                         |app: &mut App| app.clear_extensions_query(),
                     )],

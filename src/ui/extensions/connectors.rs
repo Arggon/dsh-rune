@@ -8,27 +8,29 @@ use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI_MED, RADIUS_MD, 
 use crate::ui::panel;
 
 pub(super) fn subtitle(app: &App) -> String {
-    if app.connectors.len() == 1 {
-        crate::t!("extensions.connectors.subtitle_singular", count = app.connectors.len())
+    if app.extensions_query.text.trim().is_empty() {
+        if app.connectors.len() == 1 {
+            crate::t!("extensions.connectors.subtitle_singular", count = app.connectors.len())
+        } else {
+            crate::t!("extensions.connectors.subtitle_plural", count = app.connectors.len())
+        }
     } else {
-        crate::t!("extensions.connectors.subtitle_plural", count = app.connectors.len())
+        crate::t!(
+            "extensions.connectors.subtitle_filtered",
+            shown = visible_connectors(app).len(),
+            total = app.connectors.len()
+        )
     }
 }
 
-pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
-    vec![
-        panel::refresh_action(t),
-        panel::primary_action(t, &icons::PLUS, crate::t!("extensions.connectors.add"), |app: &mut App| {
-            app.open_connector_form();
-        }),
-    ]
-}
-
-pub(super) fn body(app: &App, t: &Theme) -> El {
+/// Configured connectors matching the Extensions search query, paired with
+/// their live SDK state row when the host has reported one. Shared by the
+/// subtitle count and the body rows so both use the same predicate.
+fn visible_connectors(
+    app: &App,
+) -> Vec<(&crate::connectors::Connector, Option<&crate::host_state::SdkConnector>)> {
     let query = app.extensions_query.text.trim();
-    let searching = !query.is_empty();
-    let configured: Vec<(&crate::connectors::Connector, Option<&crate::host_state::SdkConnector>)> = app
-        .connectors
+    app.connectors
         .iter()
         .map(|connector| {
             let live = app.sdk_connectors.as_ref().and_then(|connectors| {
@@ -49,7 +51,22 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 query,
             )
         })
-        .collect();
+        .collect()
+}
+
+pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
+    vec![
+        panel::refresh_action(t),
+        panel::primary_action(t, &icons::PLUS, crate::t!("extensions.connectors.add"), |app: &mut App| {
+            app.open_connector_form();
+        }),
+    ]
+}
+
+pub(super) fn body(app: &App, t: &Theme) -> El {
+    let query = app.extensions_query.text.trim();
+    let searching = !query.is_empty();
+    let configured = visible_connectors(app);
     let official: Vec<&crate::host_state::OfficialConnector> = app
         .official_connectors
         .as_deref()
