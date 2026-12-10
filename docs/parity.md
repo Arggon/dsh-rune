@@ -35,7 +35,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 18 | Plan mode cards and approval | Yes | Yes | Yes | S3 |
 | 19 | Goal bar and goal controls | Yes | Yes | Yes | S3 |
 | 20 | Todo list and progress | Yes | Yes | Yes | — |
-| 21 | Background jobs panel | Yes | Yes | Partial | S3 |
+| 21 | Background jobs panel | Yes | Yes | Yes | S3 |
 | 22 | Subagent catalog and continuation | Yes | Yes | Yes | — |
 | 23 | Agent-team task board | Yes | Yes | Yes | S3 |
 | 24 | Workflow-run transcript nodes | Yes | Yes | Yes | S3 |
@@ -176,6 +176,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 - Row 8 stays Partial: manual unread, the session-menu item, and the unified
   sidebar dot (failed > running > unread) are client-local in `SessionState`;
   the remainder is Host-shared read records visible to every client.
+- Row 21 is Yes: the SDK carries `jobs/list`, `jobs/kill`, and `jobs/observe` plus the `jobs.changed` notification (protocol, server, TypeScript and Python clients), mirroring the Host `job` controller's roster, kill, and follow shapes over the job registry. Rune overlays the live roster on the session-log fold, refetches on lifecycle notices, resumes output reads on output notices, and the Environment panel's running rows carry the two-press Stop control (arm, then confirm; a `job_not_found` refusal notifies and refetches) with an expandable live-output viewer showing the last output lines, gap, and error state. One recorded divergence from Web: an armed kill stays armed until another press or a session switch (Rune's confirmations do not timer-disarm), and running-row duration is not ticked live.
 - Row 32 stays Partial: compaction cards fold counts and the expandable summary
   and the composer Compact chip dispatches `/compact`; the remainder is the
   context occupancy meter, which needs a Host projection of current context use.
