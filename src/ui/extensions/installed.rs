@@ -91,12 +91,30 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
             }
         }
     }
+    if let Some(error) = &app.bundle_error {
+        body = body.child(
+            row()
+                .w_full()
+                .padding(10.0)
+                .gap(8.0)
+                .radius(6.0)
+                .fill(t.raised)
+                .border(1.0, t.hairline_weak)
+                .child(
+                    text(error.clone())
+                        .font(FONT_SMALL)
+                        .color(t.danger)
+                        .wrap(),
+                ),
+        );
+    }
     if let Some(bundles) = &app.sdk_bundles
         && !bundles.is_empty() {
             body = body.child(panel::group_label(t, crate::t!("extensions.installed.bundles")));
             let mut rows = col().w_full().gap(4.0);
             for bundle in bundles {
-                rows = rows.child(bundle_row(t, bundle));
+                let busy = app.bundle_busy.as_deref() == Some(bundle.name.as_str());
+                rows = rows.child(bundle_row(t, bundle, busy));
             }
             body = body.child(rows);
         }
@@ -113,16 +131,22 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
     body
 }
 
-fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle) -> El {
+fn bundle_row(
+    t: &Theme,
+    bundle: &crate::host_state::SdkBundle,
+    busy: bool,
+) -> El {
     let name = bundle.name.clone();
-    let enable = !bundle.enabled;
-    let (state_label, color) = if !bundle.installed {
-        (crate::t!("extensions.installed.available"), t.text_faint)
-    } else if bundle.enabled {
-        (crate::t!("extensions.installed.selected"), t.success)
+    let kind = crate::app::bundles::bundle_kind(bundle);
+    let (state_label, color) = if bundle.installed {
+        (
+            crate::t!("extensions.installed.installed"),
+            if bundle.enabled { t.success } else { t.text_faint },
+        )
     } else {
-        (crate::t!("extensions.installed.not_selected"), t.text_faint)
+        (crate::t!("extensions.installed.not_installed"), t.text_faint)
     };
+    let press_name = name.clone();
     let mut card = row()
         .key(format!("bundle-{}", bundle.name))
         .w_full()
@@ -132,6 +156,13 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle) -> El {
         .radius(6.0)
         .fill(t.raised)
         .border(1.0, t.hairline_weak)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(bundle.name.clone())
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App| app.open_bundle_detail(&press_name))
         .child(
             col()
                 .w_full()
@@ -171,33 +202,69 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle) -> El {
         )
         .child(el().size(6.0, 6.0).radius(3.0).fill(color))
         .child(text(state_label).font(FONT_CAPTION).color(color));
-    let core = bundle.name == "@deepseek-ai/dsh-base" || bundle.name == "@deepseek-ai/dsh-sdk-app";
-    if core {
-        card = card.child(panel::badge(t, crate::t!("extensions.installed.core"), t.text_faint));
-    } else if bundle.installed {
-        card = card.child(
-            rune::el()
-                .key(format!("bundle-toggle-{}", bundle.name))
-                .h(22.0)
-                .px(7.0)
-                .center()
-                .radius(4.0)
-                .border(1.0, t.hairline_weak)
-                .hover(t.hover)
-                .cursor(rune::Cursor::Pointer)
-                .role("button")
-                .label(if enable { crate::t!("extensions.installed.select_bundle_label") } else { crate::t!("extensions.installed.deselect_bundle_label") })
-                .focusable(true)
-                .press_on_return()
-                .on_press(move |app: &mut App| app.toggle_bundle(&name, enable))
-                .child(
-                    text(if enable { crate::t!("extensions.installed.select") } else { crate::t!("extensions.installed.deselect") })
+    match kind {
+        crate::app::bundles::BundleKind::Core => {
+            card = card.child(panel::badge(t, crate::t!("extensions.installed.core"), t.text_faint));
+        }
+        crate::app::bundles::BundleKind::Installed => {
+            let enable = !bundle.enabled;
+            let action_name = name.clone();
+            card = card.child(
+                rune::el()
+                    .key(format!("bundle-toggle-{}", bundle.name))
+                    .h(22.0)
+                    .px(7.0)
+                    .center()
+                    .radius(4.0)
+                    .border(1.0, t.hairline_weak)
+                    .hover(t.hover)
+                    .cursor(rune::Cursor::Pointer)
+                    .role("button")
+                    .label(if enable { crate::t!("extensions.installed.select_bundle_label") } else { crate::t!("extensions.installed.deselect_bundle_label") })
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press(move |app: &mut App| app.install_bundle(&action_name))
+                    .child(
+                        text(if busy {
+                            crate::t!("dialogs.install_plugin.working")
+                        } else if enable {
+                            crate::t!("extensions.installed.select")
+                        } else {
+                            crate::t!("extensions.installed.deselect")
+                        })
                         .font(FONT_CAPTION)
                         .color(t.text_tertiary),
-                ),
-        );
-    } else {
-        card = card.child(panel::badge(t, crate::t!("extensions.installed.not_installed"), t.text_faint));
+                    ),
+            );
+        }
+        crate::app::bundles::BundleKind::Available | crate::app::bundles::BundleKind::Catalog => {
+            let action_name = name.clone();
+            card = card.child(
+                rune::el()
+                    .key(format!("bundle-install-{}", bundle.name))
+                    .h(22.0)
+                    .px(7.0)
+                    .center()
+                    .radius(4.0)
+                    .border(1.0, t.hairline_weak)
+                    .hover(t.hover)
+                    .cursor(rune::Cursor::Pointer)
+                    .role("button")
+                    .label(crate::t!("extensions.installed.install_plugin"))
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press(move |app: &mut App| app.install_bundle(&action_name))
+                    .child(
+                        text(if busy {
+                            crate::t!("dialogs.install_plugin.working")
+                        } else {
+                            crate::t!("extensions.common.install")
+                        })
+                        .font(FONT_CAPTION)
+                        .color(t.text_tertiary),
+                    ),
+            );
+        }
     }
     card
 }

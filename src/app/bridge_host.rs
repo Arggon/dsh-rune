@@ -247,8 +247,10 @@ impl App {
         }
         if Some(id) == self.bundle_toggle_request {
             self.bundle_toggle_request = None;
+            self.bundle_busy = None;
             match result {
                 Ok(value) => {
+                    self.bundle_error = None;
                     let application = value
                         .get("application")
                         .and_then(Value::as_str)
@@ -258,7 +260,11 @@ impl App {
                     self.refresh_panels();
                     self.restart_runtime(tx);
                 }
-                Err(error) => self.notify(crate::t!("notify.error.bundle_change", error = error), tx),
+                Err(error) => {
+                    let message = error.to_string();
+                    self.bundle_error = Some(message.clone());
+                    self.notify(crate::t!("notify.error.bundle_change", error = message), tx);
+                }
             }
             return Ok(true);
         }

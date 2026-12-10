@@ -230,6 +230,24 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.open_extensions(crate::app::ExtensionsTab::Connectors);
             app.phase = RuntimePhase::Idle;
         }),
+        ("extensions-bundle-detail", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.sdk_plugins = Some(fixtures::sdk_plugins());
+            app.sdk_bundles = Some(fixtures::sdk_bundles());
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
+            app.open_bundle_detail("@deepseek-ai/dsh-base");
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("extensions-bundle-detail-not-installed", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.sdk_plugins = Some(fixtures::sdk_plugins());
+            app.sdk_bundles = Some(fixtures::sdk_bundles());
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
+            app.open_bundle_detail("@deepseek-ai/dsh-web");
+            app.phase = RuntimePhase::Idle;
+        }),
         ("skill-detail", |app| {
             app.session = fixtures::chat();
             app.open_extensions(crate::app::ExtensionsTab::Skills);

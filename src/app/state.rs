@@ -327,6 +327,12 @@ pub struct App {
     pub sdk_connectors: Option<Vec<crate::host_state::SdkConnector>>,
     /// Live bundle inventory returned by the SDK host methods.
     pub sdk_bundles: Option<Vec<crate::host_state::SdkBundle>>,
+    /// Bundle detail open inside Extensions > Installed, when any.
+    pub extensions_bundle: Option<BundleDetail>,
+    /// Bundle package whose select or install change is in flight.
+    pub bundle_busy: Option<String>,
+    /// Latest bundle toggle failure, shown on the bundle pages.
+    pub bundle_error: Option<String>,
     /// Agent preset roster returned by the SDK host methods.
     pub sdk_presets: Option<Vec<crate::host_state::SdkPreset>>,
     /// Redacted settings namespaces from the Host settings controller.

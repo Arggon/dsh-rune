@@ -43,6 +43,8 @@ impl App {
         self.view = View::Extensions;
         self.extensions_tab = tab;
         self.extensions_detail = None;
+        self.extensions_bundle = None;
+        self.bundle_error = None;
         if tab == ExtensionsTab::Installed {
             self.request_settings();
         }

@@ -449,11 +449,16 @@ impl App {
     }
 
     /// Select or deselect one bundle through the SDK plugin manager.
+    ///
+    /// Marks the bundle busy and clears its last error only once a request
+    /// is actually issued, so a not-ready runtime leaves no stuck state.
     pub fn toggle_bundle(&mut self, name: &str, enabled: bool) {
         if !self.phase.is_ready() {
             return;
         }
         if let Some(bridge) = &self.bridge {
+            self.bundle_busy = Some(name.to_string());
+            self.bundle_error = None;
             self.bundle_toggle_request = Some(bridge.set_bundle_enabled(name, enabled));
         }
     }

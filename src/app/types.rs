@@ -264,6 +264,16 @@ pub struct PluginDetail {
     pub namespaces: Vec<String>,
 }
 
+/// Bundle detail open inside Extensions > Installed.
+///
+/// Holds the bundle row as reported when the detail opened; the view
+/// prefers the live row by name so an install refresh flips its state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BundleDetail {
+    /// Bundle row snapshot from `plugins/bundles`.
+    pub bundle: crate::host_state::SdkBundle,
+}
+
 /// One loaded file preview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilePreview {

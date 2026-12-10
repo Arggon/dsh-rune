@@ -6,6 +6,7 @@ mod analytics_events;
 mod analytics_track;
 mod bridge;
 mod bridge_host;
+pub(crate) mod bundles;
 mod bridge_session;
 mod diagnostics;
 mod runtime_presentation;
