@@ -565,7 +565,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 ## Limits
 
 - Interface language is English plus Simplified Chinese across all UI surfaces and app
-  labels: the full catalog (1,263 keys per locale, `scripts/check_i18n.py` allowlist
+  labels: the full catalog (1,291 keys per locale, `scripts/check_i18n.py` allowlist
   empty) backs every surface, Settings > General > Language persists the choice locally
   and switches immediately, and the Simplified Chinese copy is agent-drafted pending
   owner review. Host-supplied text (session titles, model and provider names, file

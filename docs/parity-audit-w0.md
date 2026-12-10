@@ -739,3 +739,32 @@ Root cause, from the live screenshot and a headless before-render of inspector-i
 Row actions (c0b2b161df): the selected row Open, Save original, Copy path and Copy image moved off the name row onto a flex-wrapped sub-row inside the row container, aligned under the name; the name keeps full row width with grow/min_w(0) truncation, and the preview header flex-wraps at narrow widths. Scene evidence read back in pixels (temp renders under /tmp/opencode/inspector-fix/): inspector-image after the fix shows the action-card screenshot itself in the preview pane at pane width, with no glyph and no placeholder text; inspector-image-narrow at the 280pt inspector minimum shows the full action-card.png name, Copy image wrapped to the sub-row second line inside the pane, Edit wrapped in the preview header, and the image rendered; inspector-files-tree shows timeline.rs in full with its actions on the sub-row. Regression renders read back unchanged in behavior: inspector (text preview), inspector-files-tree-collapsed (roots only), inspector-files-tree-expanded (one folder open), inspector-preview-narrow (long tokens wrap at 180pt), and document-preview (PDF text).
 
 Measured at this slice end: cargo test 574 passed / 0 failed / 6 ignored (571 passed before this fix; the three additions are the image tests above); cargo clippy --all-targets -- -D warnings clean; check_parity.py, check_line_cap.py, check_i18n.py, and check_a11y.py all pass; git diff --check clean.
+
+## Full exploratory QA pass evidence (2026-12-10)
+
+Full-pass evidence for the exploratory QA fixes on branch dsh-69397111-928c (headless only in the fix slices; the amendment live pass was BLOCKED before any launch, see docs/exploratory-qa-full.md). Every row below keeps its status; the counts are unchanged at 113 Yes / 6 Partial / 1 No across 120 rows, with no downgrades; check_parity.py passes and the README counts line is untouched. Row features were verified against docs/parity.md before writing this table.
+
+| Row | Status | Evidence commits |
+| --- | --- | --- |
+| 15 | Yes | 6c433a49cd |
+| 18 | Yes | 6c433a49cd |
+| 24 | Yes | ec11d5b720 |
+| 34 | Yes | 4f7aaad2d6, 6f074c1968 |
+| 38 | Yes | e44aca2102 |
+| 41 | Yes | 7164f68467 |
+| 43 | Yes | bc659343d9 |
+| 46 | Yes | 049af8c82b |
+| 65 | Yes | e44aca2102 |
+| 66 | Yes | 06566f9320 |
+| 67 | Yes | 06566f9320, c7e115f707 |
+| 68 | Yes | 06566f9320, c7e115f707 |
+| 72 | Yes | e44aca2102 |
+| 78 | Yes | 838eec03a3 |
+| 80 | Yes | 28bcfdb96c |
+| 83 | Yes | 838eec03a3 |
+| 84 | Yes | 06566f9320 |
+| 86 | Yes | 838eec03a3 |
+| 90 | Yes | 4068968f9e |
+| 118 | Yes | 4e0dad0f54 |
+
+Catalog key counts measured for this records slice: locales/app/en.json and locales/app/zh.json carry 1,291 keys each; the README (en/zh) and parity row 38 notes were updated to 1,291 and nowhere else.

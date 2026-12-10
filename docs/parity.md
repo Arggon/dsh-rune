@@ -248,7 +248,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 - Row 60 stays No: split and dock layout customization is an open fork between
   porting a dock framework (`dockkit`-style) and keeping the fixed layout with
   more presets; no toggle is faked in the meantime.
-- Row 38 is Yes: the catalog carries 1,241 keys per locale with identical en/zh key sets
+- Row 38 is Yes: the catalog carries 1,291 keys per locale with identical en/zh key sets
   (asserted by the catalog parity test), `scripts/check_i18n.py` passes with an empty
   allowlist, and Settings > General > Language persists the choice and switches
   immediately (scenes `settings-zh` and `chat-zh`). The Simplified Chinese strings are
