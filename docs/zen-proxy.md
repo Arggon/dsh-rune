@@ -216,3 +216,56 @@ unrelated to this package.
 Listener check after shutdown: every probe instance closed and its port
 verified free (connect refused); no listener remained on the probe ports
 or on 8787, and no probe process was left running.
+
+## Live gate findings (2026-12-10, experiments paused)
+
+Measured live on 2026-12-10 by the PM session. Live proxy experiments
+are paused after these findings. No credential values are recorded here;
+credential sources are named only.
+
+The Zen free-tier gate has three layers:
+
+1. **TLS fingerprint.** Node and Python requests always return 429
+   `FreeUsageLimitError`, even when fully shaped. Only Bun fetch passes
+   this layer.
+2. **Workspace key.** Bun fetch with the workspace key (DSH store ref
+   `OPENCODE_API_KEY`) returns 403 `permission_error`,
+   "Model access is disabled", a workspace console setting.
+3. **Anonymous allowance.** Bun fetch with a Bearer public credential
+   returns 429, because the per-IP anonymous allowance is saturated.
+
+The reference proxy under Node also returns 429 live across its whole
+fallback chain, and prints this warning itself.
+
+Reference shaping was captured byte-level via a local sink:
+
+- The full preamble (`agent-preamble.txt`, 8245 chars) is prepended into
+  the first system message.
+- Filtered v2 manifest tools edit/glob/grep/read/shell/write are placed
+  ahead of caller tools.
+- `tool_choice` is `"none"` when callerless.
+- The upstream request forces `stream: true` and
+  `stream_options.include_usage`, plus `max_completion_tokens` on probes.
+- Identity headers: `x-opencode-client` is `cli`; `x-opencode-project`
+  is a sha1 hex value; a session pair minted as `ses_` + 12 hex chars
+  (~(ms*0x1000+ctr)) + 14 base62 chars is mirrored to
+  `x-opencode-session`/-id and `x-session-affinity`/`x-session-id`;
+  `b3`/`traceparent` are per request; the user agent is
+  `opencode/latest/2.1.4/cli`.
+
+Current implementation gap: `llm-zen-proxy` has the UA only. Reference
+shaping and the Bun-subprocess upstream leg are deferred until the
+allowance reset.
+
+Automation note: an automation named `zen-proxy-quota-probe` is designed
+to probe hourly (expires 2026-12-24) with Bun-shaped public requests
+and, on HTTP 200 for `muse-ember-1.1-free`, resumes the paused
+zen-proxy work.
+
+Verified Go route: the direct OpenCode Go route
+`https://opencode.ai/inference/go/openai/v1` with store ref
+`OPENCODE_GO_API_KEY` and an `x-opencode-session` header returns HTTP 200
+for model `muse-ember-1.1-free` on both `/responses` and
+`/chat/completions` (Node/Bun fetch). User directive: use
+`opencode-go/muse-ember-1.1-free` for exploratory tests now; proxy live
+tests stay paused until quota reset.
