@@ -8,15 +8,11 @@ use crate::ui::dialogs::button;
 use crate::ui::settings::shared::detail_row;
 
 pub(super) fn subtitle(app: &App) -> String {
-    format!(
-        "{} {} · profile sdk",
-        app.connectors.len(),
-        if app.connectors.len() == 1 {
-            "connector"
-        } else {
-            "connectors"
-        }
-    )
+    if app.connectors.len() == 1 {
+        crate::t!("extensions.profile.subtitle_one", count = app.connectors.len())
+    } else {
+        crate::t!("extensions.profile.subtitle_many", count = app.connectors.len())
+    }
 }
 
 pub(super) fn actions(_app: &App, _t: &Theme) -> Vec<El> {
@@ -26,7 +22,7 @@ pub(super) fn actions(_app: &App, _t: &Theme) -> Vec<El> {
 
 fn preset_editor(app: &App, t: &Theme, mut body: El) -> El {
     body = body.child(
-        text("Agent presets")
+        text(crate::t!("extensions.profile.agent_presets"))
             .font(FONT_UI_MED)
             .color(t.text)
             .pt(6.0),
@@ -48,15 +44,15 @@ fn preset_editor(app: &App, t: &Theme, mut body: El) -> El {
             body = body.child(picker);
         }
         Some(_) => {
-            body = body.child(text("The runtime reports no presets.").font(FONT_SMALL).color(t.text_faint));
+            body = body.child(text(crate::t!("extensions.profile.no_presets")).font(FONT_SMALL).color(t.text_faint));
         }
         None => {
-            body = body.child(text("Loading presets…").font(FONT_SMALL).color(t.text_faint));
+            body = body.child(text(crate::t!("extensions.profile.loading_presets")).font(FONT_SMALL).color(t.text_faint));
         }
     }
     let Some(selected) = &app.preset_editor_id else {
         return body.child(
-            text("Choose a preset to view and edit its composition.")
+            text(crate::t!("extensions.profile.choose_preset"))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         );
@@ -68,7 +64,7 @@ fn preset_editor(app: &App, t: &Theme, mut body: El) -> El {
     {
         if let Some(broken) = &composition.broken {
             body = body.child(
-                text(format!("This preset cannot compose a session: {broken}"))
+                text(crate::t!("extensions.profile.broken_preset", broken = broken))
                     .font(FONT_SMALL)
                     .color(t.danger)
                     .wrap(),
@@ -76,9 +72,9 @@ fn preset_editor(app: &App, t: &Theme, mut body: El) -> El {
         }
         for preset_row in &composition.rows {
             let (state_label, state_color) = match preset_row.enabled {
-                crate::host_state::PresetRowEnabled::Enabled => ("Enabled", t.success),
-                crate::host_state::PresetRowEnabled::Disabled => ("Disabled", t.text_faint),
-                crate::host_state::PresetRowEnabled::Conditional => ("Conditional", t.warning),
+                crate::host_state::PresetRowEnabled::Enabled => (crate::t!("extensions.state.enabled"), t.success),
+                crate::host_state::PresetRowEnabled::Disabled => (crate::t!("extensions.state.disabled"), t.text_faint),
+                crate::host_state::PresetRowEnabled::Conditional => (crate::t!("extensions.state.conditional"), t.warning),
             };
             let mut row_el = row()
                 .key(format!("preset-row-{}", preset_row.module_name))
@@ -98,22 +94,22 @@ fn preset_editor(app: &App, t: &Theme, mut body: El) -> El {
             body = body.child(row_el);
             if let Some(condition) = &preset_row.condition {
                 body = body.child(
-                    text(format!("disabled when: {condition}"))
+                    text(crate::t!("extensions.profile.disabled_when", condition = condition))
                         .font(FONT_CAPTION)
                         .color(t.text_faint),
                 );
             }
         }
     } else if app.preset_document.is_some() {
-        body = body.child(text("Loading composition…").font(FONT_SMALL).color(t.text_faint));
+        body = body.child(text(crate::t!("extensions.profile.loading_composition")).font(FONT_SMALL).color(t.text_faint));
     }
     if app.preset_document.is_none() {
-        body = body.child(text("Loading preset…").font(FONT_SMALL).color(t.text_faint));
+        body = body.child(text(crate::t!("extensions.profile.loading_preset")).font(FONT_SMALL).color(t.text_faint));
         return body;
     }
     let input = rune::text_input(&app.preset_draft, FONT_CODE)
         .key("preset-plugins")
-        .label("Preset plugins")
+        .label(crate::t!("extensions.profile.preset_plugins_label"))
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(0.0)
@@ -122,7 +118,7 @@ fn preset_editor(app: &App, t: &Theme, mut body: El) -> El {
     let field = rune::auto_grow(input, 10, 24).max_h(320.0);
     body = body
         .child(
-            text(format!("Plugins for preset-{selected} (whole-list replacement on save)"))
+            text(crate::t!("extensions.profile.plugins_for_preset", preset = selected))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         )
@@ -151,12 +147,12 @@ fn preset_editor(app: &App, t: &Theme, mut body: El) -> El {
             .w_full()
             .gap(8.0)
             .child(
-                button(t, "Save plugins override", true, app.profile_busy)
+                button(t, crate::t!("extensions.profile.save_plugins_override"), true, app.profile_busy)
                     .disabled(app.profile_busy)
                     .on_press(|app: &mut App| app.save_preset_override()),
             )
             .child(if app.profile_busy {
-                text("Validating…").font(FONT_SMALL).color(t.warning)
+                text(crate::t!("extensions.profile.validating")).font(FONT_SMALL).color(t.warning)
             } else {
                 el()
             }),
@@ -178,11 +174,11 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
     let body = col()
         .w_full()
         .gap(8.0)
-        .child(detail_row(t, "Patch", &patch, true))
-        .child(detail_row(t, "Config", &config, true))
-        .child(detail_row(t, "Connectors", &app.connectors.len().to_string(), false))
+        .child(detail_row(t, crate::t!("extensions.profile.patch_label"), &patch, true))
+        .child(detail_row(t, crate::t!("extensions.profile.config_label"), &config, true))
+        .child(detail_row(t, crate::t!("extensions.profile.connectors_label"), &app.connectors.len().to_string(), false))
         .child(
-            text("Saving validates the composed profile with dsh --dump-config. A .bak copy is kept, and the runtime restarts on success.")
+            text(crate::t!("extensions.profile.saving_note"))
                 .font(FONT_SMALL)
                 .color(t.text_faint)
                 .wrap(),
@@ -192,16 +188,16 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 .w_full()
                 .gap(8.0)
                 .child(
-                    button(t, "Edit patch", true, false)
+                    button(t, crate::t!("extensions.profile.edit_patch"), true, false)
                         .on_press(|app: &mut App| app.open_profile_editor()),
                 )
                 .child(
-                    button(t, "Add connector", false, false)
+                    button(t, crate::t!("extensions.connectors.add"), false, false)
                         .on_press(|app: &mut App| app.open_connector_form()),
                 ),
         )
         .child(if app.profile_busy {
-            text("Working…").font(FONT_SMALL).color(t.warning)
+            text(crate::t!("extensions.profile.working")).font(FONT_SMALL).color(t.warning)
         } else if let Some(error) = &app.profile_error {
             text(error.clone())
                 .font(FONT_SMALL)

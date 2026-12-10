@@ -101,75 +101,6 @@
       ],
       "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
     },
-    "src/ui/extensions/connectors.rs": {
-      "literals": [
-        "Authorize",
-        "Authorize connector",
-        "Install",
-        "Install connector",
-        "Installed",
-        "No MCP servers configured. Add a dsh-mcp-client entry to the sdk profile, then refresh.",
-        "Official connectors",
-        "Restart connector"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/extensions/discover.rs": {
-      "literals": [
-        "Add index",
-        "All",
-        "Details",
-        "Install",
-        "Installed {installed}",
-        "No indexes configured yet. Paste an https:// index URL above.",
-        "No plugins match this search.",
-        "Remove",
-        "Search plugins",
-        "https://example.com/index.json"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/extensions/installed.rs": {
-      "literals": [
-        "Changing {package} · the runtime restarts when pnpm finishes",
-        "Configure",
-        "Configure plugin",
-        "Installs and removals run the official dsh plugin command against the sdk profile."
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/extensions/profile.rs": {
-      "literals": [
-        "Add connector",
-        "Agent presets",
-        "Choose a preset to view and edit its composition.",
-        "Edit patch",
-        "Loading composition…",
-        "Loading presets…",
-        "Loading preset…",
-        "Plugins for preset-{selected} (whole-list replacement on save)",
-        "Preset plugins",
-        "Save plugins override",
-        "Saving validates the composed profile with dsh --dump-config. A .bak copy is kept, and the runtime restarts on success.",
-        "The runtime reports no presets.",
-        "This preset cannot compose a session: {broken}",
-        "Validating…",
-        "Working…",
-        "disabled when: {condition}"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
-    "src/ui/extensions/skills.rs": {
-      "literals": [
-        "Back to skills",
-        "Reading skill…",
-        "Retry",
-        "Search skills",
-        "Search skills by name, description, or source…",
-        "Use when: {when}"
-      ],
-      "reason": "Not yet extracted; ratchet shrinks as surfaces move to the catalog (parity row 38)."
-    },
     "src/ui/header.rs": {
       "literals": [
         "Review changes",
@@ -374,5 +305,5 @@
     }
   },
   "global_literals": [],
-  "max_files": 27
+  "max_files": 22
 }

@@ -13,20 +13,20 @@ pub(super) fn subtitle(app: &App) -> String {
         Some(profile) => {
             let enabled = profile.plugins.iter().filter(|row| row.state == PluginState::Enabled).count();
             let disabled = profile.plugins.len() - enabled;
-            format!("{} enabled · {} disabled or conditional · profile sdk", enabled, disabled)
+            crate::t!("extensions.installed.subtitle", enabled = enabled, disabled = disabled)
         }
-        None if app.panel_busy => "Reading the composed sdk profile…".to_string(),
-        None => "Profile inventory unavailable".to_string(),
+        None if app.panel_busy => crate::t!("extensions.installed.reading_profile").to_string(),
+        None => crate::t!("extensions.installed.profile_unavailable").to_string(),
     }
 }
 
 pub(super) fn actions(app: &App, t: &Theme) -> Vec<El> {
     vec![
         panel::refresh_action(t),
-        panel::action(t, &icons::REFRESH, if app.updates_busy { "Checking…" } else { "Check updates" }, |app: &mut App| {
+        panel::action(t, &icons::REFRESH, if app.updates_busy { crate::t!("extensions.installed.checking") } else { crate::t!("extensions.installed.check_updates") }, |app: &mut App| {
             app.check_plugin_updates();
         }),
-        panel::primary_action(t, &icons::PLUS, "Install plugin", |app: &mut App| {
+        panel::primary_action(t, &icons::PLUS, crate::t!("extensions.installed.install_plugin"), |app: &mut App| {
             app.overlay = Overlay::InstallPlugin { action: crate::dsh_state::PluginAction::Add };
         }),
     ]
@@ -45,7 +45,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 .fill(t.info_bg)
                 .child(rune::icon(&icons::OUTLINE_ROTATE_CLOCKWISE, 14.0).color(t.info))
                 .child(
-                    text(format!("Changing {package} · the runtime restarts when pnpm finishes"))
+                    text(crate::t!("extensions.installed.changing", package = package))
                         .font(FONT_SMALL)
                         .color(t.info),
                 ),
@@ -56,11 +56,11 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
             body = body.child(panel::empty(
                 t,
                 &icons::EXTENSIONS,
-                "No profile inventory",
+                crate::t!("extensions.installed.no_profile_title"),
                 app.panel_error
                     .as_deref()
-                    .unwrap_or("The runtime checkout could not be read. Set DSH_RUNE_REPO and refresh."),
-                vec![panel::action(t, &icons::REFRESH, "Refresh", |app: &mut App| {
+                    .unwrap_or(crate::t!("extensions.installed.no_profile_body")),
+                vec![panel::action(t, &icons::REFRESH, crate::t!("panel.refresh"), |app: &mut App| {
                     app.refresh_panels()
                 })],
             ));
@@ -90,7 +90,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
     }
     if let Some(bundles) = &app.sdk_bundles
         && !bundles.is_empty() {
-            body = body.child(panel::group_label(t, "Bundles"));
+            body = body.child(panel::group_label(t, crate::t!("extensions.installed.bundles")));
             let mut rows = col().w_full().gap(4.0);
             for bundle in bundles {
                 rows = rows.child(bundle_row(t, bundle));
@@ -102,7 +102,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
             .w_full()
             .pt(12.0)
             .child(
-                text("Installs and removals run the official dsh plugin command against the sdk profile.")
+                text(crate::t!("extensions.installed.installs_note"))
                     .font(FONT_CAPTION)
                     .color(t.text_faint),
             ),
@@ -114,11 +114,11 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle) -> El {
     let name = bundle.name.clone();
     let enable = !bundle.enabled;
     let (state_label, color) = if !bundle.installed {
-        ("Available", t.text_faint)
+        (crate::t!("extensions.installed.available"), t.text_faint)
     } else if bundle.enabled {
-        ("Selected", t.success)
+        (crate::t!("extensions.installed.selected"), t.success)
     } else {
-        ("Not selected", t.text_faint)
+        (crate::t!("extensions.installed.not_selected"), t.text_faint)
     };
     let mut card = row()
         .key(format!("bundle-{}", bundle.name))
@@ -153,7 +153,7 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle) -> El {
                                 .color(t.text_faint),
                         )
                         .child(if bundle.optional {
-                            panel::badge(t, "Optional", t.text_faint)
+                            panel::badge(t, crate::t!("extensions.installed.optional"), t.text_faint)
                         } else {
                             el()
                         }),
@@ -170,7 +170,7 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle) -> El {
         .child(text(state_label).font(FONT_CAPTION).color(color));
     let core = bundle.name == "@deepseek-ai/dsh-base" || bundle.name == "@deepseek-ai/dsh-sdk-app";
     if core {
-        card = card.child(panel::badge(t, "Core", t.text_faint));
+        card = card.child(panel::badge(t, crate::t!("extensions.installed.core"), t.text_faint));
     } else if bundle.installed {
         card = card.child(
             rune::el()
@@ -183,18 +183,18 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle) -> El {
                 .hover(t.hover)
                 .cursor(rune::Cursor::Pointer)
                 .role("button")
-                .label(if enable { "Select bundle" } else { "Deselect bundle" })
+                .label(if enable { crate::t!("extensions.installed.select_bundle_label") } else { crate::t!("extensions.installed.deselect_bundle_label") })
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App| app.toggle_bundle(&name, enable))
                 .child(
-                    text(if enable { "Select" } else { "Deselect" })
+                    text(if enable { crate::t!("extensions.installed.select") } else { crate::t!("extensions.installed.deselect") })
                         .font(FONT_CAPTION)
                         .color(t.text_tertiary),
                 ),
         );
     } else {
-        card = card.child(panel::badge(t, "Not installed", t.text_faint));
+        card = card.child(panel::badge(t, crate::t!("extensions.installed.not_installed"), t.text_faint));
     }
     card
 }
@@ -207,9 +207,9 @@ fn plugin_row(
     update: Option<&str>,
 ) -> El {
     let (label, color) = match plugin.state {
-        PluginState::Enabled => ("Enabled", t.success),
-        PluginState::Disabled => ("Disabled", t.text_faint),
-        PluginState::Conditional => ("Conditional", t.warning),
+        PluginState::Enabled => (crate::t!("extensions.state.enabled"), t.success),
+        PluginState::Disabled => (crate::t!("extensions.state.disabled"), t.text_faint),
+        PluginState::Conditional => (crate::t!("extensions.state.conditional"), t.warning),
     };
     let enable = plugin.state != PluginState::Enabled;
     let entry_id = live.map(|row| row.id.clone());
@@ -258,7 +258,7 @@ fn plugin_row(
             el()
         })
         .child(if let Some(update) = update {
-            panel::badge(t, &format!("Registry {update}"), t.info)
+            panel::badge(t, &crate::t!("extensions.installed.registry_badge", update = update), t.info)
         } else {
             el()
         })
@@ -280,14 +280,14 @@ fn plugin_row(
                 .hover(t.hover)
                 .cursor(rune::Cursor::Pointer)
                 .role("button")
-                .label("Configure plugin")
+                .label(crate::t!("extensions.installed.configure_label"))
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App| {
                     app.open_plugin_config(&configure_id, &configure_package);
                 })
                 .child(
-                    text("Configure")
+                    text(crate::t!("extensions.installed.configure"))
                         .font(FONT_CAPTION)
                         .color(t.text_tertiary),
                 ),
@@ -295,7 +295,7 @@ fn plugin_row(
         .child(if core || read_only {
             panel::badge(
                 t,
-                if core { "Core" } else { "Read-only" },
+                if core { crate::t!("extensions.installed.core") } else { crate::t!("extensions.installed.read_only") },
                 t.text_faint,
             )
         } else {
@@ -309,7 +309,7 @@ fn plugin_row(
                 .hover(t.hover)
                 .cursor(rune::Cursor::Pointer)
                 .role("button")
-                .label(if enable { "Enable plugin" } else { "Disable plugin" })
+                .label(if enable { crate::t!("extensions.installed.enable_label") } else { crate::t!("extensions.installed.disable_label") })
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App| {
@@ -321,7 +321,7 @@ fn plugin_row(
                     );
                 })
                 .child(
-                    text(if enable { "Enable" } else { "Disable" })
+                    text(if enable { crate::t!("extensions.state.enable") } else { crate::t!("extensions.state.disable") })
                         .font(FONT_CAPTION)
                         .color(t.text_tertiary),
                 )

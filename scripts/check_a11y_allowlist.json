@@ -1,5 +1,5 @@
 {
-  "max_exceptions": 20,
+  "max_exceptions": 19,
   "exceptions": [
     {
       "file": "src/ui/automation.rs",
@@ -54,12 +54,6 @@
       "rule": "b",
       "snippet": "row()",
       "reason": "chip helper root is focusable without a label; every call site supplies the label. Label-in-helper fix deferred to Part 2."
-    },
-    {
-      "file": "src/ui/extensions/discover.rs",
-      "rule": "a",
-      "snippet": "let mut row_el = row()",
-      "reason": "Market index row is pressable without focusable; per-surface fix deferred to Part 2."
     },
     {
       "file": "src/ui/inspector/terminal.rs",

@@ -8,17 +8,17 @@ use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI_MED, RADIUS_MD, 
 use crate::ui::panel;
 
 pub(super) fn subtitle(app: &App) -> String {
-    format!(
-        "{} {} · MCP servers",
-        app.connectors.len(),
-        if app.connectors.len() == 1 { "server" } else { "servers" }
-    )
+    if app.connectors.len() == 1 {
+        crate::t!("extensions.connectors.subtitle_singular", count = app.connectors.len())
+    } else {
+        crate::t!("extensions.connectors.subtitle_plural", count = app.connectors.len())
+    }
 }
 
 pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
     vec![
         panel::refresh_action(t),
-        panel::primary_action(t, &icons::PLUS, "Add connector", |app: &mut App| {
+        panel::primary_action(t, &icons::PLUS, crate::t!("extensions.connectors.add"), |app: &mut App| {
             app.open_connector_form();
         }),
     ]
@@ -28,7 +28,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
     let mut body = col().w_full().gap(6.0);
     if app.connectors.is_empty() {
         body = body.child(
-            text("No MCP servers configured. Add a dsh-mcp-client entry to the sdk profile, then refresh.")
+            text(crate::t!("extensions.connectors.empty"))
                 .font(FONT_SMALL)
                 .color(t.text_faint)
                 .wrap(),
@@ -53,7 +53,7 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
 
 fn official_section(app: &App, t: &Theme, catalog: &[crate::host_state::OfficialConnector]) -> El {
     let mut section = col().w_full().gap(6.0).pt(10.0);
-    section = section.child(text("Official connectors").font(FONT_UI_MED).color(t.text));
+    section = section.child(text(crate::t!("extensions.connectors.official")).font(FONT_UI_MED).color(t.text));
     let mut rows = col().w_full().gap(4.0);
     for entry in catalog {
         rows = rows.child(official_row(app, t, entry));
@@ -83,17 +83,17 @@ fn official_row(app: &App, t: &Theme, entry: &crate::host_state::OfficialConnect
                 .child(text(entry.description.clone()).font(FONT_SMALL).color(t.text_tertiary).max_lines(2).wrap()),
         )
         .child(if installed {
-            text("Installed").font(FONT_CAPTION).color(t.success)
+            text(crate::t!("extensions.connectors.installed")).font(FONT_CAPTION).color(t.success)
         } else {
             rune::el()
                 .key(format!("official-install-{}", entry.package_name))
                 .h(22.0).px(7.0).center().radius(4.0)
                 .border(1.0, t.hairline_weak).hover(t.hover)
                 .cursor(rune::Cursor::Pointer).role("button")
-                .label("Install connector")
+                .label(crate::t!("extensions.connectors.install_label"))
                 .focusable(true).press_on_return()
                 .on_press(move |app: &mut App, tx: &mut rune::Tx| app.install_market_entry(&package, tx))
-                .child(text("Install").font(FONT_CAPTION).color(t.accent))
+                .child(text(crate::t!("extensions.common.install")).font(FONT_CAPTION).color(t.accent))
         })
 }
 
@@ -160,7 +160,7 @@ fn connector_row(
         )
         .child(el().size(6.0, 6.0).radius(3.0).fill(color))
         .child(
-            text(if connector.enabled { "Enabled" } else { "Disabled" })
+            text(if connector.enabled { crate::t!("extensions.state.enabled") } else { crate::t!("extensions.state.disabled") })
                 .font(FONT_CAPTION)
                 .color(color),
         )
@@ -175,12 +175,12 @@ fn connector_row(
                 .hover(t.hover)
                 .cursor(rune::Cursor::Pointer)
                 .role("button")
-                .label("Authorize connector")
+                .label(crate::t!("extensions.connectors.authorize_label"))
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App| app.authorize_connector(&auth_server))
                 .child(
-                    text("Authorize")
+                    text(crate::t!("extensions.connectors.authorize"))
                         .font(FONT_CAPTION)
                         .color(t.accent),
                 )
@@ -190,13 +190,13 @@ fn connector_row(
         .child(small_action(
             t,
             &format!("connector-edit-{}", connector.id),
-            "Edit",
+            crate::t!("extensions.common.edit"),
             move |app: &mut App, _tx: &mut rune::Tx| app.open_connector_edit(&edit_id),
         ))
         .child(small_action(
             t,
             &format!("connector-toggle-{}", connector.id),
-            if connector_enabled { "Disable" } else { "Enable" },
+            if connector_enabled { crate::t!("extensions.state.disable") } else { crate::t!("extensions.state.enable") },
             move |app: &mut App, _tx: &mut rune::Tx| {
                 app.set_connector_enabled(&toggle_server, !connector_enabled)
             },
@@ -205,14 +205,14 @@ fn connector_row(
             small_action(
                 t,
                 &format!("connector-remove-{}", connector.id),
-                "Confirm remove",
+                crate::t!("extensions.connectors.confirm_remove"),
                 move |app: &mut App, _tx: &mut rune::Tx| app.remove_connector(&remove_server),
             )
         } else {
             small_action(
                 t,
                 &format!("connector-remove-{}", connector.id),
-                "Remove",
+                crate::t!("extensions.common.remove"),
                 move |app: &mut App, _tx: &mut rune::Tx| {
                     app.connector_confirm_remove = Some(remove_server.clone());
                 },
@@ -229,7 +229,7 @@ fn connector_row(
                 .hover(t.hover)
                 .cursor(rune::Cursor::Pointer)
                 .role("button")
-                .label("Restart connector")
+                .label(crate::t!("extensions.connectors.restart_label"))
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App| app.restart_connector(&server))
@@ -241,7 +241,7 @@ fn connector_row(
                     text(
                         live.map(|row| row.state.as_str())
                             .filter(|state| !state.is_empty())
-                            .unwrap_or("Restart"),
+                            .unwrap_or(crate::t!("extensions.connectors.restart")),
                     )
                     .font(FONT_CAPTION)
                     .color(t.text_tertiary),

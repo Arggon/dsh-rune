@@ -184,5 +184,5 @@ pub fn group_label(t: &Theme, label: &str) -> El {
 
 /// A glyph-only refresh action.
 pub fn refresh_action(t: &Theme) -> El {
-    action(t, &icons::REFRESH, "Refresh", |app: &mut App| app.refresh_panels())
+    action(t, &icons::REFRESH, crate::t!("panel.refresh"), |app: &mut App| app.refresh_panels())
 }
