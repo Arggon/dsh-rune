@@ -94,15 +94,13 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let editing = app.connector_edit_id.is_some();
     let confirm_remove = editing && app.connector_confirm_remove.is_some();
     let edit_server = app.connector_server.text.trim().to_string();
-    let mut body = col().w_full().padding(20.0).gap(10.0);
-    body = body.child(
-        row()
-            .focus_group()
-            .w_full()
-            .gap(6.0)
-            .child(transport_button(t, app, ConnectorTransport::Stdio))
-            .child(transport_button(t, app, ConnectorTransport::Http)),
-    );
+    let transport_row = row()
+        .focus_group()
+        .w_full()
+        .gap(6.0)
+        .child(transport_button(t, app, ConnectorTransport::Stdio))
+        .child(transport_button(t, app, ConnectorTransport::Http));
+    let mut body = col().w_full().px(20.0).pt(10.0).pb(20.0).gap(10.0);
     body = body.child(field(
         t,
         crate::t!("profile.server_name_label"),
@@ -234,6 +232,16 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .disabled(app.profile_busy)
         .on_press(|app: &mut App| app.add_connector()),
     );
+    let transport_bar = col().w_full().px(20.0).pt(20.0).child(transport_row);
+    let scroll_body = col()
+        .key("connector-body")
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .max_h(520.0)
+        .scroll(rune::ScrollSpec::default())
+        .scroll_edge_fade(16.0)
+        .child(body);
     Dialog::new(
         "connector-dialog",
         if editing {
@@ -246,10 +254,10 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .modal(true)
         .width(560.0)
         .fit()
-        .body_scrollable(true)
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
-        .child(body)
+        .child(transport_bar)
+        .child(scroll_body)
         .footer(footer)
         .build(t.kit(), layer);
 }

@@ -22,7 +22,6 @@ use self::shortcuts::settings_shortcuts;
 
 /// Mount the Settings dialog into the root layer.
 pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
-    let mut body = col().w_full().padding(16.0).gap(12.0);
     let mut tabs = row()
         .focus_group()
         .w_full()
@@ -38,7 +37,6 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
     ] {
         tabs = tabs.child(settings_tab_button(t, app.settings_tab, tab));
     }
-    body = body.child(tabs);
     let page = match app.settings_tab {
         crate::app::SettingsTab::General => settings_general(app, t),
         crate::app::SettingsTab::Models => settings_models(app, t),
@@ -46,7 +44,6 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::Runtime => settings_runtime(app, t),
         crate::app::SettingsTab::Shortcuts => settings_shortcuts(app, t),
     };
-    body = body.child(page.key(format!("settings-page-{}", app.settings_tab.stable_name())));
     let footer = row()
         .w_full()
         .padding(12.0)
@@ -58,14 +55,27 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .child(
             button(t, crate::t!("settings.common.close"), true, false).on_press(|app: &mut App| app.overlay = Overlay::None),
         );
+    let tabs_bar = col().w_full().px(16.0).pt(16.0).child(tabs);
+    let body = col()
+        .key("settings-body")
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .max_h(560.0)
+        .scroll(rune::ScrollSpec::default())
+        .scroll_edge_fade(16.0)
+        .child(
+            col().w_full().px(16.0).pt(12.0).pb(16.0)
+                .child(page.key(format!("settings-page-{}", app.settings_tab.stable_name()))),
+        );
     Dialog::new("settings-dialog", crate::t!("settings.common.title"))
         .open(true)
         .modal(true)
         .width(760.0)
         .fit()
-        .body_scrollable(true)
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
+        .child(tabs_bar)
         .child(body)
         .footer(footer)
         .build(t.kit(), layer);
