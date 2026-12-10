@@ -52,7 +52,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 35 | Draft persistence across navigation | Yes | Yes | Yes | S1 |
 | 36 | Desktop and system notifications | Yes | Yes | Yes | S8 |
 | 37 | Sounds and attention settings | Yes | Yes | Yes | S8 |
-| 38 | UI language switching | Yes | Yes | No | S7 |
+| 38 | UI language switching | Yes | Yes | Yes | S7 |
 | 39 | Theme: light, dark, system | Yes | Yes | Yes | — |
 | 40 | Custom palette and density | Partial | Partial | Partial | S7 |
 | 41 | Responsive and narrow layouts | Yes | Yes | Yes | S7 |
@@ -156,8 +156,8 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | --- | --- | --- | --- | --- | --- |
 | 115 | Product analytics | Yes | Yes | Yes | X1 |
 | 116 | Remote connection and access | Yes | Yes | Partial | X1 |
-| 117 | Accessibility and focus semantics | Yes | Yes | Partial | X2 |
-| 118 | Full keyboard navigation | Yes | Yes | Partial | X2 |
+| 117 | Accessibility and focus semantics | Yes | Yes | Yes | X2 |
+| 118 | Full keyboard navigation | Yes | Yes | Yes | X2 |
 | 119 | Session lock and multi-client coordination | Yes | Yes | Partial | X2 |
 ## Row notes
 
@@ -200,3 +200,23 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 - Row 60 stays No: split and dock layout customization is an open fork between
   porting a dock framework (`dockkit`-style) and keeping the fixed layout with
   more presets; no toggle is faked in the meantime.
+- Row 38 is Yes: the catalog carries 1,156 keys per locale with identical en/zh key sets
+  (asserted by the catalog parity test), `scripts/check_i18n.py` passes with an empty
+  allowlist, and Settings > General > Language persists the choice and switches
+  immediately (scenes `settings-zh` and `chat-zh`). The Simplified Chinese strings are
+  agent-drafted; owner review of the zh copy remains a recorded follow-up in the README
+  Limits. Host-supplied text (session titles, model and provider names, file paths,
+  runtime error strings) stays untranslated data, as do the eight automation
+  recommendation prefill prompts and the ask-for-a-review draft, which are instruction
+  templates inserted as editable drafts while their displayed labels are localized.
+- Rows 117 and 118 are Yes: `scripts/check_a11y.py` passes with zero violations, zero
+  exceptions, and zero tab warnings. Tab groups (Settings, Extensions, inspector,
+  session Chat/Activity, open-session tabs, terminal tabs, connector transport) and the
+  sidebar session list plus inspector tree rove with arrow keys through the framework
+  `focus_group` mechanism with `focus_selected` on the active item, covered by
+  Runtime-level tests (arrow roving, Enter activation, Escape close). Modal dialogs
+  keep the kit modal trap, autofocus their primary field (install-plugin package,
+  schedule-create title), close on Escape through the kit `on_close` path, and hand
+  focus back to the pre-dialog element captured at the poll edge. The default keyboard
+  focus ring is wired from the theme focus token in the entry view
+  (`Cx::focus_ring`), and the locked keyboard-map enumeration test stays green.

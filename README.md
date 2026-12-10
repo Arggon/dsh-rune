@@ -337,7 +337,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 103 Yes / 15 Partial / 2 No across 120 rows.
+Parity counts: 106 Yes / 13 Partial / 1 No across 120 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
@@ -537,11 +537,12 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 
 ## Limits
 
-- Interface language is English plus Simplified Chinese for the extracted surfaces:
-  all Settings pages and the dialogs behind the catalog (Settings > General > Language
-  persists the choice locally and switches the catalog immediately), while the remaining
-  surfaces stay in English until they move behind the catalog (tracked by
-  scripts/check_i18n.py and its allowlist).
+- Interface language is English plus Simplified Chinese across all UI surfaces and app
+  labels: the full catalog (1,156 keys per locale, `scripts/check_i18n.py` allowlist
+  empty) backs every surface, Settings > General > Language persists the choice locally
+  and switches immediately, and the Simplified Chinese copy is agent-drafted pending
+  owner review. Host-supplied text (session titles, model and provider names, file
+  paths, runtime errors) stays untranslated data.
 - Live assistant text streams while a step runs: provisional reasoning and text render as
   plain text (text at reduced opacity) before the Working row and are replaced by the committed
   message when the step lands. Tool-call arguments accumulate unrendered, and a session joined
