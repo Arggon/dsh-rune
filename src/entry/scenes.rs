@@ -79,6 +79,11 @@ pub fn scenes() -> &'static [Scene] {
             if let Some(turn) = app.session.turns.last_mut() {
                 turn.items.push(crate::model::Item::Compaction { compaction_id: "compact-1".into(), status: "compacted".into(), summary: Some("Earlier turns were summarized: the reconnect fix and its regression test.".into()), shadowed_messages: 14, shadowed_tokens: 31_200 });
             }
+            app.session.context_pressure = Some(crate::model::context_meter::ContextPressure {
+                pressure_tokens: Some(32_000),
+                projected_tokens: Some(35_000),
+                context_window: Some(128_000),
+            });
             app.expanded.insert("compaction-compact-1".to_string());
             app.phase = RuntimePhase::Idle;
         }),

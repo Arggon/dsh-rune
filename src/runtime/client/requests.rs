@@ -365,6 +365,13 @@ impl Bridge {
         id
     }
 
+    /// Read one session's Host token-meter context pressure.
+    pub fn session_context_pressure(&self, session_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session/context-pressure", json!({ "sessionId": session_id }));
+        id
+    }
+
     /// Record one reading-state change for a session on the Host.
     pub fn session_status_mark(&self, session_id: &str, action: &Value) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

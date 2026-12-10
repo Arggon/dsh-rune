@@ -151,6 +151,8 @@
   "composer.choose_model": "Choose model",
   "composer.choose_preset": "Choose agent preset",
   "composer.compact_chip": "Compact",
+  "composer.context_meter_label": "Context {{percent}}% used, {{used}} of {{window}} tokens",
+  "composer.context_meter_percent": "{{percent}}%",
   "composer.compact_label": "Compact earlier context",
   "composer.host_plane": "Host plane",
   "composer.message_label": "Message",

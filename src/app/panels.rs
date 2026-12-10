@@ -364,6 +364,7 @@ impl App {
             self.schedule_catalog_request = Some(bridge.schedule_catalog());
         }
         self.fetch_session_status();
+        self.fetch_context_pressure();
     }
 
     /// Toggle a plugin through the SDK manager, falling back to the profile patch.

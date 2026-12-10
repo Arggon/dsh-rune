@@ -151,6 +151,8 @@
   "composer.choose_model": "选择模型",
   "composer.choose_preset": "选择代理预设",
   "composer.compact_chip": "压缩",
+  "composer.context_meter_label": "{{percent}}% 上下文已用（{{used}} / {{window}}）",
+  "composer.context_meter_percent": "{{percent}}%",
   "composer.compact_label": "压缩早期上下文",
   "composer.host_plane": "宿主默认",
   "composer.message_label": "消息",

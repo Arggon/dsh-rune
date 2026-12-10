@@ -16,6 +16,16 @@ impl App {
         }
     }
 
+    /// Fetch the active session's Host context pressure when none is in flight.
+    pub fn fetch_context_pressure(&mut self) {
+        if self.context_pressure_request.is_none()
+            && !self.session.id.is_empty()
+            && let Some(bridge) = &self.bridge {
+            let session_id = self.session.id.clone();
+            self.context_pressure_request = Some((bridge.session_context_pressure(&session_id), session_id));
+        }
+    }
+
     /// Push one local manual unread toggle to the Host reading records.
     pub fn push_session_status_mark(&self, session_id: &str, marked_unread: bool) {
         let through_turn = self.host_completed_turns.get(session_id).copied().unwrap_or(0);
@@ -158,6 +168,16 @@ impl App {
                     modified.insert(summary.id.clone(), summary.modified_at);
                 }
                 self.session_state.apply_host_read_records(&items, &|id| modified.get(id).copied().unwrap_or(0));
+            }
+            return Ok(true);
+        }
+        if self.context_pressure_request.as_ref().is_some_and(|(request, _)| *request == id) {
+            let (_, session_id) = self.context_pressure_request.take().expect("request checked");
+            if session_id == self.session.id {
+                self.session.context_pressure = match result {
+                    Ok(value) => crate::model::context_meter::ContextPressure::parse(&value),
+                    Err(_) => None,
+                };
             }
             return Ok(true);
         }

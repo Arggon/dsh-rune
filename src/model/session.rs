@@ -389,6 +389,8 @@ pub struct Session {
     pub provisional: super::provisional::ProvisionalAttempt,
     /// Agent preset this session composes, when one was named or selected.
     pub preset: Option<String>,
+    /// Latest Host token-meter context pressure, when the runtime reported one.
+    pub context_pressure: Option<super::context_meter::ContextPressure>,
 }
 
 /// Lifecycle state of one todo.

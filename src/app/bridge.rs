@@ -115,7 +115,9 @@ impl App {
                 if session_id != self.session.id {
                     return false;
                 }
-                crate::model::events::apply_status(&mut self.session, &status)
+                let changed = crate::model::events::apply_status(&mut self.session, &status);
+                self.fetch_context_pressure();
+                changed
             }
             Event::ApprovalRequest {
                 id,

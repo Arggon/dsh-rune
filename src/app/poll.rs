@@ -106,6 +106,7 @@ impl App {
                     tx.focus("composer", true);
                     changed = true;
                     self.request_feedback();
+                    self.fetch_context_pressure();
                     if self.inspector_open {
                         self.refresh_inspector();
                     }

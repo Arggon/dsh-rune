@@ -217,6 +217,15 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.expanded.insert("tool-call-diff".to_string());
             app.phase = RuntimePhase::Idle;
         }),
+        ("context-meter", |app| {
+            app.session = fixtures::chat();
+            app.session.context_pressure = Some(crate::model::context_meter::ContextPressure {
+                pressure_tokens: Some(115_000),
+                projected_tokens: Some(118_000),
+                context_window: Some(128_000),
+            });
+            app.phase = RuntimePhase::Idle;
+        }),
         ("review-prs-gitlab", |app| {
             app.session = fixtures::chat();
             app.view = View::Review;

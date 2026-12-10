@@ -106,6 +106,8 @@ pub(super) enum Shape {
     PresetComposition,
     /// sessionStatus baseline frame -> {items: [...]} (the SDK session-status list).
     SessionStatusList,
+    /// session projections value -> the contextPressure entry (the SDK session/context-pressure result).
+    ContextPressure,
 }
 
 /// Reshape one successful gateway result into the value the corresponding
@@ -248,6 +250,11 @@ pub(super) fn apply_shape(shape: Shape, value: Value) -> Value {
             json!({ "items": items })
         }
         Shape::FeedbackValue => json!({ "value": value }),
+        Shape::ContextPressure => value
+            .get("values")
+            .and_then(|values| values.get("contextPressure"))
+            .cloned()
+            .unwrap_or_else(|| json!({})),
     }
 }
 
@@ -350,6 +357,7 @@ pub(super) fn plan_with_context(method: &str, params: &Value, origin: &str, acti
         "speech/prepare" => Plan::Unary { endpoint: "speech/prepare".to_owned(), args: speech_prepare_args(params) },
         "speech/cancel-preparation" => Plan::Unary { endpoint: "speech/cancelPreparation".to_owned(), args: json!({ "providerId": text_field(params, "providerId") }) },
         "session-status/list" => Plan::WatchFirst { endpoint: "sessionStatus/follow".to_owned(), args: json!({}), shape: Shape::SessionStatusList },
+        "session/context-pressure" => Plan::Shaped { endpoint: "session/projections".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }), shape: Shape::ContextPressure },
         "session-status/mark" => Plan::Unary { endpoint: "sessionStatus/mark".to_owned(), args: json!({ "sessionId": text_field(params, "sessionId"), "action": params.get("action").cloned().unwrap_or(Value::Null) }) },
         "skills/list" => match opt_text_field(params, "sessionId").or_else(|| active_session.map(str::to_owned)) {
             Some(session_id) => Plan::Unary { endpoint: "skills/list".to_owned(), args: json!({ "request": { "sessionId": session_id } }) },
@@ -766,5 +774,14 @@ mod tests {
             apply_shape(Shape::SessionStatusList, json!({ "type": "baseline", "items": [{ "sessionId": "s1" }] })),
             json!({ "items": [{ "sessionId": "s1" }] })
         );
+        assert_eq!(
+            plan("session/context-pressure", &json!({ "sessionId": "s1" })),
+            Plan::Shaped { endpoint: "session/projections".to_owned(), args: json!({ "request": { "sessionId": "s1" } }), shape: Shape::ContextPressure }
+        );
+        assert_eq!(
+            apply_shape(Shape::ContextPressure, json!({ "kind": "sequenced", "asOfSeq": 9, "values": { "contextPressure": { "pressureTokens": 125, "contextWindow": 64000 } } })),
+            json!({ "pressureTokens": 125, "contextWindow": 64000 })
+        );
+        assert_eq!(apply_shape(Shape::ContextPressure, Value::Null), json!({}));
     }
 }

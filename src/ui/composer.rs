@@ -50,6 +50,7 @@ pub fn view(app: &App, t: &Theme, compact: bool) -> El {
         .child(mic_control(app, t))
         .child(if compact { el() } else { spacer_hint(t) })
         .child(el().grow(1.0))
+        .child(context_meter(app, t, compact))
         .child(send_or_stop(app, t));
     let commands = command_menu(app, t).or_else(|| reference_menu(app, t));
     let mut card = col()
@@ -340,6 +341,55 @@ fn compact_chip(app: &App, t: &Theme) -> El {
         .key("composer-compact")
         .on_press(|app: &mut App, tx: &mut Tx| app.run_slash_command("/compact", tx))
         .child(text(crate::t!("composer.compact_chip")).font(FONT_UI).color(t.text_secondary))
+}
+
+fn context_meter(app: &App, t: &Theme, compact: bool) -> El {
+    let Some((percent, used, window)) = app
+        .session
+        .context_pressure
+        .and_then(|pressure| pressure.occupancy())
+    else {
+        return el();
+    };
+    let color = if percent >= 90 {
+        t.danger
+    } else if percent >= 75 {
+        t.warning
+    } else {
+        t.accent_text
+    };
+    let mut meter = row()
+        .key("composer-context-meter")
+        .h(26.0)
+        .px(8.0)
+        .center_y()
+        .gap(6.0)
+        .radius(RADIUS_MD)
+        .border(1.0, t.hairline_weak)
+        .label(crate::t!(
+            "composer.context_meter_label",
+            percent = percent,
+            used = crate::ui::activity::compact(used),
+            window = crate::ui::activity::compact(window)
+        ))
+        .child(
+            text(crate::t!("composer.context_meter_percent", percent = percent))
+                .font(FONT_UI)
+                .color(color),
+        );
+    if !compact {
+        meter = meter.child(
+            text(format!(
+                "~{} / {}",
+                crate::ui::activity::compact(used),
+                crate::ui::activity::compact(window)
+            ))
+            .font(FONT_CAPTION)
+            .color(t.text_faint)
+            .single_line(),
+        );
+    }
+    meter
 }
 
 fn permission_chip(app: &App, t: &Theme) -> El {
