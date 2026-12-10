@@ -22,6 +22,9 @@ mod poll;
 mod remote;
 pub(crate) mod plugin_change;
 mod prompt;
+mod provider_forms;
+
+pub(crate) use provider_forms::is_shipped_provider;
 mod update_binary;
 mod voice;
 mod state;

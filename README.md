@@ -75,6 +75,10 @@ This is a community client, not an official DeepSeek product. See
 | --- | --- |
 | ![Model picker with search, favorites, and recents](docs/model-picker.png) | ![Manage models visibility list](docs/manage-models.png) |
 
+| Integrations | Provider detail |
+| --- | --- |
+| ![Integrations dialog with connected providers and add-provider templates](docs/integrations.png) | ![Provider detail page in Settings Models](docs/provider-detail.png) |
+
 | Extensions: Profile | Add connector | File editor |
 | --- | --- | --- |
 | ![Extensions Profile tab with patch and config paths](docs/extensions-profile.png) | ![MCP connector form](docs/connector-form.png) | ![Workspace file editor](docs/file-editor.png) |
@@ -289,7 +293,8 @@ This is a community client, not an official DeepSeek product. See
   Older/Newer/Live move through the retained scrollback. General sets the shell path and
   retained line count for new tabs.
 - **Settings.** General, Models, Permissions, Config, Account, and Runtime pages cover
-  appearance, paths, the active route, the agent preset roster from `presets/list` with a Make default action and the subagent
+  appearance, paths, the active route (Models is master-detail: provider rows open a detail page with models, the tied
+  API key, and edit/remove for patch-managed providers, and Add provider opens Integrations), the agent preset roster from `presets/list` with a Make default action and the subagent
   model route picker,
   policy state, generated configuration forms, account status and balances, browser sign-in,
   local sign-out, account notifications with actions and dismiss, declared API-key credentials

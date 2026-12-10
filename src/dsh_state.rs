@@ -479,11 +479,11 @@ mod tests {
                 .iter()
                 .map(|route| route.provider.as_str())
                 .collect::<Vec<_>>(),
-            ["deepseek-official", "deepseek-account", "pi-ai"]
+            ["deepseek-official", "deepseek-account", "opencode-go"]
         );
         assert_eq!(profile.routes[0].label, "DeepSeek API");
         assert_eq!(profile.routes[1].label, "DeepSeek account");
-        assert_eq!(profile.routes[2].label, "Pi AI");
+        assert_eq!(profile.routes[2].label, "opencode-go");
         assert_eq!(profile.routes[2].models, ["beam-contributor", "deepseek-v4.1-flash"]);
         assert_eq!(profile.routes[0].models, ["deepseek-flash", "deepseek-v4-pro"]);
     }
@@ -507,6 +507,46 @@ mod tests {
         assert_eq!(profile.default_provider, None);
     }
 
+    #[test]
+    fn profile_dump_splits_pi_ai_providers_per_route() {
+        let dump = r"# == @deepseek-ai/dsh-base
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      moonshotai:
+        displayName: Moonshot AI
+        apiKeyEnv: MOONSHOT_API_KEY
+        models:
+          - id: kimi-k3
+      groq:
+        models:
+          - id: llama-3.3-70b
+";
+        let profile = parse_profile_dump(dump).expect("parse dump");
+        assert_eq!(
+            profile
+                .routes
+                .iter()
+                .map(|route| (route.provider.as_str(), route.label.as_str()))
+                .collect::<Vec<_>>(),
+            [("moonshotai", "Moonshot AI"), ("groq", "groq")]
+        );
+        assert_eq!(profile.routes[0].models, ["kimi-k3"]);
+        assert_eq!(profile.routes[1].models, ["llama-3.3-70b"]);
+    }
+
+    #[test]
+    fn profile_dump_dormant_pi_ai_providers_emit_no_route() {
+        let dump = r"# == @deepseek-ai/dsh-base
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers: {}
+";
+        let profile = parse_profile_dump(dump).expect("parse dump");
+        assert!(profile.routes.is_empty());
+    }
     #[test]
     fn profile_dump_rejects_empty_and_nameless_documents() {
         assert!(parse_profile_dump("").is_err());

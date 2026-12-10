@@ -1,5 +1,5 @@
 //! Model picker dialog, its per-model reasoning submenu popover, the
-//! manage-models visibility view, and the integrations shell entry point.
+//! manage-models visibility view. The integrations catalog lives in the sibling integrations module.
 
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::{Dialog, Placement, Popover};
@@ -160,7 +160,7 @@ fn heading_for(row: &PickerRow, last: &Option<String>) -> Option<(String, String
     (last.as_deref() != Some(identity.as_str())).then_some((title, sub, identity))
 }
 
-fn section_heading(t: &Theme, title: &str, sub: &str) -> El {
+pub(super) fn section_heading(t: &Theme, title: &str, sub: &str) -> El {
     row()
         .w_full()
         .pt(8.0)
@@ -482,49 +482,7 @@ pub(super) fn manage_models(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .build(t.kit(), layer);
 }
 
-/// Mount the integrations add-provider shell.
-///
-/// Slice 3 wires only this entry point from the model picker; the
-/// provider catalog itself lands in the next slice.
-pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
-    let field = rune::text_input(&app.integrations_query, FONT_UI)
-        .key("integrations-search")
-        .autofocus()
-        .label(crate::t!("dialogs.integrations.search_placeholder"))
-        .placeholder(crate::t!("dialogs.integrations.search_placeholder"), t.text_faint)
-        .color(t.text)
-        .caret(t.accent, t.selected)
-        .padding(0.0)
-        .w_full()
-        .on_edit(|app: &mut App| &mut app.integrations_query);
-    let mut body = col().w_full().padding(16.0).gap(10.0);
-    body = body.child(back_row(t, "integrations-back", |app: &mut App| {
-        app.close_integrations();
-    }));
-    body = body.child(
-        row()
-            .w_full()
-            .padding(8.0)
-            .gap(8.0)
-            .center_y()
-            .radius(RADIUS_MD)
-            .fill(t.raised)
-            .border(1.0, t.hairline_weak)
-            .child(rune::icon(&icons::MAGNIFYING_GLASS, 14.0).color(t.text_faint))
-            .child(el().w_full().child(field)),
-    );
-    Dialog::new("integrations-dialog", crate::t!("dialogs.integrations.title"))
-        .open(true)
-        .modal(true)
-        .width(460.0)
-        .fit()
-        .close_button(false)
-        .on_close(|app: &mut App| app.close_integrations())
-        .child(body)
-        .build(t.kit(), layer);
-}
-
-fn back_row(t: &Theme, key: &'static str, action: impl Fn(&mut App) + 'static) -> El {
+pub(super) fn back_row(t: &Theme, key: &'static str, action: impl Fn(&mut App) + 'static) -> El {
     row()
         .w_full()
         .child(

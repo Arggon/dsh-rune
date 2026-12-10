@@ -20,6 +20,7 @@ mod model_picker;
 mod notify;
 mod model;
 mod profile_config;
+mod provider_templates;
 mod remote_profile;
 mod forge;
 mod review;

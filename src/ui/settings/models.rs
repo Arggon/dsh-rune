@@ -3,9 +3,12 @@
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
-use rune::{El, Tx, col, el, row, text};
+use rune::{Cursor, El, Tx, col, el, row, text};
 
 pub(super) fn settings_models(app: &App, t: &Theme) -> El {
+    if app.provider_detail.is_some() {
+        return super::provider_detail::view(app, t);
+    }
     let mut page = col().w_full().gap(8.0);
     page = page.child(
         col()
@@ -36,33 +39,66 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                 .color(t.text_faint),
             ),
     );
+    page = page.child(
+        row()
+            .w_full()
+            .center_y()
+            .pt(4.0)
+            .child(
+                text(crate::t!("settings.models.providers_heading"))
+                    .font(FONT_UI_MED)
+                    .color(t.text),
+            )
+            .child(el().grow(1.0))
+            .child(
+                button(t, crate::t!("settings.models.add_provider"), false, false)
+                    .key("settings-add-provider")
+                    .on_press(|app: &mut App| app.open_integrations_from_settings()),
+            ),
+    );
     if let Some(profile) = &app.profile {
         for route in &profile.routes {
-            page = page.child(
-                row()
-                    .key(format!("settings-route-{}", route.label))
-                    .w_full()
-                    .padding(8.0)
-                    .gap(8.0)
-                    .radius(RADIUS_MD)
-                    .border(1.0, t.hairline_weak)
-                    .child(
-                        text(route.label.clone())
-                            .font(FONT_UI)
-                            .color(t.text)
-                            .grow(1.0),
-                    )
-                    .child(
-                        text(route.provider.clone())
-                            .font(FONT_CAPTION)
-                            .color(t.text_faint),
-                    )
-                    .child(
-                        text(crate::t!("settings.models.model_count", count = route.models.len()))
-                            .font(FONT_CAPTION)
-                            .color(t.text_faint),
-                    ),
-            );
+            let provider_id = route.provider.clone();
+            let mut route_row = row()
+                .key(format!("settings-route-{}", route.label))
+                .w_full()
+                .padding(8.0)
+                .gap(8.0)
+                .center_y()
+                .radius(RADIUS_MD)
+                .border(1.0, t.hairline_weak)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(route.label.clone())
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App| app.open_provider_detail(&provider_id))
+                .child(
+                    text(route.label.clone())
+                        .font(FONT_UI)
+                        .color(t.text)
+                        .grow(1.0),
+                );
+            if route.provider == app.config.provider {
+                route_row = route_row.child(
+                    text(crate::t!("settings.models.default_label"))
+                        .font(FONT_CAPTION)
+                        .color(t.success),
+                );
+            }
+            route_row = route_row
+                .child(
+                    text(route.provider.clone())
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                )
+                .child(
+                    text(crate::t!("settings.models.model_count", count = route.models.len()))
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                );
+            page = page.child(route_row);
         }
     } else {
         page = page.child(

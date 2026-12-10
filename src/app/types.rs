@@ -337,6 +337,45 @@ pub(super) enum ProfileEvent {
     Applied(Result<Option<PathBuf>, String>),
     /// Load one connector block for editing.
     ConnectorLoaded(Result<EditableConnector, String>),
+    /// Load one provider block for the Models detail edit form.
+    ProviderLoaded(Result<EditableProvider, String>),
+    /// A provider add, edit, or remove patch job finished.
+    ProviderApplied(Result<Option<PathBuf>, String>),
+}
+
+/// One provider block parsed from the patch for the edit form.
+pub(super) struct EditableProvider {
+    /// Parsed provider spec.
+    pub spec: crate::profile_config::ProviderSpec,
+}
+
+/// One provider profile patch operation executed on a worker thread.
+pub(super) enum ProviderJob {
+    /// Append one provider route.
+    Add(crate::profile_config::ProviderSpec),
+    /// Replace one provider route block.
+    Edit {
+        /// Route id the block was written under.
+        original: String,
+        /// Replacement spec from the form.
+        spec: crate::profile_config::ProviderSpec,
+    },
+    /// Remove one provider route block.
+    Remove {
+        /// Route id to remove.
+        provider: String,
+    },
+}
+
+/// Which provider job outcome the next `ProviderApplied` settles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ProviderPending {
+    /// An Integrations add; success returns to the picker or Settings.
+    Add,
+    /// A Models detail edit; success stays on the detail page.
+    Edit,
+    /// A Models detail removal; success closes the detail page.
+    Remove,
 }
 
 /// One connector block parsed from the patch for the edit form.

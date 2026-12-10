@@ -3,6 +3,7 @@
 pub mod account;
 pub mod files;
 pub mod general;
+pub mod integrations;
 pub mod model_actions;
 pub mod model_picker;
 pub mod permission;
@@ -21,7 +22,8 @@ use self::account::{credential, feedback_dialog, sign_out_account};
 use self::files::{attach_chooser, attach_file, attach_image, file_editor};
 use self::general::{about, confirm_quit, delete_schedule};
 use self::model_actions::{install_plugin, preset};
-use self::model_picker::{integrations, manage_models, model};
+use self::integrations::integrations;
+use self::model_picker::{manage_models, model};
 use self::permission::permission_menu;
 use self::prompt::{approval, connector_auth, edit_prompt, question};
 use self::schedule_create::schedule_create;

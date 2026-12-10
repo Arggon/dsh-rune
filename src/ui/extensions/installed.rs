@@ -464,7 +464,13 @@ fn api_keys_group(app: &App, t: &Theme) -> El {
     let Some(rows) = &app.settings_namespaces else {
         return el();
     };
-    let refs = crate::settings_form::credential_refs(rows);
+    // Provider-tied references live on the provider detail page in
+    // Settings > Models; only untied references stay in this group.
+    let tied = crate::settings_form::provider_tied_refs(rows);
+    let refs: Vec<String> = crate::settings_form::credential_refs(rows)
+        .into_iter()
+        .filter(|reference| !tied.contains(reference))
+        .collect();
     if refs.is_empty() {
         return el();
     }

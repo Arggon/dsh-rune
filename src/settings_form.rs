@@ -337,6 +337,73 @@ pub fn credential_refs(namespaces: &[SettingsNamespace]) -> Vec<String> {
 }
 
 
+
+/// Settings namespace id of the pi-ai adapter, whose `providers` dict
+/// holds one credential reference per route.
+pub const PI_AI_NAMESPACE: &str = "llm-pi-ai";
+/// Settings namespace id of the DeepSeek API-key adapter.
+pub const DEEPSEEK_NAMESPACE: &str = "llm-deepseek";
+/// Route id of the DeepSeek API-key adapter's provider.
+pub const DEEPSEEK_OFFICIAL_PROVIDER: &str = "deepseek-official";
+
+/// The `apiKeyEnv` string at `providers.<route>` in one of a namespace's
+/// layers (resolved value first, then the user layer, then the base).
+fn pi_ai_ref_in(namespace: &SettingsNamespace, provider: &str) -> Option<String> {
+    let layers = [&namespace.value, namespace.user.as_ref().unwrap_or(&Value::Null), &namespace.base];
+    layers.iter().find_map(|layer| {
+        layer
+            .get("providers")
+            .and_then(|providers| providers.get(provider))
+            .and_then(|route| route.get("apiKeyEnv"))
+            .and_then(Value::as_str)
+            .filter(|reference| !reference.is_empty())
+            .map(str::to_string)
+    })
+}
+
+/// The credential reference tied to one provider route, when the
+/// settings describe data names one: a pi-ai route's `apiKeyEnv`, or the
+/// DeepSeek official route's reference (its resolved `apiKeyEnv`, else
+/// the schema-declared credential-ref default).
+pub fn credential_ref_for_provider(namespaces: &[SettingsNamespace], provider: &str) -> Option<String> {
+    if provider == DEEPSEEK_OFFICIAL_PROVIDER {
+        let deepseek = namespaces.iter().find(|ns| ns.ns == DEEPSEEK_NAMESPACE)?;
+        if let Some(reference) = deepseek
+            .value
+            .get("apiKeyEnv")
+            .and_then(Value::as_str)
+            .filter(|reference| !reference.is_empty())
+        {
+            return Some(reference.to_string());
+        }
+        return credential_refs(std::slice::from_ref(deepseek)).into_iter().next();
+    }
+    let pi_ai = namespaces.iter().find(|ns| ns.ns == PI_AI_NAMESPACE)?;
+    pi_ai_ref_in(pi_ai, provider)
+}
+
+/// Every credential reference tied to a provider route: each pi-ai
+/// route's `apiKeyEnv` plus the DeepSeek official reference. These move
+/// to the provider detail page in Settings > Models; untied references
+/// stay in the Extensions API keys group.
+pub fn provider_tied_refs(namespaces: &[SettingsNamespace]) -> std::collections::BTreeSet<String> {
+    let mut refs = std::collections::BTreeSet::new();
+    if let Some(reference) = credential_ref_for_provider(namespaces, DEEPSEEK_OFFICIAL_PROVIDER) {
+        refs.insert(reference);
+    }
+    if let Some(pi_ai) = namespaces.iter().find(|ns| ns.ns == PI_AI_NAMESPACE) {
+        for layer in [&pi_ai.value, &pi_ai.base] {
+            if let Some(routes) = layer.get("providers").and_then(Value::as_object) {
+                for route in routes.keys() {
+                    if let Some(reference) = pi_ai_ref_in(pi_ai, route) {
+                        refs.insert(reference);
+                    }
+                }
+            }
+        }
+    }
+    refs
+}
 /// Settings namespace that authorizes model-selected subagent delegation.
 pub const SUBAGENT_MODEL_SELECTION_NS: &str = "subagent-model-selection-settings";
 
@@ -494,6 +561,58 @@ mod tests {
         assert_eq!(credential_refs(&namespaces), ["DEEPSEEK_API_KEY"]);
     }
 
+    #[test]
+    fn provider_tied_refs_cover_pi_ai_routes_and_deepseek_official() {
+        let namespaces = parse_describe(&json!({"namespaces": [
+            {
+                "ns": "llm-pi-ai", "revision": 0,
+                "value": {"providers": {"moonshotai": {"apiKeyEnv": "MOONSHOT_API_KEY"}}},
+                "schema": {"refs": {
+                    "1": {"type": "string", "meta": {"role": "credential-ref", "default": "MOONSHOT_API_KEY"}}
+                }}
+            },
+            {
+                "ns": "llm-deepseek", "revision": 0,
+                "value": {"apiKeyEnv": "DEEPSEEK_API_KEY"},
+                "schema": {"refs": {
+                    "1": {"type": "string", "meta": {"role": "credential-ref", "default": "DEEPSEEK_API_KEY"}}
+                }}
+            },
+            {
+                "ns": "web-search", "revision": 0, "value": {},
+                "schema": {"refs": {
+                    "1": {"type": "string", "meta": {"role": "credential-ref", "default": "SEARCH_API_KEY"}}
+                }}
+            }
+        ]})).unwrap();
+        assert_eq!(
+            credential_ref_for_provider(&namespaces, "moonshotai").as_deref(),
+            Some("MOONSHOT_API_KEY")
+        );
+        assert_eq!(
+            credential_ref_for_provider(&namespaces, "deepseek-official").as_deref(),
+            Some("DEEPSEEK_API_KEY")
+        );
+        assert_eq!(credential_ref_for_provider(&namespaces, "groq"), None);
+        let tied = provider_tied_refs(&namespaces);
+        assert!(tied.contains("MOONSHOT_API_KEY"));
+        assert!(tied.contains("DEEPSEEK_API_KEY"));
+        assert!(!tied.contains("SEARCH_API_KEY"), "untied refs stay in Extensions");
+    }
+
+    #[test]
+    fn deepseek_official_ref_falls_back_to_the_schema_default() {
+        let namespaces = parse_describe(&json!({"namespaces": [{
+            "ns": "llm-deepseek", "revision": 0, "value": {},
+            "schema": {"refs": {
+                "1": {"type": "string", "meta": {"role": "credential-ref", "default": "DEEPSEEK_API_KEY"}}
+            }}
+        }]})).unwrap();
+        assert_eq!(
+            credential_ref_for_provider(&namespaces, "deepseek-official").as_deref(),
+            Some("DEEPSEEK_API_KEY")
+        );
+    }
     #[test]
     fn parses_namespaces_and_secrets() {
         let value = json!({"namespaces": [{

@@ -23,6 +23,51 @@ pub static EXTRA_SCENES: &[Scene] = &[
             app.session_state.model_hidden.insert(crate::model_picker::model_key("deepseek-account", "deepseek-v4-pro"));
             app.overlay = Overlay::ManageModels;
             app.phase = RuntimePhase::Idle;
+        }),
+        ("integrations", |app| {
+            app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.overlay = Overlay::Integrations;
+            app.phase = RuntimePhase::Idle;
+        }),
+        ("provider-detail", |app| {
+            app.session = fixtures::chat();
+            let mut profile = fixtures::panel_profile();
+            profile.routes.push(crate::dsh_state::ProviderRoute {
+                provider: "moonshotai".to_owned(),
+                label: "Moonshot AI".to_owned(),
+                models: vec!["kimi-k3".to_owned(), "kimi-k2".to_owned()],
+            });
+            app.profile = Some(profile);
+            app.settings_tab = crate::app::SettingsTab::Models;
+            app.provider_detail = Some("moonshotai".to_owned());
+            let spec = crate::profile_config::ProviderSpec {
+                provider: "moonshotai".to_owned(),
+                display_name: "Moonshot AI".to_owned(),
+                api: None,
+                base_url: Some("https://api.moonshot.ai/v1".to_owned()),
+                api_key_env: "MOONSHOT_API_KEY".to_owned(),
+                models: vec!["kimi-k3".to_owned(), "kimi-k2".to_owned()],
+            };
+            app.provider_form_provider = rune::TextEdit::new(spec.provider.clone());
+            app.provider_form_display_name = rune::TextEdit::new(spec.display_name.clone());
+            app.provider_form_base_url = rune::TextEdit::new(spec.base_url.clone().unwrap_or_default());
+            app.provider_form_api_key_env = rune::TextEdit::new(spec.api_key_env.clone());
+            app.provider_form_models = rune::TextEdit::new(spec.models.join(", "));
+            app.provider_detail_spec = Some(spec);
+            app.credential_info = Some(std::collections::BTreeMap::from([(
+                "MOONSHOT_API_KEY".to_string(),
+                crate::host_state::CredentialStatus {
+                    configured: true,
+                    writable: true,
+                    source: Some("managed".to_string()),
+                    masked: Some("sk-\u{2026}moon".to_string()),
+                },
+            )]));
+            let favorite = crate::model_picker::model_key("moonshotai", "kimi-k3");
+            app.session_state.model_favorites.insert(favorite);
+            app.overlay = Overlay::Settings;
+            app.phase = RuntimePhase::Idle;
         }),        ("permission-dropdown", |app| {
             app.session = fixtures::chat();
             app.settings_namespaces = Some(vec![fixtures::permission_namespace()]);

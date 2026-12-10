@@ -374,7 +374,68 @@ impl App {
                         }
                     }
                     changed = true;
-                }                ProfileEvent::Applied(result) => {
+                }
+                ProfileEvent::ProviderLoaded(result) => {
+                    self.profile_busy = false;
+                    match result {
+                        Ok(editable) => {
+                            self.seed_provider_form(&editable.spec);
+                            self.provider_detail_spec = Some(editable.spec);
+                            self.provider_error = None;
+                        }
+                        Err(error) => {
+                            self.provider_detail_spec = None;
+                            self.provider_error = Some(error);
+                        }
+                    }
+                    changed = true;
+                }
+                ProfileEvent::ProviderApplied(result) => {
+                    self.profile_busy = false;
+                    let pending = self.provider_pending.take();
+                    match result {
+                        Ok(_) => {
+                            self.profile_error = None;
+                            self.provider_error = None;
+                            match pending {
+                                Some(super::types::ProviderPending::Add) => {
+                                    self.integrations_template = None;
+                                    self.integrations_error = None;
+                                    self.overlay = if self.integrations_from_settings {
+                                        Overlay::Settings
+                                    } else {
+                                        Overlay::Model
+                                    };
+                                    self.integrations_from_settings = false;
+                                }
+                                Some(super::types::ProviderPending::Edit) => {
+                                    if let Some(spec) = self.provider_pending_spec.take() {
+                                        self.seed_provider_form(&spec);
+                                        self.provider_detail_spec = Some(spec);
+                                    }
+                                }
+                                Some(super::types::ProviderPending::Remove) => {
+                                    self.close_provider_detail();
+                                }
+                                None => {}
+                            }
+                            self.notify(crate::t!("notify.profile_updated_restart"), tx);
+                            self.refresh_panels();
+                            self.restart_runtime(tx);
+                        }
+                        Err(error) => {
+                            self.provider_pending_spec = None;
+                            self.profile_error = Some(error.clone());
+                            self.provider_error = Some(error.clone());
+                            if matches!(pending, Some(super::types::ProviderPending::Add)) {
+                                self.integrations_error = Some(error.clone());
+                            }
+                            self.notify(error, tx);
+                        }
+                    }
+                    changed = true;
+                }
+                ProfileEvent::Applied(result) => {
                     self.profile_busy = false;
                     match result {
                         Ok(_) => {

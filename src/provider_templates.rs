@@ -1,0 +1,407 @@
+//! Add-provider templates for the integrations dialog.
+//!
+//! Every catalog template names a provider the installed pi-ai catalog
+//! already describes (`packages/llm/llm-pi-ai/src/provider-data.generated.ts`,
+//! generated from `@earendil-works/pi-ai/providers/all`): the catalog
+//! supplies its endpoint, protocol, and full model list, so the patch
+//! entry only needs a credential reference and the models the user
+//! starts from. Templates whose authentication the profile shape
+//! cannot express are deliberately absent; see the module note in
+//! [`provider_templates`].
+
+use crate::dsh_state::ProviderRoute;
+use crate::profile_config::ProviderSpec;
+
+/// Which integrations section a template lists under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TemplateSection {
+    /// Widely used catalog providers.
+    Popular,
+    /// Further catalog providers.
+    Services,
+    /// A hand-declared route (protocol, endpoint, and models spelled out).
+    Custom,
+}
+
+/// One add-provider template: prefill facts for the form, derived only
+/// from repertoire the pi-ai adapter already serves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProviderTemplate {
+    /// Stable template id the UI keys selection on.
+    pub id: &'static str,
+    /// Section the template lists under.
+    pub section: TemplateSection,
+    /// Prefilled route id (the `providers` dict key).
+    pub provider: &'static str,
+    /// Prefilled display name.
+    pub display_name: &'static str,
+    /// Prefilled endpoint, when the catalog records a fixed one.
+    pub base_url: Option<&'static str>,
+    /// Prefilled wire protocol; always `None` for catalog templates,
+    /// which keep their catalog protocol.
+    pub api: Option<&'static str>,
+    /// Prefilled credential reference name.
+    pub api_key_env: &'static str,
+    /// Prefilled initial model id, when a shipped fixture evidences one.
+    pub model: Option<&'static str>,
+    /// Whether the route id is hand-declared rather than catalog-backed.
+    pub custom: bool,
+}
+
+/// The templates the integrations dialog offers, in display order.
+///
+/// Deliberately unlisted, with the wall for each:
+/// - `deepseek` (pi-ai): repertoire-valid, but it duplicates the shipped
+///   `deepseek-official` route (same upstream, same `DEEPSEEK_API_KEY`)
+///   that the base profile already mounts; listing it would put two
+///   DeepSeek routes in the picker for one account.
+/// - `azure`, `amazon-bedrock`, `google-vertex`, `cloudflare-*`:
+///   need provider environment beyond one credential reference (resource
+///   name, region, account id); the adapter's own protocol table notes
+///   this configuration shape cannot express them.
+/// - `github-copilot`, `openai-codex`: OAuth sign-in, no api-key
+///   reference to write.
+/// - `deepseek-official`, `deepseek-account`: shipped base entries, not
+///   addable routes; they already appear under Connected.
+pub fn provider_templates() -> &'static [ProviderTemplate] {
+    static TEMPLATES: &[ProviderTemplate] = &[
+        ProviderTemplate {
+            id: "openai",
+            section: TemplateSection::Popular,
+            provider: "openai",
+            display_name: "OpenAI",
+            base_url: Some("https://api.openai.com/v1"),
+            api: None,
+            api_key_env: "OPENAI_API_KEY",
+            model: None,
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "anthropic",
+            section: TemplateSection::Popular,
+            provider: "anthropic",
+            display_name: "Anthropic",
+            base_url: Some("https://api.anthropic.com"),
+            api: None,
+            api_key_env: "ANTHROPIC_API_KEY",
+            model: None,
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "google",
+            section: TemplateSection::Popular,
+            provider: "google",
+            display_name: "Google Gemini",
+            base_url: Some("https://generativelanguage.googleapis.com/v1beta"),
+            api: None,
+            api_key_env: "GEMINI_API_KEY",
+            model: None,
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "moonshotai",
+            section: TemplateSection::Popular,
+            provider: "moonshotai",
+            display_name: "Moonshot AI",
+            base_url: Some("https://api.moonshot.ai/v1"),
+            api: None,
+            api_key_env: "MOONSHOT_API_KEY",
+            // Evidenced by apps/cli pi-ai fixtures, which route kimi-k3
+            // through the moonshotai catalog provider.
+            model: Some("kimi-k3"),
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "openrouter",
+            section: TemplateSection::Popular,
+            provider: "openrouter",
+            display_name: "OpenRouter",
+            base_url: Some("https://openrouter.ai/api/v1"),
+            api: None,
+            api_key_env: "OPENROUTER_API_KEY",
+            model: None,
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "groq",
+            section: TemplateSection::Services,
+            provider: "groq",
+            display_name: "Groq",
+            base_url: Some("https://api.groq.com/openai/v1"),
+            api: None,
+            api_key_env: "GROQ_API_KEY",
+            model: None,
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "mistral",
+            section: TemplateSection::Services,
+            provider: "mistral",
+            display_name: "Mistral AI",
+            base_url: Some("https://api.mistral.ai"),
+            api: None,
+            api_key_env: "MISTRAL_API_KEY",
+            model: None,
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "together",
+            section: TemplateSection::Services,
+            provider: "together",
+            display_name: "Together AI",
+            base_url: Some("https://api.together.ai/v1"),
+            api: None,
+            api_key_env: "TOGETHER_API_KEY",
+            model: None,
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "xai",
+            section: TemplateSection::Services,
+            provider: "xai",
+            display_name: "xAI",
+            base_url: Some("https://api.x.ai/v1"),
+            api: None,
+            api_key_env: "XAI_API_KEY",
+            model: None,
+            custom: false,
+        },
+        ProviderTemplate {
+            id: "custom",
+            section: TemplateSection::Custom,
+            provider: "",
+            display_name: "",
+            base_url: None,
+            api: Some("openai-completions"),
+            api_key_env: "",
+            model: None,
+            custom: true,
+        },
+    ];
+    TEMPLATES
+}
+
+/// The template with `id`, when listed.
+pub fn template_by_id(id: &str) -> Option<&'static ProviderTemplate> {
+    provider_templates().iter().find(|template| template.id == id)
+}
+
+/// Whether a template matches the integrations search text: a
+/// case-insensitive substring of its display name, template id, or
+/// route id. An empty query matches every template.
+pub fn template_matches(template: &ProviderTemplate, query: &str) -> bool {
+    let needle = query.trim().to_lowercase();
+    needle.is_empty()
+        || template.display_name.to_lowercase().contains(&needle)
+        || template.id.contains(&needle)
+        || template.provider.to_lowercase().contains(&needle)
+}
+
+/// The conventional credential reference for a provider route, matching
+/// the web Models page derivation: the route upper-cased with every
+/// non-alphanumeric run collapsed to one underscore, suffixed
+/// `_API_KEY` (for example `minimax-cn` -> `MINIMAX_CN_API_KEY`).
+/// Catalog templates instead prefill the env name the catalog records
+/// for the provider, which need not be the derived one.
+pub fn derive_key_ref(provider: &str) -> String {
+    let mut out = String::with_capacity(provider.len() + 8);
+    let mut last_underscore = false;
+    for ch in provider.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_uppercase());
+            last_underscore = false;
+        } else if !out.is_empty() && !last_underscore {
+            out.push('_');
+            last_underscore = true;
+        }
+    }
+    while out.ends_with('_') {
+        out.pop();
+    }
+    format!("{out}_API_KEY")
+}
+
+/// Whether `routes` already configures the template's route id.
+pub fn already_configured(routes: &[ProviderRoute], template: &ProviderTemplate) -> bool {
+    !template.provider.is_empty()
+        && routes
+            .iter()
+            .any(|route| route.provider == template.provider)
+}
+
+/// The spec a filled form submits: the template facts with the form's
+/// route id, display name, endpoint, credential reference, protocol,
+/// and model ids. Catalog templates keep `api: None` unless the form
+/// carries one; the custom template requires its protocol.
+pub fn template_spec(
+    template: &ProviderTemplate,
+    provider: &str,
+    display_name: &str,
+    base_url: Option<&str>,
+    api: Option<&str>,
+    api_key_env: &str,
+    models: &[String],
+) -> ProviderSpec {
+    ProviderSpec {
+        provider: provider.trim().to_string(),
+        display_name: display_name.trim().to_string(),
+        api: api
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .or_else(|| template.api.map(str::to_string)),
+        base_url: base_url
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string),
+        api_key_env: api_key_env.trim().to_string(),
+        models: models.iter().map(|model| model.trim().to_string()).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profile_config::append_provider;
+
+    fn route(provider: &str) -> ProviderRoute {
+        ProviderRoute {
+            provider: provider.to_string(),
+            label: provider.to_string(),
+            models: vec!["m".to_string()],
+        }
+    }
+
+    #[test]
+    fn every_template_builds_a_valid_patch_entry() {
+        for template in provider_templates() {
+            let provider = if template.custom {
+                "my-gateway"
+            } else {
+                template.provider
+            };
+            let derived;
+            let key_ref = if template.api_key_env.is_empty() {
+                derived = derive_key_ref(provider);
+                derived.as_str()
+            } else {
+                template.api_key_env
+            };
+            let spec = template_spec(
+                template,
+                provider,
+                template.display_name,
+                template.base_url,
+                template.api,
+                key_ref,
+                &[template.model.unwrap_or("some-model").to_string()],
+            );
+            spec.validate()
+                .unwrap_or_else(|error| panic!("template {} invalid: {error}", template.id));
+            let patch = append_provider("[]\n", &spec)
+                .unwrap_or_else(|error| panic!("template {} append: {error}", template.id));
+            assert!(crate::profile_config::provider_present(&patch, provider));
+        }
+    }
+
+    #[test]
+    fn catalog_templates_name_no_protocol_and_custom_does() {
+        for template in provider_templates() {
+            if template.custom {
+                assert!(template.api.is_some());
+            } else {
+                assert!(template.api.is_none(), "{}", template.id);
+                assert!(!template.provider.is_empty(), "{}", template.id);
+                assert!(!template.api_key_env.is_empty(), "{}", template.id);
+            }
+        }
+    }
+
+    #[test]
+    fn search_matches_name_id_and_route_case_insensitively() {
+        let moonshot = template_by_id("moonshotai").expect("template");
+        assert!(template_matches(moonshot, ""));
+        assert!(template_matches(moonshot, "MOON"));
+        assert!(template_matches(moonshot, "moonshot ai"));
+        assert!(!template_matches(moonshot, "groq"));
+        let custom = template_by_id("custom").expect("custom");
+        assert!(template_matches(custom, "custom"));
+    }
+
+    #[test]
+    fn derive_key_ref_matches_the_web_page_rule() {
+        assert_eq!(derive_key_ref("moonshotai"), "MOONSHOTAI_API_KEY");
+        assert_eq!(derive_key_ref("minimax-cn"), "MINIMAX_CN_API_KEY");
+        assert_eq!(derive_key_ref("google"), "GOOGLE_API_KEY");
+    }
+
+    #[test]
+    fn already_configured_reads_the_route_list() {
+        let routes = vec![route("deepseek-official"), route("moonshotai")];
+        assert!(already_configured(&routes, template_by_id("moonshotai").unwrap()));
+        assert!(!already_configured(&routes, template_by_id("groq").unwrap()));
+        assert!(!already_configured(&routes, template_by_id("custom").unwrap()));
+    }
+
+    #[test]
+    fn freshly_added_provider_flows_into_picker_rows() {
+        use std::collections::BTreeSet;
+        let template = template_by_id("moonshotai").expect("template");
+        let spec = template_spec(
+            template,
+            template.provider,
+            template.display_name,
+            template.base_url,
+            template.api,
+            template.api_key_env,
+            &["kimi-k3".to_string(), "kimi-k2".to_string()],
+        );
+        let patch = append_provider("[]\n", &spec).expect("append provider");
+        let parsed = crate::profile_config::parse_provider_block(&patch, "moonshotai")
+            .expect("parse added provider");
+        let routes = vec![
+            route("deepseek-official"),
+            ProviderRoute {
+                provider: parsed.provider.clone(),
+                label: parsed.display_name.clone(),
+                models: parsed.models.clone(),
+            },
+        ];
+        let favorites = BTreeSet::from([crate::model_picker::model_key("moonshotai", "kimi-k2")]);
+        let hidden = BTreeSet::from([crate::model_picker::model_key("moonshotai", "kimi-k3")]);
+        let rows = crate::model_picker::display_rows(&routes, &favorites, &[], &hidden, "");
+        assert!(
+            rows.iter().any(|row| row.entry.provider == "moonshotai" && row.entry.model == "kimi-k2"),
+            "added provider model is listed (favorite and provider sections)"
+        );
+        assert!(
+            rows.iter().all(|row| row.entry.model != "kimi-k3"),
+            "hidden model of the added provider stays excluded everywhere"
+        );
+        assert!(
+            rows.iter().any(|row| row.entry.provider == "deepseek-official"),
+            "existing routes are untouched"
+        );
+    }
+    #[test]
+    fn templates_stay_inside_the_pi_ai_repertoire() {
+        // OAuth-only and multi-env providers the profile shape cannot
+        // express must never be listed as addable.
+        for walled in [
+            "azure",
+            "amazon-bedrock",
+            "google-vertex",
+            "github-copilot",
+            "openai-codex",
+            "cloudflare-ai-gateway",
+            "deepseek",
+            "deepseek-official",
+            "deepseek-account",
+        ] {
+            assert!(
+                template_by_id(walled).is_none(),
+                "{walled} cannot be added end-to-end by one apiKeyEnv route"
+            );
+        }
+    }
+}

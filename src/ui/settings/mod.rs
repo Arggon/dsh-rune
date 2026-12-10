@@ -3,6 +3,7 @@
 pub mod account;
 pub mod general;
 pub mod models;
+pub mod provider_detail;
 pub mod runtime;
 pub mod shortcuts;
 pub mod shared;

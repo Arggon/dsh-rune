@@ -252,45 +252,143 @@ pub(super) fn provider_routes(entries: &[Entry]) -> Vec<ProviderRoute> {
         if entry.state != PluginState::Enabled {
             continue;
         }
-        let route = match entry.package.as_str() {
-            "@deepseek-ai/dsh-llm-deepseek-api-key" => Some((
-                "deepseek-official",
-                "DeepSeek API",
-                DEEPSEEK_MODELS
+        let owned: Vec<ProviderRoute> = match entry.package.as_str() {
+            "@deepseek-ai/dsh-llm-deepseek-api-key" => vec![ProviderRoute {
+                provider: "deepseek-official".to_owned(),
+                label: "DeepSeek API".to_owned(),
+                models: DEEPSEEK_MODELS
                     .iter()
                     .map(|model| (*model).to_owned())
                     .collect(),
-            )),
-            "@deepseek-ai/dsh-llm-deepseek-account" => Some((
-                "deepseek-account",
-                "DeepSeek account",
-                DEEPSEEK_MODELS
+            }],
+            "@deepseek-ai/dsh-llm-deepseek-account" => vec![ProviderRoute {
+                provider: "deepseek-account".to_owned(),
+                label: "DeepSeek account".to_owned(),
+                models: DEEPSEEK_MODELS
                     .iter()
                     .map(|model| (*model).to_owned())
                     .collect(),
-            )),
-            "@deepseek-ai/dsh-llm-pi-ai" => Some(("pi-ai", "Pi AI", pi_ai_models(entry))),
-            _ => None,
+            }],
+            "@deepseek-ai/dsh-llm-pi-ai" => pi_ai_routes(entry).unwrap_or_else(|| {
+                vec![ProviderRoute {
+                    provider: "pi-ai".to_owned(),
+                    label: "Pi AI".to_owned(),
+                    models: pi_ai_models(entry),
+                }]
+            }),
+            _ => Vec::new(),
         };
-        let Some((provider, label, models)) = route else {
-            continue;
-        };
-        if routes.len() >= MAX_ROUTES
-            || routes
-                .iter()
-                .any(|route: &ProviderRoute| route.provider == provider)
-        {
-            continue;
+        for route in owned {
+            if routes.len() >= MAX_ROUTES
+                || routes
+                    .iter()
+                    .any(|existing: &ProviderRoute| existing.provider == route.provider)
+            {
+                continue;
+            }
+            routes.push(route);
         }
-        routes.push(ProviderRoute {
-            provider: provider.to_owned(),
-            label: label.to_owned(),
-            models,
-        });
     }
     routes
 }
 
+/// One route per entry of the `providers` dict in an `llm-pi-ai`
+/// config dump, in dict order. The dict key is the route id and its
+/// `displayName` (defaulting to the key, as the adapter resolves it)
+/// is the label, so a provider added in Settings > Models appears in
+/// the picker under its own id instead of a merged pi-ai row. Returns
+/// `None` when the dump carries no `providers:` mapping at all (the
+/// caller then keeps the legacy merged row), and an empty list for the
+/// dormant inline `providers: {}`.
+pub(super) fn pi_ai_routes(entry: &Entry) -> Option<Vec<ProviderRoute>> {
+    let at = entry.body.iter().position(|line| {
+        indent_of(line) == 4 && line.trim_start().starts_with("providers:")
+    })?;
+    let rest = entry.body[at]
+        .trim_start()
+        .strip_prefix("providers:")?
+        .trim();
+    if rest.starts_with('{') {
+        return Some(Vec::new());
+    }
+    let mut routes: Vec<ProviderRoute> = Vec::new();
+    let mut index = at + 1;
+    while index < entry.body.len() {
+        let line = &entry.body[index];
+        if !line.trim().is_empty() && indent_of(line) <= 4 {
+            break;
+        }
+        index += 1;
+        if indent_of(line) != 6 {
+            continue;
+        }
+        let Some(key) = line.trim().strip_suffix(':') else {
+            continue;
+        };
+        let provider = scalar(key);
+        if provider.is_empty() {
+            continue;
+        }
+        let start = index;
+        let mut end = index;
+        while end < entry.body.len() {
+            let block_line = &entry.body[end];
+            if !block_line.trim().is_empty() && indent_of(block_line) <= 6 {
+                break;
+            }
+            end += 1;
+        }
+        let block = &entry.body[start..end];
+        let display = block.iter().find_map(|block_line| {
+            if indent_of(block_line) != 8 {
+                return None;
+            }
+            block_line
+                .trim_start()
+                .strip_prefix("displayName:")
+                .map(scalar)
+        });
+        let mut models = Vec::new();
+        collect_route_models(block, &mut models);
+        routes.push(ProviderRoute {
+            provider: provider.clone(),
+            label: display.filter(|name| !name.is_empty()).unwrap_or(provider),
+            models,
+        });
+        index = end;
+    }
+    Some(routes)
+}
+
+/// Model ids from one pi-ai route block's `models:` list.
+pub(super) fn collect_route_models(block: &[String], models: &mut Vec<String>) {
+    let Some(at) = block.iter().position(|line| {
+        indent_of(line) == 8 && line.trim_start().starts_with("models:")
+    }) else {
+        return;
+    };
+    let rest = block[at].trim_start().strip_prefix("models:").unwrap_or("");
+    let inline = rest.trim();
+    let models_indent = indent_of(&block[at]);
+    if !inline.is_empty() {
+        if let Some(items) = inline.strip_prefix('[').and_then(|value| value.strip_suffix(']'))
+        {
+            for item in items.split(',') {
+                push_model(models, scalar(item));
+            }
+        }
+        return;
+    }
+    let mut end = at + 1;
+    while end < block.len() {
+        let line = &block[end];
+        if !line.trim().is_empty() && indent_of(line) <= models_indent {
+            break;
+        }
+        end += 1;
+    }
+    collect_model_items(&block[at + 1..end], models);
+}
 /// Model ids listed by an `llm-pi-ai` config, across all provider rows.
 pub(super) fn pi_ai_models(entry: &Entry) -> Vec<String> {
     let mut models = Vec::new();

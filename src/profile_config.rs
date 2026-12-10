@@ -87,10 +87,12 @@ mod apply;
 mod connector_parse;
 mod entries;
 mod helpers;
+mod provider;
 
 pub use self::apply::apply;
 #[cfg(test)]
 use self::apply::apply_with;
+pub use self::provider::*;
 pub use self::entries::*;
 use self::helpers::*;
 
@@ -640,6 +642,56 @@ mod tests {
         assert!(result.is_err());
         assert!(!home.patch().exists());
         assert!(!home.backup().exists());
+    }
+
+    #[test]
+    fn provider_fixture_round_trip_add_present_remove_gone_with_backup() {
+        let home = TempHome::new("provider-fixture");
+        let path = home.patch();
+        fs::create_dir_all(path.parent().expect("profile dir")).expect("create dirs");
+        fs::write(&path, "# old\n[]\n").expect("write old patch");
+        let spec = ProviderSpec {
+            provider: "moonshotai".to_owned(),
+            display_name: "Moonshot AI".to_owned(),
+            api: None,
+            base_url: Some("https://api.moonshot.ai/v1".to_owned()),
+            api_key_env: "MOONSHOT_API_KEY".to_owned(),
+            models: vec!["kimi-k3".to_owned()],
+        };
+        let added = append_provider("# old\n[]\n", &spec).expect("append provider");
+        let backup = apply_with(Path::new("/repo"), home.path(), "sdk", &added, |_, _, _| Ok(()))
+            .expect("apply add");
+        assert_eq!(backup, Some(home.backup()));
+        let on_disk = fs::read_to_string(&path).expect("read patched file");
+        assert_eq!(on_disk, added);
+        assert!(provider_present(&on_disk, "moonshotai"));
+        assert_eq!(fs::read(home.backup()).expect("read backup"), b"# old\n[]\n");
+        let parsed = parse_provider_block(&on_disk, "moonshotai").expect("parse back");
+        assert_eq!(parsed, spec);
+
+        let mut edited = spec.clone();
+        edited.base_url = Some("https://example.test/v1".to_owned());
+        let edited_text = replace_provider(&on_disk, "moonshotai", &edited).expect("edit provider");
+        apply_with(Path::new("/repo"), home.path(), "sdk", &edited_text, |_, _, _| Ok(()))
+            .expect("apply edit");
+        let on_disk = fs::read_to_string(&path).expect("read edited file");
+        assert_eq!(
+            parse_provider_block(&on_disk, "moonshotai").expect("parse edited").base_url,
+            edited.base_url
+        );
+
+        let removed = remove_provider(&on_disk, "moonshotai").expect("remove provider");
+        apply_with(Path::new("/repo"), home.path(), "sdk", &removed, |_, _, _| Ok(()))
+            .expect("apply remove");
+        let on_disk = fs::read_to_string(&path).expect("read removed file");
+        assert!(!provider_present(&on_disk, "moonshotai"));
+
+        let rejected = apply_with(Path::new("/repo"), home.path(), "sdk", "- broken\n", |_, _, _| {
+            Err("dump says no".to_owned())
+        })
+        .expect_err("validation refusal");
+        assert!(rejected.contains("dump says no"));
+        assert_eq!(fs::read_to_string(&path).expect("read restored file"), removed);
     }
 
     #[test]

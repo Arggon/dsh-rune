@@ -666,3 +666,49 @@ check_i18n, and check_a11y all pass; headless scenes re-rendered with
 all README image references resolving; `git diff --check` clean. No
 GUI was launched, nothing was pushed, and no protocol or server surface
 changed.
+
+## User-feedback rework Slice 4 (Models master-detail and Integrations)
+
+Settings > Models is master-detail: provider rows are click targets
+opening a provider detail page inside the Models tab (back link,
+models with favorite/hidden/reasoning state read-only, the
+provider-tied credential reference with Set/Replace and Remove through
+the existing credentials wire, and — for patch-managed pi-ai routes —
+an edit form and a two-step Remove provider). Shipped DeepSeek routes
+(deepseek-official, deepseek-account) open read-only with schema-backed
+facts only: official keeps its DEEPSEEK_API_KEY credential row,
+account keeps its sign-in note and no credential row. Add/edit/remove
+write the pi-ai `providers` dict in the profile patch through the
+connector path (pure builders in profile_config/provider.rs, then
+apply with dump validation, .bak backup, rollback, panel refresh, and
+runtime restart); removing the current route's provider is refused
+with a switch-models-first message. Provider-tied credential
+references (each pi-ai route's apiKeyEnv plus DEEPSEEK_API_KEY) moved
+from the Extensions API keys group to the provider detail page;
+untied references stay in Extensions. The Integrations dialog (from
+the picker plus button, the picker empty state, and Add provider on
+the Models tab) lists Connected providers with a Default badge on the
+current route, then Popular and Services catalog templates derived
+from the pi-ai provider repertoire plus a hand-declared custom route;
+each template opens a validated add form whose submit writes through
+the same patch path and optionally stores the typed API key under the
+form's credential reference. The profile dump parser now splits
+llm-pi-ai providers per route, so an added provider appears in the
+picker under its own id. Evidence: profile_config provider builder
+and fixture round-trip tests, provider_templates repertoire tests,
+dsh_state per-route dump tests, settings_form tied-ref tests, and
+provider_forms validation/refusal tests. Scenes `integrations` and
+`provider-detail` are new; `settings-models` re-rendered; `providers`
+and `extensions-installed` re-render byte-identical. Parity rows 67
+and 68 stay Yes with the counts unchanged at 113 Yes / 6 Partial /
+1 No across 120 rows. Measured at this slice's end: `cargo test`
+481 passed / 0 failed / 6 ignored; `cargo clippy --all-targets --
+-D warnings` clean; check_parity, check_line_cap, check_i18n, and
+check_a11y all pass; headless scenes re-rendered with all README
+image references resolving; `git diff --check` clean. No GUI was
+launched, nothing was pushed, and no protocol or server surface
+changed. The live runtime restart after an add is covered by the
+builder, fixture apply/rollback, and dump-parser tests; no live
+profile was mutated in this worktree (no node_modules for the CLI
+dump), so the end-to-end add against a real catalog provider remains
+proven at the patch-text and composed-dump layers only.

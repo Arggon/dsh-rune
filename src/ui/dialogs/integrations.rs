@@ -1,0 +1,374 @@
+//! Integrations dialog: connected providers, the add-provider template
+//! catalog, and the per-template add form. Templates come from
+//! `provider_templates`, which only lists routes the pi-ai repertoire
+//! can add end-to-end; submitting runs the same validated profile
+//! patch path as every other profile write.
+
+use rune::{Cursor, El, Tx, col, el, row, text};
+use rune_kit::Dialog;
+use rune_theme_opencode::icons;
+
+use crate::app::App;
+use crate::provider_templates::{TemplateSection, provider_templates, template_matches};
+use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
+
+use super::button;
+use super::model_picker::{back_row, section_heading};
+
+/// Mount the integrations dialog: catalog list, or one template's form.
+pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let in_form = app.integrations_template.is_some();
+    let body = if in_form {
+        form_body(app, t)
+    } else {
+        catalog_body(app, t)
+    };
+    let footer = if in_form {
+        row()
+            .w_full()
+            .padding(12.0)
+            .gap(8.0)
+            .justify_end()
+            .child(
+                button(t, crate::t!("dialogs.common.cancel"), false, false)
+                    .on_press(|app: &mut App| app.close_integrations_template()),
+            )
+            .child(
+                button(t, crate::t!("dialogs.model.add_provider"), true, app.profile_busy)
+                    .disabled(app.profile_busy)
+                    .on_press(|app: &mut App, tx: &mut Tx| app.submit_provider_form(tx)),
+            )
+    } else {
+        row()
+            .w_full()
+            .padding(12.0)
+            .justify_end()
+            .child(
+                button(t, crate::t!("dialogs.common.close"), false, false)
+                    .on_press(|app: &mut App| app.close_integrations()),
+            )
+    };
+    Dialog::new("integrations-dialog", crate::t!("dialogs.integrations.title"))
+        .open(true)
+        .modal(true)
+        .width(520.0)
+        .fit()
+        .close_button(false)
+        .on_close(|app: &mut App| app.close_integrations())
+        .child(body)
+        .footer(footer)
+        .build(t.kit(), layer);
+}
+
+fn catalog_body(app: &App, t: &Theme) -> El {
+    let query = app.integrations_query.text.trim().to_string();
+    let field = rune::text_input(&app.integrations_query, FONT_UI)
+        .key("integrations-search")
+        .autofocus()
+        .label(crate::t!("dialogs.integrations.search_placeholder"))
+        .placeholder(crate::t!("dialogs.integrations.search_placeholder"), t.text_faint)
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(0.0)
+        .w_full()
+        .on_edit(|app: &mut App| &mut app.integrations_query);
+    let mut body = col().w_full().padding(16.0).gap(4.0);
+    body = body.child(back_row(t, "integrations-back", |app: &mut App| {
+        app.close_integrations();
+    }));
+    body = body.child(
+        text(crate::t!("dialogs.integrations.subtitle"))
+            .font(FONT_SMALL)
+            .color(t.text_faint)
+            .px(4.0)
+            .pb(4.0),
+    );
+    body = body.child(
+        row()
+            .w_full()
+            .padding(8.0)
+            .gap(8.0)
+            .center_y()
+            .radius(RADIUS_MD)
+            .fill(t.raised)
+            .border(1.0, t.hairline_weak)
+            .child(rune::icon(&icons::MAGNIFYING_GLASS, 14.0).color(t.text_faint))
+            .child(el().w_full().child(field)),
+    );
+    body = body.child(section_heading(t, crate::t!("dialogs.integrations.connected"), ""));
+    for route in &app.model_picker_routes() {
+        let mut row_el = row()
+            .key(format!("integrations-connected-{}", route.provider))
+            .w_full()
+            .padding(10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(RADIUS_MD)
+            .fill(t.raised)
+            .child(
+                col()
+                    .grow(1.0)
+                    .gap(1.0)
+                    .child(text(route.label.clone()).font(FONT_UI).color(t.text))
+                    .child(
+                        text(format!(
+                            "{} · {}",
+                            route.provider,
+                            crate::t!("settings.models.model_count", count = route.models.len())
+                        ))
+                        .font(FONT_SMALL)
+                        .color(t.text_faint),
+                    ),
+            );
+        if route.provider == app.config.provider {
+            row_el = row_el.child(
+                text(crate::t!("dialogs.integrations.default_badge"))
+                    .font(FONT_CAPTION)
+                    .color(t.success),
+            );
+        }
+        body = body.child(row_el);
+    }
+    let sections = [
+        (TemplateSection::Popular, crate::t!("dialogs.integrations.popular").to_string()),
+        (TemplateSection::Services, crate::t!("dialogs.integrations.services").to_string()),
+        (
+            TemplateSection::Custom,
+            crate::t!("dialogs.integrations.custom_section").to_string(),
+        ),
+    ];
+    let mut any_visible = false;
+    for (section, heading) in &sections {
+        let visible: Vec<_> = provider_templates()
+            .iter()
+            .filter(|template| template.section == *section && template_matches(template, &query))
+            .collect();
+        if visible.is_empty() {
+            continue;
+        }
+        any_visible = true;
+        body = body.child(section_heading(t, heading, ""));
+        for template in visible {
+            let id = template.id.to_string();
+            let title = if template.custom {
+                crate::t!("dialogs.integrations.custom_provider").to_string()
+            } else {
+                template.display_name.to_string()
+            };
+            let sub = if template.custom {
+                crate::t!("dialogs.integrations.custom_hint").to_string()
+            } else {
+                template.provider.to_string()
+            };
+            body = body.child(
+                row()
+                    .key(format!("integrations-template-{}", template.id))
+                    .w_full()
+                    .padding(10.0)
+                    .gap(10.0)
+                    .center_y()
+                    .radius(RADIUS_MD)
+                    .fill(t.raised)
+                    .hover(t.hover)
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label(title.clone())
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press(move |app: &mut App| app.open_integrations_template(&id))
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .gap(1.0)
+                            .child(text(title).font(FONT_UI_MED).color(t.text))
+                            .child(text(sub).font(FONT_SMALL).color(t.text_faint).wrap()),
+                    )
+                    .child(rune::icon(&icons::CHEVRON_RIGHT, 14.0).color(t.text_faint)),
+            );
+        }
+    }
+    if !any_visible && !query.is_empty() {
+        body = body.child(
+            text(crate::t!("dialogs.integrations.no_results", query = query))
+                .font(FONT_SMALL)
+                .color(t.text_faint)
+                .px(4.0)
+                .pt(6.0),
+        );
+    }
+    body
+}
+
+fn form_body(app: &App, t: &Theme) -> El {
+    let template_id = app.integrations_template.as_deref().unwrap_or_default();
+    let custom = crate::provider_templates::template_by_id(template_id)
+        .is_some_and(|template| template.custom);
+    let mut body = col().w_full().padding(16.0).gap(10.0);
+    body = body.child(back_row(t, "integrations-form-back", |app: &mut App| {
+        app.close_integrations_template();
+    }));
+    if custom {
+        body = body.child(protocol_picker(app, t));
+    }
+    body = body.child(field(
+        t,
+        crate::t!("dialogs.integrations.form_provider_id"),
+        "",
+        rune::text_input(&app.provider_form_provider, FONT_UI)
+            .key("provider-form-provider")
+            .label(crate::t!("dialogs.integrations.form_provider_id"))
+            .placeholder(crate::t!("dialogs.integrations.form_provider_id"), t.text_faint)
+            .color(t.text)
+            .caret(t.accent, t.selected)
+            .padding(0.0)
+            .w_full()
+            .on_edit(|app: &mut App| &mut app.provider_form_provider),
+    ));
+    body = body.child(field(
+        t,
+        crate::t!("dialogs.integrations.form_display_name"),
+        "",
+        rune::text_input(&app.provider_form_display_name, FONT_UI)
+            .key("provider-form-name")
+            .label(crate::t!("dialogs.integrations.form_display_name"))
+            .placeholder(crate::t!("dialogs.integrations.form_display_name"), t.text_faint)
+            .color(t.text)
+            .caret(t.accent, t.selected)
+            .padding(0.0)
+            .w_full()
+            .on_edit(|app: &mut App| &mut app.provider_form_display_name),
+    ));
+    body = body.child(field(
+        t,
+        crate::t!("dialogs.integrations.form_base_url"),
+        "",
+        rune::text_input(&app.provider_form_base_url, FONT_UI)
+            .key("provider-form-base-url")
+            .label(crate::t!("dialogs.integrations.form_base_url"))
+            .placeholder(crate::t!("dialogs.integrations.form_base_url"), t.text_faint)
+            .color(t.text)
+            .caret(t.accent, t.selected)
+            .padding(0.0)
+            .w_full()
+            .on_edit(|app: &mut App| &mut app.provider_form_base_url),
+    ));
+    body = body.child(field(
+        t,
+        crate::t!("dialogs.integrations.form_api_key_env"),
+        "",
+        rune::text_input(&app.provider_form_api_key_env, FONT_UI)
+            .key("provider-form-key-env")
+            .label(crate::t!("dialogs.integrations.form_api_key_env"))
+            .placeholder(crate::t!("dialogs.integrations.form_api_key_env"), t.text_faint)
+            .color(t.text)
+            .caret(t.accent, t.selected)
+            .padding(0.0)
+            .w_full()
+            .on_edit(|app: &mut App| &mut app.provider_form_api_key_env),
+    ));
+    body = body.child(field(
+        t,
+        crate::t!("dialogs.integrations.form_api_key"),
+        crate::t!("dialogs.integrations.form_api_key_hint"),
+        rune::text_input(&app.provider_form_api_key, FONT_UI)
+            .key("provider-form-api-key")
+            .secure()
+            .label(crate::t!("dialogs.integrations.form_api_key"))
+            .placeholder(crate::t!("dialogs.integrations.form_api_key"), t.text_faint)
+            .color(t.text)
+            .caret(t.accent, t.selected)
+            .padding(0.0)
+            .w_full()
+            .on_edit(|app: &mut App| &mut app.provider_form_api_key),
+    ));
+    body = body.child(field(
+        t,
+        crate::t!("dialogs.integrations.form_models"),
+        crate::t!("dialogs.integrations.form_models_hint"),
+        rune::text_input(&app.provider_form_models, FONT_UI)
+            .key("provider-form-models")
+            .label(crate::t!("dialogs.integrations.form_models"))
+            .placeholder(crate::t!("dialogs.integrations.form_models"), t.text_faint)
+            .color(t.text)
+            .caret(t.accent, t.selected)
+            .padding(0.0)
+            .w_full()
+            .on_edit(|app: &mut App| &mut app.provider_form_models),
+    ));
+    if let Some(error) = &app.integrations_error {
+        body = body.child(
+            text(error.clone())
+                .font(FONT_SMALL)
+                .color(t.danger)
+                .max_lines(4)
+                .wrap(),
+        );
+    }
+    body.child(
+        text(crate::t!("dialogs.model.route_change_note"))
+            .font(FONT_SMALL)
+            .color(t.text_faint)
+            .wrap(),
+    )
+}
+
+fn protocol_picker(app: &App, t: &Theme) -> El {
+    let mut row_el = row().focus_group().w_full().gap(6.0).center_y();
+    for api in crate::profile_config::SUPPORTED_APIS {
+        let selected = app.provider_form_api.as_deref() == Some(api);
+        let value = api.to_string();
+        row_el = row_el.child(
+            el()
+                .key(format!("provider-form-api-{api}"))
+                .h(26.0)
+                .px(9.0)
+                .center()
+                .radius(5.0)
+                .fill(if selected { t.selected } else { rune::Color::TRANSPARENT })
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(api)
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App| app.provider_form_api = Some(value.clone()))
+                .child(
+                    text(api.to_string())
+                        .font(if selected { FONT_UI_MED } else { FONT_UI })
+                        .color(if selected { t.text } else { t.text_tertiary }),
+                ),
+        );
+    }
+    col()
+        .w_full()
+        .gap(4.0)
+        .child(
+            text(crate::t!("dialogs.integrations.form_protocol"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        )
+        .child(row_el)
+}
+
+fn field(t: &Theme, label: &str, hint: &str, input: El) -> El {
+    let mut head = row()
+        .w_full()
+        .gap(6.0)
+        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text));
+    if !hint.is_empty() {
+        head = head.child(text(hint.to_string()).font(FONT_CAPTION).color(t.text_faint));
+    }
+    col()
+        .w_full()
+        .gap(4.0)
+        .child(head)
+        .child(
+            row()
+                .w_full()
+                .padding(8.0)
+                .radius(RADIUS_MD)
+                .fill(t.code_bg)
+                .border(1.0, t.hairline_weak)
+                .child(input),
+        )
+}

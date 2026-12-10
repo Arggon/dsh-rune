@@ -108,12 +108,23 @@ impl App {
     /// Open the integrations add-provider shell from the picker.
     pub fn open_integrations(&mut self) {
         self.model_submenu = None;
-        self.overlay = Overlay::Integrations;
+        self.open_integrations_from_picker();
     }
 
-    /// Return from the integrations shell to the picker.
+    /// Leave the integrations dialog: an open add form returns to the
+    /// catalog, otherwise the dialog closes to wherever it opened from
+    /// (the picker, or Settings > Models).
     pub fn close_integrations(&mut self) {
-        self.overlay = Overlay::Model;
+        if self.integrations_template.is_some() {
+            self.close_integrations_template();
+            return;
+        }
+        self.overlay = if self.integrations_from_settings {
+            Overlay::Settings
+        } else {
+            Overlay::Model
+        };
+        self.integrations_from_settings = false;
     }
 
     /// Open or close the reasoning submenu for one model.

@@ -339,6 +339,36 @@ pub struct App {
     pub model_query: TextEdit,
     /// Integrations search text for the add-provider shell.
     pub integrations_query: TextEdit,
+    /// Template selected in Integrations, when its add form is open.
+    pub integrations_template: Option<String>,
+    /// Add-provider validation or apply failure, shown in the dialog.
+    pub integrations_error: Option<String>,
+    /// Whether Integrations opened from Settings > Models (Back returns there).
+    pub integrations_from_settings: bool,
+    /// Provider whose detail page is open inside Settings > Models, when any.
+    pub provider_detail: Option<String>,
+    /// Patch spec seeding the provider detail edit form, when loaded.
+    pub provider_detail_spec: Option<crate::profile_config::ProviderSpec>,
+    /// Provider detail or apply failure, shown on the Models page.
+    pub provider_error: Option<String>,
+    /// Whether provider removal confirmation is armed.
+    pub provider_confirm_remove: bool,
+    /// Provider form: route id field.
+    pub provider_form_provider: TextEdit,
+    /// Provider form: display name field.
+    pub provider_form_display_name: TextEdit,
+    /// Provider form: base URL field.
+    pub provider_form_base_url: TextEdit,
+    /// Provider form: credential reference field.
+    pub provider_form_api_key_env: TextEdit,
+    /// Provider form: write-only API key value field (never persisted in the patch).
+    pub provider_form_api_key: TextEdit,
+    /// Provider form: model ids field (comma or whitespace separated).
+    pub provider_form_models: TextEdit,
+    /// Provider form: selected wire protocol for a hand-declared route.
+    pub provider_form_api: Option<String>,
+    pub(super) provider_pending: Option<ProviderPending>,
+    pub(super) provider_pending_spec: Option<crate::profile_config::ProviderSpec>,
     /// Model targeted by the open reasoning submenu, when any.
     pub model_submenu: Option<String>,
     /// Model selected by picker keyboard navigation, when any.
