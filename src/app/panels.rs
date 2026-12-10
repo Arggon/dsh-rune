@@ -363,6 +363,7 @@ impl App {
         if self.schedule_catalog_request.is_none() {
             self.schedule_catalog_request = Some(bridge.schedule_catalog());
         }
+        self.fetch_session_status();
     }
 
     /// Toggle a plugin through the SDK manager, falling back to the profile patch.

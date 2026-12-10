@@ -308,6 +308,7 @@ impl App {
         };
         self.session_state
             .mark_read(&summary.id, summary.modified_at);
+        self.push_session_status_ack(&summary.id);
         if self.remote_origin.is_some() {
             let summary = summary.clone();
             let mut session = Session::new(summary.id.clone(), summary.workspace.clone());

@@ -1,6 +1,6 @@
 //! Composer microphone actions: permission gate, capture drain, and
-//! the typed transcribe refusal. Capture runs on the poll path; views
-//! only read state.
+//! the speech wire send. Capture runs on the poll path; views only
+//! read state, and the transcript lands in the draft on its response.
 
 use rune::Tx;
 use rune_media::{AudioInputConfig, AudioInputStream, MicPermission};
@@ -79,15 +79,30 @@ impl App {
         }
     }
 
-    /// Transcribe the finished capture into the composer draft.
-    ///
-    /// The pinned SDK profile mounts no speechToText provider and the
-    /// SDK wire carries no speech method, so this is a typed refusal:
-    /// the draft is never touched and no audio leaves the machine.
+    /// Transcribe the finished capture through the speech wire; the
+    /// transcript inserts into the composer draft when the response
+    /// lands (see the speech response handler). Without a finished
+    /// capture, a pending request, or a bridge, this is the typed
+    /// unavailable refusal and the draft is never touched.
     pub fn transcribe_finished(&mut self, tx: &mut Tx) {
-        let _ = self.voice.finished.as_ref();
-        self.voice.error = Some(crate::voice::RecordingError::Unavailable);
-        self.notify(crate::t!("notify.transcription_unavailable"), tx);
+        if self.voice.speech_request.is_some() {
+            return;
+        }
+        let Some(finished) = self.voice.finished.as_ref() else {
+            self.voice.error = Some(crate::voice::RecordingError::Unavailable);
+            self.notify(crate::t!("notify.transcription_unavailable"), tx);
+            return;
+        };
+        let Some(bridge) = &self.bridge else {
+            self.voice.error = Some(crate::voice::RecordingError::Unavailable);
+            self.notify(crate::t!("notify.transcription_unavailable"), tx);
+            return;
+        };
+        let encoded = super::helpers::base64_encode(&finished.wav);
+        self.voice.speech_session = Some(self.session.id.clone());
+        self.voice.speech_request = Some(bridge.speech_transcribe(&encoded));
+        self.voice.error = None;
+        tx.instant();
     }
 }
 
@@ -107,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn recording_finishes_to_wav_and_transcribe_refuses_typed() {
+    fn recording_finishes_to_wav_and_transcribe_without_bridge_refuses_typed() {
         let mut app = App::default();
         let mut tx = Tx::default();
         app.voice.stream = rune_media::AudioInputStream::open_synthetic(rune_media::AudioInputConfig::new(crate::voice::SAMPLE_RATE, 1)).map(|(stream, feeder)| { feeder.push_sine(220.0, 0.4, 8000); stream }).ok();

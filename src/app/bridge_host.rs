@@ -8,6 +8,36 @@ use super::types::*;
 use super::App;
 
 impl App {
+    /// Fetch Host-shared session reading records when none is in flight.
+    pub fn fetch_session_status(&mut self) {
+        if self.session_status_request.is_none()
+            && let Some(bridge) = &self.bridge {
+            self.session_status_request = Some(bridge.session_status_list());
+        }
+    }
+
+    /// Push one local manual unread toggle to the Host reading records.
+    pub fn push_session_status_mark(&self, session_id: &str, marked_unread: bool) {
+        let through_turn = self.host_completed_turns.get(session_id).copied().unwrap_or(0);
+        let action = if marked_unread {
+            serde_json::json!({ "type": "unread" })
+        } else {
+            serde_json::json!({ "type": "read", "throughTurn": through_turn })
+        };
+        if let Some(bridge) = &self.bridge {
+            let _ = bridge.session_status_mark(session_id, &action);
+        }
+    }
+
+    /// Acknowledge the Host-known completed turns after opening a session.
+    pub fn push_session_status_ack(&self, session_id: &str) {
+        let through_turn = self.host_completed_turns.get(session_id).copied().unwrap_or(0);
+        let action = serde_json::json!({ "type": "acknowledge", "throughTurn": through_turn });
+        if let Some(bridge) = &self.bridge {
+            let _ = bridge.session_status_mark(session_id, &action);
+        }
+    }
+
     /// Handle host-inventory and panel responses from the runtime.
     pub(super) fn handle_response_host(
         &mut self,
@@ -67,6 +97,67 @@ impl App {
                     Err(error) => self.notify(error, tx),
                 },
                 Err(error) => self.notify(crate::t!("notify.error.preset_inventory", error = error), tx),
+            }
+            return Ok(true);
+        }
+        if Some(id) == self.voice.speech_request {
+            self.voice.speech_request = None;
+            let session_matches = self.voice.speech_session.as_deref() == Some(self.session.id.as_str());
+            self.voice.speech_session = None;
+            match result {
+                Ok(value) if session_matches => {
+                    let text = value.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
+                    self.voice.finished = None;
+                    if text.trim().is_empty() {
+                        self.voice.error = Some(crate::voice::RecordingError::Empty);
+                    } else {
+                        let draft = crate::voice::insert_transcript(&self.draft.text, &text);
+                        self.draft = TextEdit::new(draft);
+                        self.voice.error = None;
+                    }
+                }
+                Ok(_) => {
+                    // The session changed while transcription ran; the transcript lands nowhere.
+                    self.voice.finished = None;
+                    self.voice.error = Some(crate::voice::RecordingError::Cancelled);
+                }
+                Err(_) => {
+                    self.voice.finished = None;
+                    self.voice.error = Some(crate::voice::RecordingError::Unavailable);
+                    self.notify(crate::t!("notify.transcription_unavailable"), tx);
+                }
+            }
+            tx.instant();
+            return Ok(true);
+        }
+        if Some(id) == self.session_status_request {
+            self.session_status_request = None;
+            if let Ok(value) = result {
+                let items: Vec<crate::session_state::HostReadRecord> = value
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .map(|rows| {
+                        rows.iter()
+                            .filter_map(|row| {
+                                let session_id = row.get("sessionId")?.as_str()?.to_string();
+                                Some(crate::session_state::HostReadRecord {
+                                    session_id,
+                                    completed_turn: row.get("completedTurn").and_then(Value::as_u64).unwrap_or(0),
+                                    read_turn: row.get("readTurn").and_then(Value::as_u64).unwrap_or(0),
+                                    manual_unread: row.get("manualUnread").and_then(Value::as_bool).unwrap_or(false),
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for item in &items {
+                    self.host_completed_turns.insert(item.session_id.clone(), item.completed_turn);
+                }
+                let mut modified = std::collections::BTreeMap::new();
+                for summary in &self.history {
+                    modified.insert(summary.id.clone(), summary.modified_at);
+                }
+                self.session_state.apply_host_read_records(&items, &|id| modified.get(id).copied().unwrap_or(0));
             }
             return Ok(true);
         }

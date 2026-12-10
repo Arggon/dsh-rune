@@ -1,5 +1,5 @@
 //! Microphone capture: permission mapping, 16 kHz mono WAV encoding,
-//! bounded recording state, and the typed transcribe refusal.
+//! bounded recording state, and transcript draft insertion.
 
 use rune_media::{AudioInputStream, MicPermission, list_audio_input_devices};
 #[cfg(test)]
@@ -181,6 +181,15 @@ mod tests {
         assert_eq!(capture.finish().expect("wav").wav.len(), 44 + 6);
         stream.stop();
     }
+
+    #[test]
+    fn insert_transcript_separates_and_skips_empty() {
+        assert_eq!(insert_transcript("", "hello"), "hello");
+        assert_eq!(insert_transcript("draft", "hello"), "draft hello");
+        assert_eq!(insert_transcript("draft ", "hello"), "draft hello");
+        assert_eq!(insert_transcript("draft", "  "), "draft");
+        assert_eq!(insert_transcript("", ""), "");
+    }
 }
 
 /// Composer microphone state: permission snapshot, live capture, and
@@ -197,13 +206,32 @@ pub struct VoiceState {
     pub finished: Option<CapturedAudio>,
     /// Last typed capture/transcribe error kind.
     pub error: Option<RecordingError>,
+    /// In-flight speech/transcribe request id, when one is pending.
+    pub speech_request: Option<u64>,
+    /// Session the pending transcription was started from; the transcript only lands there.
+    pub speech_session: Option<String>,
     /// Live input stream while recording.
     pub(super) stream: Option<AudioInputStream>,
 }
 
 impl Default for VoiceState {
     fn default() -> Self {
-        Self { permission: current_permission(), recording: false, capture: VoiceCapture::default(), finished: None, error: None, stream: None }
+        Self { permission: current_permission(), recording: false, capture: VoiceCapture::default(), finished: None, error: None, speech_request: None, speech_session: None, stream: None }
+    }
+}
+
+/// Insert a transcript into the composer draft text (never submits it).
+/// An empty transcript leaves the draft untouched; a non-empty draft that
+/// does not end in whitespace gains one separating space first.
+pub fn insert_transcript(draft: &str, transcript: &str) -> String {
+    let text = transcript.trim();
+    if text.is_empty() {
+        return draft.to_string();
+    }
+    if draft.is_empty() || draft.ends_with(char::is_whitespace) {
+        format!("{draft}{text}")
+    } else {
+        format!("{draft} {text}")
     }
 }
 

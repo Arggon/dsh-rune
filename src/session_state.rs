@@ -5,6 +5,19 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// One Host-shared reading record as the session-status wire returns it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostReadRecord {
+    /// Session identity.
+    pub session_id: String,
+    /// Latest turn completed on the Host; 0 when none did.
+    pub completed_turn: u64,
+    /// Latest turn confirmed read by any client.
+    pub read_turn: u64,
+    /// Whether a client explicitly marked the session unread.
+    pub manual_unread: bool,
+}
+
 /// Persisted session preferences kept outside the Host stores.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SessionState {
@@ -235,6 +248,37 @@ impl SessionState {
         marked
     }
 
+    /// Overlay Host-shared reading records onto the local read state.
+    ///
+    /// The manual mark follows the Host record exactly. A record read
+    /// through its latest completed turn also advances the local read
+    /// time to the session's current modification time, so the local
+    /// unread derivation agrees until newer activity lands. Sessions
+    /// absent from the records keep their local state untouched.
+    pub fn apply_host_read_records(
+        &mut self,
+        items: &[HostReadRecord],
+        modified_at: &dyn Fn(&str) -> u64,
+    ) {
+        for item in items {
+            if item.manual_unread {
+                self.manual_unread.insert(item.session_id.clone());
+            } else {
+                self.manual_unread.remove(&item.session_id);
+            }
+            if item.completed_turn > 0 && item.read_turn >= item.completed_turn {
+                let modified = modified_at(&item.session_id);
+                if modified > 0 {
+                    let previous = self.read_at.get(&item.session_id).copied().unwrap_or(0);
+                    if modified > previous {
+                        self.read_at.insert(item.session_id.clone(), modified);
+                    }
+                }
+            }
+        }
+        self.save();
+    }
+
     /// Font size for one role, clamped to its accepted range.
     pub fn font_size(&self, role: FontRole) -> f32 {
         let (min, max) = role.range();
@@ -383,6 +427,24 @@ mod tests {
         assert!(!state.is_unread("session-a", 10));
         assert!(!state.is_unread("session-a", 9));
         assert!(state.is_unread("session-a", 11));
+    }
+
+    #[test]
+    fn host_records_overlay_manual_mark_and_read_through() {
+        let mut state = SessionState::default();
+        state.manual_unread.insert("session-a".to_string());
+        state.apply_host_read_records(
+            &[
+                HostReadRecord { session_id: "session-a".to_string(), completed_turn: 3, read_turn: 3, manual_unread: false },
+                HostReadRecord { session_id: "session-b".to_string(), completed_turn: 2, read_turn: 1, manual_unread: true },
+                HostReadRecord { session_id: "session-c".to_string(), completed_turn: 0, read_turn: 0, manual_unread: false },
+            ],
+            &|id| if id == "session-a" { 42 } else { 0 },
+        );
+        assert!(!state.manual_unread.contains("session-a"), "host read clears the local manual mark");
+        assert!(!state.is_unread("session-a", 42), "read-through advances the local read time");
+        assert!(state.manual_unread.contains("session-b"), "host manual unread lands locally");
+        assert_eq!(state.read_at.get("session-c"), None, "no completed turn advances nothing");
     }
 
     #[test]

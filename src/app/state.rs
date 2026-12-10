@@ -414,6 +414,9 @@ pub struct App {
     pub(super) preset_default_request: Option<u64>,
     pub(super) preset_read_request: Option<u64>,
     pub(super) preset_composition_request: Option<u64>,
+    pub(super) session_status_request: Option<u64>,
+    /// Latest Host-recorded completed turn per session, from session-status reads.
+    pub(super) host_completed_turns: BTreeMap<String, u64>,
     /// Preset selected in the Extensions Profile composition editor.
     pub preset_editor_id: Option<String>,
     /// Declaration document for the editor's selected preset.
@@ -726,6 +729,8 @@ impl Default for App {
             preset_default_request: None,
             preset_read_request: None,
             preset_composition_request: None,
+            session_status_request: None,
+            host_completed_turns: BTreeMap::new(),
             preset_editor_id: None,
             preset_document: None,
             preset_composition: None,

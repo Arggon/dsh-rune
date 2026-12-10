@@ -351,6 +351,27 @@ impl Bridge {
         id
     }
 
+    /// Transcribe one finished WAV recording through the Host speech wire.
+    pub fn speech_transcribe(&self, audio_base64: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "speech/transcribe", json!({ "audioBase64": audio_base64 }));
+        id
+    }
+
+    /// Read Host-shared session reading records.
+    pub fn session_status_list(&self) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session-status/list", json!({}));
+        id
+    }
+
+    /// Record one reading-state change for a session on the Host.
+    pub fn session_status_mark(&self, session_id: &str, action: &Value) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session-status/mark", json!({ "sessionId": session_id, "action": action }));
+        id
+    }
+
     /// Load one skill definition for a working directory.
     pub fn skills_get(&self, name: &str, cwd: &str) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

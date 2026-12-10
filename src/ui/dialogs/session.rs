@@ -78,7 +78,8 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
     body = body.child(
         button(t, if manually_unread { crate::t!("dialogs.session_menu.mark_read") } else { crate::t!("dialogs.session_menu.mark_unread") }, false, false)
             .on_press(move |app: &mut App| {
-                app.session_state.toggle_manual_unread(&unread_id);
+                let marked = app.session_state.toggle_manual_unread(&unread_id);
+                app.push_session_status_mark(&unread_id, marked);
                 app.overlay = Overlay::None;
             }),
     );
