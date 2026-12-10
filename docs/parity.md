@@ -22,7 +22,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 5a | Session fork | Yes | Yes | Yes | — |
 | 6 | Session archive | Yes | Yes | Yes | — |
 | 7 | Session pinning and grouping | Yes | Yes | Yes | — |
-| 8 | Unread and activity state dots | Yes | Yes | Partial | S1 |
+| 8 | Unread and activity state dots | Yes | Yes | Yes | S1 |
 | 9 | Session export or archive download | Yes | Yes | Yes | — |
 | 10 | Share or public deployment link | Yes | Yes | Partial | S9 |
 | 11 | Live prompt streaming | Yes | Yes | Yes | S2 |
@@ -173,14 +173,27 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 - Row 84 is Yes: connector rows offer Edit, Remove (two-step), and Enable/Disable beside Restart/Authorize. Edit parses the exact inserted patch block (parse_connector_block, never the truncated dump detail) into the form; replace/remove/enable are profile_config builders that splice only the inserted block and preserve surrounding patch text byte-for-byte, then run the existing validated apply path (backup, dump-config validation, rollback). Connectors composed from lower layers rather than inserted in the patch still need the raw editor.
 - Row 72 is Yes: Settings > Permissions shows the current session state and a durable default for new sessions written through settings/mutate on the permission namespace (defaultPreset, revision-fenced). Options derive from the presets table in the describe value, else the shipped read-only/workspace-write/danger-full-access, always including the current default; a user-overridden default resets to base via unset, and danger-full-access requires a two-step confirmation. When the runtime does not serve the permission namespace the selector hides (the Web whileServed pattern); a custom-preset catalog beyond the served table is the named follow-up in README Limits.
 - Row 66 is Yes: plugin forms carry the composition base and raw user layer from settings/describe; a field is Overridden when the user layer carries its path (presence, not value inequality), and Reset stages an unset that reverts the draft to the base value. Structured array/dict values still edit as JSON text.
-- Row 8 stays Partial: manual unread, the session-menu item, and the unified
-  sidebar dot (failed > running > unread) are client-local in `SessionState`;
-  the remainder is Host-shared read records visible to every client.
+- Row 8 is Yes: reading records are Host-shared through the SDK `session-status/list` and
+  `session-status/mark` wire (protocol, server, TypeScript and Python clients), delegating to the
+  `sessionStatus` Host service the sdk-rune patch now mounts beside its Web mount. Rune fetches the
+  records on the host-state refresh cycle and overlays them on the local `SessionState` cache (manual
+  mark follows the Host record; a record read through its latest completed turn advances the local
+  read time), and pushes its own marks: the session-menu unread toggle and open-session
+  acknowledgements write through to the Host, so marks are visible to every client. Recorded
+  divergences from Web: sync is refresh-based (the Host follow stream is not bridged as a live
+  subscription), and the failed dot stays driven by live run status rather than the record's failed
+  turn flag.
 - Row 15 is Yes: `tool/ptc-dispatch-start` and `tool/ptc-dispatch` fold into nested sub-call rows under their root `run_code` card, keyed by `parentCallId`/`subCallId` like the Web fold. Rows show name, argument summary, status, duration (from the two events' envelope times, which the dispatch type contracts name as the timing source), result preview, and error text, recursing for nested dispatches; the root card shows its own duration and a sub-call count. A settle without a start lands as a settled row with no start time, duplicate starts and unknown roots or parents are dropped, and an unsettled sub-call stays Running. Recorded divergences from Web: sub-call rows are previews rather than individually expandable blocks, there is no shared-activity header, and an interrupted sub-call is not rewritten into a synthetic interrupted result.
 - Row 21 is Yes: the SDK carries `jobs/list`, `jobs/kill`, and `jobs/observe` plus the `jobs.changed` notification (protocol, server, TypeScript and Python clients), mirroring the Host `job` controller's roster, kill, and follow shapes over the job registry. Rune overlays the live roster on the session-log fold, refetches on lifecycle notices, resumes output reads on output notices, and the Environment panel's running rows carry the two-press Stop control (arm, then confirm; a `job_not_found` refusal notifies and refetches) with an expandable live-output viewer showing the last output lines, gap, and error state. One recorded divergence from Web: an armed kill stays armed until another press or a session switch (Rune's confirmations do not timer-disarm), and running-row duration is not ticked live.
 - Row 32 stays Partial: compaction cards fold counts and the expandable summary
   and the composer Compact chip dispatches `/compact`; the remainder is the
-  context occupancy meter, which needs a Host projection of current context use.
+  context occupancy meter. The Host projection exists (the token-meter
+  `contextPressure` projection: provider-reported pressure tokens paired with the route's
+  context window, deliberately summary-excluded), but it is not delivered to Rune today:
+  gateway follow snapshot projections are opt-in and Rune's follow open does not request them,
+  and the local resume snapshot parse path carries no projection values. The named remainder
+  is that opt-in delivery plus snapshot parsing plus the composer meter UI; no occupancy
+  figure is derived from cumulative usage totals in the meantime.
 - Row 47 is Yes under this definition: a rendered preview is full-fidelity
   rendering in the embedded Browser view. PDF, HTML, and image files open as
   `file://` tabs rooted at the workspace (`render_source` refuses paths
@@ -196,9 +209,24 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
   and per-role font size and family, but custom palette editing and density
   settings beyond fonts remain; the row is closed-for-parity at Partial.
 - Row 112 is Yes: the Electron DevTools equivalent is the headless tooling set (--trace/--tree/--scene/--snap) plus Settings > Runtime diagnostics (phase, Rune version, SDK profile path, harness home, browser-engine status, redacted stderr with Copy stderr and Copy report); a fatal runtime failure writes one bounded redacted report file under rune/diagnostics on the transition, and the Activity session-log viewer serves as the session-log scene.
-- Row 111 stays Partial: the composer mic control maps permission (typed denied copy, no audio captured), captures through the framework AudioInputStream to a 16 kHz mono PCM WAV (golden-tested encodeWave port), and refuses transcription with a typed unavailable outcome because the pinned SDK profile mounts no speechToText provider and the SDK wire has no speech method. Unblocking action: mount the speech providers in the sdk profile and add the speech wire method (owner credentials for the DeepSeek cloud recognizer are still needed for live use). Platform honesty: Linux grants capture on open (PipeWire/PulseAudio, no fake prompt); macOS permission comes from the framework Recorder TCC state; the pinned Recorder file backend has no Linux or Windows port.
+- Row 111 stays Partial: the composer mic control maps permission (typed denied copy, no audio captured), captures through the framework AudioInputStream to a 16 kHz mono PCM WAV (golden-tested encodeWave port), and now transcribes through the SDK `speech/transcribe` wire (protocol, server, TypeScript and Python clients; catalog, configure, prepare, and cancel-preparation ride the same slice), inserting the transcript into the composer draft only. The sdk-rune patch mounts the speech provider registry, the credential-free local SenseVoice recognizer (model downloads on first prepare), the DeepSeek cloud recognizer, and the speech Remote controller; the wire is proven end to end in tests with stub providers at the controller boundary and typed errors (intake limits 4 MiB / 120 s, provider failures) pass through without touching the draft. The row stays Partial because no live provider path is exercised yet: SenseVoice's first-use model download and a DeepSeek credential (owner DeepSeek account sign-in or API key in the Rune profile home) are the two live options, and neither was run here. Owner action to close: prepare SenseVoice once (or provision the DeepSeek credential) in a Rune home and complete one mic-to-draft transcription. Platform honesty: Linux grants capture on open (PipeWire/PulseAudio, no fake prompt); macOS permission comes from the framework Recorder TCC state; the pinned Recorder file backend has no Linux or Windows port.
 - Row 107 stays Partial at the owner wall: the single-binary update client is complete (static JSON feed per channel, scheduled poll with backoff and jitter, verified download, atomic replace, restart with the active session) but no production feed origin, hosting, or publish credentials exist yet, so the row is not configured by default and polling stays silent. Runbook: (1) choose the channel layout and origin (COS bucket or GitHub Releases) and set DSH_RUNE_UPDATE_URL at build time; (2) pick a test release id and bump the feed version last; (3) provision publish credentials in the owner dotenv, never in the repo; (4) build the binary, upload binary first, then the per-channel feed JSON last; (5) purge the CDN cache for the feed path; (6) verify on a clean machine that check, install, and restart land; (7) bump the feed version to release. Signing-key custody decides whether signed updates are required before any origin goes live. Multi-window stale-process limitation: each Rune process replaces only its own executable file; other running windows keep their in-memory image until restarted (row 114 covers the window model).
 - Row 115 is Yes: 9 of 25 ProductEventMap events are wired at Rune action points through the policy gate (launch, send, model switch, thinking switch, branch, sidebar, plugin toggle, install result, preset switch) and 16 are excluded with equivalence rationale in analytics_events (no in-app auth/onboarding/upgrade pages, Host-only context compression, no more-menu or code-work toggle surface).
+- Row 116 stays Partial with this final degraded list in remote (gateway) mode.
+  Resolved in closure pack 2: `connectors/authorize`, `connectors/cancel-authorization`, and
+  `connectors/sign-out` (new `mcpManager` remotes; the authorization URL lands in the existing
+  connector-auth dialog state), `presets/composition` and `presets/set-default` (new
+  `agentPresets` remotes; set-default keeps the revision-fenced settings write),
+  `session/working-directory/set` (new `session/workingDirectorySet` remote delegating to the
+  working-directory service), and cwd-form `skills/list` (adapted to the session-scoped remote
+  form against the active remote session, cwd derived host-side; typed-unsupported with no
+  active session). Still typed-unsupported in remote mode, with recorded reasons:
+  `session/working-directory/get` (no Rune caller; Rune reads the workspace from session
+  summaries), `skills/get` in cwd form (skill bodies are local-SDK-only by design; the gateway
+  skills namespace is list-only), and the live `speech/follow` / `sessionStatus/follow`
+  streams as continuous subscriptions (snapshot equivalents are mapped: `speech/catalog` and
+  the refresh-based `session-status/list`). Private-CA hosts remain unsupported (webpki roots
+  only) and pairing dies on host restart (manual re-pair), as before.
 - Row 60 stays No: split and dock layout customization is an open fork between
   porting a dock framework (`dockkit`-style) and keeping the fixed layout with
   more presets; no toggle is faked in the meantime.
