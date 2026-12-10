@@ -142,6 +142,95 @@ pub fn removal_refused(current_provider: &str, target: &str) -> bool {
     !target.is_empty() && current_provider == target
 }
 
+/// A model a written provider entry cannot serve: the installed
+/// catalog does not describe it and no route protocol is derivable,
+/// so llm-pi-ai would refuse the route at initialize. The caller
+/// renders the localized refusal; this is the pure decision both the
+/// add form and the detail save share.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RouteApiRefusal {
+    /// Provider route the entry would be written under.
+    pub provider: String,
+    /// First model with no derivable route protocol.
+    pub model: String,
+}
+
+/// The route protocol a written entry must carry so every model on it
+/// resolves at initialize, or the refusal naming the model it cannot
+/// serve. Derivation order: the spec's own protocol, the replaced
+/// entry's protocol, the provider template's protocol, then the
+/// protocol every catalog-described sibling agrees on. Sibling
+/// derivation rescues a catalog-unknown model only when the entry
+/// also carries an endpoint for it. `Ok(None)` keeps the catalog's
+/// per-model protocols (the historical behaviour for providers Rune
+/// holds no catalog facts for).
+///
+/// # Errors
+///
+/// Returns a refusal when a catalog-unknown model (for a provider
+/// whose catalog Rune describes completely) has no derivable
+/// protocol, or has one but the entry carries no endpoint.
+pub fn resolve_route_api(
+    spec: &ProviderSpec,
+    existing: Option<&ProviderSpec>,
+) -> Result<Option<String>, RouteApiRefusal> {
+    let provider = spec.provider.trim();
+    let refusal = |model: &str| RouteApiRefusal { provider: provider.to_string(), model: model.to_string() };
+    let nonempty = |value: Option<&str>| {
+        value.map(str::trim).filter(|value| !value.is_empty()).map(str::to_string)
+    };
+    let has_base = nonempty(spec.base_url.as_deref()).is_some();
+    let mut sibling_api: Option<&'static str> = None;
+    let mut disagrees = false;
+    let mut unaccounted: Option<&str> = None;
+    for model in &spec.models {
+        let model = model.trim();
+        match crate::provider_templates::catalog_model_api(provider, model) {
+            Some(api) if SUPPORTED_APIS.contains(&api) => {
+                if sibling_api.is_some_and(|known| known != api) {
+                    disagrees = true;
+                } else {
+                    sibling_api = Some(api);
+                }
+            }
+            Some(_) => disagrees = true,
+            None => {
+                unaccounted = unaccounted.or(Some(model));
+            }
+        }
+    }
+    let template_api = crate::provider_templates::provider_templates()
+        .iter()
+        .find(|template| template.provider == provider)
+        .and_then(|template| template.api.map(str::to_string));
+    let candidate = nonempty(spec.api.as_deref())
+        .or_else(|| existing.and_then(|entry| nonempty(entry.api.as_deref())))
+        .or(template_api);
+    if let Some(api) = candidate {
+        // Proven only where Rune describes the whole catalog.
+        if !has_base
+            && crate::provider_templates::catalog_models_complete(provider)
+            && let Some(model) = unaccounted
+        {
+            return Err(refusal(model));
+        }
+        return Ok(Some(api));
+    }
+    if let Some(model) = unaccounted {
+        if !disagrees && let Some(api) = sibling_api {
+            if has_base {
+                return Ok(Some(api.to_string()));
+            }
+            return Err(refusal(model));
+        }
+        if crate::provider_templates::catalog_models_complete(provider) {
+            return Err(refusal(model));
+        }
+    }
+    Ok(None)
+}
+
+
 /// The patch lines for one route entry at dict indentation.
 fn provider_lines(spec: &ProviderSpec) -> Vec<String> {
     let mut lines = vec![format!("      {}:", yaml_scalar(spec.provider.trim()))];
@@ -320,6 +409,44 @@ fn insert_route(text: &str, block: Vec<String>) -> String {
     splice(text, (range.1, range.1), &insertion)
 }
 
+/// The route protocol written in the patch block for `provider`,
+/// when the block carries one. Reads the block without validating
+/// the whole spec, so replacing a hand-written block stays possible.
+fn route_api_of(text: &str, provider: &str) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let range = pi_ai_range(&lines)?;
+    let route = route_range(&lines, range, provider)?;
+    lines[route.0..route.1].iter().find_map(|line| {
+        if indent_of(line) != 8 {
+            return None;
+        }
+        line.trim_start()
+            .strip_prefix("api:")
+            .and_then(scalar_value)
+            .filter(|value| !value.is_empty())
+    })
+}
+
+/// Resolve the protocol `spec` must be written with, refusing a model
+/// no protocol resolves to. `existing` is the block being replaced.
+fn effective_spec(
+    spec: &ProviderSpec,
+    existing: Option<&ProviderSpec>,
+) -> Result<ProviderSpec, String> {
+    let mut effective = spec.clone();
+    match resolve_route_api(spec, existing) {
+        Ok(Some(api)) => effective.api = Some(api),
+        Ok(None) => {}
+        Err(refusal) => {
+            return Err(format!(
+                "provider {:?} model {:?} needs an api the entry cannot supply; the installed catalog does not describe it and no sibling protocol is derivable, so remove the model id or add it through a route that declares its protocol",
+                refusal.provider, refusal.model
+            ));
+        }
+    }
+    Ok(effective)
+}
+
 /// Append provider `spec` to the patch's pi-ai `providers` dict.
 ///
 /// # Errors
@@ -331,7 +458,8 @@ pub fn append_provider(text: &str, spec: &ProviderSpec) -> Result<String, String
     if provider_present(text, spec.provider.trim()) {
         return Err(duplicate_message(spec.provider.trim()));
     }
-    Ok(insert_route(text, provider_lines(spec)))
+    let effective = effective_spec(spec, None)?;
+    Ok(insert_route(text, provider_lines(&effective)))
 }
 
 /// Replace the patch block for `original` with `spec`, preserving every
@@ -358,7 +486,12 @@ pub fn replace_provider(text: &str, original: &str, spec: &ProviderSpec) -> Resu
     if renamed != original && provider_present(text, renamed) {
         return Err(duplicate_message(renamed));
     }
-    Ok(splice(text, route, &provider_lines(spec)))
+    let existing = ProviderSpec {
+        api: route_api_of(text, original),
+        ..ProviderSpec::default()
+    };
+    let effective = effective_spec(spec, Some(&existing))?;
+    Ok(splice(text, route, &provider_lines(&effective)))
 }
 
 /// Remove provider `provider` from the patch, preserving surrounding

@@ -301,10 +301,51 @@ pub fn template_spec(
     }
 }
 
+/// The wire protocol the installed pi-ai catalog records for one
+/// `opencode-go` model, or `None` when the catalog does not describe
+/// the model (or the provider is not `opencode-go`).
+///
+/// `opencode-go` is the one catalog route whose models span several
+/// wire protocols, so llm-pi-ai can derive no route protocol for it:
+/// a model the catalog has not caught up with needs the route to name
+/// one. These facts are the installed catalog's per-model protocols
+/// for that provider (`opencode-go.json` in the installed pi-ai
+/// catalog), held here so the provider form can derive the route
+/// protocol from sibling models already on the entry instead of
+/// writing a model no protocol resolves to.
+pub fn catalog_model_api(provider: &str, model: &str) -> Option<&'static str> {
+    if provider != "opencode-go" {
+        return None;
+    }
+    Some(match model {
+        "beam-contributor" | "deepseek-v4-pro" | "deepseek-v4.1-flash" | "glm-5.3"
+        | "glm-5.3-flash" | "glm-5.4" | "hy3" | "hy4" | "hy4-flash" | "hy4-preview"
+        | "iceman-contributor-free" | "kimi-k3" | "kimi-k3.1-pro" | "longcat-2.5"
+        | "mimo-v2.6-flash" | "mimo-v2.6-pro" | "minimax-m3.1-flash" | "step-5" => {
+            "openai-completions"
+        }
+        "claude-haiku-5-5" | "minimax-m3" | "qwen3.7-plus" | "qwen3.8-flash"
+        | "qwen3.8-max" | "qwen4-max" => "anthropic-messages",
+        "gpt-5.6-luna" | "gpt-6-luna" | "grok-4.7" | "muse-spark-1.2-contributor"
+        | "muse-spark-1.3-contributor" => "openai-responses",
+        "gemini-4-argon" => "google-generative-ai",
+        "gemini-decision-1" | "gpt-6-luna-decision" | "jev-1.14" => "typesafe-system-one",
+        _ => return None,
+    })
+}
+
+/// Whether [`catalog_model_api`] describes every catalog model of
+/// `provider`, so a model with no fact is one the installed catalog
+/// does not describe. Only `opencode-go` carries a complete table.
+pub fn catalog_models_complete(provider: &str) -> bool {
+    provider == "opencode-go"
+}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profile_config::append_provider;
+    use crate::profile_config::{
+        append_provider, parse_provider_block, replace_provider, resolve_route_api,
+    };
 
     fn route(provider: &str) -> ProviderRoute {
         ProviderRoute {
@@ -477,6 +518,97 @@ mod tests {
         }
     }
 
+    #[test]
+    fn opencode_go_catalog_facts_cover_the_shipped_siblings() {
+        for model in ["deepseek-v4.1-flash", "hy4-flash", "beam-contributor"] {
+            assert_eq!(catalog_model_api("opencode-go", model), Some("openai-completions"), "{model}");
+        }
+        assert_eq!(catalog_model_api("opencode-go", "claude-haiku-5-5"), Some("anthropic-messages"));
+        assert_eq!(catalog_model_api("opencode-go", "muse-ember-1.1-free"), None);
+        assert_eq!(catalog_model_api("moonshotai", "kimi-k3"), None);
+        assert!(catalog_models_complete("opencode-go"));
+        assert!(!catalog_models_complete("moonshotai"));
+    }
+    fn opencode_go(models: &[&str], base_url: Option<&str>) -> ProviderSpec {
+        ProviderSpec {
+            provider: "opencode-go".to_owned(),
+            display_name: "OpenCode Go".to_owned(),
+            api: None,
+            base_url: base_url.map(str::to_string),
+            api_key_env: "OPENCODE_API_KEY".to_owned(),
+            models: models.iter().map(|model| model.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn catalog_models_keep_catalog_protocols_without_derivation() {
+        let spec = opencode_go(&["deepseek-v4.1-flash"], None);
+        let text = append_provider("[]\n", &spec).expect("append catalog model");
+        assert!(!text.contains("api:"), "no route protocol is written:\n{text}");
+        assert_eq!(resolve_route_api(&spec, None), Ok(None));
+    }
+
+    #[test]
+    fn added_go_model_derives_the_sibling_protocol() {
+        let shipped = opencode_go(
+            &["deepseek-v4.1-flash", "hy4-flash"],
+            Some("https://opencode.ai/zen/go/v1"),
+        );
+        let text = append_provider("[]\n", &shipped).expect("append shipped entry");
+        assert!(!text.contains("api:"), "shipped entry carries no route protocol");
+        let mut edited = shipped.clone();
+        edited.models.push("muse-ember-1.1-free".to_owned());
+        let out = replace_provider(&text, "opencode-go", &edited).expect("replace derives api");
+        assert!(out.contains("        api: \"openai-completions\"\n"), "{out}");
+        let parsed = parse_provider_block(&out, "opencode-go").expect("parse back");
+        assert_eq!(parsed.api.as_deref(), Some("openai-completions"));
+        assert_eq!(parsed.models.len(), 3);
+        assert_eq!(parsed.base_url.as_deref(), Some("https://opencode.ai/zen/go/v1"));
+    }
+
+    #[test]
+    fn mixed_siblings_refuse_an_unaccounted_model() {
+        let shipped = opencode_go(
+            &["deepseek-v4.1-flash", "claude-haiku-5-5"],
+            Some("https://opencode.ai/zen/go/v1"),
+        );
+        let text = append_provider("[]\n", &shipped).expect("append shipped entry");
+        let mut edited = shipped.clone();
+        edited.models.push("muse-ember-1.1-free".to_owned());
+        let error = replace_provider(&text, "opencode-go", &edited).expect_err("refused");
+        assert!(error.contains("muse-ember-1.1-free"), "{error}");
+        assert!(error.contains("needs an api"), "{error}");
+        assert_eq!(
+            resolve_route_api(&edited, Some(&shipped))
+                .err()
+                .map(|refusal| refusal.model),
+            Some("muse-ember-1.1-free".to_owned())
+        );
+    }
+
+    #[test]
+    fn unaccounted_model_without_an_endpoint_is_refused() {
+        let spec = opencode_go(&["deepseek-v4.1-flash", "muse-ember-1.1-free"], None);
+        let error = append_provider("[]\n", &spec).expect_err("no endpoint, no entry");
+        assert!(error.contains("muse-ember-1.1-free"), "{error}");
+    }
+
+    #[test]
+    fn template_protocol_is_derived_for_a_declaring_template() {
+        let mut spec = opencode_go(&["some-new-model"], Some("https://example.com/v1"));
+        spec.provider = "opencode-zen".to_owned();
+        let text = append_provider("[]\n", &spec).expect("append zen entry");
+        assert!(text.contains("        api: \"openai-completions\"\n"), "{text}");
+    }
+
+    #[test]
+    fn unknown_model_on_an_unfactored_provider_keeps_historical_behaviour() {
+        let mut spec = opencode_go(&["kimi-k3", "kimi-new"], Some("https://api.moonshot.ai/v1"));
+        spec.provider = "moonshotai".to_owned();
+        spec.api_key_env = "MOONSHOT_API_KEY".to_owned();
+        let text = append_provider("[]\n", &spec).expect("append moonshot");
+        assert!(!text.contains("api:"), "no route protocol is invented:\n{text}");
+    }
     #[test]
     fn templates_stay_inside_the_pi_ai_repertoire() {
         // OAuth-only and multi-env providers the profile shape cannot
