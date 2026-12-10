@@ -221,8 +221,6 @@ pub enum SettingsTab {
     Models,
     /// Permission, sandbox, and plan state.
     Permissions,
-    /// Host plugin configuration forms and credentials.
-    Config,
     /// DeepSeek account state and profile.
     Account,
     /// Runtime and launch details.
@@ -238,7 +236,6 @@ impl SettingsTab {
             Self::General => crate::t!("app.settings_tab.general"),
             Self::Models => crate::t!("app.settings_tab.models"),
             Self::Permissions => crate::t!("app.settings_tab.permissions"),
-            Self::Config => crate::t!("app.settings_tab.config"),
             Self::Account => crate::t!("app.settings_tab.account"),
             Self::Runtime => crate::t!("app.settings_tab.runtime"),
             Self::Shortcuts => crate::t!("app.settings_tab.shortcuts"),
@@ -251,12 +248,24 @@ impl SettingsTab {
             Self::General => "General",
             Self::Models => "Models",
             Self::Permissions => "Permissions",
-            Self::Config => "Config",
             Self::Account => "Account",
             Self::Runtime => "Runtime",
             Self::Shortcuts => "Shortcuts",
         }
     }
+}
+
+/// Plugin configuration detail open inside Extensions > Installed.
+///
+/// Holds the namespaces shown on the detail page in describe order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginDetail {
+    /// Display title for the detail header.
+    pub title: String,
+    /// One-line description under the title (package or inventory text).
+    pub description: String,
+    /// Namespace names this detail edits.
+    pub namespaces: Vec<String>,
 }
 
 /// One loaded file preview.

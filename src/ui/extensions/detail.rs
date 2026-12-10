@@ -1,12 +1,47 @@
-//! Generated plugin configuration settings.
+//! Plugin configuration detail inside Extensions > Installed.
 
-use crate::app::{App};
-use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};
+use rune::{El, col, el, row, text};
+
+use crate::app::App;
+use crate::theme::{FONT_CAPTION, FONT_H2, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};
 use crate::ui::dialogs::button;
-use rune::{El, ScrollSpec, col, el, row, text};
 
-pub(super) fn settings_config(app: &App, t: &Theme) -> El {
-    let mut page = col().w_full().gap(10.0);
+pub(super) fn view(app: &App, t: &Theme) -> El {
+    let Some(detail) = &app.extensions_detail else {
+        return el();
+    };
+    let mut page = col().w_full().gap(12.0);
+    page = page.child(
+        row().w_full().child(
+            button(t, crate::t!("extensions.detail.back"), false, false).on_press(|app: &mut App| {
+                app.close_plugin_detail();
+            }),
+        ),
+    );
+    page = page.child(
+        row()
+            .w_full()
+            .gap(12.0)
+            .center_y()
+            .child(initial_box(t, &detail.title))
+            .child(
+                col().gap(2.0).grow(1.0).child(
+                    text(detail.title.clone())
+                        .font(FONT_H2)
+                        .color(t.text)
+                        .single_line()
+                        .truncate(),
+                ),
+            ),
+    );
+    if !detail.description.is_empty() {
+        page = page.child(
+            text(detail.description.clone())
+                .font(FONT_SMALL)
+                .color(t.text_faint)
+                .wrap(),
+        );
+    }
     if let Some(error) = &app.settings_error {
         page = page.child(
             text(error.clone())
@@ -26,89 +61,40 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
             .color(t.text_faint),
         );
     };
-    if rows.is_empty() {
+    if detail.namespaces.is_empty() {
         return page.child(
             text(crate::t!("settings.config.no_entries"))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         );
     }
-    let refs = crate::settings_form::credential_refs(rows);
-    if !refs.is_empty() {
-        page = page.child(
-            text(crate::t!("settings.config.api_keys"))
-                .font(FONT_UI_MED)
-                .color(t.text),
-        );
-        for reference in refs {
-            let status = app
-                .credential_info
-                .as_ref()
-                .and_then(|info| info.get(&reference));
-            let configured = status.is_some_and(|status| status.configured);
-            let mut line = row()
-                .w_full()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    text(reference.clone())
-                        .font(FONT_CODE)
-                        .color(t.text_secondary)
-                        .grow(1.0),
-                )
-                .child(
-                    text(match status {
-                        Some(status) if status.configured => status
-                            .masked
-                            .clone()
-                            .unwrap_or_else(|| crate::t!("settings.config.configured").into()),
-                        Some(_) => crate::t!("settings.config.not_set").into(),
-                        None => crate::t!("settings.config.unknown").into(),
-                    })
-                    .font(FONT_CAPTION)
-                    .color(if configured { t.success } else { t.text_faint }),
-                )
-                .child(
-                    button(t, if configured { crate::t!("settings.config.replace") } else { crate::t!("settings.config.set") }, false, false)
-                        .on_press({
-                            let reference = reference.clone();
-                            move |app: &mut App, tx: &mut rune::Tx| {
-                                app.open_credential(&reference, tx);
-                            }
-                        }),
-                );
-            if configured {
-                let reference = reference.clone();
-                line = line.child(
-                    button(t, crate::t!("settings.config.remove"), false, false)
-                        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-                            app.remove_credential(&reference, tx);
-                        }),
-                );
-            }
-            page = page.child(line);
-        }
-        page = page.child(
-            text(crate::t!("settings.config.write_only_note"))
-                .font(FONT_CAPTION)
-                .color(t.text_faint),
-        );
+    for name in &detail.namespaces {
+        let Some(namespace) = rows.iter().find(|row| &row.ns == name) else {
+            continue;
+        };
+        page = page.child(namespace_section(app, t, namespace));
     }
-    let index = app.settings_selected.min(rows.len() - 1);
-    let namespace = &rows[index];
-    let count = rows.len();
-    page = page.child(
+    page.child(
+        row().w_full().pt(4.0).child(
+            button(t, crate::t!("settings.config.reload"), false, false).on_press(|app: &mut App| {
+                app.settings_namespaces = None;
+                app.request_settings();
+            }),
+        ),
+    )
+}
+
+fn namespace_section(
+    app: &App,
+    t: &Theme,
+    namespace: &crate::settings_form::SettingsNamespace,
+) -> El {
+    let mut section = col().w_full().gap(8.0);
+    section = section.child(
         row()
             .w_full()
             .gap(8.0)
             .center_y()
-            .child(
-                button(t, crate::t!("settings.config.previous"), false, false)
-                    .disabled(index == 0)
-                    .on_press(move |app: &mut App| {
-                        app.select_settings(index.saturating_sub(1));
-                    }),
-            )
             .child(
                 text(namespace.ns.clone())
                     .font(FONT_UI_MED)
@@ -116,59 +102,46 @@ pub(super) fn settings_config(app: &App, t: &Theme) -> El {
                     .grow(1.0),
             )
             .child(
-                text(crate::t!("settings.config.position", index = index + 1, count = count))
+                text(crate::t!("settings.config.revision", revision = namespace.revision))
                     .font(FONT_CAPTION)
                     .color(t.text_faint),
-            )
-            .child(
-                button(t, crate::t!("settings.config.next"), false, false)
-                    .disabled(index + 1 >= count)
-                    .on_press(move |app: &mut App| {
-                        app.select_settings((index + 1).min(count - 1));
-                    }),
             ),
     );
-    page = page.child(
-        text(crate::t!("settings.config.revision", revision = namespace.revision))
-        .font(FONT_CAPTION)
-        .color(t.text_faint),
-    );
     let fields = crate::settings_form::fields(namespace);
-    let mut form = col()
-        .w_full()
-        .gap(10.0)
-        .scroll(ScrollSpec::default())
-        .max_h(440.0);
-    for field in &fields {
-        form = form.child(settings_field_row(app, t, field));
-    }
     if fields.is_empty() {
-        form = form.child(
+        section = section.child(
             text(crate::t!("settings.config.no_editable_fields"))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
         );
     }
-    page = page.child(form);
-    page.child(
-        row()
-            .w_full()
-            .gap(8.0)
-            .child(
-                button(t, crate::t!("settings.config.reload"), false, false)
-                    .on_press(|app: &mut App| {
-                        app.settings_namespaces = None;
-                        app.request_settings();
-                    }),
-            )
-            .child(
-                button(t, crate::t!("settings.config.save_changes"), true, app.settings_busy)
-                    .disabled(app.settings_busy)
-                    .on_press(|app: &mut App, tx: &mut rune::Tx| {
-                        app.save_settings(tx);
-                    }),
-            ),
+    for field in &fields {
+        section = section.child(settings_field_row(app, t, field));
+    }
+    let ns = namespace.ns.clone();
+    section.child(
+        row().w_full().child(
+            button(t, crate::t!("settings.config.save_changes"), true, app.settings_busy)
+                .disabled(app.settings_busy)
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.save_settings_namespace(&ns, tx);
+                }),
+        ),
     )
+}
+
+pub(super) fn initial_box(t: &Theme, title: &str) -> El {
+    let initial = title
+        .chars()
+        .find(|ch| ch.is_alphanumeric())
+        .map(|ch| ch.to_uppercase().collect::<String>())
+        .unwrap_or_default();
+    el()
+        .size(36.0, 36.0)
+        .radius(8.0)
+        .fill(t.selected)
+        .center()
+        .child(text(initial).font(FONT_UI_MED).color(t.text))
 }
 
 fn settings_field_row(
@@ -287,6 +260,5 @@ fn settings_field_row(
                 })
         }
     };
-    body = body.child(control);
-    body
+    body.child(control)
 }

@@ -1,6 +1,7 @@
 //! Extensions: installed plugins, market discovery, connectors, skills, and profile.
 
 pub mod connectors;
+pub mod detail;
 pub mod discover;
 pub mod installed;
 pub mod profile;
@@ -39,6 +40,11 @@ pub fn view(app: &App, t: &Theme) -> El {
             profile::actions(app, t),
             profile::body(app, t),
         ),
+    };
+    let body = if app.extensions_tab == ExtensionsTab::Installed && app.extensions_detail.is_some() {
+        detail::view(app, t)
+    } else {
+        body
     };
     col()
         .key("extensions")

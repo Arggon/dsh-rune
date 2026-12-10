@@ -2,10 +2,12 @@
 
 use serde_json::{Map, Value, json};
 
+mod coverage;
 mod general;
 mod permission;
 mod reset;
 
+pub use coverage::*;
 pub use general::*;
 pub use permission::*;
 pub use reset::*;

@@ -548,32 +548,54 @@ impl App {
         self.settings_describe_request.is_some()
     }
 
-    /// Select one settings namespace and seed its field drafts.
-    pub fn select_settings(&mut self, index: usize) {
-        self.settings_selected = index;
-        self.seed_settings_edits();
-        self.settings_error = None;
+    /// Plugin rows that can own settings namespaces, profile rows first.
+    pub fn settings_plugin_owners(&self) -> Vec<crate::settings_form::PluginOwner> {
+        let mut owners = Vec::new();
+        if let Some(profile) = &self.profile {
+            for plugin in &profile.plugins {
+                owners.push(crate::settings_form::PluginOwner {
+                    id: plugin.id.clone(),
+                    package: plugin.package.clone(),
+                });
+            }
+        }
+        if let Some(plugins) = &self.sdk_plugins {
+            for plugin in plugins {
+                if owners.iter().any(|owner| owner.package == plugin.module) {
+                    continue;
+                }
+                owners.push(crate::settings_form::PluginOwner {
+                    id: plugin.id.clone(),
+                    package: plugin.module.clone(),
+                });
+            }
+        }
+        owners
     }
 
     pub(super) fn seed_settings_edits(&mut self) {
         self.settings_edits.clear();
         self.settings_resets.clear();
-        let Some(namespace) = self
-            .settings_namespaces
-            .as_ref()
-            .and_then(|rows| rows.get(self.settings_selected))
-        else {
+        let Some(rows) = self.settings_namespaces.as_ref() else {
             return;
         };
-        let drafts = crate::settings_form::fields(namespace)
-            .into_iter()
-            .map(|field| {
-                (
+        let wanted: Vec<String> = match &self.extensions_detail {
+            Some(detail) if !detail.namespaces.is_empty() => detail.namespaces.clone(),
+            _ => rows
+                .get(self.settings_selected)
+                .map(|row| row.ns.clone())
+                .into_iter()
+                .collect(),
+        };
+        let mut drafts = Vec::new();
+        for namespace in rows.iter().filter(|row| wanted.contains(&row.ns)) {
+            for field in crate::settings_form::fields(namespace) {
+                drafts.push((
                     field.key.clone(),
                     TextEdit::new(crate::settings_form::edit_text(&field.value)),
-                )
-            })
-            .collect::<Vec<_>>();
+                ));
+            }
+        }
         self.settings_edits.extend(drafts);
     }
 
@@ -610,21 +632,18 @@ impl App {
     }
 
     fn current_settings_field(&self, key: &str) -> Option<crate::settings_form::SettingsField> {
-        let namespace = self
-            .settings_namespaces
-            .as_ref()
-            .and_then(|rows| rows.get(self.settings_selected))?;
-        crate::settings_form::fields(namespace)
-            .into_iter()
+        let rows = self.settings_namespaces.as_ref()?;
+        rows.iter()
+            .flat_map(crate::settings_form::fields)
             .find(|field| field.key == key)
     }
 
-    /// Apply the changed field drafts to the selected namespace.
-    pub fn save_settings(&mut self, tx: &mut Tx) {
+    /// Apply the changed field drafts to one namespace by name.
+    pub fn save_settings_namespace(&mut self, name: &str, tx: &mut Tx) {
         let Some(namespace) = self
             .settings_namespaces
             .as_ref()
-            .and_then(|rows| rows.get(self.settings_selected))
+            .and_then(|rows| rows.iter().find(|row| row.ns == name))
         else {
             return;
         };

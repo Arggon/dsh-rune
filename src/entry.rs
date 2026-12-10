@@ -227,8 +227,8 @@ fn dispatch_command(app: &mut App, id: &str, tx: &mut rune::Tx) -> bool {
         }
         "chat-tab" => app.session_tab = crate::app::SessionTab::Chat,
         "activity-tab" | "activity-tab-alt" => app.session_tab = crate::app::SessionTab::Activity,
-        "settings-config" => {
-            app.open_settings(crate::app::SettingsTab::Config);
+        "extensions-plugin-settings" => {
+            app.open_extensions(crate::app::ExtensionsTab::Installed);
             app.request_settings();
         }
         "settings-account" => {
@@ -337,10 +337,11 @@ mod tests {
         app.session_tab = crate::app::SessionTab::Activity;
         assert!(press(&mut app, rune::Key::Command('c'), true));
         assert_eq!(app.session_tab, crate::app::SessionTab::Chat);
-        // Ctrl+Shift+F and Ctrl+Shift+A open Settings pages.
+        // Ctrl+Shift+F opens Extensions plugin settings; Ctrl+Shift+A opens Settings Account.
         assert!(press(&mut app, rune::Key::Command('f'), true));
-        assert!(matches!(app.overlay, Overlay::Settings));
-        assert_eq!(app.settings_tab, crate::app::SettingsTab::Config);
+        assert_eq!(app.view, View::Extensions);
+        assert_eq!(app.extensions_tab, crate::app::ExtensionsTab::Installed);
+        assert!(app.extensions_detail.is_none());
         assert!(press(&mut app, rune::Key::Command('a'), true));
         assert_eq!(app.settings_tab, crate::app::SettingsTab::Account);
         app.overlay = Overlay::None;

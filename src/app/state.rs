@@ -152,6 +152,8 @@ pub struct App {
     /// Main surface.
     pub view: View,
     pub extensions_tab: ExtensionsTab,
+    /// Plugin configuration detail open inside Extensions > Installed, when any.
+    pub extensions_detail: Option<PluginDetail>,
     /// Host workspaces, newest first.
     pub workspaces: Vec<crate::dsh_state::Workspace>,
     /// Host automation tasks.
@@ -586,6 +588,7 @@ impl Default for App {
             history_rx: None,
             view: View::Session,
             extensions_tab: ExtensionsTab::Installed,
+            extensions_detail: None,
             workspaces: Vec::new(),
             automation: Vec::new(),
             profile: None,

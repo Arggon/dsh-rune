@@ -121,7 +121,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec { id: "chat-tab", label: "Chat tab", default: Binding::primary_shift('c') },
     CommandSpec { id: "activity-tab", label: "Activity tab", default: Binding::primary_shift('t') },
     CommandSpec { id: "activity-tab-alt", label: "Activity tab (alternate)", default: Binding::primary_shift('s') },
-    CommandSpec { id: "settings-config", label: "Settings Config page", default: Binding::primary_shift('f') },
+    CommandSpec { id: "extensions-plugin-settings", label: "Extensions plugin settings", default: Binding::primary_shift('f') },
     CommandSpec { id: "settings-account", label: "Settings account page", default: Binding::primary_shift('a') },
     CommandSpec { id: "fork-session", label: "Fork session", default: Binding::primary_shift('k') },
     CommandSpec { id: "extensions-skills", label: "Extensions Skills tab", default: Binding::primary_shift('l') },

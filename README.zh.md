@@ -60,7 +60,7 @@ Profile），会话头部可以打开本轮所有文件变更的审查。全部�
 
 | 终端 | 设置 | 插件配置 | 账户 |
 | --- | --- | --- | --- |
-| ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) | ![生成的插件配置表单](docs/settings-config.png) | ![DeepSeek 账户设置](docs/settings-account.png) |
+| ![交互式 PTY 终端](docs/terminal.png) | ![分页设置](docs/settings.png) | ![插件配置详情页](docs/extensions-plugin-detail.png) | ![DeepSeek 账户设置](docs/settings-account.png) |
 | ![包含 agent preset 与 subagent 路由的 Models 设置](docs/settings-models.png) | | | |
 
 | 权限默认值 |

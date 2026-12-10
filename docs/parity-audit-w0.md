@@ -608,3 +608,25 @@ Partial / 1 No; translation pairing consistent for the SDK protocol,
 SDK server, and Rune README pairs; the `install-plugin-progress` scene
 rendered with all README image references resolving; `git diff --check`
 clean. No GUI was launched and nothing was pushed.
+
+## User-feedback rework Slice 1 (Config tab removal)
+
+The Settings dialog Config pager (Previous/Next, "1 of N") is deleted
+with SettingsTab::Config. Extensions > Installed now lists a Built-in
+plugin settings group (one clickable row per owning plugin, grouped by
+settings_form::group_namespaces from profile and SDK inventory), an
+Advanced configuration group for namespaces with no owning plugin row,
+and an API keys group carrying every credential reference with the
+existing write-only Set/Replace/Remove flow. Clicking a row opens the
+plugin detail page inside Extensions (back link, initial, title,
+description, per-namespace generated forms with Revision redacted
+honesty line, Reset/Overridden affordances, per-namespace Save, Reload);
+the composed plugin rows keep enable/disable, version/update state,
+Configure (now opening the same detail), and install/remove actions.
+Coverage is proven by settings_form::coverage tests plus an app-level
+test asserting every fixture namespace is grouped or advanced exactly
+once. The settings-config scene and PNG are replaced by
+extensions-plugin-detail; parity rows 66, 68, and 78 stay Yes with the
+counts unchanged at 113 Yes / 6 Partial / 1 No. Credential references
+tied to a provider stay reachable in the API keys group until the
+provider detail slice moves them.

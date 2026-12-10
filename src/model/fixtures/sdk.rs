@@ -261,6 +261,28 @@ pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
             }),
         },
         crate::settings_form::SettingsNamespace {
+            ns: "agent".into(),
+            revision: 2,
+            value: json!({"maxTurns": 12}),
+            base: json!({"maxTurns": 8}),
+            user: Some(json!({"maxTurns": 12})),
+            secrets: vec![],
+            schema: json!({
+                "uid": 3,
+                "refs": {
+                    "3": {
+                        "type": "object",
+                        "dict": {
+                            "maxTurns": {
+                                "type": "number",
+                                "meta": {"description": "Maximum agent turns"}
+                            }
+                        }
+                    }
+                }
+            }),
+        },
+        crate::settings_form::SettingsNamespace {
             ns: "shell".into(),
             revision: 1,
             value: json!({"timeoutMs": 120000}),

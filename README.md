@@ -64,7 +64,7 @@ This is a community client, not an official DeepSeek product. See
 
 | Terminal | Settings | Plugin configuration | Account |
 | --- | --- | --- | --- |
-| ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Generated plugin settings form](docs/settings-config.png) | ![DeepSeek account settings](docs/settings-account.png) |
+| ![Interactive PTY terminal](docs/terminal.png) | ![Tabbed settings](docs/settings.png) | ![Plugin settings detail page](docs/extensions-plugin-detail.png) | ![DeepSeek account settings](docs/settings-account.png) |
 | ![Models settings with agent presets and subagent routes](docs/settings-models.png) | | | |
 
 | Permission defaults |

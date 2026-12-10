@@ -42,6 +42,10 @@ impl App {
     pub fn open_extensions(&mut self, tab: ExtensionsTab) {
         self.view = View::Extensions;
         self.extensions_tab = tab;
+        self.extensions_detail = None;
+        if tab == ExtensionsTab::Installed {
+            self.request_settings();
+        }
         match tab {
             ExtensionsTab::Skills => self.request_skills(),
             ExtensionsTab::Connectors => self.request_official_connectors(),
@@ -80,16 +84,42 @@ impl App {
 
     /// Open the generated configuration form for one plugin.
     pub fn open_plugin_config(&mut self, id: &str, package: &str) {
-        let matched = self.settings_namespaces.as_ref().and_then(|rows| {
-            rows.iter()
-                .position(|row| row.ns == id || row.ns == package)
+        let owner = crate::settings_form::PluginOwner {
+            id: id.to_string(),
+            package: package.to_string(),
+        };
+        let namespaces = self.settings_namespaces.as_deref().map_or_else(Vec::new, |rows| {
+            let (groups, _) = crate::settings_form::group_namespaces(
+                rows,
+                std::slice::from_ref(&owner),
+            );
+            groups.first().map_or_else(Vec::new, |group| group.namespaces.clone())
         });
-        self.open_settings(SettingsTab::Config);
-        if let Some(index) = matched {
-            self.select_settings(index);
-        }
+        self.open_plugin_detail(id, package, namespaces);
         self.settings_pending_ns = Some(id.to_string());
         self.request_settings();
+    }
+
+    /// Open one plugin configuration detail inside Extensions > Installed.
+    pub fn open_plugin_detail(&mut self, title: &str, description: &str, namespaces: Vec<String>) {
+        self.view = View::Extensions;
+        self.extensions_tab = ExtensionsTab::Installed;
+        self.extensions_detail = Some(PluginDetail {
+            title: title.to_string(),
+            description: description.to_string(),
+            namespaces,
+        });
+        self.overlay = Overlay::None;
+        self.seed_settings_edits();
+        self.request_settings();
+    }
+
+    /// Return from the plugin configuration detail to the Installed list.
+    ///
+    /// Draft edits stay in place, matching the old behavior of closing
+    /// the settings dialog without saving; opening a detail re-seeds them.
+    pub fn close_plugin_detail(&mut self) {
+        self.extensions_detail = None;
     }
 
     /// Read one image path into a staged attachment.

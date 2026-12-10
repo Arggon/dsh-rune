@@ -185,6 +185,16 @@ pub fn scenes() -> &'static [Scene] {
             app.phase = RuntimePhase::Idle;
         }),
         ("extensions-installed", |app| {
+            app.settings_namespaces = Some(fixtures::settings_namespaces());
+            app.credential_info = Some(std::collections::BTreeMap::from([(
+                "DEEPSEEK_API_KEY".into(),
+                crate::host_state::CredentialStatus {
+                    configured: true,
+                    writable: true,
+                    source: Some("file".into()),
+                    masked: Some("sk-…9f2a".into()),
+                },
+            )]));
             app.profile = Some(fixtures::panel_profile());
             app.connectors = fixtures::panel_connectors();
             app.sdk_plugins = Some(fixtures::sdk_plugins());
@@ -215,22 +225,13 @@ pub fn scenes() -> &'static [Scene] {
             app.open_extensions(crate::app::ExtensionsTab::Connectors);
             app.phase = RuntimePhase::Idle;
         }),
-        ("settings-config", |app| {
+        ("extensions-plugin-detail", |app| {
             app.session = fixtures::chat();
+            app.profile = Some(fixtures::panel_profile());
+            app.sdk_plugins = Some(fixtures::sdk_plugins());
             app.settings_namespaces = Some(fixtures::settings_namespaces());
-            app.settings_tab = crate::app::SettingsTab::Config;
-            app.select_settings(0);
+            app.open_plugin_detail("ui-settings", "ui-settings", vec!["ui-settings".into()]);
             app.toggle_settings_reset("ui-settings:mode");
-            app.credential_info = Some(std::collections::BTreeMap::from([(
-                "DEEPSEEK_API_KEY".into(),
-                crate::host_state::CredentialStatus {
-                    configured: true,
-                    writable: true,
-                    source: Some("file".into()),
-                    masked: Some("sk-…9f2a".into()),
-                },
-            )]));
-            app.overlay = Overlay::Settings;
             app.phase = RuntimePhase::Idle;
         }),
         ("file-editor", |app| {

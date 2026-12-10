@@ -461,11 +461,22 @@ impl App {
                     Ok(rows) => {
                         self.settings_namespaces = Some(rows);
                         self.settings_selected = 0;
-                        if let Some(pending) = self.settings_pending_ns.take()
+                        let pending = self.settings_pending_ns.take();
+                        if let Some(name) = &pending
                             && let Some(index) = self.settings_namespaces.as_ref().and_then(|rows| {
-                                rows.iter().position(|row| row.ns == pending)
+                                rows.iter().position(|row| row.ns == *name)
                             }) {
                                 self.settings_selected = index;
+                            }
+                        if let Some(detail) = &mut self.extensions_detail
+                            && detail.namespaces.is_empty()
+                            && let Some(name) = &pending
+                            && let Some(rows) = &self.settings_namespaces {
+                                detail.namespaces = rows
+                                    .iter()
+                                    .filter(|row| row.ns == *name)
+                                    .map(|row| row.ns.clone())
+                                    .collect();
                             }
                         self.seed_settings_edits();
                         self.settings_error = None;

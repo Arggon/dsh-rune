@@ -1,7 +1,6 @@
-//! Settings dialog pages: general, models, permissions, config, account, and runtime.
+//! Settings dialog pages: general, models, permissions, account, and runtime.
 
 pub mod account;
-pub mod config;
 pub mod general;
 pub mod models;
 pub mod permissions;
@@ -16,7 +15,6 @@ use rune::{Cursor, El, col, el, row, text};
 use rune_kit::Dialog;
 
 use self::account::settings_account;
-use self::config::settings_config;
 use self::general::settings_general;
 use self::models::settings_models;
 use self::permissions::settings_permissions;
@@ -36,7 +34,6 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::General,
         crate::app::SettingsTab::Models,
         crate::app::SettingsTab::Permissions,
-        crate::app::SettingsTab::Config,
         crate::app::SettingsTab::Account,
         crate::app::SettingsTab::Runtime,
         crate::app::SettingsTab::Shortcuts,
@@ -48,7 +45,6 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         crate::app::SettingsTab::General => settings_general(app, t),
         crate::app::SettingsTab::Models => settings_models(app, t),
         crate::app::SettingsTab::Permissions => settings_permissions(app, t),
-        crate::app::SettingsTab::Config => settings_config(app, t),
         crate::app::SettingsTab::Account => settings_account(app, t),
         crate::app::SettingsTab::Runtime => settings_runtime(app, t),
         crate::app::SettingsTab::Shortcuts => settings_shortcuts(app, t),
@@ -103,7 +99,6 @@ fn settings_tab_button(
         .on_press(move |app: &mut App| {
             app.settings_tab = tab;
             if tab == crate::app::SettingsTab::General
-                || tab == crate::app::SettingsTab::Config
                 || tab == crate::app::SettingsTab::Permissions
             {
                 app.request_settings();

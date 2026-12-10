@@ -278,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn open_plugin_config_selects_the_matching_namespace() {
+    fn open_plugin_config_opens_the_matching_detail() {
         let mut app = App::default();
         let namespace = |ns: &str| crate::settings_form::SettingsNamespace {
             ns: ns.to_string(),
@@ -291,10 +291,66 @@ mod tests {
         };
         app.settings_namespaces = Some(vec![namespace("agent"), namespace("office-kit")]);
         app.open_plugin_config("office-kit", "@deepseek-ai/dsh-office-kit");
-        assert_eq!(app.settings_tab, SettingsTab::Config);
-        assert!(matches!(app.overlay, Overlay::Settings));
-        assert_eq!(app.settings_selected, 1);
+        assert_eq!(app.view, View::Extensions);
+        assert_eq!(app.extensions_tab, ExtensionsTab::Installed);
+        assert!(!matches!(app.overlay, Overlay::Settings));
+        let detail = app.extensions_detail.as_ref().expect("detail open");
+        assert_eq!(detail.title, "office-kit");
+        assert_eq!(detail.namespaces, ["office-kit"]);
         assert_eq!(app.settings_pending_ns.as_deref(), Some("office-kit"));
+    }
+
+    #[test]
+    fn plugin_detail_seeds_edits_close_preserves_and_reopen_reseeds() {
+        let mut app = App {
+            settings_namespaces: Some(crate::model::fixtures::settings_namespaces()),
+            ..App::default()
+        };
+        app.open_plugin_detail("ui-settings", "ui-settings", vec!["ui-settings".into()]);
+        assert!(app.extensions_detail.is_some());
+        app.edit_settings_field("ui-settings:mode", "two");
+        app.close_plugin_detail();
+        assert!(app.extensions_detail.is_none());
+        assert_eq!(app.settings_edits["ui-settings:mode"].text, "two", "closing keeps drafts");
+        app.open_plugin_detail("ui-settings", "ui-settings", vec!["ui-settings".into()]);
+        assert_eq!(app.settings_edits["ui-settings:mode"].text, "one", "reopening re-seeds from describe");
+    }
+
+    #[test]
+    fn save_settings_namespace_reports_bad_number_without_a_request() {
+        let mut app = App {
+            settings_namespaces: Some(crate::model::fixtures::settings_namespaces()),
+            ..App::default()
+        };
+        app.open_plugin_detail("shell", "shell", vec!["shell".into()]);
+        app.edit_settings_field("shell:timeoutMs", "nope");
+        let mut tx = rune::Tx::default();
+        app.save_settings_namespace("shell", &mut tx);
+        assert!(app.settings_error.is_some());
+        assert!(app.settings_save_request.is_none());
+    }
+
+    #[test]
+    fn fixture_namespaces_are_all_reachable_from_the_installed_groups() {
+        let mut app = App {
+            profile: Some(crate::model::fixtures::panel_profile()),
+            settings_namespaces: Some(crate::model::fixtures::settings_namespaces()),
+            ..App::default()
+        };
+        app.sdk_plugins = Some(crate::model::fixtures::sdk_plugins());
+        let owners = app.settings_plugin_owners();
+        let rows = app.settings_namespaces.as_ref().unwrap();
+        let (groups, advanced) = crate::settings_form::group_namespaces(rows, &owners);
+        let mut listed: Vec<String> = groups
+            .iter()
+            .flat_map(|group| group.namespaces.clone())
+            .chain(advanced)
+            .collect();
+        listed.sort();
+        let mut described: Vec<String> = rows.iter().map(|row| row.ns.clone()).collect();
+        described.sort();
+        assert_eq!(listed, described);
+        assert!(groups.iter().any(|group| group.owner.id == "agent"));
     }
 
     #[test]
@@ -303,7 +359,7 @@ mod tests {
             settings_namespaces: Some(crate::model::fixtures::settings_namespaces()),
             ..App::default()
         };
-        app.select_settings(0);
+        app.seed_settings_edits();
         app.toggle_settings_reset("ui-settings:mode");
         assert!(app.settings_resets.contains("ui-settings:mode"));
         assert_eq!(app.settings_edits["ui-settings:mode"].text, "two");

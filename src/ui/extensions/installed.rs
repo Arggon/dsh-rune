@@ -1,11 +1,12 @@
 //! Installed extensions: composed profile plugins and bundles.
 
-use rune::{El, col, el, row, text};
+use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, Overlay};
 use crate::dsh_state::PluginState;
-use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, Theme};
+use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, Theme};
+use crate::ui::dialogs::button;
 use crate::ui::panel;
 
 pub(super) fn subtitle(app: &App) -> String {
@@ -51,6 +52,8 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 ),
         );
     }
+    body = body.child(settings_groups(app, t));
+    body = body.child(api_keys_group(app, t));
     match profile {
         None => {
             body = body.child(panel::empty(
@@ -326,4 +329,204 @@ fn plugin_row(
                         .color(t.text_tertiary),
                 )
         })
+}
+
+fn settings_groups(app: &App, t: &Theme) -> El {
+    let mut body = col().w_full().gap(4.0);
+    body = body.child(panel::group_label(t, crate::t!("extensions.installed.built_in_settings")));
+    let Some(rows) = &app.settings_namespaces else {
+        return body.child(
+            row().w_full().padding(10.0).child(
+                text(if app.settings_loading() {
+                    crate::t!("settings.config.loading")
+                } else {
+                    crate::t!("settings.config.runtime_not_ready")
+                })
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+            ),
+        );
+    };
+    if rows.is_empty() {
+        return body.child(
+            row().w_full().padding(10.0).child(
+                text(crate::t!("settings.config.no_entries"))
+                    .font(FONT_SMALL)
+                    .color(t.text_faint),
+            ),
+        );
+    }
+    let owners = app.settings_plugin_owners();
+    let (groups, advanced) = crate::settings_form::group_namespaces(rows, &owners);
+    for group in &groups {
+        body = body.child(builtin_row(app, t, group));
+    }
+    if !advanced.is_empty() {
+        body = body.child(panel::group_label(t, crate::t!("extensions.installed.advanced_settings")));
+        let mut list = col().w_full().gap(4.0);
+        for name in &advanced {
+            let count = rows
+                .iter()
+                .find(|row| &row.ns == name)
+                .map_or(0, |row| crate::settings_form::fields(row).len());
+            list = list.child(advanced_row(t, name, count));
+        }
+        body = body.child(list);
+    }
+    body
+}
+
+fn builtin_row(
+    app: &App,
+    t: &Theme,
+    group: &crate::settings_form::PluginSettingsGroup,
+) -> El {
+    let title = group
+        .owner
+        .id
+        .rsplit(':')
+        .next()
+        .unwrap_or(&group.owner.id)
+        .to_string();
+    let description = app
+        .sdk_bundles
+        .as_deref()
+        .and_then(|bundles| bundles.iter().find(|bundle| bundle.name == group.owner.package))
+        .and_then(|bundle| bundle.description.clone())
+        .unwrap_or_else(|| group.owner.package.clone());
+    let namespaces = group.namespaces.clone();
+    let press_title = title.clone();
+    let press_description = description.clone();
+    row()
+        .key(format!("builtin-plugin-{}", group.namespaces.first().map_or("", String::as_str)))
+        .w_full()
+        .min_h(38.0)
+        .padding(10.0)
+        .gap(10.0)
+        .center_y()
+        .radius(6.0)
+        .fill(t.raised)
+        .border(1.0, t.hairline_weak)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(title.clone())
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App| {
+            app.open_plugin_detail(&press_title, &press_description, namespaces.clone());
+        })
+        .child(super::detail::initial_box(t, &title))
+        .child(
+            col().w_full().min_w(0.0).gap(1.0).grow(1.0)
+                .child(text(title).font(FONT_UI).color(t.text).single_line().truncate())
+                .child(text(description).font(FONT_CAPTION).color(t.text_faint).single_line().truncate()),
+        )
+}
+
+fn advanced_row(t: &Theme, name: &str, field_count: usize) -> El {
+    let title = name.to_string();
+    let description = if field_count == 1 {
+        crate::t!("extensions.installed.advanced_description_one").to_string()
+    } else {
+        crate::t!("extensions.installed.advanced_description", count = field_count).to_string()
+    };
+    let press_title = title.clone();
+    let press_description = description.clone();
+    row()
+        .key(format!("advanced-namespace-{name}"))
+        .w_full()
+        .min_h(38.0)
+        .padding(10.0)
+        .gap(10.0)
+        .center_y()
+        .radius(6.0)
+        .fill(t.raised)
+        .border(1.0, t.hairline_weak)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(title.clone())
+        .focusable(true)
+        .press_on_return()
+        .on_press(move |app: &mut App| {
+            app.open_plugin_detail(&press_title, &press_description, vec![press_title.clone()]);
+        })
+        .child(super::detail::initial_box(t, &title))
+        .child(
+            col().w_full().min_w(0.0).gap(1.0).grow(1.0)
+                .child(text(title).font(FONT_UI).color(t.text).single_line().truncate())
+                .child(text(description).font(FONT_CAPTION).color(t.text_faint).single_line().truncate()),
+        )
+}
+
+fn api_keys_group(app: &App, t: &Theme) -> El {
+    let Some(rows) = &app.settings_namespaces else {
+        return el();
+    };
+    let refs = crate::settings_form::credential_refs(rows);
+    if refs.is_empty() {
+        return el();
+    }
+    let mut body = col().w_full().gap(4.0);
+    body = body.child(panel::group_label(t, crate::t!("settings.config.api_keys")));
+    let mut list = col().w_full().gap(4.0);
+    for reference in &refs {
+        let status = app.credential_info.as_ref().and_then(|info| info.get(reference));
+        let configured = status.is_some_and(|status| status.configured);
+        let mut line = row()
+            .key(format!("api-key-{reference}"))
+            .w_full()
+            .padding(10.0)
+            .gap(8.0)
+            .center_y()
+            .radius(6.0)
+            .fill(t.raised)
+            .border(1.0, t.hairline_weak)
+            .child(
+                text(reference.clone())
+                    .font(FONT_CODE)
+                    .color(t.text_secondary)
+                    .grow(1.0),
+            )
+            .child(
+                text(match status {
+                    Some(status) if status.configured => status
+                        .masked
+                        .clone()
+                        .unwrap_or_else(|| crate::t!("settings.config.configured").into()),
+                    Some(_) => crate::t!("settings.config.not_set").into(),
+                    None => crate::t!("settings.config.unknown").into(),
+                })
+                .font(FONT_CAPTION)
+                .color(if configured { t.success } else { t.text_faint }),
+            )
+            .child(
+                button(t, if configured { crate::t!("settings.config.replace") } else { crate::t!("settings.config.set") }, false, false)
+                    .on_press({
+                        let reference = reference.clone();
+                        move |app: &mut App, tx: &mut rune::Tx| {
+                            app.open_credential(&reference, tx);
+                        }
+                    }),
+            );
+        if configured {
+            let reference = reference.clone();
+            line = line.child(
+                button(t, crate::t!("settings.config.remove"), false, false)
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                        app.remove_credential(&reference, tx);
+                    }),
+            );
+        }
+        list = list.child(line);
+    }
+    body = body.child(list).child(
+        row().w_full().pt(4.0).child(
+            text(crate::t!("settings.config.write_only_note"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        ),
+    );
+    body
 }
