@@ -68,6 +68,9 @@ impl App {
                 self.provider_form_detection_selection =
                     [model.to_string()].into_iter().collect();
             }
+            if crate::provider_templates::has_live_model_list(template) {
+                let _ = self.start_model_detection(false);
+            }
         }
         self.provider_form_enable_zen_proxy = true;
     }
@@ -88,8 +91,25 @@ impl App {
             .is_some_and(crate::provider_templates::is_catalog_template)
     }
 
+    /// Whether the open catalog template also refreshes its model
+    /// list from the live listing endpoint (OpenCode Go).
+    pub(crate) fn is_live_catalog_form_template(&self) -> bool {
+        self.integrations_template
+            .as_deref()
+            .and_then(crate::provider_templates::template_by_id)
+            .is_some_and(crate::provider_templates::has_live_model_list)
+    }
+
+    /// Whether a live listing request is in flight for the Go form.
+    /// The catalog checklist stays visible meanwhile, unlike endpoint
+    /// detection which replaces the offered list only on completion.
+    pub(crate) fn live_detection_pending(&self) -> bool {
+        self.provider_form_detection_rx.is_some()
+    }
+
     pub(super) fn reset_model_detection(&mut self) {
         self.provider_form_detection = ModelDetectionState::Idle;
+        self.provider_form_live_warning = None;
         self.provider_form_detection_selection.clear();
         self.provider_form_detect_filter = TextEdit::new("");
         self.provider_form_detection_rx = None;
@@ -108,11 +128,35 @@ impl App {
     /// process environment value named by the credential reference;
     /// it travels only into the request, never into app state.
     pub fn start_model_detection(&mut self, zen_auto: bool) -> bool {
-        if matches!(self.provider_form_detection, ModelDetectionState::Detecting) {
+        if matches!(self.provider_form_detection, ModelDetectionState::Detecting)
+            || self.provider_form_detection_rx.is_some()
+        {
             return false;
         }
         if self.is_catalog_form_template() {
-            return false;
+            if !self.is_live_catalog_form_template() {
+                return false;
+            }
+            // Live Go listing against the canonical Go models endpoint.
+            // The catalog checklist stays offered while it runs; the
+            // drain unions the live ids into it or keeps it beside a
+            // warning. The credential is the typed key when present,
+            // else the environment value named by the credential
+            // reference (the stored-ref path detection_key resolves).
+            let request = crate::model_detection::ModelDetectionRequest {
+                protocol: "openai-completions".to_string(),
+                base_url: crate::provider_templates::GO_LIVE_BASE_URL.to_string(),
+                api_key: self.detection_key(),
+            };
+            let wake = self.wake.clone();
+            let wake_fn: Box<dyn Fn() + Send> = match wake {
+                Some(wake) => Box::new(move || wake()),
+                None => Box::new(|| {}),
+            };
+            self.provider_form_detection_rx =
+                Some(crate::model_detection::spawn_model_detection(request, wake_fn));
+            self.provider_form_detection_auto_zen = false;
+            return true;
         }
         let request = crate::model_detection::ModelDetectionRequest {
             protocol: self.detection_protocol(),
@@ -138,26 +182,79 @@ impl App {
         };
         match rx.try_recv() {
             Ok(Ok(ids)) => {
-                self.provider_form_detection_selection = ids.iter().cloned().collect();
-                self.provider_form_detection = ModelDetectionState::Done(ids);
+                if self.is_live_catalog_form_template() {
+                    let current = match &self.provider_form_detection {
+                        ModelDetectionState::Done(current) => current.clone(),
+                        _ => self.live_catalog_ids(),
+                    };
+                    let merged = crate::provider_templates::merge_live_model_ids(&current, &ids);
+                    self.provider_form_detection_selection
+                        .retain(|id| merged.contains(id));
+                    if self.provider_form_detection_selection.is_empty()
+                        && let Some(template) = self
+                            .integrations_template
+                            .as_deref()
+                            .and_then(crate::provider_templates::template_by_id)
+                        && let Some(model) = template.model
+                        && merged.iter().any(|id| id == model)
+                    {
+                        self.provider_form_detection_selection.insert(model.to_string());
+                    }
+                    self.provider_form_detection = ModelDetectionState::Done(merged);
+                    self.provider_form_live_warning = None;
+                } else {
+                    self.provider_form_detection_selection = ids.iter().cloned().collect();
+                    self.provider_form_detection = ModelDetectionState::Done(ids);
+                }
                 self.provider_form_detection_rx = None;
                 true
             }
             Ok(Err(error)) => {
-                self.provider_form_detection = ModelDetectionState::Failed(error);
+                if self.is_live_catalog_form_template() {
+                    if !matches!(self.provider_form_detection, ModelDetectionState::Done(_)) {
+                        self.provider_form_detection =
+                            ModelDetectionState::Done(self.live_catalog_ids());
+                    }
+                    self.provider_form_live_warning = Some(error);
+                } else {
+                    self.provider_form_detection = ModelDetectionState::Failed(error);
+                }
                 self.provider_form_detection_rx = None;
                 true
             }
             Err(mpsc::TryRecvError::Disconnected)
-                if matches!(self.provider_form_detection, ModelDetectionState::Detecting) =>
+                if matches!(self.provider_form_detection, ModelDetectionState::Detecting)
+                    || self.is_live_catalog_form_template() =>
             {
-                self.provider_form_detection =
-                    ModelDetectionState::Failed(crate::model_detection::ModelDetectionError::Network);
+                if self.is_live_catalog_form_template() {
+                    if !matches!(self.provider_form_detection, ModelDetectionState::Done(_)) {
+                        self.provider_form_detection =
+                            ModelDetectionState::Done(self.live_catalog_ids());
+                    }
+                    self.provider_form_live_warning =
+                        Some(crate::model_detection::ModelDetectionError::Network);
+                } else {
+                    self.provider_form_detection =
+                        ModelDetectionState::Failed(crate::model_detection::ModelDetectionError::Network);
+                }
                 self.provider_form_detection_rx = None;
                 true
             }
             Err(_) => false,
         }
+    }
+
+    fn live_catalog_ids(&self) -> Vec<String> {
+        self.integrations_template
+            .as_deref()
+            .and_then(crate::provider_templates::template_by_id)
+            .map(|template| {
+                crate::provider_templates::catalog_model_ids(template.provider)
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     fn detection_protocol(&self) -> String {

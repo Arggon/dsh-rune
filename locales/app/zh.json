@@ -303,7 +303,7 @@
   "dialogs.install_plugin.progress_cancelling": "正在取消…",
   "dialogs.install_plugin.progress_installing": "正在安装…",
   "dialogs.integrations.catalog_models_heading": "目录模型",
-  "dialogs.integrations.catalog_models_note": "模型来自已安装的 OpenCode Go 目录；不会对此提供方进行端点检测。",
+  "dialogs.integrations.catalog_models_note": "模型来自已安装的 OpenCode Go 目录和实时 Go 列表；目录模型各自保留其协议与端点。",
   "dialogs.integrations.catalog_search_placeholder": "筛选目录模型",
   "dialogs.integrations.detect_enable_zen_proxy": "启用 Zen 代理插件",
   "dialogs.integrations.detect_failed_http_status": "端点在 {{path}} 返回 HTTP {{status}}。",

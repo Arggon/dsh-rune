@@ -222,6 +222,7 @@ impl Default for App {
             provider_form_models: TextEdit::new(""),
             provider_form_api: None,
             provider_form_detection: ModelDetectionState::Idle,
+            provider_form_live_warning: None,
             provider_form_detection_selection: BTreeSet::new(),
             provider_form_detect_filter: TextEdit::new(""),
             provider_form_detection_rx: None,

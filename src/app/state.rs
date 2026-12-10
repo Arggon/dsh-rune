@@ -386,6 +386,9 @@ pub struct App {
     /// Provider form: selected wire protocol for a hand-declared route.
     pub provider_form_api: Option<String>,
     pub provider_form_detection: ModelDetectionState,
+    /// Why the live Go listing fell back to the catalog list, when it
+    /// did; the catalog checklist stays offered beside this warning.
+    pub provider_form_live_warning: Option<crate::model_detection::ModelDetectionError>,
     pub provider_form_detection_selection: BTreeSet<String>,
     pub provider_form_detect_filter: TextEdit,
     pub(super) provider_form_detection_rx: Option<mpsc::Receiver<Result<Vec<String>, crate::model_detection::ModelDetectionError>>>,

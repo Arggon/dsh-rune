@@ -303,7 +303,7 @@
   "dialogs.install_plugin.progress_cancelling": "Cancelling…",
   "dialogs.install_plugin.progress_installing": "Installing…",
   "dialogs.integrations.catalog_models_heading": "Catalog models",
-  "dialogs.integrations.catalog_models_note": "Models come from the installed OpenCode Go catalog. No endpoint check runs for this provider.",
+  "dialogs.integrations.catalog_models_note": "Models come from the installed OpenCode Go catalog and the live Go listing. Catalog models keep their own protocol and endpoint.",
   "dialogs.integrations.catalog_search_placeholder": "Filter catalog models",
   "dialogs.integrations.detect_enable_zen_proxy": "Enable the Zen proxy plugin",
   "dialogs.integrations.detect_failed_http_status": "The endpoint answered HTTP {{status}} at {{path}}.",

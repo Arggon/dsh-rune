@@ -50,13 +50,64 @@
     }
 
     #[test]
-    fn go_detection_never_starts() {
+    fn go_live_detection_starts_on_open_without_hiding_the_catalog() {
+        let app = app_with_template("opencode-go");
+        assert!(app.live_detection_pending(), "opening the Go form starts the live listing");
+        assert!(
+            matches!(app.provider_form_detection, ModelDetectionState::Done(_)),
+            "the catalog checklist stays offered while the listing runs"
+        );
+        let mut app = app;
+        assert!(!app.start_model_detection(false), "no second listing while one is pending");
+    }
+
+    #[test]
+    fn go_live_listing_merges_into_the_catalog_checklist() {
         let mut app = app_with_template("opencode-go");
-        assert!(!app.start_model_detection(false));
-        assert!(matches!(
-            app.provider_form_detection,
-            ModelDetectionState::Done(_)
-        ));
+        let (tx, rx) = mpsc::channel();
+        app.provider_form_detection_rx = Some(rx);
+        tx.send(Ok(vec![
+            "muse-ember-1.1-free".to_string(),
+            "deepseek-v4.1-flash".to_string(),
+        ]))
+        .expect("send live listing");
+        assert!(app.drain_model_detection());
+        let ModelDetectionState::Done(ids) = &app.provider_form_detection else {
+            panic!("merged list stays offered");
+        };
+        assert_eq!(ids.len(), 34, "33 catalog ids plus the live-only muse-ember");
+        assert!(ids.contains(&"muse-ember-1.1-free".to_string()));
+        assert_eq!(
+            app.provider_form_detection_selection,
+            ["deepseek-v4.1-flash".to_string()].into_iter().collect(),
+            "the preselection survives the merge"
+        );
+        app.toggle_detected_model("muse-ember-1.1-free");
+        assert_eq!(
+            app.effective_form_models(),
+            ["deepseek-v4.1-flash", "muse-ember-1.1-free"]
+        );
+    }
+
+    #[test]
+    fn go_live_failure_falls_back_to_the_catalog_with_a_warning() {
+        let mut app = app_with_template("opencode-go");
+        let (tx, rx) = mpsc::channel();
+        app.provider_form_detection_rx = Some(rx);
+        tx.send(Err(crate::model_detection::ModelDetectionError::HttpStatus(
+            401,
+            "/inference/go/openai/v1/models".to_string(),
+        )))
+        .expect("send listing failure");
+        assert!(app.drain_model_detection());
+        let ModelDetectionState::Done(ids) = &app.provider_form_detection else {
+            panic!("catalog list stays offered after a live failure");
+        };
+        assert_eq!(ids.len(), 33);
+        let warning = app.provider_form_live_warning.as_ref().expect("fallback warning");
+        let text = app.detection_error_text(warning);
+        assert!(text.contains("401"), "{text}");
+        assert!(text.contains("/inference/go/openai/v1/models"), "{text}");
     }
 
     #[test]

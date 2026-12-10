@@ -423,7 +423,8 @@ fn field(t: &Theme, label: &str, hint: &str, input: El) -> El {
 /// runs on a worker; this renders only typed form state.
 fn detection_section(app: &App, t: &Theme) -> El {
     use crate::app::ModelDetectionState;
-    let detecting = matches!(app.provider_form_detection, ModelDetectionState::Detecting);
+    let detecting = matches!(app.provider_form_detection, ModelDetectionState::Detecting)
+        || app.live_detection_pending();
     let label = if detecting {
         crate::t!("dialogs.integrations.detect_models_busy")
     } else {
@@ -440,7 +441,30 @@ fn detection_section(app: &App, t: &Theme) -> El {
     } else {
         crate::t!("dialogs.integrations.detect_search_placeholder")
     };
-    let head = if catalog_template {
+    let live_catalog = app.is_live_catalog_form_template();
+    let head = if catalog_template && live_catalog {
+        col()
+            .w_full()
+            .gap(6.0)
+            .child(
+                text(crate::t!("dialogs.integrations.catalog_models_note"))
+                    .font(FONT_SMALL)
+                    .color(t.text_faint)
+                    .wrap(),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .child(
+                        button(t, label, false, detecting)
+                            .disabled(detecting)
+                            .on_press(|app: &mut App| {
+                                app.start_model_detection(false);
+                            }),
+                    ),
+            )
+    } else if catalog_template {
         text(crate::t!("dialogs.integrations.catalog_models_note"))
             .font(FONT_SMALL)
             .color(t.text_faint)
@@ -471,6 +495,15 @@ fn detection_section(app: &App, t: &Theme) -> El {
         ModelDetectionState::Done(ids) => {
             let visible = app.visible_detected_models();
             let selected = app.provider_form_detection_selection.len();
+            if let Some(error) = &app.provider_form_live_warning {
+                col_el = col_el.child(
+                    text(app.detection_error_text(error))
+                        .font(FONT_SMALL)
+                        .color(t.danger)
+                        .max_lines(4)
+                        .wrap(),
+                );
+            }
             col_el = col_el
                 .child(
                     row()
