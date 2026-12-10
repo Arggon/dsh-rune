@@ -128,7 +128,11 @@ impl App {
     }
 
     /// Start the SDK runtime (called from `setup`, never from the view).
+    /// The current route effort is dropped first when the known
+    /// inventory proves the current model does not support it, so a
+    /// reconnect cannot resend an effort `initialize` will reject.
     pub fn start_runtime(&mut self) {
+        self.sanitize_current_route_effort();
         self.analytics = super::analytics::AnalyticsGate::default();
         self.analytics_enabled_request = None;
         self.clear_failure_report();

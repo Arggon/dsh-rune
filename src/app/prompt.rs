@@ -13,6 +13,10 @@ use super::App;
 
 impl App {
     /// Apply a provider route and restart the runtime so new sessions use it.
+    /// An effort the target model does not support is dropped before
+    /// the restart, and stored levels the known inventory proves
+    /// unsupported are removed with it, so neither the restart nor a
+    /// later reconnect can send the rejected effort to `initialize`.
     pub fn apply_route(
         &mut self,
         provider: String,
@@ -20,6 +24,9 @@ impl App {
         effort: Option<String>,
         tx: &mut Tx,
     ) {
+        let supported = self.model_supported_efforts(&provider, &model);
+        let effort = crate::model_picker::sanitize_effort(supported.as_deref(), effort.as_deref());
+        self.sanitize_stored_reasoning();
         let from_model = self.config.model.clone();
         let from_effort = self.config.effort.clone().unwrap_or_else(|| "off".to_string());
         self.config.provider = provider;

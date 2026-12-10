@@ -249,6 +249,28 @@ pub fn effort_for_level(level: &str) -> Option<String> {
     (level != DEFAULT_LEVEL).then_some(level)
 }
 
+/// The effort to apply for one model given the efforts it supports:
+/// Default and `off` apply no effort, a supported effort passes
+/// through normalized, and any other effort is dropped. `None` for
+/// `supported` means the route is outside the known inventory, so
+/// support cannot be proved and the effort passes through unchanged.
+pub fn sanitize_effort(supported: Option<&[String]>, effort: Option<&str>) -> Option<String> {
+    let effort = effort_for_level(effort?)?;
+    match supported {
+        None => Some(effort),
+        Some(supported) => supported
+            .iter()
+            .any(|candidate| normalize_level(candidate) == effort)
+            .then_some(effort),
+    }
+}
+
+/// The picker level for one model given the efforts it supports: the
+/// normalized level when `sanitize_effort` keeps it, else Default.
+pub fn sanitize_level(supported: Option<&[String]>, level: &str) -> String {
+    sanitize_effort(supported, Some(level)).unwrap_or_else(|| DEFAULT_LEVEL.to_string())
+}
+
 /// The level a submenu should check for one model: the stored level
 /// when one exists, else the current route's effort when the model is
 /// the current selection, else Default.
@@ -418,6 +440,22 @@ mod tests {
         assert_eq!(effort_for_level("high"), Some("high".to_string()));
         assert_eq!(effort_for_level("HIGH"), Some("high".to_string()));
         assert_eq!(normalize_level("off"), "default");
+    }
+
+    #[test]
+    fn sanitize_effort_drops_unsupported_and_keeps_supported_or_unknown() {
+        let deepseek: Vec<String> = ["off", "low", "high", "max"].iter().map(|e| e.to_string()).collect();
+        let id_only: Vec<String> = Vec::new();
+        assert_eq!(sanitize_effort(Some(&id_only), Some("max")), None, "id-only model drops max");
+        assert_eq!(sanitize_effort(Some(&deepseek), Some("max")), Some("max".to_string()));
+        assert_eq!(sanitize_effort(Some(&deepseek), Some("MAX")), Some("max".to_string()));
+        assert_eq!(sanitize_effort(Some(&deepseek), Some("xhigh")), None);
+        assert_eq!(sanitize_effort(None, Some("max")), Some("max".to_string()), "unknown route passes through");
+        assert_eq!(sanitize_effort(Some(&id_only), None), None);
+        assert_eq!(sanitize_effort(Some(&id_only), Some("off")), None);
+        assert_eq!(sanitize_level(Some(&id_only), "max"), DEFAULT_LEVEL);
+        assert_eq!(sanitize_level(Some(&deepseek), "high"), "high");
+        assert_eq!(sanitize_level(None, "high"), "high");
     }
 
     #[test]

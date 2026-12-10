@@ -681,6 +681,115 @@ mod tests {
         rt.state.session_state.save();
     }
 
+    /// Profile with a DeepSeek route beside an id-only proxy route,
+    /// mirroring the reported zen-proxy shape.
+    fn model_picker_mixed_profile_app() -> App {
+        let mut app = App::default();
+        app.profile = Some(crate::dsh_state::ProfileInventory {
+            sections: vec![],
+            plugins: vec![],
+            routes: vec![
+                crate::dsh_state::ProviderRoute::with_model_efforts(
+                    "deepseek-official".into(),
+                    "DeepSeek API".into(),
+                    vec!["deepseek-flash".into()],
+                    &crate::dsh_state::DEEPSEEK_EFFORTS,
+                ),
+                crate::dsh_state::ProviderRoute {
+                    provider: "opencode-zen-proxy".into(),
+                    label: "OpenCode Zen (proxy)".into(),
+                    models: vec!["muse-ember-1.1-free".into()],
+                    model_efforts: std::collections::BTreeMap::new(),
+                },
+            ],
+            default_provider: None,
+            default_model: None,
+        });
+        app.session_state.model_favorites.clear();
+        app.session_state.model_recents.clear();
+        app.session_state.model_hidden.clear();
+        app.session_state.model_reasoning.clear();
+        app.overlay = Overlay::Model;
+        app
+    }
+
+    #[test]
+    fn unsupported_effort_is_not_offered_or_carried_over_to_id_only_model() {
+        let mut app = model_picker_mixed_profile_app();
+        let zen_key = crate::model_picker::model_key("opencode-zen-proxy", "muse-ember-1.1-free");
+        let deepseek_key = crate::model_picker::model_key("deepseek-official", "deepseek-flash");
+        // Regression: the picker offered the global DeepSeek levels for
+        // every row, and a plain click carried the current max effort
+        // onto the id-only model, so initialize failed with -32603.
+        assert_eq!(
+            app.model_reasoning_levels("opencode-zen-proxy", "muse-ember-1.1-free"),
+            vec!["default"],
+            "id-only model offers only Default"
+        );
+        assert_eq!(
+            app.model_reasoning_levels("deepseek-official", "deepseek-flash"),
+            vec!["default", "low", "high", "max"],
+            "deepseek model keeps its supported levels"
+        );
+        app.config.effort = Some("max".to_string());
+        assert_eq!(
+            app.model_row_effort("opencode-zen-proxy", "muse-ember-1.1-free"),
+            None,
+            "current max effort is not carried onto the id-only model"
+        );
+        app.session_state.model_reasoning.insert(zen_key.clone(), "max".into());
+        app.session_state.model_reasoning.insert(deepseek_key.clone(), "high".into());
+        assert_eq!(
+            app.model_row_effort("opencode-zen-proxy", "muse-ember-1.1-free"),
+            None,
+            "stored max is not applied to the id-only model"
+        );
+        assert_eq!(
+            app.model_row_effort("deepseek-official", "deepseek-flash"),
+            Some("high".to_string()),
+            "stored high still applies to the deepseek model"
+        );
+        // Restore the persisted picker stores this test borrowed.
+        app.session_state.model_reasoning.clear();
+        app.session_state.save();
+    }
+
+    #[test]
+    fn stored_poisoned_level_is_sanitized_and_supported_level_survives() {
+        let mut app = model_picker_mixed_profile_app();
+        let zen_key = crate::model_picker::model_key("opencode-zen-proxy", "muse-ember-1.1-free");
+        let deepseek_key = crate::model_picker::model_key("deepseek-official", "deepseek-flash");
+        let unknown_key = crate::model_picker::model_key("mystery", "mystery-model");
+        app.session_state.model_reasoning.insert(zen_key.clone(), "max".into());
+        app.session_state.model_reasoning.insert(deepseek_key.clone(), "high".into());
+        app.session_state.model_reasoning.insert(unknown_key.clone(), "max".into());
+        app.config.provider = "opencode-zen-proxy".into();
+        app.config.model = "muse-ember-1.1-free".into();
+        app.config.effort = Some("max".to_string());
+        assert!(app.sanitize_stored_reasoning(), "poisoned stored level is dropped");
+        assert_eq!(app.session_state.model_reasoning_level(&zen_key), None, "zen max level removed");
+        assert_eq!(app.session_state.model_reasoning_level(&deepseek_key), Some("high".to_string()), "supported stored level survives");
+        assert_eq!(app.session_state.model_reasoning_level(&unknown_key), Some("max".to_string()), "unknown route level is not proved unsupported");
+        assert!(app.sanitize_current_route_effort(), "current max effort is dropped before initialize");
+        assert_eq!(app.config.effort, None, "reconnect cannot resend the rejected effort");
+        app.session_state.model_reasoning.clear();
+        app.session_state.save();
+    }
+
+    #[test]
+    fn id_only_model_submenu_offers_no_reasoning_levels() {
+        let mut app = model_picker_mixed_profile_app();
+        app.config.provider = "deepseek-official".into();
+        app.config.model = "deepseek-flash".into();
+        let mut rt = runtime_with(app);
+        // Rows follow route order: deepseek first, then the proxy model.
+        rt.try_click("model-reasoning-1").expect("proxy reasoning affordance present");
+        rt.frame(0.1);
+        assert!(has_key(&rt, "model-level-default"), "Default is offered");
+        assert!(!has_key(&rt, "model-level-max"), "max is not offered for the id-only model");
+        assert!(!has_key(&rt, "model-level-high"), "high is not offered for the id-only model");
+        assert!(!has_key(&rt, "model-level-low"), "low is not offered for the id-only model");
+    }
     #[test]
     fn model_picker_manage_back_preserves_search_and_integrations_returns() {
         let mut app = model_picker_app();

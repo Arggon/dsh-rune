@@ -4,7 +4,8 @@
 use rune::Tx;
 
 use crate::model_picker::{
-    ModelEntry, PickerRow, effort_for_level, model_key, reasoning_levels,
+    ModelEntry, PickerRow, effort_for_level, model_key, reasoning_levels, sanitize_effort,
+    sanitize_level,
 };
 
 use super::App;
@@ -58,13 +59,68 @@ impl App {
 
     /// Effort a plain row click applies: the model's stored reasoning
     /// level when one exists, else the current route effort (the
-    /// pre-picker behavior).
+    /// pre-picker behavior), in either case dropped when the target
+    /// model does not support it.
     pub fn model_row_effort(&self, provider: &str, model: &str) -> Option<String> {
         let key = model_key(provider, model);
-        match self.session_state.model_reasoning_level(&key) {
+        let intended = match self.session_state.model_reasoning_level(&key) {
             Some(level) => effort_for_level(&level),
             None => self.config.effort.clone(),
+        };
+        let supported = self.model_supported_efforts(provider, model);
+        sanitize_effort(supported.as_deref(), intended.as_deref())
+    }
+
+    /// Drop every stored reasoning level the known inventory proves
+    /// the target model does not support, persisting the removal.
+    /// Entries for routes outside the inventory are left untouched:
+    /// support cannot be proved either way for them. Returns whether
+    /// any entry was dropped.
+    pub fn sanitize_stored_reasoning(&mut self) -> bool {
+        let routes = self.model_picker_routes();
+        let keys: Vec<String> = self.session_state.model_reasoning.keys().cloned().collect();
+        let mut changed = false;
+        for key in keys {
+            let Some((provider, model)) = key.split_once('\u{1f}') else {
+                continue;
+            };
+            let Some(route) = routes.iter().find(|route| route.provider == provider) else {
+                continue;
+            };
+            if !route.models.iter().any(|listed| listed == model) {
+                continue;
+            }
+            let supported = route.model_efforts.get(model).cloned().unwrap_or_default();
+            let stored = match self.session_state.model_reasoning.get(&key) {
+                Some(level) => crate::model_picker::normalize_level(level),
+                None => String::new(),
+            };
+            if sanitize_level(Some(&supported), &stored) != stored {
+                self.session_state.model_reasoning.remove(&key);
+                changed = true;
+            }
         }
+        if changed {
+            self.session_state.save();
+        }
+        changed
+    }
+
+    /// Drop the current route's effort when the known inventory proves
+    /// the current model does not support it, along with any stored
+    /// level that proves unsupported. Returns whether the effort
+    /// changed.
+    pub fn sanitize_current_route_effort(&mut self) -> bool {
+        let provider = self.config.provider.clone();
+        let model = self.config.model.clone();
+        let supported = self.model_supported_efforts(&provider, &model);
+        let sanitized = sanitize_effort(supported.as_deref(), self.config.effort.as_deref());
+        if sanitized == self.config.effort {
+            return false;
+        }
+        self.config.effort = sanitized;
+        self.sanitize_stored_reasoning();
+        true
     }
 
     /// Select a model row: record the recent, then apply its route.
@@ -86,10 +142,12 @@ impl App {
         tx: &mut Tx,
     ) {
         let key = model_key(&provider, &model);
-        self.session_state.set_model_reasoning(&key, level);
+        let supported = self.model_supported_efforts(&provider, &model);
+        let level = sanitize_level(supported.as_deref(), level);
+        self.session_state.set_model_reasoning(&key, &level);
         self.session_state.record_model_recent(&key);
         self.model_submenu = None;
-        self.apply_route(provider, model, effort_for_level(level), tx);
+        self.apply_route(provider, model, effort_for_level(&level), tx);
     }
 
     /// Toggle one model favorite and persist it.
@@ -216,14 +274,18 @@ impl App {
         true
     }
 
-    /// Effective reasoning level to check in one entry's submenu.
+    /// Effective reasoning level to check in one entry's submenu: the
+    /// stored or current level, dropped to Default when the model
+    /// does not support it.
     pub fn model_effective_level(&self, entry: &ModelEntry) -> String {
         let is_current =
             self.config.provider == entry.provider && self.config.model == entry.model;
-        crate::model_picker::effective_level(
+        let level = crate::model_picker::effective_level(
             self.session_state.model_reasoning_level(&entry.key()).as_deref(),
             is_current,
             self.config.effort.as_deref(),
-        )
+        );
+        let supported = self.model_supported_efforts(&entry.provider, &entry.model);
+        sanitize_level(supported.as_deref(), &level)
     }
 }

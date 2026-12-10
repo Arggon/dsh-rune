@@ -151,6 +151,8 @@ impl App {
                     self.workspaces = workspaces;
                     self.automation = automation;
                     self.profile = profile;
+                    self.sanitize_stored_reasoning();
+                    self.sanitize_current_route_effort();
                     self.plugin_versions = plugin_versions;
                     self.connectors = connectors;
                     self.profile_files = profile_files;
