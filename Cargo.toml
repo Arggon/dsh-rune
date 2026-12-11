@@ -41,6 +41,9 @@ ureq = "3.6"
 uuid = { version = "1", features = ["v4"] }
 vt100 = "0.18"
 
+[dev-dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "91e2fb895f8d14243879a495ba23579ce3c38906", default-features = false, features = ["test-support"] }
+
 [build-dependencies]
 rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "91e2fb895f8d14243879a495ba23579ce3c38906", features = ["codegen"] }
 

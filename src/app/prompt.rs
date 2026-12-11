@@ -11,6 +11,9 @@ use super::types::*;
 
 use super::App;
 
+/// Seconds a Stop cancel may run before the composer settles locally.
+pub(super) const STOP_WATCHDOG_SECS: f64 = 10.0;
+
 impl App {
     /// Apply a provider route and restart the runtime so new sessions use it.
     /// An effort the target model does not support is dropped before
@@ -546,7 +549,8 @@ impl App {
             return;
         };
         self.stop_request = Some(bridge.cancel_session(&self.session.id));
-        self.stop_since = self.now;
+        self.stop_since = tx.clock();
+        tx.wake_at(self.stop_since + STOP_WATCHDOG_SECS);
         self.notify(crate::t!("notify.stopping_turn"), tx);
     }
 

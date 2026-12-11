@@ -29,8 +29,15 @@ impl App {
             }
         // Stop watchdog: a cancel accepted by the Host settles through the
         // turn-end events; if none land within ten seconds, settle locally
-        // so the composer cannot stay wedged in Running.
-        if self.stop_request.is_some() && time - self.stop_since > 10.0 && self.session.status == RunStatus::Running {
+        // so the composer cannot stay wedged in Running. The deadline is
+        // armed at Stop with `Tx::wake_at` and re-armed here while the
+        // cancel is still pending, because a resting window draws no
+        // frames to run `poll` on its own.
+        if self.stop_request.is_some()
+            && time - self.stop_since < super::prompt::STOP_WATCHDOG_SECS {
+            tx.wake_at(self.stop_since + super::prompt::STOP_WATCHDOG_SECS);
+        }
+        if self.stop_request.is_some() && time - self.stop_since > super::prompt::STOP_WATCHDOG_SECS && self.session.status == RunStatus::Running {
             self.stop_request = None;
             for turn in &mut self.session.turns {
                 if turn.is_running() {
@@ -692,6 +699,50 @@ mod tests {
         assert!(app.file_preview_error.is_none(), "stale failure must not land as the selected file's error");
         assert!(app.file_preview.is_none());
         assert_eq!(app.selected_file.as_deref(), Some("newer.txt"));
+    }
+
+    fn stop_watchdog_app() -> App {
+        let mut app = App::default();
+        app.session.id = "session-stop-watchdog".to_string();
+        app.session.status = RunStatus::Running;
+        app.session.turns.push(crate::model::session::Turn {
+            index: 1,
+            status: crate::model::session::TurnStatus::Running,
+            ..Default::default()
+        });
+        app.awaiting_turn = true;
+        app.prompt_request = Some(7);
+        app.stop_request = Some(9);
+        app.stop_since = 100.0;
+        app
+    }
+
+    #[test]
+    fn stop_watchdog_settles_locally_after_the_deadline() {
+        let mut app = stop_watchdog_app();
+        let mut tx = Tx::default();
+        assert!(!app.poll(109.0, &mut tx), "before the deadline the cancel still owns settlement");
+        assert_eq!(app.session.status, RunStatus::Running);
+        assert!(app.stop_request.is_some());
+        let mut tx = Tx::default();
+        assert!(app.poll(111.0, &mut tx), "past the deadline the pending cancel settles locally");
+        assert_eq!(app.session.status, RunStatus::Idle);
+        assert!(app.stop_request.is_none());
+        assert!(!app.awaiting_turn);
+        assert!(app.prompt_request.is_none());
+        assert!(!app.session.turns[0].is_running());
+    }
+
+    #[test]
+    fn stop_watchdog_rearms_its_wake_while_the_cancel_is_pending() {
+        let mut app = stop_watchdog_app();
+        let mut tx = Tx::at(105.0);
+        app.poll(105.0, &mut tx);
+        assert_eq!(
+            tx.requested().next_wake(),
+            Some(std::time::Duration::from_secs_f64(super::super::prompt::STOP_WATCHDOG_SECS - 5.0)),
+            "a poll before the deadline re-arms a wake at it, so a resting window still runs the watchdog"
+        );
     }
 
     #[test]
