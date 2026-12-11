@@ -299,6 +299,7 @@ impl App {
             || Some(id) == self.plugin_install_ui.cancel_request
             || Some(id) == self.plugin_install_request
             || Some(id) == self.plugin_remove_request
+            || self.plugin_install_ui.dropped_requests.contains(&id)
         {
             self.fold_plugin_change_response(id, result, tx);
             return Ok(true);

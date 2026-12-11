@@ -40,6 +40,8 @@ pub struct PluginInstallUi {
     pub inspection: Option<PluginInspection>,
     /// In-flight `plugins/inspect` request id.
     pub inspect_request: Option<u64>,
+    /// Request ids cancelled locally whose late responses must be dropped.
+    pub dropped_requests: Vec<u64>,
     /// In-flight `plugins/wait-install` recovery request id.
     pub wait_request: Option<u64>,
     /// In-flight `plugins/cancel-install` request id.
@@ -185,7 +187,8 @@ impl App {
     /// Cancel an in-flight inspection locally: the response, when it lands,
     /// no longer matches `inspect_request` and is dropped by the bridge fold.
     pub fn cancel_plugin_inspection(&mut self) {
-        if self.plugin_install_ui.inspect_request.take().is_some() {
+        if let Some(id) = self.plugin_install_ui.inspect_request.take() {
+            self.plugin_install_ui.dropped_requests.push(id);
             self.plugin_busy = None;
             self.panel_busy = false;
         }
@@ -200,6 +203,10 @@ impl App {
         result: Result<Value, crate::runtime::RpcError>,
         tx: &mut Tx,
     ) -> bool {
+        if let Some(position) = self.plugin_install_ui.dropped_requests.iter().position(|dropped| *dropped == id) {
+            self.plugin_install_ui.dropped_requests.remove(position);
+            return true;
+        }
         if Some(id) == self.plugin_install_ui.inspect_request {
             self.plugin_install_ui.inspect_request = None;
             let package = self.plugin_busy.clone().unwrap_or_default();
@@ -432,13 +439,18 @@ mod tests {
         assert!(!app.panel_busy);
         assert_eq!(app.plugin_install_ui.inspect_request, None);
 
-        // The late inspect response no longer matches and folds to nothing.
+        // The late inspect response is claimed as dropped: no failure is set
+        // and no follow-up install starts from the stale acceptance.
         let mut tx = Tx::default();
-        assert!(!app.fold_plugin_change_response(
+        assert!(app.fold_plugin_change_response(
             41,
             Ok(json!({"inspection": {"status": "accepted", "kind": "registry", "name": "x", "version": "1", "bundle": true, "registry": null}})),
             &mut tx,
         ));
+        assert_eq!(app.plugin_failure, None);
+        assert_eq!(app.plugin_install_ui.inspect_request, None);
+        assert_eq!(app.plugin_install_request, None);
+        assert!(app.plugin_install_ui.dropped_requests.is_empty());
     }
 
     #[test]
