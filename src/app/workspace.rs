@@ -601,10 +601,11 @@ impl App {
             self.refresh_inspector();
             return;
         }
-        if !text.starts_with('/') || text.contains(char::is_whitespace) {
+        if !text.starts_with('/') || text.split_whitespace().count() > 1 {
             return;
         }
         if self.session.id.is_empty()
+            || self.needs_resume
             || self.commands_request.is_some()
             || self.commands_session.as_deref() == Some(&self.session.id)
         {
@@ -618,7 +619,6 @@ impl App {
     /// Complete a slash command from the popup.
     pub fn complete_command(&mut self, name: &str, tx: &mut Tx) {
         self.draft = TextEdit::new(format!("/{name} "));
-        self.commands = Vec::new();
         tx.focus("composer", true);
     }
 
@@ -700,7 +700,7 @@ impl App {
         let Some(prefix) = text.strip_prefix('/') else {
             return Vec::new();
         };
-        if prefix.contains(char::is_whitespace) {
+        if prefix.split_whitespace().count() > 1 {
             return Vec::new();
         }
         self.commands

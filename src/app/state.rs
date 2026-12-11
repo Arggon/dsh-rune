@@ -543,7 +543,6 @@ pub struct App {
     pub(crate) skills_request: Option<u64>,
     pub(crate) skill_detail_request: Option<u64>,
     pub(super) fork_request: Option<u64>,
-    pub(super) fork_child: Option<String>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Raw profile patch draft.

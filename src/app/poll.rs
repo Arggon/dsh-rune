@@ -88,13 +88,6 @@ impl App {
             match event {
                 HistoryEvent::Scanned(summaries) => {
                     self.history = summaries;
-                    if let Some(child) = self.fork_child.clone()
-                        && let Some(index) =
-                            self.history.iter().position(|summary| summary.id == child)
-                        {
-                            self.fork_child = None;
-                            self.open_history(index);
-                        }
                     self.try_open_pending_session();
                     changed = true;
                 }
@@ -131,6 +124,19 @@ impl App {
                     tx.scroll_to_bottom("transcript");
                     tx.focus("composer", true);
                     changed = true;
+                    // The local load only reads the log; the Host must own
+                    // the session write handle before discovery (slash
+                    // commands) or a prompt can target it. Resume here (or
+                    // on Ready when the runtime is still starting) instead
+                    // of deferring to the first send.
+                    if self.phase.is_ready() {
+                        if let Some(bridge) = &self.bridge {
+                            let session_id = self.session.id.clone();
+                            self.resume_request = Some(bridge.resume(&session_id));
+                        }
+                    } else {
+                        self.resume_on_ready = Some(self.session.id.clone());
+                    }
                     self.request_feedback();
                     self.fetch_context_pressure();
                     if self.inspector_open {

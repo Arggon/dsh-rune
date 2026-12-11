@@ -261,7 +261,9 @@ impl App {
                         self.overlay = Overlay::None;
                         self.view = View::Session;
                         self.set_activity_drill_down(ActivityDrillDown::Overview);
-                        self.fork_child = Some(child.clone());
+                        // The fork's agent already owns the child write handle
+                        // server-side; opening it from history would resume a
+                        // second time and collide. Just refresh the sidebar.
                         self.start_history();
                         if let Some(prompt) = self.fork_prompt.take() {
                             if let Some(bridge) = &self.bridge {
