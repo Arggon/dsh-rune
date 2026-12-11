@@ -822,6 +822,17 @@ mod tests {
     }
 
     #[test]
+    fn sign_out_connector_named_sends_sign_out_without_open_dialog() {
+        let (mut app, sent) = app_with_recording_bridge();
+        app.sign_out_connector_named("oauth-signout");
+        assert!(app.connector_signout_request.is_some());
+        let sent = sent.lock().expect("recording lock");
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1, "connectors/sign-out");
+        assert_eq!(sent[0].2.get("name").and_then(Value::as_str), Some("oauth-signout"));
+    }
+
+    #[test]
     fn stage_image_bytes_validates_mime_size_and_name() {
         let png = stage_image_bytes(std::path::Path::new("/tmp/diagram.PNG"), &[1, 2, 3]).expect("png stage");
         assert_eq!(png.mime, "image/png");

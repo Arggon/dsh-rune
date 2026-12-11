@@ -183,12 +183,22 @@ fn connector_row(
                 Some("waiting-browser" | "starting" | "exchanging" | "failed")
             )
     });
+    let is_connected = live.is_some_and(|row| row.state == "connected");
+    let signout_server = connector.server.clone();
     let mut actions = row()
         .key(format!("connector-actions-{}", connector.id))
         .w_full()
         .gap(6.0)
         .wrap()
         .justify_end();
+    if is_connected {
+        actions = actions.child(small_action(
+            t,
+            &format!("connector-signout-{}", connector.id),
+            crate::t!("dialogs.common.sign_out"),
+            move |app: &mut App, _tx: &mut rune::Tx| app.sign_out_connector_named(&signout_server),
+        ));
+    }
     if needs_auth {
         actions = actions.child(
             rune::el()

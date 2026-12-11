@@ -474,9 +474,13 @@ impl App {
         let Some(auth) = &self.connector_auth else {
             return;
         };
-        let name = auth.server.clone();
+        self.sign_out_connector_named(&auth.server.clone());
+    }
+
+    /// Delete one connector's local grant by server name.
+    pub fn sign_out_connector_named(&mut self, name: &str) {
         if let Some(bridge) = &self.bridge {
-            self.connector_signout_request = Some(bridge.sign_out_connector(&name));
+            self.connector_signout_request = Some(bridge.sign_out_connector(name));
         }
     }
 
