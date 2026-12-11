@@ -182,6 +182,15 @@ impl App {
             });
     }
 
+    /// Cancel an in-flight inspection locally: the response, when it lands,
+    /// no longer matches `inspect_request` and is dropped by the bridge fold.
+    pub fn cancel_plugin_inspection(&mut self) {
+        if self.plugin_install_ui.inspect_request.take().is_some() {
+            self.plugin_busy = None;
+            self.panel_busy = false;
+        }
+    }
+
     /// Fold one plugin-change response family: inspect, wait recovery,
     /// cancel acknowledgement, and the install/remove call itself.
     /// Returns true when the response belonged to this family.
@@ -408,6 +417,28 @@ mod tests {
         assert_eq!(app.plugin_busy, None);
         assert!(!app.panel_busy);
         assert_eq!(app.plugin_install_ui.active_request_id, None);
+    }
+
+    #[test]
+    fn cancel_plugin_inspection_clears_busy_and_drops_the_late_response() {
+        let mut app = App {
+            plugin_busy: Some("@deepseek-ai/dsh-linear".to_string()),
+            panel_busy: true,
+            plugin_install_ui: PluginInstallUi { inspect_request: Some(41), ..Default::default() },
+            ..App::default()
+        };
+        app.cancel_plugin_inspection();
+        assert_eq!(app.plugin_busy, None);
+        assert!(!app.panel_busy);
+        assert_eq!(app.plugin_install_ui.inspect_request, None);
+
+        // The late inspect response no longer matches and folds to nothing.
+        let mut tx = Tx::default();
+        assert!(!app.fold_plugin_change_response(
+            41,
+            Ok(json!({"inspection": {"status": "accepted", "kind": "registry", "name": "x", "version": "1", "bundle": true, "registry": null}})),
+            &mut tx,
+        ));
     }
 
     #[test]

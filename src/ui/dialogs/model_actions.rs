@@ -309,6 +309,13 @@ pub(super) fn install_plugin(
                     }
                 }),
         );
+    } else if busy && app.plugin_install_ui.inspect_request.is_some() {
+        footer = footer.child(
+            button(t, crate::t!("dialogs.install_plugin.cancel_install"), false, false)
+                .on_press(|app: &mut App| {
+                    app.cancel_plugin_inspection();
+                }),
+        );
     }
     footer = footer.child(
             button(
