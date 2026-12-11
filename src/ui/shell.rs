@@ -87,6 +87,13 @@ fn main_column_width(window_width: f32, show_sidebar: bool, docked_inspector: Op
     window_width - 2.0 * PAGE_GUTTER - sidebar - inspector
 }
 
+fn app_toast_message(view: View, toast: &Option<(String, f64)>) -> Option<&str> {
+    if view == View::Session {
+        return None;
+    }
+    toast.as_ref().map(|(message, _)| message.as_str()).filter(|message| !message.trim().is_empty())
+}
+
 /// Build the root view for `app`.
 pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) -> El {
     let compact = width < SIDEBAR_DOCK_MIN_W;
@@ -111,6 +118,16 @@ pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) ->
     let body = col().w_full().h_full().fill(t.page).child(page.child(content));
 
     let mut layer = Vec::new();
+    if let Some(message) = app_toast_message(app.view, &app.toast) {
+        layer.push(
+            col()
+                .key("app-toast-layer")
+                .pin(Some(0.0), None, Some(0.0), Some(24.0))
+                .w_full()
+                .items_center()
+                .child(composer::toast(t, message)),
+        );
+    }
     if presentation_sidebar == SidebarPresentation::Drawer {
         layer.push(sidebar_drawer(app, t));
     }
@@ -416,6 +433,17 @@ mod tests {
         assert!(dock_fits(1_280.0, true, 280.0));
         // Without the sidebar the same window fits more.
         assert!(dock_fits(1_100.0, false, 560.0));
+    }
+
+    #[test]
+    fn app_toast_message_renders_outside_the_session_view_only() {
+        let toast = Some(("visible feedback".to_string(), 999.0));
+        for view in [View::Workspaces, View::Automation, View::Extensions, View::Review, View::Browser] {
+            assert_eq!(app_toast_message(view, &toast), Some("visible feedback"), "{view:?} must surface the toast");
+        }
+        assert_eq!(app_toast_message(View::Session, &toast), None, "session keeps its composer toast only");
+        assert_eq!(app_toast_message(View::Extensions, &None), None);
+        assert_eq!(app_toast_message(View::Extensions, &Some(("  ".to_string(), 999.0))), None);
     }
 
     #[test]

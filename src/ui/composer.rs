@@ -632,7 +632,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
         )
 }
 
-fn toast(t: &Theme, message: &str) -> El {
+pub(super) fn toast(t: &Theme, message: &str) -> El {
     row()
         .key("composer-toast")
         .max_w(DOCK_W)
