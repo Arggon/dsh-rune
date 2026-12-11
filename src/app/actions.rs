@@ -626,7 +626,13 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     pub fn install_market_entry(&mut self, spec: &str, tx: &mut Tx) {
         if self.phase.is_ready()
             && let Some(bridge) = &self.bridge {
-                self.plugin_install_request = Some(bridge.install_plugin(spec, true, None, &[]));
+                self.plugin_install_ui.install_seq += 1;
+                let request_id = format!("rune-install-{}", self.plugin_install_ui.install_seq);
+                self.plugin_install_ui.active_request_id = Some(request_id.clone());
+                self.plugin_install_ui.progress_phase = None;
+                self.plugin_install_ui.progress_attempt = None;
+                self.plugin_install_request =
+                    Some(bridge.install_plugin(spec, true, Some(&request_id), &[]));
                 self.panel_busy = true;
                 self.plugin_busy = Some(spec.to_string());
                 self.notify(crate::t!("notify.installing_spec", spec = spec), tx);
@@ -723,6 +729,56 @@ pub(super) fn stage_image_bytes(path: &std::path::Path, bytes: &[u8]) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct RecordingBackend {
+        sent: std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>,
+    }
+
+    impl crate::runtime::backend::Backend for RecordingBackend {
+        fn dispatch(&self, id: u64, method: &str, params: Value) {
+            self.sent
+                .lock()
+                .expect("recording lock")
+                .push((id, method.to_string(), params));
+        }
+
+        fn respond(&self, _id: crate::runtime::RpcId, _result: Value) {}
+
+        fn initialize(&self, _id: u64, _approval_requests: bool, _user_questions: bool) {}
+
+        fn shutdown(&self, _id: u64) {}
+
+        fn stderr_tail(&self) -> String {
+            String::new()
+        }
+    }
+
+    fn app_with_recording_bridge() -> (App, std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>) {
+        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let backend = RecordingBackend { sent: sent.clone() };
+        let (_tx, rx) = std::sync::mpsc::channel();
+        let bridge = crate::runtime::Bridge::from_backend(Box::new(backend), rx);
+        let mut app = App {
+            phase: RuntimePhase::Ready,
+            bridge: Some(bridge),
+            ..Default::default()
+        };
+        (app, sent)
+    }
+
+    #[test]
+    fn install_market_entry_sends_a_named_request_id_and_tracks_progress() {
+        let (mut app, sent) = app_with_recording_bridge();
+        let mut tx = rune::Tx::default();
+        app.install_market_entry("@deepseek-ai/dsh-feishu", &mut tx);
+        assert_eq!(app.plugin_install_ui.active_request_id.as_deref(), Some("rune-install-1"));
+        assert!(app.note_plugin_install_progress("rune-install-1", "installing", Some(1), Some(2)));
+        assert_eq!(app.plugin_install_ui.progress_phase.as_deref(), Some("installing"));
+        let sent = sent.lock().expect("recording lock");
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1, "plugins/install");
+        assert_eq!(sent[0].2.get("requestId").and_then(Value::as_str), Some("rune-install-1"));
+    }
 
     #[test]
     fn stage_image_bytes_validates_mime_size_and_name() {

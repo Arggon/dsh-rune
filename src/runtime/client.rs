@@ -61,7 +61,7 @@ pub struct Bridge {
 
 impl Bridge {
     /// Assemble a bridge over an already-started backend and its event receiver.
-    pub(super) fn from_backend(
+    pub(crate) fn from_backend(
         backend: Box<dyn Backend>,
         events: std::sync::mpsc::Receiver<Event>,
     ) -> Self {
