@@ -535,19 +535,19 @@ impl App {
         tx.scroll_to_bottom("transcript");
     }
 
-    /// Stop the running turn by restarting the runtime; the session is resumed afterwards.
+    /// Stop the running turn through the Host cancel wire. The runtime and
+    /// session stay alive; queued input is retained by the Host. If the
+    /// cancel itself fails, fall back to the older runtime restart.
     pub fn stop(&mut self, tx: &mut Tx) {
-        let Some(bridge) = self.bridge.take() else {
+        if self.session.id.is_empty() || self.stop_request.is_some() {
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
             return;
         };
-        let resume = (!self.session.id.is_empty()).then(|| self.session.id.clone());
-        bridge.shutdown();
-        self.resume_on_ready = resume;
-        self.phase = RuntimePhase::Starting;
-        self.init_request = None;
-        self.prompt_request = None;
-        self.notify(crate::t!("notify.restarting_to_stop"), tx);
-        self.start_runtime();
+        self.stop_request = Some(bridge.cancel_session(&self.session.id));
+        self.stop_since = self.now;
+        self.notify(crate::t!("notify.stopping_turn"), tx);
     }
 
     /// Restart the runtime so a changed route or profile takes effect.

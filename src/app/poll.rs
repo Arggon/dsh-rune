@@ -27,6 +27,22 @@ impl App {
                 self.toast = None;
                 changed = true;
             }
+        // Stop watchdog: a cancel accepted by the Host settles through the
+        // turn-end events; if none land within ten seconds, settle locally
+        // so the composer cannot stay wedged in Running.
+        if self.stop_request.is_some() && time - self.stop_since > 10.0 && self.session.status == RunStatus::Running {
+            self.stop_request = None;
+            for turn in &mut self.session.turns {
+                if turn.is_running() {
+                    turn.status = crate::model::TurnStatus::Interrupted;
+                }
+            }
+            self.session.status = RunStatus::Idle;
+            self.awaiting_turn = false;
+            self.prompt_request = None;
+            self.notify(crate::t!("notify.turn_stopped"), tx);
+            changed = true;
+        }
         for terminal in &self.terminals {
             if terminal.take_dirty() {
                 changed = true;

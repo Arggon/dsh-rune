@@ -311,6 +311,10 @@ pub(super) fn plan_with_context(method: &str, params: &Value, origin: &str, acti
         "session/working-directory/set" => Plan::Unary { endpoint: "session/workingDirectorySet".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "path": text_field(params, "path") } }) },
         "session/working-directory/get" => Plan::Unary { endpoint: "session/workingDirectoryGet".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }) },
         "session/retry" => retry_plan(params),
+        "session/cancel" => Plan::Unary {
+            endpoint: "session/cancel".to_owned(),
+            args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }),
+        },
         "session/queue/edit" => queue_plan(params, json!({ "kind": "edit", "content": [{ "type": "text", "text": text_field(params, "text") }] })),
         "session/queue/remove" => queue_plan(params, json!({ "kind": "remove" })),
         "session/queue/steer" => queue_plan(params, json!({ "kind": "steer" })),

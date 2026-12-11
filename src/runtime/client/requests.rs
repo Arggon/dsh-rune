@@ -215,6 +215,13 @@ impl Bridge {
         id
     }
 
+    /// Cancel the active turn of a live session, keeping queued input.
+    pub fn cancel_session(&self, session_id: &str) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, "session/cancel", json!({ "sessionId": session_id }));
+        id
+    }
+
     /// Replace the text of one queued prompt.
     pub fn queued_edit(&self, session_id: &str, item_id: &str, text: &str) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

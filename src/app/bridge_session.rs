@@ -331,6 +331,22 @@ impl App {
             }
             return true;
         }
+        if Some(id) == self.stop_request {
+            self.stop_request = None;
+            match result {
+                Ok(_) => {
+                    if self.session.status != RunStatus::Running {
+                        self.awaiting_turn = false;
+                        self.prompt_request = None;
+                    }
+                }
+                Err(error) => {
+                    self.notify(crate::t!("notify.error.stop_failed", error = error), tx);
+                    self.restart_runtime(tx);
+                }
+            }
+            return true;
+        }
         if Some(id) == self.file_upload_request {
             self.file_upload_request = None;
             let pending = self.pending_file_name.take().unwrap_or_default();

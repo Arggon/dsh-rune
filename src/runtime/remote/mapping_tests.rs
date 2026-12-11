@@ -20,6 +20,10 @@ use super::mapping::*;
             plan("session/queue/steer", &json!({ "sessionId": "s1", "itemId": "m1" })),
             Plan::Unary { endpoint: "session/updateQueue".to_owned(), args: json!({ "request": { "sessionId": "s1", "itemId": "m1", "action": { "kind": "steer" } } }) }
         );
+        assert_eq!(
+            plan("session/cancel", &json!({ "sessionId": "s1" })),
+            Plan::Unary { endpoint: "session/cancel".to_owned(), args: json!({ "request": { "sessionId": "s1" } }) }
+        );
     }
 
     #[test]

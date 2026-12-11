@@ -139,6 +139,10 @@ pub struct App {
     pub init_request: Option<u64>,
     /// ID of the in-flight prompt request.
     pub prompt_request: Option<u64>,
+    /// ID of the in-flight cancel request from Stop.
+    pub stop_request: Option<u64>,
+    /// Frame time when Stop was pressed, for the settle watchdog.
+    pub stop_since: f64,
     /// ID of the in-flight resume request.
     pub resume_request: Option<u64>,
     /// Prompt waiting for a resume to complete before it is dispatched.

@@ -86,6 +86,8 @@ impl Default for App {
             resume_on_ready: None,
             init_request: None,
             prompt_request: None,
+            stop_request: None,
+            stop_since: 0.0,
             resume_request: None,
             pending_prompt: None,
             needs_resume: false,
