@@ -374,3 +374,55 @@ Yes). The row 90 evidence note was not touched: T1-T4 changed composer,
 settings, extensions, and fixture surfaces, not the model-picker surface
 row 90 describes, and the T5 picker PASS is recorded as live evidence
 above without a parity status change.
+
+## 2026-12-10 live audit (headless-first, one GUI pass)
+
+Method: five areas ran headless in parallel against the real binary
+(`--scene/--snap/--tree`, isolated `DSH_HOME` copies), then one serialized
+live GUI pass on a single workspace. Fixture scenes are layout evidence
+only; model/session claims below come only from the live pass.
+
+Fixed and committed:
+
+- SDK `session/cancel` wire (`236152ecc5`): validates the id, requires a
+  live SDK-owned agent without creating one, cancels with `keepInbox`.
+  Rune Stop (`c6cb173792`) uses it instead of restarting the runtime;
+  a failed cancel falls back to restart, and a 10-second watchdog settles
+  locally if no terminal event lands. Remote mapping mirrors the gateway.
+- ACP/stdin collision (`1580448201`): a profile selecting both `sdk-app`
+  and `acp-app` made every launch fail `initialize -32602` because ACP
+  owns stdio. The Rune overlay now disables the `acp` rows (no-op when
+  the bundle is absent). Verified by scripted initialize on a home with
+  the bundle selected and on the real home.
+- Diagnostics redaction, humanized browser-engine states (no raw Debug),
+  connector actions on a wrapping sub-row (900px overlap gone), danger
+  styling for delete confirmations, async-preview loading state, PDF
+  form-feed cleanup, accessible labels for terminal/remote inputs, font
+  steppers, toggles, shortcuts, and permission selected state
+  (`17bd6638cb`).
+- Terminal toolbar hit areas enlarged to 24px (`fa571164eb`): live Copy
+  worked only on precise clicks; two ordinary clicks missed.
+
+Live GUI pass (measured, ws97, isolated home):
+
+- Ready launch with the ACP bundle selected (fix above); real past
+  sessions load from the rail (`proxy-ok` history verified).
+- Sidebar session search works when clicked inside its rect (earlier
+  "inert" reports were aim misses, reproduced as such).
+- Terminal Copy writes the screen to the system clipboard (verified via
+  `wl-paste`) with the `Copied terminal screen` toast.
+- OpenCode Go built-in route returns `404 status code (no body)` for
+  Muse and DeepSeek V4.1 Flash in this profile composition, and the
+  `opencode-go-direct` provider reports no registered adapter. No live
+  model turn could complete, so Stop has no live turn to stop; the
+  cancel wire is covered by SDK and Rune unit tests (7 + mapping test).
+  This is a provider-routing regression against the earlier same-day
+  direct-route pass and remains open.
+- Document Render handoff: converting `report.docx` produces the PDF
+  and opens the Browser at its `file://` URL with `engine ready`, but
+  the page stays black with the tab titled `about:blank`, and Reload
+  resets the address to `about:blank`. HTTP pages load; `file://` PDF
+  rendering in the embedded engine remains broken.
+
+Gates: `cargo test` 643 passed; SDK focused vitest 117 passed; Python
+client tests 37 passed; `tsc -b` clean for protocol/server/client.
