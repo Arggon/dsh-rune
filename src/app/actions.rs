@@ -753,12 +753,14 @@ mod tests {
         }
     }
 
-    fn app_with_recording_bridge() -> (App, std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>) {
+    type SentFrames = std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>;
+
+    fn app_with_recording_bridge() -> (App, SentFrames) {
         let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let backend = RecordingBackend { sent: sent.clone() };
         let (_tx, rx) = std::sync::mpsc::channel();
         let bridge = crate::runtime::Bridge::from_backend(Box::new(backend), rx);
-        let mut app = App {
+        let app = App {
             phase: RuntimePhase::Ready,
             bridge: Some(bridge),
             ..Default::default()

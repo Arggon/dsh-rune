@@ -305,6 +305,34 @@ impl App {
             self.notify(crate::t!("notify.plugin_install_cancelled"), tx);
             return;
         }
+        if application == "failed" || value.get("error").is_some() {
+            let detail = value
+                .pointer("/error/message")
+                .and_then(Value::as_str)
+                .filter(|message| !message.is_empty())
+                .map(str::to_string)
+                .or_else(|| {
+                    value
+                        .pointer("/error/code")
+                        .and_then(Value::as_str)
+                        .filter(|code| !code.is_empty())
+                        .map(str::to_string)
+                })
+                .unwrap_or_else(|| "failed".to_string());
+            self.plugin_busy = None;
+            self.panel_busy = false;
+            self.track_install_result("", false, Some(&detail), 0);
+            self.fail_plugin_change(
+                if installed {
+                    crate::dsh_state::PluginAction::Add
+                } else {
+                    crate::dsh_state::PluginAction::Remove
+                },
+                detail.clone(),
+            );
+            self.notify(crate::t!("notify.error.plugin_change", error = detail), tx);
+            return;
+        }
         if installed {
             let pending = pending_builds_of(value);
             if !pending.is_empty() {
@@ -360,6 +388,26 @@ mod tests {
     fn pending_builds_are_read_from_the_result() {
         assert_eq!(pending_builds_of(&json!({"pendingBuilds": ["esbuild", "sharp"]})), vec!["esbuild".to_string(), "sharp".to_string()]);
         assert!(pending_builds_of(&json!({"application": "applied"})).is_empty());
+    }
+
+    #[test]
+    fn failed_outcome_keeps_failure_in_the_dialog_without_restarting() {
+        let mut app = App::default();
+        app.overlay = Overlay::InstallPlugin {
+            action: crate::dsh_state::PluginAction::Add,
+        };
+        app.plugin_busy = Some("@deepseek-ai/dsh-feishu".to_string());
+        let mut tx = Tx::default();
+        app.plugin_installed_outcome(
+            true,
+            &json!({"changed": false, "application": "failed", "enabled": true, "error": {"code": "incompatible-version"}}),
+            &mut tx,
+        );
+        assert_eq!(app.plugin_failure.as_deref(), Some("incompatible-version"));
+        assert!(matches!(app.overlay, Overlay::InstallPlugin { .. }));
+        assert_eq!(app.plugin_busy, None);
+        assert!(!app.panel_busy);
+        assert_eq!(app.plugin_install_ui.active_request_id, None);
     }
 
     #[test]
