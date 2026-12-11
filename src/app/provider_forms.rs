@@ -215,6 +215,15 @@ impl App {
                         self.provider_form_detection =
                             ModelDetectionState::Done(self.live_catalog_ids());
                     }
+                    if self.provider_form_detection_selection.is_empty()
+                        && let Some(template) = self
+                            .integrations_template
+                            .as_deref()
+                            .and_then(crate::provider_templates::template_by_id)
+                        && let Some(model) = template.model
+                    {
+                        self.provider_form_detection_selection.insert(model.to_string());
+                    }
                     self.provider_form_live_warning = Some(error);
                 } else {
                     self.provider_form_detection = ModelDetectionState::Failed(error);
@@ -230,6 +239,15 @@ impl App {
                     if !matches!(self.provider_form_detection, ModelDetectionState::Done(_)) {
                         self.provider_form_detection =
                             ModelDetectionState::Done(self.live_catalog_ids());
+                    }
+                    if self.provider_form_detection_selection.is_empty()
+                        && let Some(template) = self
+                            .integrations_template
+                            .as_deref()
+                            .and_then(crate::provider_templates::template_by_id)
+                        && let Some(model) = template.model
+                    {
+                        self.provider_form_detection_selection.insert(model.to_string());
                     }
                     self.provider_form_live_warning =
                         Some(crate::model_detection::ModelDetectionError::Network);

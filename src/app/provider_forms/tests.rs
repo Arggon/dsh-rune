@@ -104,6 +104,11 @@
             panic!("catalog list stays offered after a live failure");
         };
         assert_eq!(ids.len(), 33);
+        assert_eq!(
+            app.provider_form_detection_selection,
+            ["deepseek-v4.1-flash".to_string()].into_iter().collect(),
+            "the template default stays selected after a live failure"
+        );
         let warning = app.provider_form_live_warning.as_ref().expect("fallback warning");
         let text = app.detection_error_text(warning);
         assert!(text.contains("401"), "{text}");
