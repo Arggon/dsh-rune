@@ -118,7 +118,7 @@ pub(crate) fn button_danger(t: &Theme, label: &str, disabled: bool) -> El {
         .radius(6.0)
         .fill(t.danger)
         .border(0.0, t.hairline_weak)
-        .hover(if disabled { t.danger } else { t.danger })
+        .hover(t.danger)
         .cursor(if disabled { Cursor::Default } else { Cursor::Pointer })
         .role("button")
         .label(label.to_string())
