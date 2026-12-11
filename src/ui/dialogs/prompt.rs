@@ -13,10 +13,15 @@ pub(super) fn edit_prompt(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let body = col().w_full().padding(20.0).gap(8.0).child(
         rune::text_input(&app.prompt_edit, FONT_UI)
             .key("prompt-edit")
+            .label(crate::t!("dialogs.edit_prompt.title"))
+            .color(t.text)
+            .caret(t.accent, t.selected)
+            .padding(8.0)
             .w_full()
             .min_h(96.0)
             .wrap()
-            .placeholder(crate::t!("dialogs.edit_prompt.placeholder"), t.text_faint),
+            .placeholder(crate::t!("dialogs.edit_prompt.placeholder"), t.text_faint)
+            .on_edit(|app: &mut App| &mut app.prompt_edit),
     );
     let footer = row()
         .w_full()
