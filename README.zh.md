@@ -23,7 +23,7 @@ DeepSeek 蓝、DSH 的偏蓝中性色阶，以及 Session Spine。
 Profile），会话头部可以打开本轮所有文件变更的审查。全部使用同一套导航模型：打开面板时会话保持存活。
 
 这是社区客户端，不是 DeepSeek 官方产品。请参阅
-[DeepSeek Harness 品牌使用规范](../../BRAND_GUIDELINES.zh.md)。
+[DeepSeek Harness 品牌使用规范](https://github.com/deepseek-ai/deepseek-harness/blob/main/BRAND_GUIDELINES.zh.md)。
 
 ## 截图
 
@@ -346,13 +346,14 @@ Web GUI 通过 Host 的 Typert 网关与 WebSocket API 通信，并挂载数十�
 要求：
 
 - Rust 1.99 或更新版本（crate 使用 edition 2024）。
-- 一个已安装 `node_modules` 的 DeepSeek Harness 检出（`sdk` profile 通过 `tsx` 从 TypeScript
-  源码启动）。
+- 一个独立的 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 检出，
+  且已安装 `node_modules`（`sdk` profile 通过 `tsx` 从 TypeScript 源码启动）。本仓库只有
+  Rust 客户端；运行时不会打包进来。把 Harness 检出克隆到任意位置，并将 `DSH_RUNE_REPO`
+  指向它（见下一节）。
 - 支持 Vulkan 的 GPU，以及 Wayland 或 X11 会话。Rune 使用 wgpu 渲染，不需要系统 WebView。
 
 ```sh
-cd apps/rune
-cargo run
+DSH_RUNE_REPO=/path/to/deepseek-harness cargo run
 ```
 
 首次构建会编译 Rune 及其 GPU 依赖。Rune 固定在 `dev` 修订上；所有 Rune 依赖和
@@ -360,7 +361,9 @@ cargo run
 `9a5d05d872a9ee3e07b7fb8f8a37e54f40a2e6d4`）。
 
 应用按以下顺序查找运行时检出：`DSH_RUNE_REPO`、`DSH_INSTALL_DIR` 的父目录、从工作目录向上
-查找、当前目录。实际启动命令为：
+查找、当前目录。完整的检出包含 `package.json`、`apps/cli/src/bin.ts`、
+`apps/cli/src/sdk-source.cordis.patch.yml` 与已安装的 `node_modules`。没有检出时应用仍会
+打开，显示离线横幅和重新连接按钮。实际启动命令为：
 
 ```text
 node --import tsx/esm apps/cli/src/bin.ts --profile sdk \

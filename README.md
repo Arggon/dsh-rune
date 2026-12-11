@@ -27,7 +27,7 @@ every file a turn changed. All of it uses one navigation
 model: the session stays alive while a panel is open.
 
 This is a community client, not an official DeepSeek product. See
-[DeepSeek Harness brand usage guidelines](../../BRAND_GUIDELINES.md).
+[DeepSeek Harness brand usage guidelines](https://github.com/deepseek-ai/deepseek-harness/blob/main/BRAND_GUIDELINES.md).
 
 ## Screenshots
 
@@ -387,14 +387,16 @@ forms remain the next work.
 Requirements:
 
 - Rust 1.99 or newer (the crate uses edition 2024).
-- A DeepSeek Harness checkout with `node_modules` installed (the SDK profile is launched
-  from TypeScript source through `tsx`).
+- A separate [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) checkout
+  with `node_modules` installed (the SDK profile is launched from TypeScript source through
+  `tsx`). This repository is only the Rust client; the runtime is never vendored here.
+  Clone the Harness checkout wherever you like and point `DSH_RUNE_REPO` at it (next
+  section).
 - A Vulkan-capable GPU and a Wayland or X11 session. Rune renders with wgpu and needs no
   system webview.
 
 ```sh
-cd apps/rune
-cargo run
+DSH_RUNE_REPO=/path/to/deepseek-harness cargo run
 ```
 
 The first build compiles Rune and its GPU stack. Rune is pinned to a `dev` revision; every
@@ -403,6 +405,9 @@ Rune dependency and every `[patch.crates-io]` entry must keep the same revision
 
 The app finds the runtime checkout in this order: `DSH_RUNE_REPO`, the parent of
 `DSH_INSTALL_DIR`, an ancestor walk from the working directory, then the current directory.
+A complete checkout has `package.json`, `apps/cli/src/bin.ts`,
+`apps/cli/src/sdk-source.cordis.patch.yml`, and installed `node_modules`. Without one the
+app still opens and shows the offline banner with a Reconnect button.
 It runs:
 
 ```text
