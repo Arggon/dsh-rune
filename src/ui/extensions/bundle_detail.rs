@@ -102,10 +102,12 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         }
         crate::app::bundles::BundleAction::InstallDialog => crate::t!("extensions.bundle_detail.install_label"),
     };
-    if !action_label.is_empty() {
+    if !action_label.is_empty() || bundle.removable {
         let install_name = bundle.name.clone();
-        page = page.child(
-            row().w_full().child(
+        let remove_name = bundle.name.clone();
+        let mut actions = row().w_full().gap(8.0);
+        if !action_label.is_empty() {
+            actions = actions.child(
                 button(
                     t,
                     if busy {
@@ -120,8 +122,17 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
                 .on_press(move |app: &mut App| {
                     app.install_bundle(&install_name);
                 }),
-            ),
-        );
+            );
+        }
+        if bundle.removable {
+            actions = actions.child(
+                button(t, crate::t!("dialogs.install_plugin.remove_button"), false, false)
+                    .on_press(move |app: &mut App| {
+                        app.open_bundle_remove_dialog(&remove_name);
+                    }),
+            );
+        }
+        page = page.child(actions);
     }
     if kind == crate::app::bundles::BundleKind::Core {
         page = page.child(

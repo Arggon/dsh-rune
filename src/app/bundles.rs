@@ -160,6 +160,23 @@ impl App {
         }
     }
 
+    /// Open the package remove dialog prefilled with one removable bundle.
+    ///
+    /// The dialog's first submit arms removal confirmation; the second runs
+    /// the remove through the plugin manager.
+    pub fn open_bundle_remove_dialog(&mut self, name: &str) {
+        self.plugin_install_is_bundle = true;
+        self.plugin_field = TextEdit::new(name);
+        self.plugin_failure = None;
+        self.plugin_confirm_remove = false;
+        self.plugin_install_ui.inspection = None;
+        self.plugin_install_ui.pending_builds.clear();
+        self.plugin_install_ui.approved_builds.clear();
+        self.overlay = Overlay::InstallPlugin {
+            action: crate::dsh_state::PluginAction::Remove,
+        };
+    }
+
     /// Open the package install dialog prefilled with one catalog bundle.
     ///
     /// Inspection, progress, pending-build, and failure state reset so the
@@ -371,6 +388,26 @@ mod tests {
         assert_eq!(app.plugin_field.text, "@deepseek-ai/dsh-subagent-codex");
         assert!(app.plugin_install_is_bundle, "catalog install is marked as a bundle install");
         assert!(app.plugin_enabled_choice);
+        assert!(app.plugin_failure.is_none(), "stale dialog failure cleared");
+    }
+
+    #[test]
+    fn removable_bundle_remove_prefills_the_remove_dialog() {
+        let mut app = App {
+            plugin_failure: Some("stale".to_string()),
+            plugin_confirm_remove: true,
+            ..App::default()
+        };
+        app.open_bundle_remove_dialog("@deepseek-ai/dsh-web-app");
+        assert!(matches!(
+            app.overlay,
+            Overlay::InstallPlugin {
+                action: crate::dsh_state::PluginAction::Remove
+            }
+        ));
+        assert_eq!(app.plugin_field.text, "@deepseek-ai/dsh-web-app");
+        assert!(app.plugin_install_is_bundle, "bundle remove is marked as a bundle remove");
+        assert!(!app.plugin_confirm_remove, "first submit arms confirmation");
         assert!(app.plugin_failure.is_none(), "stale dialog failure cleared");
     }
 
