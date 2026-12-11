@@ -167,6 +167,7 @@ fn bundle_row(
     let state_label = bundle_state_label(bundle);
     let color = if bundle.installed && bundle.enabled { t.success } else { t.text_faint };
     let press_name = name.clone();
+    let details_press_name = name.clone();
     let mut card = row()
         .key(format!("bundle-{}", bundle.name))
         .w_full()
@@ -181,6 +182,8 @@ fn bundle_row(
         .role("button")
         .label(bundle.name.clone())
         .focusable(true)
+        .tab_always(true)
+        .focus_on_press()
         .press_on_return()
         .on_press(move |app: &mut App| app.open_bundle_detail(&press_name))
         .child(
@@ -221,7 +224,29 @@ fn bundle_row(
                 ),
         )
         .child(el().size(6.0, 6.0).radius(3.0).fill(color))
-        .child(text(state_label).font(FONT_CAPTION).color(color));
+        .child(text(state_label).font(FONT_CAPTION).color(color))
+        .child(
+            rune::el()
+                .key(format!("bundle-details-{}", bundle.name))
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .border(1.0, t.hairline_weak)
+                .hover(t.hover)
+                .cursor(rune::Cursor::Pointer)
+                .role("button")
+                .label(crate::t!("extensions.installed.details_label"))
+                .focusable(true)
+                .tab_always(true)
+                .press_on_return()
+                .on_press(move |app: &mut App| app.open_bundle_detail(&details_press_name))
+                .child(
+                    text(crate::t!("extensions.installed.details"))
+                        .font(FONT_CAPTION)
+                        .color(t.text_tertiary),
+                ),
+        );
     match kind {
         crate::app::bundles::BundleKind::Core => {
             card = card.child(panel::badge(t, crate::t!("extensions.installed.core"), t.text_faint));
@@ -242,6 +267,7 @@ fn bundle_row(
                     .role("button")
                     .label(if enable { crate::t!("extensions.installed.enable_bundle_label") } else { crate::t!("extensions.installed.disable_bundle_label") })
                     .focusable(true)
+                    .tab_always(true)
                     .press_on_return()
                     .on_press(move |app: &mut App| app.install_bundle(&action_name))
                     .child(

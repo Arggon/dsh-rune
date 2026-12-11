@@ -500,6 +500,8 @@
   "extensions.installed.checking": "正在检查…",
   "extensions.installed.configure": "配置",
   "extensions.installed.configure_label": "配置插件",
+  "extensions.installed.details": "详情",
+  "extensions.installed.details_label": "捆绑包详情",
   "extensions.installed.core": "核心",
   "extensions.installed.disable_bundle_label": "禁用捆绑包",
   "extensions.installed.disable_label": "禁用插件",

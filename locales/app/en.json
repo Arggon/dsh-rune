@@ -500,6 +500,8 @@
   "extensions.installed.checking": "Checking…",
   "extensions.installed.configure": "Configure",
   "extensions.installed.configure_label": "Configure plugin",
+  "extensions.installed.details": "Details",
+  "extensions.installed.details_label": "Bundle details",
   "extensions.installed.core": "Core",
   "extensions.installed.disable_bundle_label": "Disable bundle",
   "extensions.installed.disable_label": "Disable plugin",
