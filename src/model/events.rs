@@ -124,7 +124,8 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 }
                 _ => {}
             }
-            if !session.has_running_turn() {
+            if !session.has_running_turn()
+                && session.turns.iter().all(|entry| entry.running_commands == 0) {
                 session.status = RunStatus::Idle;
             }
             if session.queued.is_some() && !status.is_running() {
@@ -338,18 +339,31 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
         "command/run" => {
             let name = data.get("name").and_then(Value::as_str).unwrap_or("command");
             let turn = current_turn(session, at);
+            session.turn_mut(turn, at).running_commands += 1;
+            if session.turns.iter().all(|entry| !entry.is_running()) {
+                session.status = RunStatus::Running;
+            }
             session
-                .turn_mut(turn, at)
+                .turns
+                .iter_mut()
+                .find(|entry| entry.index == turn)
+                .expect("command turn exists")
                 .items
                 .push(notice(NoticeLevel::Info, format!("/{name}")));
             true
         }
         "command/done" => {
+            let turn = current_turn(session, at);
+            if let Some(entry) = session.turns.iter_mut().find(|entry| entry.index == turn) {
+                entry.running_commands = entry.running_commands.saturating_sub(1);
+            }
+            if session.turns.iter().all(|entry| !entry.is_running()) {
+                session.status = RunStatus::Idle;
+            }
             let text = data.get("text").and_then(Value::as_str).unwrap_or_default();
             if text.trim().is_empty() {
                 return false;
             }
-            let turn = current_turn(session, at);
             session
                 .turn_mut(turn, at)
                 .items
@@ -712,6 +726,37 @@ mod tests {
         let turn = &session.turns[0];
         assert!(matches!(&turn.status, TurnStatus::Error(message) if message == "directory does not exist"));
         assert!(matches!(&turn.items[0], Item::Notice { level: NoticeLevel::Error, .. }));
+    }
+
+    #[test]
+    fn a_command_after_turn_end_keeps_running_until_done() {
+        let mut session = Session::new("s", "/work");
+        apply_event(&mut session, &event("turn/start", json!({"turn": 1})));
+        apply_event(
+            &mut session,
+            &event(
+                "turn/end",
+                json!({"turn": 1,
+                       "reason": {"kind": "error",
+                                  "error": {"code": "UNKNOWN", "message": "directory does not exist"}}}),
+            ),
+        );
+        assert_eq!(session.status, RunStatus::Idle);
+        assert!(apply_event(
+            &mut session,
+            &event("command/run", json!({"name": "goal", "args": " pause"}))
+        ));
+        assert_eq!(session.status, RunStatus::Running);
+        assert_eq!(session.turns[0].running_commands, 1);
+        assert!(apply_event(
+            &mut session,
+            &event(
+                "command/done",
+                json!({"kind": "success", "text": "Goal paused"})
+            )
+        ));
+        assert_eq!(session.status, RunStatus::Idle);
+        assert_eq!(session.turns[0].running_commands, 0);
     }
 
     #[test]

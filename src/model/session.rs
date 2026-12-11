@@ -318,6 +318,8 @@ pub struct Turn {
     pub ended_at: Option<u64>,
     /// Inclusive session seq of the closing `turn/end` event.
     pub end_seq: Option<u64>,
+    /// Slash commands started on this turn and not yet settled by `command/done`.
+    pub running_commands: u32,
     /// First user prompt text, when the turn has one.
     pub prompt: Option<String>,
     /// Renderable rows in commit order.
