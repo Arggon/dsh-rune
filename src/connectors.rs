@@ -2,7 +2,7 @@
 //!
 //! The connector inventory comes from the same composed `--dump-config` text
 //! `dsh_state` parses for the plugin panel, restricted here to the entries that
-//! mount `@deepseek-ai/dsh-mcp-client`. The parser is deliberately line-oriented
+//! mount `@deepseek-ai/dsh-mcp-manager/server` or `@deepseek-ai/dsh-mcp-client`. The parser is deliberately line-oriented
 //! so reading a profile never needs a YAML dependency, and an empty or
 //! connector-free dump reports no connectors instead of failing.
 
@@ -18,6 +18,7 @@ const MAX_DIAGNOSTIC_CHARS: usize = 2_000;
 
 const MCP_CLIENT_PACKAGE: &str = "@deepseek-ai/dsh-mcp-client";
 const MCP_CLIENT_PREFIX: &str = "@deepseek-ai/dsh-mcp-client/";
+const MCP_MANAGER_SERVER_PACKAGE: &str = "@deepseek-ai/dsh-mcp-manager/server";
 
 /// One configured MCP server discovered in a composed profile dump.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -213,6 +214,24 @@ mod tests {
             .map(|connector| connector.server.as_str())
             .collect();
         assert_eq!(servers, ["tools", "scoped"]);
+    }
+
+    #[test]
+    fn connectors_parse_manager_server_rows() {
+        let dump = r#"- id: mcp-remote
+  name: '@deepseek-ai/dsh-mcp-manager/server'
+  config:
+    serverName: remote
+    transport: streamable-http
+    url: https://example.test/mcp
+"#;
+        let connectors = parse_connectors_dump(dump);
+        assert_eq!(connectors.len(), 1);
+        assert_eq!(connectors[0].id, "mcp-remote");
+        assert_eq!(connectors[0].server, "remote");
+        assert_eq!(connectors[0].transport, "streamable-http");
+        assert_eq!(connectors[0].detail, "https://example.test/mcp");
+        assert!(connectors[0].enabled);
     }
 
     #[test]

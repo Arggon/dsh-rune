@@ -295,11 +295,11 @@ pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
     Ok(format!(
         "- insert:\n    - id: {}\n      name: {}\n      config:\n{config}",
         yaml_scalar(&id),
-        yaml_scalar(MCP_CLIENT_PACKAGE)
+        yaml_scalar(MCP_MANAGER_SERVER_PACKAGE)
     ))
 }
 
-/// Append a `@deepseek-ai/dsh-mcp-client` entry for the connector; see
+/// Append a `@deepseek-ai/dsh-mcp-manager/server` entry for the connector; see
 /// [`connector_entry`] for the emitted shape and validation.
 pub fn append_connector(text: &str, spec: &ConnectorSpec) -> Result<String, String> {
     let id = format!("mcp-{}", spec.server);

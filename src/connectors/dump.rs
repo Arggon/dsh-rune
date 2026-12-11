@@ -60,9 +60,10 @@ pub(super) fn connector_from(entry: &DumpEntry) -> Option<Connector> {
     })
 }
 
-/// Whether a `name:` value mounts the MCP client package.
+/// Whether a `name:` value mounts a managed MCP connector row or client.
 pub(super) fn is_mcp_client(name: &str) -> bool {
-    name == MCP_CLIENT_PACKAGE
+    name == MCP_MANAGER_SERVER_PACKAGE
+        || name == MCP_CLIENT_PACKAGE
         || name.starts_with(MCP_CLIENT_PREFIX)
         || (name.starts_with('@') && name.ends_with("/dsh-mcp-client"))
 }

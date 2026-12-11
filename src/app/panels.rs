@@ -340,6 +340,52 @@ impl App {
             });
     }
 
+    /// Refresh only the live connector list while an OAuth dialog is open.
+    pub(super) fn request_connector_auth_refresh(&mut self) -> bool {
+        if !self.phase.is_ready() || self.connectors_request.is_some() {
+            return false;
+        }
+        let Some(bridge) = &self.bridge else {
+            return false;
+        };
+        self.connectors_request = Some(bridge.connectors_list());
+        true
+    }
+
+    /// Sync the visible authorization dialog from the latest connector row.
+    pub(super) fn sync_connector_auth_from_live(&mut self) -> bool {
+        let Some(server) = self.connector_auth.as_ref().map(|auth| auth.server.clone()) else {
+            return false;
+        };
+        let Some(row) = self
+            .sdk_connectors
+            .as_ref()
+            .and_then(|connectors| connectors.iter().find(|row| row.name == server))
+            .cloned()
+        else {
+            return false;
+        };
+        let Some(auth) = &mut self.connector_auth else {
+            return false;
+        };
+        let mut changed = false;
+        if let Some(phase) = &row.authorization
+            && phase != &auth.phase
+        {
+            auth.phase = phase.clone();
+            changed = true;
+        }
+        if row.url != auth.url {
+            auth.url = row.url.clone();
+            changed = true;
+        }
+        if row.state == "connected" && auth.phase != "connected" {
+            auth.phase = "connected".to_string();
+            changed = true;
+        }
+        changed
+    }
+
     /// Ask the live runtime for plugin and connector inventories when it is ready.
     pub fn request_host_state(&mut self) {
         if !self.phase.is_ready() {
@@ -405,6 +451,7 @@ impl App {
             error: None,
         });
         self.overlay = Overlay::ConnectorAuth;
+        self.connector_auth_poll_at = self.now + 1.0;
     }
 
     /// Cancel the attempt shown by the authorization dialog.

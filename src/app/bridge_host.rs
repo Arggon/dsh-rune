@@ -81,7 +81,10 @@ impl App {
             self.connectors_request = None;
             match result {
                 Ok(value) => match crate::host_state::parse_connectors(&value) {
-                    Ok(connectors) => self.sdk_connectors = Some(connectors),
+                    Ok(connectors) => {
+                        self.sdk_connectors = Some(connectors);
+                        self.sync_connector_auth_from_live();
+                    }
                     Err(error) => self.notify(error, tx),
                 },
                 Err(error) => self.notify(crate::t!("notify.error.connectors_inventory", error = error), tx),

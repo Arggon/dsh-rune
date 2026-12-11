@@ -27,8 +27,8 @@ const MAX_PATCH_BYTES: usize = 4 * 1024 * 1024;
 const MAX_DETAIL_CHARS: usize = 2_000;
 /// Bytes kept from each CLI output stream while draining it.
 const MAX_STREAM_TAIL_BYTES: usize = 16 * 1024;
-/// Package that mounts one external MCP server.
-const MCP_CLIENT_PACKAGE: &str = "@deepseek-ai/dsh-mcp-client";
+/// Loader row that registers one external MCP server with the manager.
+const MCP_MANAGER_SERVER_PACKAGE: &str = "@deepseek-ai/dsh-mcp-manager/server";
 /// Longest accepted MCP server name.
 const MAX_SERVER_CHARS: usize = 32;
 /// CLI entry point the config dump runs.
@@ -268,7 +268,7 @@ mod tests {
         assert!(!out.contains("[]"));
         assert!(out.contains("- insert:\n"));
         assert!(out.contains("    - id: mcp-github\n"));
-        assert!(out.contains("      name: \"@deepseek-ai/dsh-mcp-client\"\n"));
+        assert!(out.contains("      name: \"@deepseek-ai/dsh-mcp-manager/server\"\n"));
         assert!(out.contains("        serverName: \"github\"\n"));
         assert!(out.contains("        transport: \"stdio\"\n"));
         assert!(out.contains("        command: \"npx\"\n"));

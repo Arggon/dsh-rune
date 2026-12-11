@@ -322,6 +322,7 @@ impl Default for App {
             skill_detail_request: None,
             fork_request: None,
             connector_auth: None,
+            connector_auth_poll_at: 0.0,
             profile_draft: TextEdit::new(""),
             profile_error: None,
             profile_busy: false,

@@ -545,6 +545,8 @@ pub struct App {
     pub(super) fork_request: Option<u64>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
+    /// Next connector-list poll time while the authorization dialog is open.
+    pub(super) connector_auth_poll_at: f64,
     /// Raw profile patch draft.
     pub profile_draft: TextEdit,
     /// Profile patch error, retained while the editor is open.

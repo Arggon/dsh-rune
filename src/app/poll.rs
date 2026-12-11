@@ -37,6 +37,13 @@ impl App {
             && time - self.stop_since < super::prompt::STOP_WATCHDOG_SECS {
             tx.wake_at(self.stop_since + super::prompt::STOP_WATCHDOG_SECS);
         }
+        if self.connector_auth.is_some() {
+            tx.wake_at(self.connector_auth_poll_at.max(time + 1.0));
+            if self.connectors_request.is_none() && time >= self.connector_auth_poll_at {
+                self.connector_auth_poll_at = time + 1.0;
+                changed |= self.request_connector_auth_refresh();
+            }
+        }
         if self.stop_request.is_some() && time - self.stop_since > super::prompt::STOP_WATCHDOG_SECS && self.session.status == RunStatus::Running {
             self.stop_request = None;
             for turn in &mut self.session.turns {
@@ -749,6 +756,34 @@ mod tests {
             Some(std::time::Duration::from_secs_f64(super::super::prompt::STOP_WATCHDOG_SECS - 5.0)),
             "a poll before the deadline re-arms a wake at it, so a resting window still runs the watchdog"
         );
+    }
+
+    #[test]
+    fn connector_auth_syncs_phase_and_url_from_live_row() {
+        let mut app = App {
+            connector_auth: Some(ConnectorAuth {
+                server: "oauth-stub".to_string(),
+                attempt: "attempt-1".to_string(),
+                phase: "starting".to_string(),
+                url: None,
+                error: None,
+            }),
+            sdk_connectors: None,
+            ..Default::default()
+        };
+        app.sdk_connectors = Some(vec![crate::host_state::SdkConnector {
+            name: "oauth-stub".to_string(),
+            configured: true,
+            state: "waiting-authorization".to_string(),
+            detail: None,
+            authorization: Some("waiting-browser".to_string()),
+            url: Some("http://127.0.0.1:18765/authorize?state=x".to_string()),
+        }]);
+        assert!(app.sync_connector_auth_from_live());
+        let auth = app.connector_auth.as_ref().expect("dialog state kept");
+        assert_eq!(auth.phase, "waiting-browser");
+        assert_eq!(auth.url.as_deref(), Some("http://127.0.0.1:18765/authorize?state=x"));
+        assert!(!app.sync_connector_auth_from_live(), "unchanged live row does not repaint again");
     }
 
     #[test]
