@@ -301,6 +301,7 @@
   "dialogs.install_plugin.remove_mode": "移除",
   "dialogs.install_plugin.remove_title": "移除插件",
   "dialogs.install_plugin.retry": "重试",
+  "dialogs.install_plugin.stop_profile_note": "此配置文件不支持热重载，运行中的捆绑包只能在停止 DSH 后移除。请退出 Rune，然后运行：dsh plugin --profile sdk remove {{name}}",
   "dialogs.install_plugin.working": "处理中…",
   "dialogs.install_plugin.approve_builds": "批准构建并重试",
   "dialogs.install_plugin.cancel_install": "取消安装",

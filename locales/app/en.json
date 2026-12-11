@@ -301,6 +301,7 @@
   "dialogs.install_plugin.remove_mode": "Remove",
   "dialogs.install_plugin.remove_title": "Remove a plugin",
   "dialogs.install_plugin.retry": "Retry",
+  "dialogs.install_plugin.stop_profile_note": "This profile runs without hot reload, so a running bundle can only be removed after stopping DSH. Quit Rune, then run: dsh plugin --profile sdk remove {{name}}",
   "dialogs.install_plugin.working": "Working…",
   "dialogs.install_plugin.approve_builds": "Approve builds and retry",
   "dialogs.install_plugin.cancel_install": "Cancel install",

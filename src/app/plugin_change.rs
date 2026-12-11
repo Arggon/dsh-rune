@@ -333,19 +333,28 @@ impl App {
             }
         }
         if application == "failed" || value.get("error").is_some() {
-            let detail = value
-                .pointer("/error/message")
+            let code = value
+                .pointer("/error/code")
                 .and_then(Value::as_str)
-                .filter(|message| !message.is_empty())
-                .map(str::to_string)
-                .or_else(|| {
-                    value
-                        .pointer("/error/code")
-                        .and_then(Value::as_str)
-                        .filter(|code| !code.is_empty())
-                        .map(str::to_string)
-                })
-                .unwrap_or_else(|| "failed".to_string());
+                .unwrap_or_default()
+                .to_string();
+            let detail = if code == "stop-profile" {
+                let name = value
+                    .get("bundle")
+                    .and_then(Value::as_str)
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| self.plugin_field.text.trim().to_string());
+                crate::t!("dialogs.install_plugin.stop_profile_note", name = name)
+            } else {
+                value
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .filter(|message| !message.is_empty())
+                    .map(str::to_string)
+                    .or_else(|| (!code.is_empty()).then(|| code.clone()))
+                    .unwrap_or_else(|| "failed".to_string())
+            };
             self.plugin_busy = None;
             self.panel_busy = false;
             self.track_install_result("", false, Some(&detail), 0);
@@ -429,6 +438,31 @@ mod tests {
         assert!(matches!(app.overlay, Overlay::InstallPlugin { .. }));
         assert_eq!(app.plugin_busy, None);
         assert!(!app.panel_busy);
+    }
+
+    #[test]
+    fn stop_profile_failure_shows_actionable_guidance() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let mut app = App {
+            overlay: Overlay::InstallPlugin {
+                action: crate::dsh_state::PluginAction::Remove,
+            },
+            plugin_busy: Some("@deepseek-ai/dsh-linear".to_string()),
+            plugin_field: rune::TextEdit::new("@deepseek-ai/dsh-linear"),
+            ..App::default()
+        };
+        let mut tx = Tx::default();
+        app.plugin_installed_outcome(
+            false,
+            &json!({"changed": false, "application": "failed", "error": {"code": "stop-profile"}}),
+            &mut tx,
+        );
+        let failure = app.plugin_failure.clone().unwrap_or_default();
+        assert!(failure.contains("stop"), "guidance names the stop step: {failure}");
+        assert!(failure.contains("dsh plugin --profile sdk remove @deepseek-ai/dsh-linear"), "guidance carries the exact command: {failure}");
+        assert!(matches!(app.overlay, Overlay::InstallPlugin { .. }));
+        crate::i18n::set_locale("");
     }
 
     #[test]
