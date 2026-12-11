@@ -77,8 +77,8 @@ fn terminal_tabs(app: &App, t: &Theme) -> El {
 
 fn terminal_scroll_button(t: &Theme, label: &'static str, delta: i32) -> El {
     rune::el()
-        .h(18.0)
-        .px(5.0)
+        .h(24.0)
+        .px(9.0)
         .center()
         .radius(3.0)
         .hover(t.hover)
@@ -208,8 +208,8 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                 )
                 .child(
                     rune::el()
-                        .h(20.0)
-                        .px(5.0)
+                        .h(24.0)
+                        .px(9.0)
                         .center()
                         .radius(4.0)
                         .hover(t.hover)
@@ -226,8 +226,8 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                 )
                 .child(
                     rune::el()
-                        .h(20.0)
-                        .px(5.0)
+                        .h(24.0)
+                        .px(9.0)
                         .center()
                         .radius(4.0)
                         .hover(t.hover)
