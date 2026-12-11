@@ -135,6 +135,7 @@ impl App {
         self.connector_command = TextEdit::new("");
         self.connector_args = TextEdit::new("");
         self.connector_url = TextEdit::new("");
+        self.connector_oauth_key = TextEdit::new("");
         self.connector_env = TextEdit::new("");
         self.connector_transport = ConnectorTransport::Stdio;
         self.connector_edit_id = None;
@@ -226,6 +227,8 @@ impl App {
                 .map(str::to_string)
                 .collect(),
             url: Some(self.connector_url.text.trim().to_string()).filter(|url| !url.is_empty()),
+            oauth_key: Some(self.connector_oauth_key.text.trim().to_string())
+                .filter(|key| !key.is_empty()),
             env,
         };
         match self.connector_edit_id.clone() {

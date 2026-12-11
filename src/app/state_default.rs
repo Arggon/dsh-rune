@@ -330,6 +330,7 @@ impl Default for App {
             connector_command: TextEdit::new(""),
             connector_args: TextEdit::new(""),
             connector_url: TextEdit::new(""),
+            connector_oauth_key: TextEdit::new(""),
             connector_env: TextEdit::new(""),
             connector_transport: ConnectorTransport::Stdio,
             connector_edit_id: None,

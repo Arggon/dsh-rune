@@ -46,6 +46,9 @@ pub(super) fn parse_block_lines(lines: &[&str], server: &str) -> Result<(Connect
             spec.env = parse_env(lines);
         }
         "streamable-http" => {
+            if let Some(key) = field("credentialKey").filter(|key| !key.is_empty()) {
+                spec.oauth_key = Some(key);
+            }
             spec.url = field("url").filter(|url| !url.is_empty());
             if spec.url.is_none() {
                 return Err(format!("connector {server:?} has no url in the patch"));

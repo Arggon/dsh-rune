@@ -419,6 +419,8 @@ impl App {
                                 TextEdit::new(spec.args.join(" "));
                             self.connector_url =
                                 TextEdit::new(spec.url.clone().unwrap_or_default());
+                            self.connector_oauth_key =
+                                TextEdit::new(spec.oauth_key.clone().unwrap_or_default());
                             self.connector_env = TextEdit::new(
                                 spec.env
                                     .iter()

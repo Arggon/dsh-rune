@@ -261,6 +261,7 @@ mod tests {
                 "@modelcontextprotocol/server-github".to_owned(),
             ],
             url: None,
+            oauth_key: None,
             env: vec![("GITHUB_TOKEN".to_owned(), "ghp_example".to_owned())],
         };
         let out = append_connector("# header\n[]\n", &spec).expect("append connector");
@@ -285,6 +286,7 @@ mod tests {
             command: Some("ignored".to_owned()),
             args: vec!["ignored".to_owned()],
             url: Some("http://127.0.0.1:3000/mcp".to_owned()),
+            oauth_key: None,
             env: vec![("IGNORED".to_owned(), "x".to_owned())],
         };
         let out = append_connector("[]", &spec).expect("append connector");
@@ -292,6 +294,34 @@ mod tests {
         assert!(!out.contains("command:"));
         assert!(!out.contains("args:"));
         assert!(!out.contains("env:"));
+    }
+
+    #[test]
+    fn connector_http_emits_oauth_credential_key() {
+        let spec = ConnectorSpec {
+            server: "remote".to_owned(),
+            transport: "streamable-http".to_owned(),
+            url: Some("https://example.test/mcp".to_owned()),
+            oauth_key: Some("mcp-client/remote".to_owned()),
+            ..ConnectorSpec::default()
+        };
+        let out = append_connector("[]", &spec).expect("append connector");
+        assert!(out.contains("        oauth:\n          credentialKey: \"mcp-client/remote\"\n"));
+        assert!(out.contains("        url: \"https://example.test/mcp\"\n"));
+        let (parsed, enabled) = parse_connector_block(&out, "remote").expect("parse http oauth");
+        assert!(enabled);
+        assert_eq!(parsed, spec);
+
+        for bad in ["mcp-client/Remote", "mcp-client/re_mote", "other/remote", "mcp-client/", "remote"] {
+            let mut invalid = spec.clone();
+            invalid.oauth_key = Some(bad.to_owned());
+            assert!(append_connector("[]", &invalid).is_err(), "{bad} must be refused");
+        }
+        let mut stdio_oauth = spec.clone();
+        stdio_oauth.transport = "stdio".to_owned();
+        stdio_oauth.command = Some("echo".to_owned());
+        let stdio_out = append_connector("[]", &stdio_oauth).expect("append stdio");
+        assert!(!stdio_out.contains("oauth:"));
     }
 
     #[test]
@@ -383,6 +413,7 @@ mod tests {
             command: Some("npx".to_owned()),
             args: vec!["-y".to_owned(), "@modelcontextprotocol/server-github".to_owned()],
             url: None,
+            oauth_key: None,
             env: vec![("GITHUB_TOKEN".to_owned(), "ghp_example".to_owned())],
         }
     }

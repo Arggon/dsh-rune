@@ -216,6 +216,8 @@ pub struct ConnectorSpec {
     pub args: Vec<String>,
     /// Endpoint for a streamable-http server.
     pub url: Option<String>,
+    /// OAuth credential key (`mcp-client/<id>`) for a streamable-http server.
+    pub oauth_key: Option<String>,
     /// Environment variables for a stdio server; may be empty.
     pub env: Vec<(String, String)>,
 }
@@ -284,6 +286,13 @@ pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
         "streamable-http" => {
             let url = spec.url.as_deref().map(str::trim).unwrap_or_default();
             validate_label("the streamable-http URL", url)?;
+            if let Some(key) = spec.oauth_key.as_deref().map(str::trim).filter(|key| !key.is_empty()) {
+                validate_oauth_key(key)?;
+                config.push_str(&format!(
+                    "\n        oauth:\n          credentialKey: {}",
+                    json_string(key)
+                ));
+            }
             config.push_str(&format!("\n        url: {}", json_string(url)));
         }
         other => {
@@ -711,6 +720,34 @@ pub(super) fn valid_server(server: &str) -> bool {
         && server
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
+}
+
+/// Whether one credential-key segment matches `^[a-z][a-z0-9-]*$`.
+fn valid_key_segment(segment: &str) -> bool {
+    let mut chars = segment.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_lowercase() => {}
+        _ => return false,
+    }
+    chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+}
+
+/// Validate an OAuth credential key of the form `mcp-client/<id>`.
+///
+/// # Errors
+///
+/// Returns an error when the key is not exactly two valid segments or its
+/// scope is not `mcp-client`.
+fn validate_oauth_key(key: &str) -> Result<(), String> {
+    let mut segments = key.split('/');
+    let scope = segments.next().unwrap_or_default();
+    let id = segments.next().unwrap_or_default();
+    if scope != "mcp-client" || segments.next().is_some() || !valid_key_segment(scope) || !valid_key_segment(id) {
+        return Err(format!(
+            "The OAuth credential key {key:?} must look like mcp-client/<lowercase-name>"
+        ));
+    }
+    Ok(())
 }
 
 /// Whether `key` is a usable environment variable name.

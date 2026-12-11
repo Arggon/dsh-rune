@@ -561,6 +561,8 @@ pub struct App {
     pub connector_args: TextEdit,
     /// Connector HTTP URL field.
     pub connector_url: TextEdit,
+    /// Connector OAuth credential key field (HTTP only; empty means no OAuth).
+    pub connector_oauth_key: TextEdit,
     /// Connector environment pairs field (`KEY=VALUE, …`).
     pub connector_env: TextEdit,
     /// Selected connector transport.

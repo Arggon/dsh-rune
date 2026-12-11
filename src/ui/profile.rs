@@ -175,6 +175,20 @@ pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
                     .w_full()
                     .on_edit(|app: &mut App| &mut app.connector_url),
             ));
+            body = body.child(field(
+                t,
+                crate::t!("profile.oauth_key_label"),
+                crate::t!("profile.oauth_key_hint"),
+                rune::text_input(&app.connector_oauth_key, FONT_CODE)
+                    .key("connector-oauth-key")
+                    .label(crate::t!("profile.oauth_key_label"))
+                    .placeholder(crate::t!("profile.oauth_key_placeholder"), t.text_faint)
+                    .color(t.text)
+                    .caret(t.accent, t.selected)
+                    .padding(0.0)
+                    .w_full()
+                    .on_edit(|app: &mut App| &mut app.connector_oauth_key),
+            ));
         }
     }
     body = body.child(
