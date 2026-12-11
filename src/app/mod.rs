@@ -657,6 +657,43 @@ mod tests {
     }
 
     #[test]
+    fn fork_response_without_prompt_marks_child_pending_for_history_open() {
+        let mut app = App::default();
+        app.session.id = "parent".into();
+        app.session.title = "Parent".into();
+        app.fork_request = Some(7);
+        let mut tx = rune::Tx::default();
+        assert!(app.handle_session_response(
+            7,
+            Ok(serde_json::json!({"sessionId": "child-1"})),
+            &mut tx,
+        ));
+        assert_eq!(app.session.id, "child-1");
+        assert_eq!(app.pending_session.as_deref(), Some("child-1"));
+        assert_eq!(app.fork_request, None);
+    }
+
+    #[test]
+    fn fork_response_with_prompt_replays_on_child_and_marks_pending() {
+        let mut app = App::default();
+        app.session.id = "parent".into();
+        app.session.title = "Parent".into();
+        app.fork_request = Some(7);
+        app.fork_prompt = Some("edited prompt".into());
+        let mut tx = rune::Tx::default();
+        assert!(app.handle_session_response(
+            7,
+            Ok(serde_json::json!({"sessionId": "child-2"})),
+            &mut tx,
+        ));
+        assert_eq!(app.session.id, "child-2");
+        assert_eq!(app.session.title, "Parent (fork)");
+        assert_eq!(app.pending_session.as_deref(), Some("child-2"));
+        assert_eq!(app.fork_prompt, None);
+        assert_eq!(app.session.status, crate::model::RunStatus::Idle);
+    }
+
+    #[test]
     fn regenerate_turn_at_completed_with_session_id_and_no_bridge_is_quiet_noop() {
         let mut app = App::default();
         app.session.id = "s1".into();

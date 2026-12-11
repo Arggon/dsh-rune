@@ -263,7 +263,10 @@ impl App {
                         self.set_activity_drill_down(ActivityDrillDown::Overview);
                         // The fork's agent already owns the child write handle
                         // server-side; opening it from history would resume a
-                        // second time and collide. Just refresh the sidebar.
+                        // second time and collide. Just refresh the sidebar
+                        // and mark the child pending so the scan opens its
+                        // persisted prefix (remote mode resumes over follow).
+                        self.pending_session = Some(child.clone());
                         self.start_history();
                         if let Some(prompt) = self.fork_prompt.take() {
                             if let Some(bridge) = &self.bridge {
