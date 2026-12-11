@@ -567,11 +567,15 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
     pub fn add_market_index(&mut self, tx: &mut Tx) {
         let url = self.market_index_draft.text.trim().to_string();
         if url.is_empty() {
-            self.notify(crate::t!("notify.enter_index_url"), tx);
+            let message = crate::t!("notify.enter_index_url").to_string();
+            self.market_error = Some(message.clone());
+            self.notify(message, tx);
             return;
         }
         if !url.starts_with("https://") && !url.starts_with("http://") && !url.starts_with("git+") {
-            self.notify(crate::t!("notify.index_url_schemes"), tx);
+            let message = crate::t!("notify.index_url_schemes").to_string();
+            self.market_error = Some(message.clone());
+            self.notify(message, tx);
             return;
         }
         let mut urls: Vec<String> = self
@@ -580,10 +584,13 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             .map(|indexes| indexes.iter().map(|index| index.url.clone()).collect())
             .unwrap_or_default();
         if urls.iter().any(|existing| existing == &url) {
-            self.notify(crate::t!("notify.index_already_configured"), tx);
+            let message = crate::t!("notify.index_already_configured").to_string();
+            self.market_error = Some(message.clone());
+            self.notify(message, tx);
             return;
         }
         urls.push(url);
+        self.market_error = None;
         if let Some(bridge) = &self.bridge {
             self.market_set_request = Some(bridge.market_set_indexes(&urls));
             self.market_busy = true;
@@ -766,6 +773,38 @@ mod tests {
             ..Default::default()
         };
         (app, sent)
+    }
+
+    #[test]
+    fn add_market_index_surfaces_validation_errors_in_the_discover_error_slot() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let mut app = App::default();
+        let mut tx = rune::Tx::default();
+
+        app.market_index_draft = TextEdit::new("not-a-url");
+        app.add_market_index(&mut tx);
+        assert_eq!(
+            app.market_error.as_deref(),
+            Some("Index URLs use https://, http://, or git+")
+        );
+
+        app.market_index_draft = TextEdit::new("  ");
+        app.add_market_index(&mut tx);
+        assert_eq!(app.market_error.as_deref(), Some("Enter an index URL"));
+
+        app.market_indexes = Some(vec![crate::market::MarketIndex {
+            url: "https://example.com/index.json".to_string(),
+            title: "Example".to_string(),
+            error: None,
+        }]);
+        app.market_index_draft = TextEdit::new("https://example.com/index.json");
+        app.add_market_index(&mut tx);
+        assert_eq!(
+            app.market_error.as_deref(),
+            Some("That index is already configured")
+        );
+        crate::i18n::set_locale("");
     }
 
     #[test]
