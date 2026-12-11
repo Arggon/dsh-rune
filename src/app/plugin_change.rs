@@ -321,6 +321,17 @@ impl App {
             self.notify(crate::t!("notify.plugin_install_cancelled"), tx);
             return;
         }
+        if installed {
+            let pending = pending_builds_of(value);
+            if !pending.is_empty() {
+                self.plugin_install_ui.pending_builds = pending;
+                self.plugin_failure = None;
+                self.plugin_busy = None;
+                self.panel_busy = false;
+                self.notify(crate::t!("notify.plugin_install_pending_builds"), tx);
+                return;
+            }
+        }
         if application == "failed" || value.get("error").is_some() {
             let detail = value
                 .pointer("/error/message")
@@ -348,15 +359,6 @@ impl App {
             );
             self.notify(crate::t!("notify.error.plugin_change", error = detail), tx);
             return;
-        }
-        if installed {
-            let pending = pending_builds_of(value);
-            if !pending.is_empty() {
-                self.plugin_install_ui.pending_builds = pending;
-                self.plugin_failure = None;
-                self.notify(crate::t!("notify.plugin_install_pending_builds"), tx);
-                return;
-            }
         }
         self.plugin_failure = None;
         self.plugin_confirm_remove = false;
@@ -404,6 +406,29 @@ mod tests {
     fn pending_builds_are_read_from_the_result() {
         assert_eq!(pending_builds_of(&json!({"pendingBuilds": ["esbuild", "sharp"]})), vec!["esbuild".to_string(), "sharp".to_string()]);
         assert!(pending_builds_of(&json!({"application": "applied"})).is_empty());
+    }
+
+    #[test]
+    fn failed_outcome_with_pending_builds_offers_approval_not_failure() {
+        let mut app = App {
+            overlay: Overlay::InstallPlugin {
+                action: crate::dsh_state::PluginAction::Add,
+            },
+            plugin_busy: Some("probe-bundle".to_string()),
+            panel_busy: true,
+            ..App::default()
+        };
+        let mut tx = Tx::default();
+        app.plugin_installed_outcome(
+            true,
+            &json!({"changed": false, "application": "failed", "error": {"code": "operation-error", "message": "ignored builds"}, "pendingBuilds": ["esbuild@0.25.12"]}),
+            &mut tx,
+        );
+        assert_eq!(app.plugin_install_ui.pending_builds, vec!["esbuild@0.25.12".to_string()]);
+        assert_eq!(app.plugin_failure, None);
+        assert!(matches!(app.overlay, Overlay::InstallPlugin { .. }));
+        assert_eq!(app.plugin_busy, None);
+        assert!(!app.panel_busy);
     }
 
     #[test]
