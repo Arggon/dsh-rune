@@ -183,52 +183,14 @@ fn connector_row(
                 Some("waiting-browser" | "starting" | "exchanging" | "failed")
             )
     });
-    row()
-        .key(format!("connector-{}", connector.id))
+    let mut actions = row()
+        .key(format!("connector-actions-{}", connector.id))
         .w_full()
-        .padding(10.0)
-        .gap(10.0)
-        .center_y()
-        .radius(6.0)
-        .fill(t.raised)
-        .border(1.0, t.hairline_weak)
-        .child(
-            col()
-                .w_full()
-                .min_w(0.0)
-                .gap(1.0)
-                .grow(1.0)
-                .child(
-                    row()
-                        .gap(6.0)
-                        .center_y()
-                        .child(
-                            text(connector.server.clone())
-                                .font(FONT_CODE)
-                                .color(t.text)
-                                .single_line(),
-                        )
-                        .child(
-                            text(connector.transport.clone())
-                                .font(FONT_CAPTION)
-                                .color(t.text_faint),
-                        ),
-                )
-                .child(
-                    text(connector.detail.clone())
-                        .font(FONT_CAPTION)
-                        .color(t.text_faint)
-                        .single_line()
-                        .truncate(),
-                ),
-        )
-        .child(el().size(6.0, 6.0).radius(3.0).fill(color))
-        .child(
-            text(if connector.enabled { crate::t!("extensions.state.enabled") } else { crate::t!("extensions.state.disabled") })
-                .font(FONT_CAPTION)
-                .color(color),
-        )
-        .child(if needs_auth {
+        .gap(6.0)
+        .wrap()
+        .justify_end();
+    if needs_auth {
+        actions = actions.child(
             rune::el()
                 .key(format!("connector-auth-{}", connector.id))
                 .h(22.0)
@@ -247,10 +209,10 @@ fn connector_row(
                     text(crate::t!("extensions.connectors.authorize"))
                         .font(FONT_CAPTION)
                         .color(t.accent),
-                )
-        } else {
-            el()
-        })
+                ),
+        );
+    }
+    actions = actions
         .child(small_action(
             t,
             &format!("connector-edit-{}", connector.id),
@@ -260,7 +222,11 @@ fn connector_row(
         .child(small_action(
             t,
             &format!("connector-toggle-{}", connector.id),
-            if connector_enabled { crate::t!("extensions.state.disable") } else { crate::t!("extensions.state.enable") },
+            if connector_enabled {
+                crate::t!("extensions.state.disable")
+            } else {
+                crate::t!("extensions.state.enable")
+            },
             move |app: &mut App, _tx: &mut rune::Tx| {
                 app.set_connector_enabled(&toggle_server, !connector_enabled)
             },
@@ -297,10 +263,7 @@ fn connector_row(
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App| app.restart_connector(&server))
-                .child(
-                    rune::icon(&rune_theme_opencode::icons::OUTLINE_ROTATE_CLOCKWISE, 11.0)
-                        .color(t.text_faint),
-                )
+                .child(rune::icon(&icons::OUTLINE_ROTATE_CLOCKWISE, 11.0).color(t.text_faint))
                 .child(
                     text(
                         live.map(|row| row.state.as_str())
@@ -310,9 +273,63 @@ fn connector_row(
                     .font(FONT_CAPTION)
                     .color(t.text_tertiary),
                 ),
+        );
+    col()
+        .key(format!("connector-{}", connector.id))
+        .w_full()
+        .padding(10.0)
+        .gap(8.0)
+        .radius(6.0)
+        .fill(t.raised)
+        .border(1.0, t.hairline_weak)
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .center_y()
+                .child(
+                    col()
+                        .min_w(0.0)
+                        .gap(1.0)
+                        .grow(1.0)
+                        .child(
+                            row()
+                                .gap(6.0)
+                                .wrap()
+                                .center_y()
+                                .child(
+                                    text(connector.server.clone())
+                                        .font(FONT_CODE)
+                                        .color(t.text)
+                                        .single_line(),
+                                )
+                                .child(
+                                    text(connector.transport.clone())
+                                        .font(FONT_CAPTION)
+                                        .color(t.text_faint),
+                                ),
+                        )
+                        .child(
+                            text(connector.detail.clone())
+                                .font(FONT_CAPTION)
+                                .color(t.text_faint)
+                                .single_line()
+                                .truncate(),
+                        ),
+                )
+                .child(el().size(6.0, 6.0).radius(3.0).fill(color))
+                .child(
+                    text(if connector.enabled {
+                        crate::t!("extensions.state.enabled")
+                    } else {
+                        crate::t!("extensions.state.disabled")
+                    })
+                    .font(FONT_CAPTION)
+                    .color(color),
+                ),
         )
+        .child(actions)
 }
-
 
 fn small_action(
     t: &Theme,

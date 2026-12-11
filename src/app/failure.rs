@@ -21,6 +21,9 @@ impl App {
 
     fn set_failed_phase(&mut self, message: String) {
         let already = matches!(self.phase, RuntimePhase::Failed { .. });
+        // Redact once at entry so every surface (banner, Runtime page,
+        // diagnostics) shows the same safe text.
+        let message = crate::diagnostics::bounded_tail(&crate::diagnostics::redact(&message));
         self.phase = RuntimePhase::Failed { message };
         if !already && !self.failure_report_written && !crate::entry::is_headless_run() {
             self.failure_report_written = true;

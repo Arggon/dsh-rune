@@ -157,10 +157,30 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
     let status = match browser.status() {
         EngineStatus::Ready => crate::t!("browser.engine_ready").to_string(),
         EngineStatus::Connecting => crate::t!("browser.connecting").to_string(),
+        EngineStatus::Unchecked => crate::t!("browser.engine_checking").to_string(),
+        EngineStatus::Downloading { downloaded_bytes, total_bytes } => match total_bytes {
+            Some(total) if total > 0 => crate::t!(
+                "browser.engine_downloading",
+                percent = (downloaded_bytes.saturating_mul(100) / total).min(100)
+            ),
+            _ => crate::t!("browser.engine_downloading_bytes").to_string(),
+        },
+        EngineStatus::Verifying => crate::t!("browser.engine_verifying").to_string(),
+        EngineStatus::Paused(_) => crate::t!("browser.engine_paused").to_string(),
+        EngineStatus::Installed => crate::t!("browser.engine_installed").to_string(),
+        EngineStatus::Failed(failure) => match failure.fault {
+            browser_pane::installer::Fault::NotPublished => {
+                crate::t!("browser.engine_unavailable").to_string()
+            }
+            browser_pane::installer::Fault::Stopped { .. }
+            | browser_pane::installer::Fault::Exited(_) => {
+                crate::t!("browser.engine_stopped").to_string()
+            }
+            _ => crate::t!("browser.engine_failed").to_string(),
+        },
         EngineStatus::NotInstalled | EngineStatus::Unsupported => {
             crate::t!("browser.engine_unavailable").to_string()
         }
-        status => format!("{status:?}"),
     };
     let mut body = col().w_full().grow(1.0).min_h(0.0);
     if let Some(id) = app.browser_tab {

@@ -145,7 +145,12 @@ fn connection_section(app: &App, t: &Theme) -> El {
             .gap(8.0)
             .center_y()
             .child(text(crate::t!("settings.runtime.host_url")).font(FONT_SMALL).color(t.text_secondary))
-            .child(rune::text_input(&app.remote_url_draft, FONT_SMALL).key("remote-url").grow(1.0))
+            .child(
+                rune::text_input(&app.remote_url_draft, FONT_SMALL)
+                    .key("remote-url")
+                    .label(crate::t!("settings.runtime.host_url"))
+                    .grow(1.0),
+            )
             .child(
                 button(t, crate::t!("settings.runtime.add_profile"), false, false)
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.add_remote_profile(tx)),

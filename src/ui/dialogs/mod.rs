@@ -107,3 +107,21 @@ pub(crate) fn button(t: &Theme, label: &str, primary: bool, disabled: bool) -> E
         .focusable(!disabled).press_on_return()
         .child(text(label.to_string()).font(FONT_UI_MED).color(ink))
 }
+
+/// Destructive-action button: danger fill instead of the accent primary.
+pub(crate) fn button_danger(t: &Theme, label: &str, disabled: bool) -> El {
+    let ink = if disabled { t.text_faint } else { t.on_accent };
+    el()
+        .h(28.0)
+        .px(12.0)
+        .center()
+        .radius(6.0)
+        .fill(t.danger)
+        .border(0.0, t.hairline_weak)
+        .hover(if disabled { t.danger } else { t.danger })
+        .cursor(if disabled { Cursor::Default } else { Cursor::Pointer })
+        .role("button")
+        .label(label.to_string())
+        .focusable(!disabled).press_on_return()
+        .child(text(label.to_string()).font(FONT_UI_MED).color(ink))
+}

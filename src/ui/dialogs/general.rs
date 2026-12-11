@@ -3,7 +3,7 @@ use rune_kit::Dialog;
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, Theme};
 
-use super::button;
+use super::{button, button_danger};
 
 pub(super) fn about(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let runtime = match &app.phase {
@@ -124,7 +124,7 @@ pub(super) fn delete_schedule(
             button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
-        .child(button(t, crate::t!("dialogs.common.delete"), true, false).on_press(move |app: &mut App| {
+        .child(button_danger(t, crate::t!("dialogs.common.delete"), false).on_press(move |app: &mut App| {
             app.delete_schedule(&id, updated.as_deref());
             app.overlay = Overlay::None;
         }));
@@ -157,7 +157,7 @@ pub(super) fn delete_workspace(t: &Theme, _id: &str, title: &str, layer: &mut Ve
             button(t, crate::t!("dialogs.common.cancel"), false, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
-        .child(button(t, crate::t!("dialogs.common.delete"), true, false).on_press(|app: &mut App, tx: &mut rune::Tx| {
+        .child(button_danger(t, crate::t!("dialogs.common.delete"), false).on_press(|app: &mut App, tx: &mut rune::Tx| {
             app.confirm_delete_workspace(tx);
         }));
     Dialog::new("delete-workspace-dialog", crate::t!("dialogs.delete_workspace.title"))

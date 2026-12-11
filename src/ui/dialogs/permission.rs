@@ -192,6 +192,7 @@ fn preset_row(
         .cursor(if disabled { Cursor::Default } else { Cursor::Pointer })
         .role("option")
         .label(label.clone())
+        .checked(selected)
         .focusable(true)
         .press_on_return()
         .disabled(disabled)

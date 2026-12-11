@@ -105,12 +105,24 @@ pub(super) fn pdf_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<P
     }
     let truncated = output.stdout.len() > max_bytes;
     let slice = &output.stdout[..output.stdout.len().min(max_bytes)];
-    let text = String::from_utf8_lossy(slice).into_owned();
+    let text = clean_preview_text(&String::from_utf8_lossy(slice));
     Ok(Preview {
         text,
         bytes,
         truncated,
     })
+}
+
+/// Replace form feeds (page breaks) with newlines and drop other control
+/// characters the pane would render as tofu.
+fn clean_preview_text(text: &str) -> String {
+    text.chars()
+        .filter_map(|c| match c {
+            '\u{f}' => Some('\n'),
+            c if c.is_control() && !matches!(c, '\n' | '\r' | '\t') => None,
+            c => Some(c),
+        })
+        .collect()
 }
 
 
@@ -146,9 +158,10 @@ pub(super) fn office_preview(path: &Path, bytes: u64, max_bytes: usize) -> Resul
         let truncated = text.len() > max_bytes;
         text.truncate(max_bytes);
         Ok(Preview {
-            text: String::from_utf8_lossy(&text)
-                .trim_start_matches('\u{feff}')
-                .to_string(),
+            text: clean_preview_text(
+                String::from_utf8_lossy(&text)
+                    .trim_start_matches('\u{feff}'),
+            ),
             bytes,
             truncated,
         })

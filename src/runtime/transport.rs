@@ -304,9 +304,14 @@ fn handle_frame(
             if shared.initialize_id.load(Ordering::SeqCst) == id {
                 shared.initialize_id.store(0, Ordering::SeqCst);
                 match error {
-                    Some(error) => shared.emit(Event::StartFailed {
-                        message: format!("initialize failed: {error}"),
-                    }),
+                    Some(error) => {
+                        let mut message = format!("initialize failed: {error}");
+                        if let Some(data) = &error.data {
+                            let detail: String = data.to_string().chars().take(400).collect();
+                            message.push_str(&format!(" · {detail}"));
+                        }
+                        shared.emit(Event::StartFailed { message });
+                    }
                     None => match protocol::validate_initialize(&result) {
                         Err(message) => shared.emit(Event::StartFailed { message }),
                         Ok(()) => shared.emit(Event::Ready {

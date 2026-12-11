@@ -38,14 +38,21 @@ pub(super) fn settings_shortcuts(app: &App, t: &Theme) -> El {
                 .child(text(show_binding).font(FONT_CAPTION).color(t.text_faint))
                 .child(
                     button(t, if recording { crate::t!("settings.shortcuts.recording") } else { crate::t!("settings.shortcuts.record") }, recording, false)
+                        .label(format!(
+                            "{}: {}",
+                            spec.label,
+                            if recording { crate::t!("settings.shortcuts.recording") } else { crate::t!("settings.shortcuts.record") }
+                        ))
                         .on_press(move |app: &mut App, tx: &mut rune::Tx| app.begin_recording_shortcut(&id_record, tx)),
                 )
                 .child(
                     button(t, crate::t!("settings.shortcuts.reset"), false, !overridden)
+                        .label(format!("{}: {}", spec.label, crate::t!("settings.shortcuts.reset")))
                         .on_press(move |app: &mut App, tx: &mut rune::Tx| app.reset_shortcut(&id_reset, tx)),
                 )
                 .child(
                     button(t, crate::t!("settings.shortcuts.clear"), false, app.session_state.shortcut_binding(spec.id).is_none())
+                        .label(format!("{}: {}", spec.label, crate::t!("settings.shortcuts.clear")))
                         .on_press(move |app: &mut App, tx: &mut rune::Tx| app.clear_shortcut(&id_clear, tx)),
                 ),
         );

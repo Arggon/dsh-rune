@@ -194,6 +194,13 @@ fn preview(app: &App, t: &Theme) -> El {
                 .child(text(error.message.clone()).font(FONT_SMALL).color(t.text_secondary).w_full().min_w(0.0).wrap_anywhere())
                 .child(text(error.relative.clone()).font(FONT_CODE).color(t.text_faint).w_full().min_w(0.0).single_line().truncate());
         }
+        if app.selected_file.is_some() {
+            return col()
+                .w_full()
+                .grow(1.0)
+                .padding(16.0)
+                .child(empty_hint(t, crate::t!("inspector.files.loading_preview")));
+        }
         return col()
             .w_full()
             .grow(1.0)

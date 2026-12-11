@@ -202,6 +202,7 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
             .child(
                 rune::text_input(&app.terminal_shell_draft, FONT_CODE)
                     .key("terminal-shell")
+                    .label(crate::t!("settings.general.terminal_shell_label"))
                     .grow(1.0)
                     .h(30.0)
                     .placeholder(crate::t!("settings.general.shell_placeholder"), t.text_faint),
@@ -209,6 +210,7 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
             .child(
                 rune::text_input(&app.terminal_scrollback_draft, FONT_CODE)
                     .key("terminal-scrollback")
+                    .label(crate::t!("settings.general.terminal_scrollback_label"))
                     .w(100.0)
                     .h(30.0)
                     .placeholder(crate::t!("settings.general.lines_placeholder"), t.text_faint),
@@ -314,7 +316,17 @@ fn general_toggle_row(app: &App, t: &Theme, label: &str, ns: &'static str, enabl
         return row_el.child(text(crate::t!("settings.general.not_served")).font(FONT_CAPTION).color(t.text_faint));
     }
     row_el.child(
-        button(t, if enabled { crate::t!("settings.general.on") } else { crate::t!("settings.general.off") }, false, false)
+        button(
+            t,
+            if enabled { crate::t!("settings.general.on") } else { crate::t!("settings.general.off") },
+            false,
+            false,
+        )
+        .label(format!(
+            "{}: {}",
+            label,
+            if enabled { crate::t!("settings.general.on") } else { crate::t!("settings.general.off") }
+        ))
             .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 app.set_general_pref(ns, "enabled", serde_json::json!(!enabled), tx);
             }),
@@ -345,18 +357,27 @@ fn font_role_row(app: &App, t: &Theme, role: crate::session_state::FontRole) -> 
     let size = app.session_state.font_size(role);
     let size_text = if size.fract() == 0.0 { format!("{size:.0}") } else { format!("{size:.1}") };
     let size_label = crate::t!("settings.general.font_size", size = size_text);
+    let role_label = match role {
+        crate::session_state::FontRole::Text => crate::t!("settings.general.font_text"),
+        crate::session_state::FontRole::Code => crate::t!("settings.general.font_code"),
+        crate::session_state::FontRole::Terminal => crate::t!("settings.general.font_terminal"),
+    };
     row()
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(text(match role {
-        crate::session_state::FontRole::Text => crate::t!("settings.general.font_text"),
-        crate::session_state::FontRole::Code => crate::t!("settings.general.font_code"),
-        crate::session_state::FontRole::Terminal => crate::t!("settings.general.font_terminal"),
-    }).font(FONT_UI_MED).color(t.text).grow(1.0))
+        .child(text(role_label).font(FONT_UI_MED).color(t.text).grow(1.0))
         .child(text(size_label).font(FONT_CAPTION).color(t.text_faint))
-        .child(button(t, "-", false, false).on_press(move |app: &mut App, tx: &mut rune::Tx| app.bump_font_size(role, -1.0, tx)))
-        .child(button(t, "+", false, false).on_press(move |app: &mut App, tx: &mut rune::Tx| app.bump_font_size(role, 1.0, tx)))
+        .child(
+            button(t, "-", false, false)
+                .label(crate::t!("settings.general.font_size_decrease", role = role_label))
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| app.bump_font_size(role, -1.0, tx)),
+        )
+        .child(
+            button(t, "+", false, false)
+                .label(crate::t!("settings.general.font_size_increase", role = role_label))
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| app.bump_font_size(role, 1.0, tx)),
+        )
         .child(button(t, match app.session_state.font_family_label(role) {
         "Default" => crate::t!("settings.general.font_default"),
         other => other,
@@ -374,7 +395,12 @@ fn accent_button(t: &Theme, current: u8, index: u8, color: rune::Color) -> El {
         .hover(t.hover)
         .cursor(rune::Cursor::Pointer)
         .role("button")
-        .label(crate::t!("settings.general.accent_index", index = index))
+        .label(match index {
+            0 => crate::t!("settings.general.accent_default"),
+            1 => crate::t!("settings.general.accent_violet"),
+            2 => crate::t!("settings.general.accent_emerald"),
+            _ => crate::t!("settings.general.accent_amber"),
+        })
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App, tx: &mut rune::Tx| app.set_accent(index, tx))
