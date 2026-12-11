@@ -191,6 +191,15 @@ pub fn is_checkout(path: &Path) -> bool {
     missing_checkout_part(path).is_none()
 }
 
+/// Nearest ancestor of `start` (including itself) that is a complete
+/// checkout, or `None` when the walk reaches the filesystem root.
+pub fn checkout_root_from(start: &Path) -> Option<PathBuf> {
+    start
+        .ancestors()
+        .find(|ancestor| is_checkout(ancestor))
+        .map(Path::to_path_buf)
+}
+
 /// First required path missing from a candidate checkout, or `None` when the
 /// checkout is complete.
 pub fn missing_checkout_part(path: &Path) -> Option<&'static str> {
@@ -381,6 +390,14 @@ mod tests {
             reasoning_effort: None,
             dsh_home: None,
         }
+    }
+
+    #[test]
+    fn checkout_root_from_walks_up_from_app_subdir() {
+        let checkout = Checkout::new();
+        let subdir = checkout.root.join("apps/rune");
+        assert_eq!(checkout_root_from(&subdir), Some(checkout.root.clone()));
+        assert_eq!(checkout_root_from(&checkout.root), Some(checkout.root.clone()));
     }
 
     /// A PATH containing `/bin` so the `node` fallback resolves on Linux and

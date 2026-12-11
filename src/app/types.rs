@@ -782,6 +782,11 @@ impl Default for RuntimeConfig {
                             .map(PathBuf::from)
                     })
             })
+            .or_else(|| {
+                std::env::current_dir()
+                    .ok()
+                    .and_then(|cwd| crate::runtime::launch::checkout_root_from(&cwd))
+            })
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         let workspace = std::env::var_os("DSH_RUNE_WORKSPACE")
             .map(PathBuf::from)
