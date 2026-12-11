@@ -79,14 +79,20 @@ pub(super) fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) 
                         .key("pr-inline-path")
                         .grow(1.0)
                         .h(32.0)
-                        .placeholder(crate::t!("dialogs.pr_inline.path_placeholder"), t.text_faint),
+                        .color(t.text)
+                        .caret(t.accent, t.selected)
+                        .placeholder(crate::t!("dialogs.pr_inline.path_placeholder"), t.text_faint)
+                        .on_edit(|app: &mut App| &mut app.pr_inline_path),
                 )
                 .child(
                     rune::text_input(&app.pr_inline_line, FONT_CODE)
                         .key("pr-inline-line")
                         .w(80.0)
                         .h(32.0)
-                        .placeholder(crate::t!("dialogs.pr_inline.line_placeholder"), t.text_faint),
+                        .color(t.text)
+                        .caret(t.accent, t.selected)
+                        .placeholder(crate::t!("dialogs.pr_inline.line_placeholder"), t.text_faint)
+                        .on_edit(|app: &mut App| &mut app.pr_inline_line),
                 ),
         )
         .child(
@@ -95,7 +101,10 @@ pub(super) fn pr_inline(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64) 
                 .w_full()
                 .min_h(100.0)
                 .wrap()
-                .placeholder(crate::t!("dialogs.pr_inline.body_placeholder"), t.text_faint),
+                .color(t.text)
+                .caret(t.accent, t.selected)
+                .placeholder(crate::t!("dialogs.pr_inline.body_placeholder"), t.text_faint)
+                .on_edit(|app: &mut App| &mut app.pr_inline_body),
         );
     let footer = row()
         .w_full()
@@ -150,7 +159,10 @@ pub(super) fn pr_review(app: &App, t: &Theme, layer: &mut Vec<El>, number: u64, 
                     .w_full()
                     .min_h(120.0)
                     .wrap()
-                    .placeholder(crate::t!("dialogs.pr_review.body_placeholder"), t.text_faint),
+                    .color(t.text)
+                    .caret(t.accent, t.selected)
+                    .placeholder(crate::t!("dialogs.pr_review.body_placeholder"), t.text_faint)
+                    .on_edit(|app: &mut App| &mut app.pr_review_body),
             )
     };
     let footer = row()

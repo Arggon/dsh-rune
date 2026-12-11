@@ -203,17 +203,23 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                 rune::text_input(&app.terminal_shell_draft, FONT_CODE)
                     .key("terminal-shell")
                     .label(crate::t!("settings.general.terminal_shell_label"))
+                    .color(t.text)
+                    .caret(t.accent, t.selected)
                     .grow(1.0)
                     .h(30.0)
-                    .placeholder(crate::t!("settings.general.shell_placeholder"), t.text_faint),
+                    .placeholder(crate::t!("settings.general.shell_placeholder"), t.text_faint)
+                    .on_edit(|app: &mut App| &mut app.terminal_shell_draft),
             )
             .child(
                 rune::text_input(&app.terminal_scrollback_draft, FONT_CODE)
                     .key("terminal-scrollback")
                     .label(crate::t!("settings.general.terminal_scrollback_label"))
+                    .color(t.text)
+                    .caret(t.accent, t.selected)
                     .w(100.0)
                     .h(30.0)
-                    .placeholder(crate::t!("settings.general.lines_placeholder"), t.text_faint),
+                    .placeholder(crate::t!("settings.general.lines_placeholder"), t.text_faint)
+                    .on_edit(|app: &mut App| &mut app.terminal_scrollback_draft),
             )
             .child(
                 button(t, crate::t!("settings.general.save"), false, false)

@@ -13,7 +13,10 @@ pub(super) fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &
         .w_full()
         .h(36.0)
         .secure()
-        .label(reference);
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .label(reference)
+        .on_edit(|app: &mut App| &mut app.credential_value);
     let body = col()
         .w_full()
         .padding(20.0)

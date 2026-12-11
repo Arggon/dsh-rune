@@ -134,7 +134,10 @@ fn add_index_row(app: &App, t: &Theme) -> El {
         .key("market-index-url")
         .h(32.0)
         .grow(1.0)
-        .placeholder(crate::t!("extensions.discover.index_placeholder"), t.text_faint);
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .placeholder(crate::t!("extensions.discover.index_placeholder"), t.text_faint)
+        .on_edit(|app: &mut App| &mut app.market_index_draft);
     row()
         .w_full()
         .gap(8.0)
