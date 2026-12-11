@@ -69,3 +69,7 @@
   disabled: false
   config:
     default: standard
+- id: acp
+  disabled: true
+- id: acp-app-startup
+  disabled: true
