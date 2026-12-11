@@ -604,7 +604,8 @@ impl App {
         if !text.starts_with('/') || text.contains(char::is_whitespace) {
             return;
         }
-        if self.commands_request.is_some()
+        if self.session.id.is_empty()
+            || self.commands_request.is_some()
             || self.commands_session.as_deref() == Some(&self.session.id)
         {
             return;

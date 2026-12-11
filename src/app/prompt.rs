@@ -383,6 +383,20 @@ impl App {
 
     /// Send the composer contents as the next prompt.
     pub fn send(&mut self, tx: &mut Tx) {
+        // Enter with a completion menu pending completes its first row
+        // instead of sending the fragment: the rows are mouse targets in
+        // the composer card, but focus stays in the field, so `on_submit`
+        // is the only keyboard path into them.
+        if let Some(command) = self.matching_commands().first() {
+            let name = command.name.clone();
+            self.complete_command(&name, tx);
+            return;
+        }
+        if let Some(file) = self.matching_files().first() {
+            let relative = file.relative.clone();
+            self.complete_reference(&relative, tx);
+            return;
+        }
         self.track_send();
         let text = self.draft.text.trim().to_string();
         if text.is_empty() && self.attachments.is_empty() {
