@@ -361,9 +361,15 @@ impl Bridge {
     }
 
     /// Save the voice later readings use.
-    #[allow(dead_code)] // wire-complete: no voice-picker UI calls it yet
     pub fn read_aloud_configure(&self, voice: &str) -> u64 {
         self.req("readAloud/configure", json!({ "voice": voice }))
+    }
+
+    /// First status item of the `readAloud/follow` stream (voices,
+    /// configured voice, sample rate) via the WatchFirst plan.
+    #[allow(dead_code)] // requested on Settings>General open; see request_read_aloud_follow
+    pub fn read_aloud_follow(&self) -> u64 {
+        self.req("readAloud/follow", json!({}))
     }
 
     /// Synthesize one planned segment; frames arrive as successive

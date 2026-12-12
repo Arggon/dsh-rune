@@ -664,6 +664,11 @@ pub(super) fn plan_with_context(
             endpoint: "readAloud/configure".to_owned(),
             args: json!({ "selection": { "voice": text_field(params, "voice") } }),
         },
+        "readAloud/follow" => Plan::WatchFirst {
+            endpoint: "readAloud/follow".to_owned(),
+            args: json!({}),
+            shape: Shape::Passthrough,
+        },
         "readAloud/synthesize" => read_aloud_synthesize_plan(params),
         "readAloud/sample" => Plan::Stream {
             endpoint: "readAloud/sample".to_owned(),

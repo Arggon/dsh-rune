@@ -1157,3 +1157,8 @@ Not claimed: the new-session hero mount and session-panel environment row (Rune 
 ## Corrigenda addendum (2026-12-12, rows 120/130 completion)
 
 Row 120 (sidechat) -> Yes: fork-record fold (sourceId-filtered, dedup first-wins, malformed skipped) at the events seam, inspector Side conversations section with local registration and fork-title renumbering via rename_session. Deviations vs Web: section lives in the inspector rather than a right-sidebar tab; rename response untracked (refusal leaves inherited title, matching Web log-only behavior). Row 130 (message quotes) -> Yes: atomic DraftQuote spans in UTF-16 clipboard coordinates persisted per session, pill rendering with whole-span removal and sync-time maintenance (invalidated spans drop, never corrupt sent text); selection-based quoting and summary previews remain unported. Catalog 1,497 -> 1,500 keys per locale. Counts: 118 Yes / 13 Partial / 4 No over 135 rows.
+
+
+## Corrigenda addendum (2026-12-12, row 121 voice picker)
+
+Row 121 UI remainder landed: Settings > General voice picker (configure on select, sample audition over the same push AudioOutput, typed credential/unavailable notices, gating on cached status). The readAloud/follow consumer the picker slice deferred was wired by lead: WatchFirst arm (`readAloud/follow`, Shape::Passthrough) + Bridge shim + `read_aloud_status_request` fold arm caching SynthesisFacts via `fold_status`, fetched once per General open (no polling). Live-audio proof remains the only remainder for Yes.

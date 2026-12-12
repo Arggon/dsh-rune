@@ -78,6 +78,7 @@ pub struct App {
     pub(super) read_aloud_segment_request: Option<u64>,
     /// In-flight `readAloud/cancel` request id, when one is pending.
     pub(super) read_aloud_cancel_request: Option<u64>,
+    pub(super) read_aloud_status_request: Option<u64>,
     /// Claude Code mods band snapshot + watch/press state (active session).
     pub band: super::claude_code_mods::BandState,
     /// In-flight stream-cancel ack for the band watch, when one is pending.

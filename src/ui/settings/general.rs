@@ -161,6 +161,7 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.play_test_sound(tx)),
             ),
     );
+    page = page.child(read_aloud_voice_row(app, t));
     page = page
         .child(general_toggle_row(
             app,
@@ -660,4 +661,111 @@ fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
                 .font(FONT_UI)
                 .color(if active { t.text } else { t.text_tertiary }),
         )
+}
+
+/// Settings > General read-aloud voice row, mirroring the web settings'
+/// voice preference: every known voice with the configured one marked,
+/// select to save via `readAloud/configure`, Listen/Stop for the sample
+/// audition, and the sign-in/unavailable line while the host status gates
+/// audio. Until a `readAloud/follow` status item has folded, the row shows
+/// the last plan's voice with a working sample and no notice (row 121).
+pub(crate) fn read_aloud_voice_row(app: &App, t: &Theme) -> El {
+    let mut block = col().w_full().gap(4.0);
+    if app.read_aloud.status_known {
+        let notice = match app.read_aloud.status_state {
+            crate::voice::read_aloud::ReadAloudStatusState::SignInRequired => {
+                Some(crate::t!("settings.general.voice_sign_in_required"))
+            }
+            crate::voice::read_aloud::ReadAloudStatusState::Unavailable => {
+                Some(crate::t!("settings.general.voice_unavailable"))
+            }
+            crate::voice::read_aloud::ReadAloudStatusState::Ready => None,
+        };
+        if let Some(notice) = notice {
+            block = block.child(text(notice).font(FONT_CAPTION).color(t.text_faint).wrap());
+        }
+    }
+    let current = app.read_aloud.current_voice().to_string();
+    let mut voices = app.read_aloud.voices.clone();
+    if !current.is_empty() && !voices.iter().any(|voice| voice == &current) {
+        voices.insert(0, current.clone());
+    }
+    let auditioning = app.read_aloud.sample.is_some();
+    let can_sample = !current.is_empty()
+        && app.read_aloud.current_sample_rate() > 0
+        && !(app.read_aloud.status_known
+            && app.read_aloud.status_state
+                != crate::voice::read_aloud::ReadAloudStatusState::Ready);
+    let mut row_el = row().w_full().gap(8.0).center_y().child(
+        text(crate::t!("timeline.read_aloud"))
+            .font(FONT_UI_MED)
+            .color(t.text)
+            .grow(1.0),
+    );
+    if voices.is_empty() {
+        row_el = row_el.child(
+            text(current.clone())
+                .font(FONT_UI)
+                .color(t.text_tertiary)
+                .single_line()
+                .truncate(),
+        );
+    } else {
+        for voice in &voices {
+            let selected = voice == &current;
+            let id = voice.clone();
+            row_el = row_el.child(
+                button(t, &voice_display_name(voice), false, false)
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                        app.configure_read_aloud_voice(&id, tx)
+                    })
+                    .child(
+                        text(if selected {
+                            format!("{voice} \u{2713}")
+                        } else {
+                            voice_display_name(voice).to_string()
+                        })
+                        .font(FONT_UI)
+                        .color(if selected {
+                            t.text
+                        } else {
+                            t.text_tertiary
+                        }),
+                    ),
+            );
+        }
+    }
+    row_el = row_el.child(
+        button(
+            t,
+            if auditioning {
+                crate::t!("settings.general.voice_sample_stop")
+            } else {
+                crate::t!("settings.general.voice_sample")
+            },
+            false,
+            !can_sample && !auditioning,
+        )
+        .on_press(|app: &mut App, tx: &mut rune::Tx| app.toggle_read_aloud_sample(tx)),
+    );
+    block = block.child(row_el);
+    if app.read_aloud.configure_failed {
+        block = block.child(
+            text(crate::t!("notify.read_aloud.failed"))
+                .font(FONT_CAPTION)
+                .color(t.danger)
+                .wrap(),
+        );
+    }
+    block
+}
+
+/// Display name of one voice id; unknown ids show as written (the web
+/// settings' `VOICE_NAMES` map keys the same two known ids).
+fn voice_display_name(voice: &str) -> String {
+    match voice {
+        "stella" => crate::t!("settings.general.voice_stella").to_string(),
+        "tide" => crate::t!("settings.general.voice_tide").to_string(),
+        other => other.to_string(),
+    }
 }

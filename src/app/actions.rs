@@ -21,6 +21,10 @@ impl App {
         self.settings_tab = tab;
         self.settings_pending_ns = None;
         self.overlay = Overlay::Settings;
+        if tab == SettingsTab::General {
+            let mut tx = rune::Tx::default();
+            self.request_read_aloud_follow(&mut tx);
+        }
     }
 
     pub fn open_attach_chooser(&mut self) {

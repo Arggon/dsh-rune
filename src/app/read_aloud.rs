@@ -14,7 +14,9 @@ use rune::Tx;
 use serde_json::Value;
 
 use super::App;
-use crate::voice::read_aloud::{ReadingNotice, should_dispatch_segment};
+use crate::voice::read_aloud::{
+    ReadAloudStatusState, ReadingNotice, sample_failure_is_credential, should_dispatch_segment,
+};
 
 impl App {
     /// Whether `message_id` is the message currently being read.
@@ -83,6 +85,7 @@ impl App {
     /// stops synthesizing, and any frame already in flight is dropped by
     /// the id checks in `fold_read_aloud_response`.
     pub(crate) fn stop_read_aloud(&mut self, tx: &mut Tx) {
+        self.stop_read_aloud_sample(tx);
         if let Some(id) = self.read_aloud_segment_request.take()
             && let Some(bridge) = &self.bridge
         {
@@ -96,6 +99,115 @@ impl App {
         self.read_aloud.received_segment = None;
         self.read_aloud.kept = None;
         tx.instant();
+    }
+
+    /// Save the voice later readings use (`readAloud/configure`), mirroring
+    /// the web settings' `choose`: a no-op for the voice already saved or
+    /// while a save is pending; the ok fold applies it, a refusal leaves
+    /// the earlier voice and raises the unsaved line.
+    pub(crate) fn configure_read_aloud_voice(&mut self, voice: &str, tx: &mut Tx) {
+        if voice.is_empty()
+            || voice == self.read_aloud.current_voice()
+            || self.read_aloud.configure_request.is_some()
+        {
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
+            self.read_aloud.configure_failed = true;
+            tx.instant();
+            return;
+        };
+        self.read_aloud.configure_pending = voice.to_string();
+        self.read_aloud.configure_failed = false;
+        self.read_aloud.configure_request = Some(bridge.read_aloud_configure(voice));
+        tx.instant();
+    }
+
+    /// Fetch the first `readAloud/follow` status item once per
+    /// Settings>General open (no polling; the picker's voice list
+    /// source). No-op while a fetch is in flight or without a bridge.
+    pub(crate) fn request_read_aloud_follow(&mut self, tx: &mut Tx) {
+        if self.read_aloud_status_request.is_some() {
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        self.read_aloud_status_request = Some(bridge.read_aloud_follow());
+        tx.instant();
+    }
+
+    /// Start or stop the voice audition, mirroring the web `toggleSample`:
+    /// re-press on the auditioning voice stops it; any other press stops
+    /// the current run first (reading or sample), keeping a kept plan.
+    pub(crate) fn toggle_read_aloud_sample(&mut self, tx: &mut Tx) {
+        let active_voice = self
+            .read_aloud
+            .sample
+            .as_ref()
+            .map(|(voice, _)| voice.clone());
+        let voice = self.read_aloud.current_voice().to_string();
+        let rate = self.read_aloud.current_sample_rate();
+        let kept_before = self.read_aloud.kept.clone();
+        self.stop_read_aloud(tx);
+        self.read_aloud.kept = kept_before;
+        if active_voice.as_deref() == Some(voice.as_str()) && !voice.is_empty() {
+            return;
+        }
+        if voice.is_empty() || rate == 0 {
+            self.notify(crate::t!("notify.read_aloud.failed"), tx);
+            return;
+        }
+        if self.read_aloud.status_known
+            && self.read_aloud.status_state != ReadAloudStatusState::Ready
+        {
+            if self.read_aloud.status_state == ReadAloudStatusState::SignInRequired {
+                self.notify(crate::t!("notify.read_aloud.sign_in_required"), tx);
+            } else {
+                self.notify(crate::t!("notify.read_aloud.service_unavailable"), tx);
+            }
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
+            self.notify(crate::t!("notify.read_aloud.failed"), tx);
+            return;
+        };
+        self.read_aloud.sample = Some((voice.clone(), false));
+        self.read_aloud.sample_closing = false;
+        if let Err(error) = self.read_aloud.open_sample_output(rate) {
+            self.finish_sample(Some(ReadingNotice::Failed), tx, error);
+            return;
+        }
+        let language = sample_language();
+        self.read_aloud.sample_request = Some(bridge.read_aloud_sample(&voice, &language));
+        tx.instant();
+    }
+
+    /// Stop the audition in progress; a reading continues. No-op when no
+    /// audition is open, so the reading stop path can call it freely.
+    pub(crate) fn stop_read_aloud_sample(&mut self, tx: &mut Tx) {
+        if let Some(id) = self.read_aloud.sample_request.take()
+            && let Some(bridge) = &self.bridge
+        {
+            self.read_aloud.sample_cancel_request = Some(bridge.read_aloud_cancel(id));
+        }
+        if self.read_aloud.sample.is_some() {
+            self.read_aloud.close();
+        }
+        tx.instant();
+    }
+
+    /// End the audition: close the output, then notify with the credential
+    /// or unavailable copy for a failure, mirroring the web sample toast.
+    fn finish_sample(&mut self, notice: Option<ReadingNotice>, tx: &mut Tx, _error: String) {
+        if self.read_aloud.sample.is_none() && self.read_aloud.sample_request.is_none() {
+            return;
+        }
+        self.read_aloud.sample_request = None;
+        self.read_aloud.close();
+        if let Some(notice) = notice {
+            self.notify(sample_notice_copy(&notice), tx);
+        }
     }
 
     /// Dispatch the next segment when pacing allows. Segment 0 always
@@ -146,6 +258,50 @@ impl App {
     ) -> Result<(), Result<Value, crate::runtime::RpcError>> {
         if Some(id) == self.read_aloud_cancel_request {
             self.read_aloud_cancel_request = None;
+            tx.instant();
+            return Ok(());
+        }
+        if Some(id) == self.read_aloud.sample_cancel_request {
+            self.read_aloud.sample_cancel_request = None;
+            tx.instant();
+            return Ok(());
+        }
+        if Some(id) == self.read_aloud.configure_request {
+            self.read_aloud.configure_request = None;
+            match result {
+                Ok(_) => {
+                    if !self.read_aloud.configure_pending.is_empty() {
+                        self.read_aloud.voice =
+                            std::mem::take(&mut self.read_aloud.configure_pending);
+                    }
+                }
+                Err(_) => {
+                    self.read_aloud.configure_pending.clear();
+                    self.read_aloud.configure_failed = true;
+                }
+            }
+            tx.instant();
+            return Ok(());
+        }
+        if Some(id) == self.read_aloud.sample_request {
+            match result {
+                Ok(value) => {
+                    if value.get("streamEnded").and_then(Value::as_bool) == Some(true) {
+                        self.read_aloud.sample_request = None;
+                        self.read_aloud.sample_closing = true;
+                    } else if let Some(samples) =
+                        crate::voice::read_aloud::parse_audio_frame(&value)
+                    {
+                        self.read_aloud.enqueue_sample(&samples);
+                    }
+                    // A malformed frame is dropped, never wedging the run.
+                }
+                Err(error) => {
+                    let notice = notice_of(&error);
+                    self.finish_sample(Some(notice), tx, error.message);
+                    return Ok(());
+                }
+            }
             tx.instant();
             return Ok(());
         }
@@ -262,7 +418,10 @@ impl App {
     /// dispatch the next segment when pacing allows, and end a closing run
     /// once its queue has played out. Returns `true` when state changed.
     pub(crate) fn drain_read_aloud(&mut self, tx: &mut Tx) -> bool {
-        if self.read_aloud.reading.is_none() && self.read_aloud.plan.is_none() {
+        if self.read_aloud.reading.is_none()
+            && self.read_aloud.plan.is_none()
+            && self.read_aloud.sample.is_none()
+        {
             return false;
         }
         let mut changed = false;
@@ -281,9 +440,16 @@ impl App {
             self.finish_reading(None, tx, String::new());
             changed = true;
         }
+        if self.read_aloud.sample_closing
+            && self.read_aloud.sample.is_some()
+            && self.read_aloud.drained()
+        {
+            self.finish_sample(None, tx, String::new());
+            changed = true;
+        }
         // Keep the poll loop awake while audio is buffered: the next frame
         // must land to dispatch the following segment and to end the run.
-        if self.read_aloud.reading.is_some() {
+        if self.read_aloud.reading.is_some() || self.read_aloud.sample.is_some() {
             tx.wake_after(std::time::Duration::from_millis(250));
         }
         changed
@@ -325,246 +491,26 @@ fn notice_copy(notice: &ReadingNotice) -> String {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Recording backend seam (mirrors voice tests): captures dispatch
-    /// frames and answers the plan unary, then folds synthesize frames.
-    struct RecordingBackend {
-        sent: std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>,
-    }
-
-    impl crate::runtime::backend::Backend for RecordingBackend {
-        fn dispatch(&self, id: u64, method: &str, params: Value) {
-            self.sent
-                .lock()
-                .expect("recording lock")
-                .push((id, method.to_string(), params));
-        }
-
-        fn respond(&self, _id: crate::runtime::RpcId, _result: Value) {}
-
-        fn initialize(&self, _id: u64, _approval_requests: bool, _user_questions: bool) {}
-
-        fn shutdown(&self, _id: u64) {}
-    }
-
-    type SentFrames = std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>;
-
-    fn app_with_recording_bridge() -> (App, SentFrames) {
-        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let backend = RecordingBackend { sent: sent.clone() };
-        let (_tx, rx) = std::sync::mpsc::channel();
-        let bridge = crate::runtime::Bridge::from_backend(Box::new(backend), rx);
-        let mut app = App {
-            bridge: Some(bridge),
-            ..Default::default()
-        };
-        app.session.id = "s1".to_string();
-        (app, sent)
-    }
-
-    fn plan_fixture() -> Value {
-        serde_json::json!({
-            "seq": 42,
-            "segments": [{ "start": 0, "end": 120 }, { "start": 120, "end": 300 }],
-            "dispatchBelowMs": 15000,
-            "sampleRate": 24000,
-            "voice": "stella",
-        })
-    }
-
-    fn sent_methods(sent: &SentFrames) -> Vec<String> {
-        sent.lock()
-            .expect("recording lock")
-            .iter()
-            .map(|(_, method, _)| method.clone())
-            .collect()
-    }
-
-    #[test]
-    fn toggle_without_bridge_notifies_typed_and_touches_nothing() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let mut app = App::default();
-        app.session.id = "s1".to_string();
-        app.draft = rune::TextEdit::new("keep me");
-        let mut tx = Tx::default();
-        app.toggle_read_aloud("s1", "m1", &mut tx);
-        assert!(app.read_aloud.reading.is_none());
-        assert_eq!(app.draft.text, "keep me");
-        assert!(app.toast.is_some(), "typed unavailable notice shown");
-    }
-
-    #[test]
-    fn toggle_dispatches_plan_and_folds_to_first_segment() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, sent) = app_with_recording_bridge();
-        let mut tx = Tx::default();
-        app.toggle_read_aloud("s1", "m1", &mut tx);
-        assert_eq!(sent_methods(&sent), ["readAloud/plan"]);
-        assert_eq!(
-            sent.lock().expect("recording lock")[0].2,
-            serde_json::json!({ "sessionId": "s1", "messageId": "m1" })
-        );
-        let plan_id = app.read_aloud_plan_request.expect("plan id");
-        app.handle_response_host(plan_id, Ok(plan_fixture()), &mut tx)
-            .expect("handled");
-        assert_eq!(app.read_aloud_plan_request, None);
-        assert!(app.reading_message("m1"));
-        assert_eq!(app.read_aloud.next_segment, 0);
-        let segment_id = app.read_aloud_segment_request.expect("segment dispatched");
-        assert_eq!(
-            sent_methods(&sent),
-            ["readAloud/plan", "readAloud/synthesize"]
-        );
-        assert_eq!(
-            sent.lock().expect("recording lock")[1].2,
-            serde_json::json!({
-                "sessionId": "s1", "messageId": "m1", "seq": 42, "voice": "stella",
-                "start": 0, "end": 120,
-            })
-        );
-        // One audio frame folds into the player queue without advancing.
-        app.handle_response_host(
-            segment_id,
-            Ok(serde_json::json!({ "pcm": "AQD+/ywB" })),
-            &mut tx,
-        )
-        .expect("handled");
-        assert_eq!(app.read_aloud.next_segment, 0);
-        assert!(app.read_aloud.audible);
-        // Stream end advances and dispatches segment 1 (paced: queue drained
-        // below the generous fixture threshold).
-        app.handle_response_host(
-            segment_id,
-            Ok(serde_json::json!({ "streamEnded": true })),
-            &mut tx,
-        )
-        .expect("handled");
-        assert_eq!(app.read_aloud.next_segment, 1);
-        let second_id = app.read_aloud_segment_request.expect("second segment");
-        assert_ne!(second_id, segment_id);
-        assert_eq!(
-            sent.lock().expect("recording lock")[2].2,
-            serde_json::json!({
-                "sessionId": "s1", "messageId": "m1", "seq": 42, "voice": "stella",
-                "start": 120, "end": 300,
-            })
-        );
-    }
-
-    #[test]
-    fn second_toggle_stops_and_cancels() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, sent) = app_with_recording_bridge();
-        let mut tx = Tx::default();
-        app.toggle_read_aloud("s1", "m1", &mut tx);
-        let plan_id = app.read_aloud_plan_request.expect("plan id");
-        app.handle_response_host(plan_id, Ok(plan_fixture()), &mut tx)
-            .expect("handled");
-        let segment_id = app.read_aloud_segment_request.expect("segment id");
-        app.toggle_read_aloud("s1", "m1", &mut tx);
-        assert!(!app.reading_message("m1"));
-        assert_eq!(app.read_aloud_segment_request, None);
-        assert_eq!(
-            sent_methods(&sent).last().map(String::as_str),
-            Some("readAloud/cancel")
-        );
-        assert_eq!(
-            sent.lock()
-                .expect("recording lock")
-                .last()
-                .expect("cancel frame")
-                .2,
-            serde_json::json!({ "id": segment_id })
-        );
-    }
-
-    #[test]
-    fn empty_plan_and_not_found_notify_without_playing() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, _sent) = app_with_recording_bridge();
-        let mut tx = Tx::default();
-        app.toggle_read_aloud("s1", "m1", &mut tx);
-        let plan_id = app.read_aloud_plan_request.expect("plan id");
-        app.handle_response_host(
-            plan_id,
-            Ok(serde_json::json!({
-                "seq": 1, "segments": [], "dispatchBelowMs": 15000,
-                "sampleRate": 24000, "voice": "stella",
-            })),
-            &mut tx,
-        )
-        .expect("handled");
-        assert!(app.read_aloud.reading.is_none());
-        assert!(app.toast.is_some());
-        // A fresh toggle refused by the host folds the typed notice.
-        app.toggle_read_aloud("s1", "missing", &mut tx);
-        let plan_id = app.read_aloud_plan_request.expect("second plan id");
-        let error = crate::runtime::RpcError {
-            code: None,
-            message: "readAloud/message-not-found: no such message".to_string(),
-            data: Some(
-                serde_json::json!({ "remoteCode": "readAloud/message-not-found", "reason": "message-not-found" }),
-            ),
-        };
-        app.handle_response_host(plan_id, Err(error), &mut tx)
-            .expect("handled");
-        assert!(app.read_aloud.reading.is_none());
-        assert!(app.toast.is_some());
-    }
-
-    #[test]
-    fn passing_synthesis_failure_keeps_plan_for_resume() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, _sent) = app_with_recording_bridge();
-        let mut tx = Tx::default();
-        app.toggle_read_aloud("s1", "m1", &mut tx);
-        let plan_id = app.read_aloud_plan_request.expect("plan id");
-        app.handle_response_host(plan_id, Ok(plan_fixture()), &mut tx)
-            .expect("handled");
-        let segment_id = app.read_aloud_segment_request.expect("segment id");
-        let error = crate::runtime::RpcError {
-            code: None,
-            message: "readAloud/synthesis-failed: rate limited".to_string(),
-            data: Some(serde_json::json!({
-                "remoteCode": "readAloud/synthesis-failed",
-                "reason": "rate limited",
-                "code": "rate-limited",
-            })),
-        };
-        app.handle_response_host(segment_id, Err(error), &mut tx)
-            .expect("handled");
-        assert!(app.read_aloud.reading.is_none());
-        let kept = app
-            .read_aloud
-            .kept
-            .as_ref()
-            .expect("passing failure keeps the plan");
-        assert_eq!(kept.0, "s1");
-        assert_eq!(kept.1, "m1");
-        assert_eq!(kept.3, 0, "resume restarts at the failed segment");
-        // Toggling Listen again resumes without a new plan request.
-        app.toggle_read_aloud("s1", "m1", &mut tx);
-        assert!(app.reading_message("m1"));
-        assert!(app.read_aloud_segment_request.is_some());
-    }
-
-    #[test]
-    fn foreign_response_ids_pass_through_untouched() {
-        let mut app = App::default();
-        let mut tx = Tx::default();
-        let outcome = app.fold_read_aloud_response(
-            999,
-            Ok(serde_json::json!({ "pcm": "AQD+/ywB" })),
-            &mut tx,
-        );
-        assert!(outcome.is_err(), "unknown ids stay for later handlers");
+/// Sample-failure copy: credential classes name the account check, every
+/// other failure reads as unavailable (the web settings' two sample lines).
+fn sample_notice_copy(notice: &ReadingNotice) -> String {
+    if sample_failure_is_credential(notice) {
+        crate::t!("notify.read_aloud.sample_credential").to_string()
+    } else {
+        crate::t!("notify.read_aloud.sample_unavailable").to_string()
     }
 }
+
+/// Language of the sample sentence: the UI locale's base language (`zh`
+/// stays Chinese, everything else hears English), per `SampleRequest`.
+fn sample_language() -> String {
+    let id = crate::i18n::current_locale_id();
+    if id == "zh" || id.starts_with("zh-") {
+        "zh".to_string()
+    } else {
+        "en".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests;

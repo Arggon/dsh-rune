@@ -134,6 +134,14 @@ impl App {
             Ok(()) => return Ok(true),
             Err(unhandled) => unhandled,
         };
+        if Some(id) == self.read_aloud_status_request {
+            self.read_aloud_status_request = None;
+            if let Ok(value) = &result {
+                self.read_aloud.fold_status(value);
+            }
+            tx.instant();
+            return Ok(true);
+        }
         let result = match self.fold_band_response(id, result, tx) {
             Ok(()) => return Ok(true),
             Err(unhandled) => unhandled,

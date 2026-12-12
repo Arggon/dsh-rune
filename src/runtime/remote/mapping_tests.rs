@@ -770,3 +770,17 @@ fn maps_im_connector_watch_first_and_check() {
         json!({ "platforms": ["lark"], "bots": [] })
     );
 }
+
+#[test]
+fn maps_read_aloud_follow_watch_first() {
+    match plan("readAloud/follow", &json!({})) {
+        Plan::WatchFirst {
+            endpoint, args, shape,
+        } => {
+            assert_eq!(endpoint, "readAloud/follow");
+            assert_eq!(args, json!({}));
+            assert_eq!(shape, Shape::Passthrough);
+        }
+        other => panic!("expected WatchFirst, got {other:?}"),
+    }
+}

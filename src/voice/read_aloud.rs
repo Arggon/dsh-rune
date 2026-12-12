@@ -49,7 +49,7 @@ pub struct SynthesisFacts {
 /// Parse one `readAloud/follow` status item. Unknown states parse as
 /// `Unavailable` (the safest reading: the control never offers audio the
 /// host did not confirm ready); the synthesis block is optional.
-#[allow(dead_code)] // readAloud/follow surface; no status stream consumer yet
+#[allow(dead_code)] // picker fold seam; `readAloud/follow` consumer pending (row 121)
 pub fn parse_read_aloud_status(value: &Value) -> (ReadAloudStatusState, Option<SynthesisFacts>) {
     let state = match value.get("state").and_then(Value::as_str) {
         Some("ready") => ReadAloudStatusState::Ready,
@@ -283,6 +283,17 @@ pub fn reading_notice_of(remote_code: Option<&str>, synthesis_code: Option<&str>
     }
 }
 
+/// Whether a sample failure is a credential class a sign-in, a new API key,
+/// or a restored balance resolves. Mirrors the web settings' `CREDENTIAL`
+/// set; every other audition failure reads as unavailable.
+pub fn sample_failure_is_credential(notice: &ReadingNotice) -> bool {
+    matches!(
+        notice,
+        ReadingNotice::Synthesis(code)
+            if matches!(code.as_str(), "sign-in-required" | "api-key-invalid" | "quota-exceeded")
+    )
+}
+
 /// Read-aloud playback state: the one reading in progress (or the plan a
 /// passing failure kept for resume), plus the push output the poll loop
 /// drains. Output calls are non-blocking and thread-safe by construction
@@ -306,6 +317,34 @@ pub struct ReadAloudState {
     /// The plan a passing failure kept for resume (session, message, plan,
     /// next index), mirroring the Web Reader's `kept` slot.
     pub kept: Option<(String, String, ReadingPlan, usize)>,
+    /// The voice the next reading/audition uses, from the last status, a
+    /// running or kept plan, or a saved configure answer.
+    pub voice: String,
+    /// Sample rate paired with `voice` when no plan is running.
+    pub sample_rate: u32,
+    /// Latest `readAloud/follow` status state; `Unavailable` until one lands.
+    pub status_state: ReadAloudStatusState,
+    /// Whether any status item has folded yet; until then the picker does
+    /// not gate on the seeded `Unavailable` state.
+    pub status_known: bool,
+    /// Latest voice list from a status item, in menu order.
+    pub voices: Vec<String>,
+    /// The audition in progress (voice, phase audible), mirroring the web
+    /// Reader's `sample` slot; cleared when the audition ends.
+    pub sample: Option<(String, bool)>,
+    /// In-flight `readAloud/sample` stream id, when an audition is open.
+    pub sample_request: Option<u64>,
+    /// In-flight `readAloud/sample` cancel ack id, when a stop is pending.
+    pub sample_cancel_request: Option<u64>,
+    /// In-flight `readAloud/configure` unary id, when a save is pending.
+    pub configure_request: Option<u64>,
+    /// Voice a pending configure will save, applied on its ok fold.
+    pub configure_pending: String,
+    /// Whether the last configure was refused (the unsaved line).
+    pub configure_failed: bool,
+    /// Set once the sample stream ended, so draining the queue ends the
+    /// audition instead of waiting for a frame that will not come.
+    pub sample_closing: bool,
     /// The live push output while a run plays.
     pub(super) output: Option<AudioOutput>,
     /// Samples received but not yet accepted by the output ring (the ring
@@ -325,6 +364,8 @@ impl std::fmt::Debug for ReadAloudState {
             .field("closing", &self.closing)
             .field("plan", &self.plan)
             .field("next_segment", &self.next_segment)
+            .field("voice", &self.voice)
+            .field("sample", &self.sample)
             .finish_non_exhaustive()
     }
 }
@@ -334,9 +375,16 @@ impl ReadAloudState {
     /// frames accepted by the device minus frames heard, plus samples this
     /// state still holds outside the ring. Zero before the first frame.
     pub fn buffered_ms(&self) -> f64 {
-        let Some(plan) = &self.plan else {
+        let sample_rate = self
+            .plan
+            .as_ref()
+            .map(|plan| plan.sample_rate)
+            .filter(|rate| *rate > 0)
+            .or_else(|| (self.sample.is_some()).then_some(self.sample_rate))
+            .unwrap_or(0);
+        if sample_rate == 0 {
             return 0.0;
-        };
+        }
         let mut buffered = self.pending.len() as f64;
         if let Some(output) = &self.output {
             let position = output.position();
@@ -346,7 +394,7 @@ impl ReadAloudState {
             // covers device-buffered frames, so the sum is unplayed audio.
             buffered += position.queued_frames() as f64;
         }
-        buffered_ms(buffered as u64, plan.sample_rate)
+        buffered_ms(buffered as u64, sample_rate)
     }
 
     /// Whether the run is audible (audio queued and not yet drained).
@@ -363,11 +411,22 @@ impl ReadAloudState {
         let Some(plan) = &self.plan else {
             return Err("no reading plan".to_string());
         };
-        if plan.sample_rate == 0 {
+        self.open_output_at(plan.sample_rate, plan.dispatch_below_ms)
+    }
+
+    /// Open the push output for one audition at `sample_rate`. A sample is
+    /// short, so the ring matches the reading pacing window's floor and
+    /// carries it whole.
+    pub fn open_sample_output(&mut self, sample_rate: u32) -> Result<(), String> {
+        self.open_output_at(sample_rate, 15_000)
+    }
+
+    fn open_output_at(&mut self, sample_rate: u32, dispatch_below_ms: u64) -> Result<(), String> {
+        if sample_rate == 0 {
             return Err("plan has no sample rate".to_string());
         }
-        let window_ms = plan.dispatch_below_ms.saturating_mul(2).max(2_000);
-        let spec = AudioOutputSpec::new(SampleFormat::I16, plan.sample_rate, 1)
+        let window_ms = dispatch_below_ms.saturating_mul(2).max(2_000);
+        let spec = AudioOutputSpec::new(SampleFormat::I16, sample_rate, 1)
             .buffer_duration(std::time::Duration::from_millis(window_ms));
         let output = AudioOutput::open(spec).map_err(|error| error.to_string())?;
         output.play();
@@ -431,6 +490,68 @@ impl ReadAloudState {
         self.queued_samples = 0;
         self.heard_at_last_poll = 0;
         self.audible = false;
+        self.sample = None;
+        self.sample_closing = false;
+    }
+
+    /// The voice to show as current: the cached configured voice, else the
+    /// voice of the running or kept plan.
+    pub fn current_voice(&self) -> &str {
+        if !self.voice.is_empty() {
+            return &self.voice;
+        }
+        if let Some(plan) = &self.plan {
+            return &plan.voice;
+        }
+        if let Some((_, _, plan, _)) = &self.kept {
+            return &plan.voice;
+        }
+        ""
+    }
+
+    /// Effective sample rate: the running or kept plan's, else the cached one.
+    pub fn current_sample_rate(&self) -> u32 {
+        if let Some(plan) = &self.plan {
+            return plan.sample_rate;
+        }
+        if let Some((_, _, plan, _)) = &self.kept {
+            return plan.sample_rate;
+        }
+        self.sample_rate
+    }
+
+    /// Fold one `readAloud/follow` status item: caches the facts and mirrors
+    /// the configured voice into the fields the picker and audition read. A
+    /// non-ready item keeps the last facts (one snapshot behind, like the
+    /// web's `synthesis` slot) but gates new auditions off via `status_state`.
+    pub fn fold_status(&mut self, value: &Value) {
+        let (state, facts) = parse_read_aloud_status(value);
+        self.status_state = state;
+        self.status_known = true;
+        if let Some(facts) = facts {
+            if facts.sample_rate > 0 {
+                self.sample_rate = facts.sample_rate;
+            }
+            if !facts.voices.is_empty() {
+                self.voices = facts.voices;
+            }
+            if !facts.voice.is_empty() {
+                self.voice = facts.voice;
+            }
+        }
+    }
+
+    /// Fold one sample frame into the audition (the web `audition` receive
+    /// loop): the first frame flips the phase to playing.
+    pub fn enqueue_sample(&mut self, samples: &[i16]) {
+        if samples.is_empty() {
+            return;
+        }
+        if let Some(sample) = &mut self.sample {
+            sample.1 = true;
+        }
+        self.pending.extend_from_slice(samples);
+        self.flush_pending();
     }
 
     /// Poll-side bookkeeping: flush retained samples, refresh the heard
@@ -447,9 +568,17 @@ impl ReadAloudState {
         if self.closing {
             return false;
         }
-        if self.buffered_ms() <= 0.0 && self.audible {
-            self.audible = false;
-            return true;
+        if self.buffered_ms() <= 0.0 {
+            if self.audible {
+                self.audible = false;
+                return true;
+            }
+            if let Some(sample) = &mut self.sample
+                && sample.1
+            {
+                sample.1 = false;
+                return true;
+            }
         }
         false
     }
@@ -470,186 +599,4 @@ impl ReadAloudState {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn status_fixture(state: &str) -> Value {
-        serde_json::json!({
-            "state": state,
-            "synthesis": { "voices": ["stella", "tide"], "voice": "stella", "sampleRate": 24000 },
-        })
-    }
-
-    #[test]
-    fn parse_status_mirrors_the_protocol_types() {
-        let (state, synthesis) = parse_read_aloud_status(&status_fixture("ready"));
-        assert_eq!(state, ReadAloudStatusState::Ready);
-        let facts = synthesis.expect("synthesis");
-        assert_eq!(facts.voices, ["stella", "tide"]);
-        assert_eq!(facts.voice, "stella");
-        assert_eq!(facts.sample_rate, 24_000);
-        let (state, _) = parse_read_aloud_status(&status_fixture("sign-in-required"));
-        assert_eq!(state, ReadAloudStatusState::SignInRequired);
-        let (state, synthesis) =
-            parse_read_aloud_status(&serde_json::json!({ "state": "unavailable" }));
-        assert_eq!(state, ReadAloudStatusState::Unavailable);
-        assert_eq!(synthesis, None);
-        // Unknown states never claim readiness.
-        assert_eq!(
-            parse_read_aloud_status(&serde_json::json!({ "state": "future" })).0,
-            ReadAloudStatusState::Unavailable
-        );
-        assert_eq!(
-            parse_read_aloud_status(&serde_json::json!({})).0,
-            ReadAloudStatusState::Unavailable
-        );
-    }
-
-    fn plan_fixture() -> Value {
-        serde_json::json!({
-            "seq": 42,
-            "segments": [{ "start": 0, "end": 120 }, { "start": 120, "end": 300 }],
-            "dispatchBelowMs": 15000,
-            "sampleRate": 24000,
-            "voice": "stella",
-        })
-    }
-
-    #[test]
-    fn parse_plan_mirrors_the_protocol_types() {
-        let plan = parse_reading_plan(&plan_fixture()).expect("plan");
-        assert_eq!(plan.seq, 42);
-        assert_eq!(
-            plan.segments,
-            [
-                ReadingSegment { start: 0, end: 120 },
-                ReadingSegment {
-                    start: 120,
-                    end: 300
-                },
-            ]
-        );
-        assert_eq!(plan.dispatch_below_ms, 15_000);
-        assert_eq!(plan.sample_rate, 24_000);
-        assert_eq!(plan.voice, "stella");
-        // A message with no readable text is an empty-segment plan, not a refusal.
-        let empty = parse_reading_plan(&serde_json::json!({
-            "seq": 1, "segments": [], "dispatchBelowMs": 15000, "sampleRate": 24000, "voice": "tide",
-        }))
-        .expect("empty plan");
-        assert!(empty.segments.is_empty());
-        assert_eq!(parse_reading_plan(&serde_json::json!({})), None);
-        assert_eq!(
-            parse_reading_plan(&serde_json::json!({ "seq": 1, "sampleRate": 0 })),
-            None,
-            "the player needs a real rate"
-        );
-    }
-
-    #[test]
-    fn parse_audio_frame_decodes_base64_le_pcm() {
-        // i16 LE samples [1, -2, 300] = 01 00 FE FF 2C 01 -> "AQD+/ywB".
-        let frame = serde_json::json!({ "pcm": "AQD+/ywB" });
-        assert_eq!(parse_audio_frame(&frame), Some(vec![1, -2, 300]));
-        assert_eq!(
-            parse_audio_frame(&serde_json::json!({ "pcm": "" })),
-            Some(Vec::new())
-        );
-        assert_eq!(parse_audio_frame(&serde_json::json!({})), None);
-        assert_eq!(
-            parse_audio_frame(&serde_json::json!({ "pcm": "AA==" })),
-            None,
-            "an odd byte count is not whole samples"
-        );
-        assert_eq!(
-            parse_audio_frame(&serde_json::json!({ "pcm": "not base64!" })),
-            None
-        );
-        assert_eq!(
-            base64_decode("AQD+/ywB"),
-            Some(vec![1, 0, 0xFE, 0xFF, 0x2C, 1])
-        );
-        assert_eq!(base64_decode(""), Some(Vec::new()));
-        assert_eq!(base64_decode("AQI="), Some(vec![1, 2]));
-        assert_eq!(base64_decode("AQID"), Some(vec![1, 2, 3]));
-        assert_eq!(base64_decode("A==="), None, "padding cannot lead the tail");
-    }
-
-    #[test]
-    fn pacing_dispatches_segment_zero_then_below_threshold() {
-        assert!(should_dispatch_segment(0, 999_999.0, 15_000));
-        assert!(!should_dispatch_segment(1, 15_001.0, 15_000));
-        assert!(should_dispatch_segment(1, 15_000.0, 15_000));
-        assert!(should_dispatch_segment(1, 0.0, 15_000));
-        assert!(should_dispatch_segment(2, 14_999.0, 15_000));
-        // A zero threshold still dispatches segment zero and drained runs.
-        assert!(should_dispatch_segment(0, 0.0, 0));
-        assert!(should_dispatch_segment(1, 0.0, 0));
-        assert!(!should_dispatch_segment(1, 1.0, 0));
-    }
-
-    #[test]
-    fn notices_classify_remote_errors_and_passing() {
-        assert_eq!(
-            reading_notice_of(Some("readAloud/message-not-found"), None),
-            ReadingNotice::MessageNotFound
-        );
-        assert_eq!(
-            reading_notice_of(Some("readAloud/stale-plan"), None),
-            ReadingNotice::StalePlan
-        );
-        assert_eq!(
-            reading_notice_of(Some("readAloud/synthesis-failed"), Some("quota-exceeded")),
-            ReadingNotice::Synthesis("quota-exceeded".to_string())
-        );
-        assert_eq!(
-            reading_notice_of(Some("readAloud/synthesis-failed"), None),
-            ReadingNotice::Synthesis("failed".to_string())
-        );
-        assert_eq!(reading_notice_of(None, None), ReadingNotice::Failed);
-        assert!(ReadingNotice::Synthesis("rate-limited".into()).passing());
-        assert!(ReadingNotice::Synthesis("failed".into()).passing());
-        assert!(ReadingNotice::Failed.passing());
-        assert!(!ReadingNotice::Synthesis("quota-exceeded".into()).passing());
-        assert!(!ReadingNotice::MessageNotFound.passing());
-        assert!(!ReadingNotice::StalePlan.passing());
-        assert!(!ReadingNotice::NoText.passing());
-    }
-
-    #[test]
-    fn buffered_ms_math() {
-        assert_eq!(buffered_ms(2_400, 24_000), 100.0);
-        assert_eq!(buffered_ms(0, 24_000), 0.0);
-        assert_eq!(buffered_ms(2_400, 0), 0.0);
-    }
-
-    #[test]
-    fn push_output_queues_and_drains() {
-        // Silent output keeps the test off the host audio device; push mode
-        // mirrors the Web player's enqueue/bufferedSeconds/close shape.
-        let mut state = ReadAloudState {
-            plan: Some(ReadingPlan {
-                seq: 1,
-                segments: vec![ReadingSegment { start: 0, end: 10 }],
-                dispatch_below_ms: 15_000,
-                sample_rate: 16_000,
-                voice: "stella".to_string(),
-            }),
-            ..Default::default()
-        };
-        let spec = AudioOutputSpec::new(SampleFormat::I16, 16_000, 1);
-        let output = AudioOutput::open_silent(spec).expect("silent output");
-        output.play();
-        state.output = Some(output);
-        state.enqueue(&[100, -100, 200]);
-        assert!(state.audible);
-        assert!(state.buffered_ms() > 0.0);
-        assert!(
-            state.pending.is_empty(),
-            "the default ring accepts a short frame"
-        );
-        state.close();
-        assert!(!state.audible);
-        assert!(state.output.is_none());
-    }
-}
+mod tests;

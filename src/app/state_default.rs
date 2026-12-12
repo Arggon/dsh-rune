@@ -56,6 +56,7 @@ impl Default for App {
             read_aloud_plan_request: None,
             read_aloud_segment_request: None,
             read_aloud_cancel_request: None,
+            read_aloud_status_request: None,
             band: super::claude_code_mods::BandState::default(),
             band_cancel_request: None,
             cot: super::cot_translation::CotTranslationState::default(),
