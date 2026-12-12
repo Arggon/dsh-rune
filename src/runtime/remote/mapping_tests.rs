@@ -775,7 +775,9 @@ fn maps_im_connector_watch_first_and_check() {
 fn maps_read_aloud_follow_watch_first() {
     match plan("readAloud/follow", &json!({})) {
         Plan::WatchFirst {
-            endpoint, args, shape,
+            endpoint,
+            args,
+            shape,
         } => {
             assert_eq!(endpoint, "readAloud/follow");
             assert_eq!(args, json!({}));

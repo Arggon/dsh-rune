@@ -341,14 +341,18 @@ impl App {
             let Some(block) = self.cot.blocks.get(&key) else {
                 continue;
             };
-            if !self
-                .cot
-                .shown
-                .contains(&Self::cot_view_key(&key.session_id, key.turn_index, &block.source))
-            {
+            if !self.cot.shown.contains(&Self::cot_view_key(
+                &key.session_id,
+                key.turn_index,
+                &block.source,
+            )) {
                 continue;
             }
-            let Some(turn) = self.session.turns.iter().find(|turn| turn.index == key.turn_index)
+            let Some(turn) = self
+                .session
+                .turns
+                .iter()
+                .find(|turn| turn.index == key.turn_index)
             else {
                 continue;
             };
