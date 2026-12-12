@@ -1177,3 +1177,8 @@ Mods `underline` prop now renders as a solid span decoration (`TextDecoration::u
 ## Corrigenda addendum (2026-12-12, round 16 remainders)
 
 Row 132 underline: solid span decoration via `TextDecoration::underline` + `El::text_decoration` (pinned rune rev), inherited through nested Text/Box/Button like CSS. Row 123 capture meter: 8-segment RMS level beside the composer mic control during capture (scrolling 80-bar Web waveform remains a documented deviation). Row 126 local restore: removed checkouts recorded locally (path/branch/HEAD/repo root, cap 20) and restored at the recorded directory with branch-kept/recreate-at-HEAD semantics, non-force, existing-dir and repo-mismatch refusals; Web's filter-disable checkout flags mirrored in env (`GIT_LFS_SKIP_SMUDGE`, hooks/fsmonitor off, env-selector clearing) except `--no-checkout`+reset-filter path and sandbox confinement. Catalog 1,523 keys per locale.
+
+
+## Corrigenda addendum (2026-12-12, row 123 capture waveform)
+
+Capture phase now mirrors Web `Waveform.tsx`: 80-bar scrolling RMS history sampled every 50 ms on the poll tick (heights `1+min(1,level·5)·17`, opacity ramp, silent baseline), replacing the 8-segment capture meter; the setup-dialog preview keeps its segmented dB meter (different Web phase). The poll recording wake unified to the 50 ms interval. Row 123's only remainder is now the shared live-proof prerequisite (real-device capture + transcription round-trip), same as row 111.

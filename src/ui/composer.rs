@@ -70,9 +70,11 @@ impl ComposerTier {
 /// so both keep the input enabled.
 mod band;
 mod menus;
+mod waveform;
 
 use self::band::band_view;
 use self::menus::{attachment_chip, command_menu, quote_pills, reference_menu};
+use self::waveform::capture_waveform;
 
 fn composer_input_disabled(phase: &RuntimePhase) -> bool {
     matches!(phase, RuntimePhase::Failed { .. })
@@ -679,7 +681,7 @@ fn mic_control(app: &App, t: &Theme, tier: ComposerTier) -> El {
                 .truncate()
         });
     if recording {
-        control = control.child(capture_meter(app, t));
+        control = control.child(capture_waveform(app, t));
         control = control.child(
             text(format!(
                 "{:.1}",
@@ -690,42 +692,6 @@ fn mic_control(app: &App, t: &Theme, tier: ComposerTier) -> El {
         );
     }
     control
-}
-
-/// Lit segment count for the capture meter: the pure derivation the
-/// render and its gating test share. `0` outside an active capture, so
-/// the meter is hidden (renders nothing) whenever recording is off.
-pub(super) fn capture_meter_bars(app: &App) -> usize {
-    if !app.voice.recording {
-        return 0;
-    }
-    crate::voice::level_bars(app.voice.capture_level)
-}
-
-/// Eight-segment capture level meter beside the mic control, mirroring
-/// the voice-setup preview meter (segment size, `role="img"` label key)
-/// but reading the capture fold. Duplicated from the dialog render
-/// rather than shared: the dialog version centers a label row and this
-/// one rides inside the mic chip, so a shared helper would need
-/// cross-module plumbing for ~10 lines. Compact segments keep the
-/// chip height: the meter is part of the button, not a separate row.
-fn capture_meter(app: &App, t: &Theme) -> El {
-    let active = capture_meter_bars(app);
-    let mut bars = row()
-        .key("composer-mic-meter")
-        .gap(2.0)
-        .center_y()
-        .role("img")
-        .label(crate::t!("dialogs.voice_setup.input_level").to_string());
-    for index in 0..8 {
-        let fill = if index < active {
-            t.danger
-        } else {
-            t.hairline_weak
-        };
-        bars = bars.child(el().size(8.0, 5.0).radius(2.0).fill(fill));
-    }
-    bars
 }
 
 /// Voice-setup entry beside the mic chip: opens the provider /

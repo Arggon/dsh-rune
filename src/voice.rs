@@ -687,6 +687,13 @@ pub struct VoiceState {
     /// keeping the folds distinct stops a stale preview level from
     /// painting as live capture (or the reverse).
     pub capture_level: f32,
+    /// Scrolling capture-amplitude history (Web `Waveform.tsx`): the
+    /// last [`CAPTURE_WAVEFORM_BARS`] RMS samples taken ≥50 ms apart
+    /// while recording, oldest first; all zeros at capture start.
+    pub capture_waveform: [f32; CAPTURE_WAVEFORM_BARS],
+    /// Poll time of the last waveform sample; `None` until the first
+    /// sample of a capture, so the first poll tick always samples.
+    pub capture_waveform_at: Option<f64>,
     /// Opening the preview failed typed (permission/device/unsupported);
     /// the dialog shows the failure text and no meter.
     pub preview_failed: bool,
@@ -716,10 +723,34 @@ impl Default for VoiceState {
             preview_device_id: String::new(),
             preview_level: 0.0,
             capture_level: 0.0,
+            capture_waveform: [0.0; CAPTURE_WAVEFORM_BARS],
+            capture_waveform_at: None,
             preview_failed: false,
             stream: None,
         }
     }
+}
+
+/// Bars in the Web capture waveform (`Waveform.tsx` renders 80 lines).
+pub const CAPTURE_WAVEFORM_BARS: usize = 80;
+
+/// Poll cadence of the waveform (`Waveform.tsx` samples every ≥50 ms).
+pub const CAPTURE_WAVEFORM_INTERVAL_SECS: f64 = 0.05;
+
+/// Shift one RMS sample into the waveform history, newest last (the
+/// Web draw loop shifts every bar's level one position per tick).
+pub fn push_capture_level(history: &mut [f32; CAPTURE_WAVEFORM_BARS], level: f32) {
+    history.rotate_left(1);
+    let last = CAPTURE_WAVEFORM_BARS - 1;
+    history[last] = level.max(0.0);
+}
+
+/// Bar half-height in Web viewBox units (40 tall, centered): silent
+/// `1` (a 2-unit dotted baseline), full `18` at RMS ≥ 0.2.
+pub fn capture_waveform_half_height(level: f32) -> f32 {
+    // `clamp` propagates NaN; a NaN sample must read as the baseline.
+    let level = if level.is_nan() { 0.0 } else { level };
+    1.0 + level.clamp(0.0, 1.0 / 5.0) * 5.0 * 17.0
 }
 
 /// Insert a transcript into the composer draft text (never submits it).

@@ -255,11 +255,12 @@ impl App {
 
     /// Poll-side capture sync: while recording, fold the capture
     /// stream's RMS level into [`crate::voice::VoiceState::capture_level`]
-    /// for the composer mic meter. Returns true when the level changed
-    /// enough to repaint; a tick with no live stream resets the level
-    /// so a finished capture never leaves a lit meter behind.
+    /// and, at most every 50 ms (the Web `Waveform.tsx` tick), shift it
+    /// into the scrolling waveform history. Returns true when either
+    /// changed enough to repaint; a tick with no live stream resets the
+    /// level so a finished capture never leaves a lit meter behind.
     /// `drain_voice` runs first so the retained samples (and the
-    /// elapsed readout beside the meter) stay current on the same tick.
+    /// elapsed readout beside the trace) stay current on the same tick.
     pub(super) fn sync_capture_level(&mut self) -> bool {
         if !self.voice.recording {
             return false;
@@ -272,7 +273,15 @@ impl App {
         let level = stream.rms_level();
         let changed = (level - self.voice.capture_level).abs() > 0.001;
         self.voice.capture_level = level;
-        changed
+        let sampled = match self.voice.capture_waveform_at {
+            None => true,
+            Some(at) => self.now - at >= crate::voice::CAPTURE_WAVEFORM_INTERVAL_SECS,
+        };
+        if sampled {
+            crate::voice::push_capture_level(&mut self.voice.capture_waveform, level);
+            self.voice.capture_waveform_at = Some(self.now);
+        }
+        changed || sampled
     }
 
     /// Fold one speech-wire response (catalog / prepare / configure /
@@ -411,6 +420,8 @@ impl App {
             };
             self.voice.recording = true;
             self.voice.capture_level = 0.0;
+            self.voice.capture_waveform = [0.0; crate::voice::CAPTURE_WAVEFORM_BARS];
+            self.voice.capture_waveform_at = None;
             self.voice.error = None;
             self.voice.finished = None;
             tx.instant();
@@ -430,6 +441,8 @@ impl App {
                 };
                 self.voice.recording = true;
                 self.voice.capture_level = 0.0;
+                self.voice.capture_waveform = [0.0; crate::voice::CAPTURE_WAVEFORM_BARS];
+                self.voice.capture_waveform_at = None;
                 self.voice.error = None;
                 self.voice.finished = None;
             }

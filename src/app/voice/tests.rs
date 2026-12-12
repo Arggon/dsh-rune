@@ -319,6 +319,125 @@ fn capture_sync_is_inert_without_recording_or_stream() {
 }
 
 #[test]
+fn capture_waveform_push_shifts_and_height_edges() {
+    // Pure history helpers (Web Waveform.tsx): shift-left push with
+    // the newest sample last, and the 1 + min(1, level*5) * 17 height
+    // mapping (silent baseline 1, full 18 at RMS 0.2, clamped).
+    let mut history = [0.0; crate::voice::CAPTURE_WAVEFORM_BARS];
+    crate::voice::push_capture_level(&mut history, 0.1);
+    crate::voice::push_capture_level(&mut history, 0.2);
+    assert_eq!(
+        history[crate::voice::CAPTURE_WAVEFORM_BARS - 2],
+        0.1,
+        "oldest first"
+    );
+    assert_eq!(
+        history[crate::voice::CAPTURE_WAVEFORM_BARS - 1],
+        0.2,
+        "newest last"
+    );
+    assert_eq!(history[0], 0.0, "untouched head stays silent");
+    for _ in 0..crate::voice::CAPTURE_WAVEFORM_BARS {
+        crate::voice::push_capture_level(&mut history, 0.3);
+    }
+    assert!(
+        history.iter().all(|level| *level == 0.3),
+        "history saturates"
+    );
+    assert_eq!(crate::voice::CAPTURE_WAVEFORM_BARS, 80);
+    assert_eq!(
+        crate::voice::capture_waveform_half_height(0.0),
+        1.0,
+        "silent baseline"
+    );
+    assert_eq!(
+        crate::voice::capture_waveform_half_height(0.1),
+        9.5,
+        "RMS 0.1 is half"
+    );
+    assert_eq!(
+        crate::voice::capture_waveform_half_height(0.2),
+        18.0,
+        "RMS 0.2 is full"
+    );
+    assert_eq!(
+        crate::voice::capture_waveform_half_height(1.0),
+        18.0,
+        "over-range clamps"
+    );
+    assert_eq!(
+        crate::voice::capture_waveform_half_height(-0.5),
+        1.0,
+        "negative clamps"
+    );
+    assert_eq!(
+        crate::voice::capture_waveform_half_height(f32::NAN),
+        1.0,
+        "NaN reads as the baseline, never a full bar"
+    );
+}
+
+#[test]
+fn capture_waveform_samples_every_50ms_and_resets_on_start() {
+    let mut app = App::default();
+    let mut tx = Tx::default();
+    let (stream, feeder) = rune_media::AudioInputStream::open_synthetic(
+        rune_media::AudioInputConfig::new(crate::voice::SAMPLE_RATE, 1),
+    )
+    .expect("synthetic");
+    feeder.push_sine(220.0, 0.4, crate::voice::SAMPLE_RATE as usize / 2);
+    app.voice.stream = Some(stream);
+    app.voice.capture = crate::voice::VoiceCapture {
+        samples: Vec::new(),
+        source_rate: crate::voice::SAMPLE_RATE,
+    };
+    app.voice.recording = true;
+    // First tick of a capture always samples (no prior timestamp).
+    app.now = 10.0;
+    assert!(app.sync_capture_level());
+    let newest = app.voice.capture_waveform[crate::voice::CAPTURE_WAVEFORM_BARS - 1];
+    assert!(
+        newest > 0.2,
+        "waveform {newest} reflects the synthetic feed"
+    );
+    // A tick inside the 50 ms gate folds the level but does not sample.
+    app.now = 10.02;
+    let steady = app.sync_capture_level();
+    assert!(!steady, "inside the gate a steady level reports no change");
+    assert_eq!(
+        app.voice.capture_waveform[crate::voice::CAPTURE_WAVEFORM_BARS - 1],
+        newest,
+        "history only advances on the 50 ms tick"
+    );
+    // Past the gate the history shifts left and the new sample lands last.
+    app.now = 10.06;
+    assert!(app.sync_capture_level(), "the 50 ms tick samples");
+    assert_eq!(
+        app.voice.capture_waveform[crate::voice::CAPTURE_WAVEFORM_BARS - 2],
+        newest,
+        "previous sample shifted one slot older"
+    );
+    // A fresh capture starts from an all-zero trace.
+    app.finish_recording(&mut tx);
+    assert!(!app.voice.recording);
+    app.toggle_mic(&mut tx);
+    assert!(app.voice.recording, "toggle from idle starts a capture");
+    assert!(
+        app.voice.capture_waveform.iter().all(|level| *level == 0.0),
+        "capture start resets the waveform to silence"
+    );
+    assert_eq!(app.voice.capture_waveform_at, None);
+    // History never advances while idle, whatever the folded level.
+    app.voice.capture_level = 0.5;
+    app.voice.recording = false;
+    assert!(!app.sync_capture_level());
+    assert!(
+        app.voice.capture_waveform.iter().all(|level| *level == 0.0),
+        "idle ticks never sample"
+    );
+}
+
+#[test]
 fn preview_and_capture_syncs_never_both_live() {
     // Opening the setup dialog never runs while recording in the UI
     // (modal blocks the composer), but the state invariant holds

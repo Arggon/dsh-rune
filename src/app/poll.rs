@@ -92,11 +92,12 @@ impl App {
         changed |= self.drain_read_aloud(tx);
         changed |= self.sync_cot_live_blocks(tx);
         // Capture level: poll folds the live capture RMS for the
-        // composer mic meter and drains samples on the same tick; wake
-        // briefly while recording so the meter animates on a resting
-        // window.
+        // composer mic waveform (sampled every 50 ms by the sync) and
+        // drains samples on the same tick; wake on that cadence while
+        // recording so the trace and elapsed readout animate on a
+        // resting window.
         if self.voice.recording {
-            tx.wake_at(time + 0.15);
+            tx.wake_at(time + crate::voice::CAPTURE_WAVEFORM_INTERVAL_SECS);
         }
         changed |= self.sync_capture_level();
         // Voice-setup preview: poll folds the preview RMS into state
