@@ -321,6 +321,8 @@ impl Default for App {
             skills_request: None,
             skill_detail_request: None,
             fork_request: None,
+            fork_after_resume: false,
+            fork_parent: None,
             connector_auth: None,
             connector_auth_poll_at: 0.0,
             profile_draft: TextEdit::new(""),

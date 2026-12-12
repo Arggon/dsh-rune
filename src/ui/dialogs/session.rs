@@ -47,15 +47,25 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
             },
         ),
     );
-    if active {
+    {
+        let fork_id = id.to_string();
         body = body.child(
             button(t, crate::t!("dialogs.session_menu.fork_session"), false, false).on_press(
-                |app: &mut App, tx: &mut rune::Tx| {
-                    app.fork_session(tx);
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    if fork_id != app.session.id {
+                        if let Some(index) = app.saved.iter().position(|s| s.id == fork_id) {
+                            app.open_saved(index);
+                        } else if let Some(index) = app.history.iter().position(|s| s.id == fork_id) {
+                            app.open_history(index);
+                        }
+                    }
+                    app.fork_session_by_id(&fork_id, tx);
                     app.overlay = Overlay::None;
                 },
             ),
         );
+    }
+    if active {
         body = body.child(
             button(t, crate::t!("dialogs.session_menu.export_session"), false, false).on_press(
                 |app: &mut App, tx: &mut rune::Tx| {

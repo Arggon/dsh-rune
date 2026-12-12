@@ -543,6 +543,8 @@ pub struct App {
     pub(crate) skills_request: Option<u64>,
     pub(crate) skill_detail_request: Option<u64>,
     pub(super) fork_request: Option<u64>,
+    pub(super) fork_after_resume: bool,
+    pub(super) fork_parent: Option<String>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Next connector-list poll time while the authorization dialog is open.

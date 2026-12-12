@@ -243,7 +243,7 @@ impl App {
                         .to_string();
                     if child.is_empty() {
                         self.notify(crate::t!("notify.fork_no_session"), tx);
-                    } else {
+                    } else if self.fork_parent.as_deref() == Some(self.session.id.as_str()) || self.fork_parent.is_none() {
                         let parent_title = self.session.title.clone();
                         let workspace = self.session.workspace.clone();
                         let next = Session {
@@ -278,6 +278,10 @@ impl App {
                         } else {
                             self.notify(crate::t!("notify.session_forked"), tx);
                         }
+                    } else {
+                        self.fork_parent = None;
+                        self.start_history();
+                        self.notify(crate::t!("notify.session_forked"), tx);
                     }
                 }
                 Err(error) => {
@@ -414,7 +418,10 @@ impl App {
             match result {
                 Ok(_) => {
                     self.needs_resume = false;
-                    if let Some(text) = self.pending_prompt.take() {
+                    if self.fork_after_resume {
+                        self.fork_after_resume = false;
+                        self.fork_session(tx);
+                    } else if let Some(text) = self.pending_prompt.take() {
                         let attachments = std::mem::take(&mut self.pending_attachments);
                         self.dispatch_prompt(text, attachments, tx);
                     }

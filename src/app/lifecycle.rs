@@ -545,13 +545,36 @@ impl App {
 
     /// Fork the active session and prepare to open its persisted prefix.
     pub fn fork_session(&mut self, tx: &mut Tx) {
-        if self.session.id.is_empty() {
+        if self.needs_resume && !self.session.id.is_empty() {
+            if let Some(bridge) = &self.bridge {
+                self.fork_after_resume = true;
+                self.resume_request = Some(bridge.resume(&self.session.id.clone()));
+                self.notify(crate::t!("notify.forking_session"), tx);
+                return;
+            }
+        }
+        let id = self.session.id.clone();
+        self.fork_session_by_id(&id, tx);
+    }
+
+    /// Fork any session by id (active or saved-but-not-current).
+    pub fn fork_session_by_id(&mut self, id: &str, tx: &mut Tx) {
+        if id.is_empty() {
             self.notify(crate::t!("notify.start_before_fork"), tx);
             return;
         }
-        self.track_branch_click(&self.session.id.clone());
+        if id == self.session.id && self.needs_resume {
+            if let Some(bridge) = &self.bridge {
+                self.fork_after_resume = true;
+                self.resume_request = Some(bridge.resume(id));
+                self.notify(crate::t!("notify.forking_session"), tx);
+                return;
+            }
+        }
+        self.track_branch_click(id);
         if let Some(bridge) = &self.bridge {
-            self.fork_request = Some(bridge.fork_session(&self.session.id));
+            self.fork_parent = Some(id.to_string());
+            self.fork_request = Some(bridge.fork_session(id));
             self.notify(crate::t!("notify.forking_session"), tx);
         }
     }

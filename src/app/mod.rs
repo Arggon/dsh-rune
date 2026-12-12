@@ -674,6 +674,24 @@ mod tests {
     }
 
     #[test]
+    fn fork_response_for_other_parent_keeps_current_session() {
+        let mut app = App::default();
+        app.session.id = "current".into();
+        app.session.title = "Current".into();
+        app.fork_request = Some(7);
+        app.fork_parent = Some("other".into());
+        let mut tx = rune::Tx::default();
+        assert!(app.handle_session_response(
+            7,
+            Ok(serde_json::json!({"sessionId": "child-9"})),
+            &mut tx,
+        ));
+        assert_eq!(app.session.id, "current");
+        assert_eq!(app.fork_parent, None);
+        assert_eq!(app.fork_request, None);
+    }
+
+    #[test]
     fn fork_response_with_prompt_replays_on_child_and_marks_pending() {
         let mut app = App::default();
         app.session.id = "parent".into();
