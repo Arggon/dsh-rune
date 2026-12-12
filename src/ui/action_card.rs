@@ -9,6 +9,7 @@ use crate::action_card::ActionCard;
 use crate::app::{App, ExtensionsTab};
 use crate::host_state::RecommendationDetails;
 use crate::model::session::CardDecision;
+use crate::remote_profile::validate_origin;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
 
@@ -20,6 +21,16 @@ fn page_slots() -> [(&'static str, &'static str); 4] {
         ("sidebar-left", crate::t!("action_card.slot_sidebar_left")),
         ("custom", crate::t!("action_card.slot_custom")),
     ]
+}
+
+/// Browser-pane target for an installed personalized page: the serving
+/// Host's Web UI at the active remote origin root. The create result
+/// carries application status only (no per-page path), so the origin root
+/// is the target. Re-validates defensively; `None` in local mode or for a
+/// malformed origin, so an arbitrary stored string is never opened.
+pub(crate) fn page_view_url(origin: Option<&str>) -> Option<String> {
+    let origin = validate_origin(origin?).ok()?;
+    Some(format!("{origin}/"))
 }
 
 /// Human copy for one recorded card phase, with its failure code when present.
@@ -302,6 +313,11 @@ fn page_card(
             );
         }
         if matches!(phase, "installed" | "kept") {
+            actions = actions.child(
+                button(t, crate::t!("action_card.view_page"), false, false)
+                    .key("action-card-view-page")
+                    .on_press(move |app: &mut App, tx: &mut rune::Tx| app.view_installed_page(tx)),
+            );
             let id = card_id.to_string();
             actions = actions.child(
                 button(t, crate::t!("action_card.undo"), false, false).on_press(
@@ -437,5 +453,121 @@ mod tests {
             page_payload("custom", "sidebar-right", "  "),
             json!({"slot": "sidebar-right"})
         );
+    }
+
+    #[test]
+    fn page_view_url_accepts_valid_origins_and_appends_root_slash() {
+        assert_eq!(
+            page_view_url(Some("http://127.0.0.1:8787")),
+            Some("http://127.0.0.1:8787/".to_string())
+        );
+        assert_eq!(
+            page_view_url(Some("http://127.0.0.2:8787/")),
+            Some("http://127.0.0.2:8787/".to_string())
+        );
+        assert_eq!(
+            page_view_url(Some("https://HOST.example:8443")),
+            Some("https://host.example:8443/".to_string())
+        );
+        assert_eq!(
+            page_view_url(Some("wss://host.example")),
+            Some("https://host.example/".to_string())
+        );
+    }
+
+    #[test]
+    fn page_view_url_rejects_missing_or_malformed_origins() {
+        assert_eq!(page_view_url(None), None);
+        assert_eq!(page_view_url(Some("")), None);
+        assert_eq!(page_view_url(Some("http://127.0.0.1:8/app")), None);
+        assert_eq!(page_view_url(Some("http://user@127.0.0.1:8")), None);
+        assert_eq!(page_view_url(Some("http://192.168.1.20:8787")), None);
+        assert_eq!(page_view_url(Some("ftp://127.0.0.1")), None);
+        assert_eq!(page_view_url(Some("127.0.0.1:8787")), None);
+    }
+
+    fn remote_app(origin: &str) -> App {
+        let mut app = App::default();
+        app.remote_doc
+            .profiles
+            .push(crate::remote_profile::RemoteProfile {
+                id: "p1".to_string(),
+                name: "host".to_string(),
+                origin: origin.to_string(),
+                cookie_pair: "rune_session=x".to_string(),
+            });
+        app.remote_doc.active_id = Some("p1".to_string());
+        app.remote_origin = Some(origin.to_string());
+        app
+    }
+
+    #[test]
+    fn view_installed_page_opens_remote_origin_in_browser_pane() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let mut app = remote_app("http://127.0.0.1:8787");
+        let mut tx = rune::Tx::default();
+        app.view_installed_page(&mut tx);
+        assert_eq!(app.view, crate::app::View::Browser);
+        assert_eq!(app.browser_url.text, "http://127.0.0.1:8787/");
+        let host = app.browser.as_ref().expect("browser host created");
+        assert_eq!(host.tabs().len(), 1);
+        assert_eq!(host.tabs()[0].url, "http://127.0.0.1:8787/");
+        assert!(app.toast.is_none(), "no unavailable notice in remote mode");
+        crate::i18n::set_locale("");
+    }
+
+    #[test]
+    fn view_installed_page_in_local_mode_notifies_typed_unavailable() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let mut app = App::default();
+        assert_eq!(app.remote_origin(), None);
+        let mut tx = rune::Tx::default();
+        app.view_installed_page(&mut tx);
+        assert_eq!(app.view, crate::app::View::Session);
+        assert!(app.browser.is_none(), "local mode never fabricates a URL");
+        let (message, _) = app.toast.as_ref().expect("typed notice shown");
+        assert_eq!(
+            message,
+            "Pages open in the Host Web UI, which needs a remote connection"
+        );
+        crate::i18n::set_locale("");
+    }
+
+    #[test]
+    fn remote_origin_accessor_rejects_stale_attached_origin() {
+        let mut app = remote_app("http://127.0.0.1:8787");
+        assert_eq!(app.remote_origin(), Some("http://127.0.0.1:8787"));
+        // Disconnect/switch clears the active marker before the restart
+        // lands: the attached origin alone must not read as remote.
+        app.remote_doc.active_id = None;
+        assert_eq!(app.remote_origin(), None);
+        let mut app = remote_app("http://127.0.0.1:8787");
+        app.remote_doc.profiles[0].origin = "https://other.example".to_string();
+        assert_eq!(app.remote_origin(), None);
+    }
+
+    #[test]
+    fn installed_page_card_renders_without_panicking() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let app = App::default();
+        let t = Theme::new(true);
+        let card = ActionCard {
+            action: "create_personalized_page".to_string(),
+            title: "Page".to_string(),
+            brief: "A page".to_string(),
+            details: json!({"slot": "page"}),
+        };
+        let decision = CardDecision {
+            phase: "installed".to_string(),
+            ..CardDecision::default()
+        };
+        // Rendering the installed branch (View page beside Undo) must not
+        // panic; the press behavior itself is covered by the
+        // view_installed_page tests above.
+        let _el = render(&app, &t, &card, "c1", Some(&decision));
+        crate::i18n::set_locale("");
     }
 }

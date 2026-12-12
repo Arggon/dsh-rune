@@ -31,6 +31,29 @@ pub(super) enum RemoteExchange {
 }
 
 impl App {
+    /// Origin serving this launch when it attached to a remote Host.
+    /// Cross-checked against the active profile so a profile switch that
+    /// has not landed yet (or a disconnect) reads as local, never stale.
+    pub fn remote_origin(&self) -> Option<&str> {
+        let attached = self.remote_origin.as_deref()?;
+        match self.remote_doc.active() {
+            Some(active) if active.origin == attached => Some(attached),
+            _ => None,
+        }
+    }
+
+    /// Open an installed personalized page in the embedded browser pane:
+    /// the serving Host's Web UI at the active remote origin root (the
+    /// create result carries no per-page path). Local mode has no Web
+    /// origin, so it refuses with the typed unavailable notice instead of
+    /// fabricating a localhost URL.
+    pub fn view_installed_page(&mut self, tx: &mut Tx) {
+        match crate::ui::action_card::page_view_url(self.remote_origin()) {
+            Some(url) => self.open_browser_url(&url, tx),
+            None => self.notify(crate::t!("notify.page_view_unavailable_local"), tx),
+        }
+    }
+
     /// The profile store for the local home, when a home resolves.
     pub(super) fn remote_store(&self) -> Option<ProfileStore> {
         ProfileStore::from_local_home()
