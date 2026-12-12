@@ -579,6 +579,13 @@ impl App {
         self.resume_on_ready = (!self.session.id.is_empty()).then(|| self.session.id.clone());
         self.init_request = None;
         self.prompt_request = None;
+        // Inventory requests in flight on the old bridge die with it; clearing
+        // their ids lets the ready-state refresh re-ask on the new bridge.
+        self.plugins_request = None;
+        self.connectors_request = None;
+        self.bundles_request = None;
+        self.presets_request = None;
+        self.schedule_catalog_request = None;
         self.phase = RuntimePhase::Starting;
         self.start_runtime();
         self.notify(crate::t!("notify.runtime_restarted"), tx);
