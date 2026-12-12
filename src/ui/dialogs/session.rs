@@ -86,14 +86,7 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
         body = body.child(
             button(t, crate::t!("dialogs.session_menu.export_archive"), false, false).on_press(
                 move |app: &mut App, tx: &mut rune::Tx| {
-                    if export_archive_id != app.session.id {
-                        if let Some(index) = app.saved.iter().position(|s| s.id == export_archive_id) {
-                            app.open_saved(index);
-                        } else if let Some(index) = app.history.iter().position(|s| s.id == export_archive_id) {
-                            app.open_history(index);
-                        }
-                    }
-                    app.export_session_archive(tx);
+                    app.export_session_archive_by_id(&export_archive_id, tx);
                     app.overlay = Overlay::None;
                 },
             ),

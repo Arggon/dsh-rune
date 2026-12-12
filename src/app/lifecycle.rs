@@ -403,11 +403,17 @@ impl App {
 
     /// Copy the persisted session log into the export directory.
     pub fn export_session_archive(&mut self, tx: &mut Tx) {
-        if self.session.id.is_empty() {
+        let id = self.session.id.clone();
+        self.export_session_archive_by_id(&id, tx);
+    }
+
+    /// Export the persisted log for any session by id.
+    pub fn export_session_archive_by_id(&mut self, id: &str, tx: &mut Tx) {
+        if id.is_empty() {
             self.notify(crate::t!("notify.no_session_to_export"), tx);
             return;
         }
-        match crate::export::archive(&self.session.id) {
+        match crate::export::archive(id) {
             Ok(path) => self.notify(crate::t!("notify.archive_exported_to", path = path.display()), tx),
             Err(error) => self.notify(crate::t!("notify.error.archive_export", error = error), tx),
         }
