@@ -90,6 +90,7 @@ impl App {
             changed |= self.handle_bridge(event, tx);
         }
         changed |= self.drain_read_aloud(tx);
+        changed |= self.sync_cot_live_blocks(tx);
         if changed {
             self.request_card_details();
         }

@@ -369,3 +369,185 @@ fn ignore_fixture_environment_set_selection_on_created_session() {
     // fixture env.
     let _ = state_fixture();
 }
+
+#[test]
+fn hero_hidden_when_hosts_empty_and_visible_while_unknown() {
+    let mut app = App::default();
+    // Unknown with no state: the hero chip is the fetch entry point.
+    assert!(app.environment_hero_visible(), "unknown: hero shown");
+    assert!(!app.environment_chip_visible(), "composer chip still gated");
+    // Known-empty: hero hides like the composer chip.
+    app.environment_store.state = Some(EnvironmentState::default());
+    app.environment_store.status = EnvironmentStatus::Ready;
+    assert!(!app.environment_hero_visible(), "known empty: hero hidden");
+    // Hosts present: hero shows.
+    app.environment_store.state = Some(EnvironmentState {
+        hosts: vec![EnvironmentHost {
+            handle: "ssh-box".into(),
+            display_name: "Build box".into(),
+        }],
+        selection: None,
+        start_directory: "/work".into(),
+    });
+    assert!(app.environment_hero_visible());
+    // A hero-queued pick keeps every mount visible even with no hosts.
+    app.environment_store.state = Some(EnvironmentState::default());
+    app.environment_store.pending_for_next = Some(EnvironmentSelection {
+        host: "ssh-box".into(),
+        cwd: "/srv/app".into(),
+    });
+    assert!(app.environment_chip_visible(), "pending keeps chip");
+    assert!(app.environment_hero_visible(), "pending keeps hero");
+    assert_eq!(app.environment_chip_label(), "ssh-box");
+}
+
+#[test]
+fn hero_open_mints_session_id_so_state_can_be_fetched() {
+    let mut app = App::default();
+    let mut tx = Tx::default();
+    assert!(app.session.id.is_empty());
+    app.toggle_environment_menu_at(&mut tx, ENVIRONMENT_HERO_ANCHOR);
+    assert!(!app.session.id.is_empty(), "hero open mints an id");
+    assert_eq!(app.environment_store.menu_anchor, ENVIRONMENT_HERO_ANCHOR);
+    assert!(matches!(
+        app.overlay,
+        super::super::types::Overlay::EnvironmentMenu
+    ));
+    // Re-pressing the same mount closes; another mount re-anchors.
+    app.toggle_environment_menu_at(&mut tx, ENVIRONMENT_HERO_ANCHOR);
+    assert!(matches!(app.overlay, super::super::types::Overlay::None));
+    app.toggle_environment_menu_at(&mut tx, ENVIRONMENT_PANEL_ANCHOR);
+    assert_eq!(app.environment_store.menu_anchor, ENVIRONMENT_PANEL_ANCHOR);
+}
+
+#[test]
+fn hero_pick_transfers_to_new_session_and_applies_after_first_prompt() {
+    let (mut app, sent) = recording_app();
+    let mut tx = Tx::default();
+    app.session.id = String::new();
+    app.environment_store.state = Some(parse_environment_state(&state_fixture()).expect("state"));
+    app.environment_store.status = EnvironmentStatus::Unknown;
+    // Hero open + pick queues for the next session, never dispatches.
+    app.open_environment_menu_at(&mut tx, ENVIRONMENT_HERO_ANCHOR);
+    assert!(!app.session.id.is_empty());
+    app.select_environment("ssh-box", "/srv/app", &mut tx);
+    assert_eq!(
+        app.environment_store.pending_for_next,
+        Some(EnvironmentSelection {
+            host: "ssh-box".into(),
+            cwd: "/srv/app".into(),
+        })
+    );
+    {
+        // Only the open-time state fetch went out, no setSelection yet.
+        let frames = sent.lock().expect("recording lock");
+        assert!(
+            frames
+                .iter()
+                .all(|frame| frame.1 != "environmentOption/setSelection"),
+            "queued hero pick must not dispatch early: {:?}",
+            *frames
+        );
+    }
+    // New-session creation (empty id seam) transfers the pick.
+    app.reset_environment_for_session("");
+    assert_eq!(
+        app.environment_store.pending_apply,
+        Some(EnvironmentSelection {
+            host: "ssh-box".into(),
+            cwd: "/srv/app".into(),
+        })
+    );
+    assert!(app.environment_store.pending_for_next.is_none());
+    // First prompt success drains it through the existing apply fold.
+    app.apply_pending_environment_selection(&mut tx);
+    {
+        let frames = sent.lock().expect("recording lock");
+        let sets: Vec<_> = frames
+            .iter()
+            .filter(|frame| frame.1 == "environmentOption/setSelection")
+            .collect();
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].2["handle"], "ssh-box");
+        assert_eq!(sets[0].2["cwd"], "/srv/app");
+    }
+    assert!(app.environment_store.pending_apply.is_none());
+}
+
+#[test]
+fn hero_pick_drains_directly_when_session_never_resets() {
+    let (mut app, sent) = recording_app();
+    let mut tx = Tx::default();
+    app.session.id = String::new();
+    app.open_environment_menu_at(&mut tx, ENVIRONMENT_HERO_ANCHOR);
+    app.select_environment("ssh-box", "/srv/app", &mut tx);
+    assert!(app.environment_store.pending_for_next.is_some());
+    // First prompt on the same (minted) session drains the hero queue.
+    app.apply_pending_environment_selection(&mut tx);
+    let frames = sent.lock().expect("recording lock");
+    let sets: Vec<_> = frames
+        .iter()
+        .filter(|frame| frame.1 == "environmentOption/setSelection")
+        .collect();
+    assert_eq!(sets.len(), 1);
+    assert_eq!(sets[0].2["sessionId"], app.session.id.as_str());
+    drop(frames);
+    assert!(app.environment_store.pending_for_next.is_none());
+}
+
+#[test]
+fn hero_pick_dropped_when_opening_existing_session() {
+    let mut app = App::default();
+    app.environment_store.pending_for_next = Some(EnvironmentSelection {
+        host: "ssh-box".into(),
+        cwd: "/srv/app".into(),
+    });
+    app.reset_environment_for_session("existing-session");
+    assert!(app.environment_store.pending_for_next.is_none());
+    assert!(app.environment_store.pending_apply.is_none());
+}
+
+#[test]
+fn panel_value_derives_from_committed_pending_and_local() {
+    let mut app = App::default();
+    // No hosts, no selection: local copy, effective selection empty.
+    assert_eq!(
+        app.environment_panel_value(),
+        crate::t!("dialogs.environment.use_local")
+    );
+    assert!(app.environment_effective_selection().is_none());
+    // Committed selection: "displayName · cwd".
+    app.environment_store.state = Some(parse_environment_state(&state_fixture()).expect("state"));
+    assert_eq!(app.environment_panel_value(), "Build box · /srv/app");
+    // Hero-queued pick wins over the committed one when state is empty,
+    // and resolves the display name through known hosts.
+    app.environment_store.state = Some(EnvironmentState {
+        hosts: vec![EnvironmentHost {
+            handle: "ssh-box".into(),
+            display_name: "Build box".into(),
+        }],
+        selection: None,
+        start_directory: "/work".into(),
+    });
+    app.environment_store.pending_for_next = Some(EnvironmentSelection {
+        host: "ssh-box".into(),
+        cwd: "/srv/queued".into(),
+    });
+    assert_eq!(app.environment_panel_value(), "Build box · /srv/queued");
+    // Unknown host handle falls back to the handle in both derivations.
+    app.environment_store.pending_for_next = Some(EnvironmentSelection {
+        host: "ghost-host".into(),
+        cwd: "/nowhere".into(),
+    });
+    assert_eq!(app.environment_panel_value(), "ghost-host · /nowhere");
+    assert_eq!(app.environment_chip_label(), "ghost-host");
+    // Clear drops every queued slot.
+    let mut tx = Tx::default();
+    app.clear_environment_selection(&mut tx);
+    assert!(app.environment_store.pending_for_next.is_none());
+    assert!(app.environment_store.pending_apply.is_none());
+    assert_eq!(
+        app.environment_panel_value(),
+        crate::t!("dialogs.environment.use_local")
+    );
+}

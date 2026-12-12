@@ -1,7 +1,8 @@
 //! Environment panel.
 
 use crate::app::App;
-use crate::theme::{FONT_CAPTION, FONT_SMALL, Theme};
+use crate::app::environment_selection::ENVIRONMENT_PANEL_ANCHOR;
+use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, Theme};
 use rune::{Cursor, El, col, el, row, text};
 
 use super::shared::{detail, list_section, ms_label, scroll_body, section};
@@ -44,6 +45,12 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
                 &format!("+{} −{}", env.added, env.removed),
             )),
     );
+    // Per-session panel mount (`conversation.session.panel.environment.row`,
+    // order 10): committed pick or local, opens the same picker popover,
+    // clear returns tools to the local machine. Hidden until hosts are
+    // known (same gating as the composer chip); a queued hero pick keeps
+    // it visible so the next session's target stays legible.
+    body = body.child(environment_row(app, t));
     body = body.child(goals(app, t));
     body = body.child(list_section(
         t,
@@ -94,6 +101,86 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
     body = body.child(team_tasks(app, t));
     body = body.child(jobs(app, t));
     scroll_body(t, body)
+}
+
+/// The panel environment row: host + cwd of the effective selection, or
+/// the local-machine copy. Click opens the shared picker popover; Clear
+/// (only with a selection) dispatches the existing clear flow.
+fn environment_row(app: &App, t: &Theme) -> El {
+    if !app.environment_chip_visible() {
+        return el().size(0.0, 0.0);
+    }
+    let open = matches!(app.overlay, crate::app::Overlay::EnvironmentMenu)
+        && app.environment_store.menu_anchor == ENVIRONMENT_PANEL_ANCHOR;
+    let value = app.environment_panel_value();
+    let has_selection = app.environment_effective_selection().is_some();
+    let busy = app.environment_store.busy;
+    let mut card = col()
+        .w_full()
+        .padding(10.0)
+        .gap(5.0)
+        .radius(6.0)
+        .border(1.0, t.hairline_weak)
+        .fill(t.raised)
+        .child(section(t, crate::t!("composer.environment_label")))
+        .child(
+            row()
+                .key(ENVIRONMENT_PANEL_ANCHOR)
+                .w_full()
+                .h(28.0)
+                .px(6.0)
+                .gap(8.0)
+                .center_y()
+                .radius(4.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(crate::t!("composer.environment_label"))
+                .expanded(open)
+                .focusable(true)
+                .press_on_return()
+                .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                    app.toggle_environment_menu_at(tx, ENVIRONMENT_PANEL_ANCHOR);
+                    if matches!(app.overlay, crate::app::Overlay::EnvironmentMenu) {
+                        tx.focus("environment-cwd", true);
+                    }
+                })
+                .child(
+                    text(value)
+                        .font(FONT_UI)
+                        .color(t.text_secondary)
+                        .single_line()
+                        .truncate()
+                        .grow(1.0),
+                ),
+        );
+    if has_selection {
+        card = card.child(
+            row().w_full().justify_end().child(
+                el().key("inspector-environment-clear")
+                    .h(20.0)
+                    .px(6.0)
+                    .center()
+                    .radius(4.0)
+                    .hover(t.hover)
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label(crate::t!("dialogs.environment.use_local"))
+                    .focusable(true)
+                    .press_on_return()
+                    .disabled(busy)
+                    .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                        app.clear_environment_selection(tx);
+                    })
+                    .child(
+                        text(crate::t!("dialogs.environment.use_local"))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
+            ),
+        );
+    }
+    card
 }
 
 /// Goals and plugin timeline reports for this session.

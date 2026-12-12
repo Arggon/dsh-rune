@@ -6,15 +6,21 @@ use rune_kit::{Placement, Popover};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
-use crate::app::environment_selection::EnvironmentStatus;
+use crate::app::environment_selection::{ENVIRONMENT_COMPOSER_ANCHOR, EnvironmentStatus};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
 use super::button;
 
-/// Mount the environment dropdown popover anchored above the composer chip.
+/// Mount the environment dropdown popover anchored at the mount that
+/// opened it (composer chip, new-session hero, or inspector panel row).
 pub(super) fn environment_menu(app: &App, t: &Theme, layer: &mut Vec<El>) {
+    let anchor = if app.environment_store.menu_anchor.is_empty() {
+        ENVIRONMENT_COMPOSER_ANCHOR
+    } else {
+        app.environment_store.menu_anchor.as_str()
+    };
     Popover::new("environment-menu")
-        .anchor_key("composer-environment")
+        .anchor_key(anchor)
         .label(crate::t!("composer.environment_label"))
         .placement(Placement::TopStart)
         .width(320.0)
@@ -37,6 +43,34 @@ fn body(app: &App, t: &Theme) -> El {
             .single_line()
             .truncate(),
     );
+    // A hero-queued pick for the next session shows here too: the
+    // committed selection is still empty until the first prompt lands.
+    let effective = app.environment_effective_selection();
+    if let Some(selection) = &effective
+        && app.environment_store.pending_for_next.is_some()
+    {
+        let host = app
+            .environment_store
+            .state
+            .as_ref()
+            .and_then(|state| {
+                state
+                    .hosts
+                    .iter()
+                    .find(|host| host.handle == selection.host)
+                    .map(|host| host.display_name.clone())
+            })
+            .unwrap_or_else(|| selection.host.clone());
+        menu = menu.child(
+            text(format!("{} · {}", host, selection.cwd))
+                .font(FONT_SMALL)
+                .color(t.text_secondary)
+                .px(8.0)
+                .pb(2.0)
+                .single_line()
+                .truncate(),
+        );
+    }
     match app.environment_store.status {
         EnvironmentStatus::Unavailable => {
             menu = menu.child(
@@ -86,7 +120,10 @@ fn hosts_section(app: &App, t: &Theme, mut menu: El) -> El {
                 .wrap(),
         );
     };
-    if state.hosts.is_empty() && state.selection.is_none() {
+    if state.hosts.is_empty()
+        && state.selection.is_none()
+        && app.environment_store.pending_for_next.is_none()
+    {
         menu = menu.child(
             text(crate::t!("dialogs.environment.no_hosts"))
                 .font(FONT_SMALL)
@@ -103,6 +140,13 @@ fn hosts_section(app: &App, t: &Theme, mut menu: El) -> El {
         .clone()
         .filter(|handle| state.hosts.iter().any(|host| &host.handle == handle))
         .or_else(|| state.selection.as_ref().map(|sel| sel.host.clone()))
+        .or_else(|| {
+            app.environment_store
+                .pending_for_next
+                .as_ref()
+                .filter(|pending| state.hosts.iter().any(|host| host.handle == pending.host))
+                .map(|pending| pending.host.clone())
+        })
         .or_else(|| state.hosts.first().map(|host| host.handle.clone()));
     for host in &state.hosts {
         let selected = selected_handle.as_deref() == Some(host.handle.as_str());
@@ -110,12 +154,17 @@ fn hosts_section(app: &App, t: &Theme, mut menu: El) -> El {
             .selection
             .as_ref()
             .is_some_and(|sel| sel.host == host.handle);
+        let queued_for_next = app
+            .environment_store
+            .pending_for_next
+            .as_ref()
+            .is_some_and(|pending| pending.host == host.handle);
         let handle = host.handle.clone();
         menu = menu.child(host_row(
             t,
             &host.handle,
             &host.display_name,
-            committed,
+            committed || queued_for_next,
             selected,
             move |app: &mut App, tx: &mut Tx| {
                 app.environment_store.selected_handle = Some(handle.clone());
@@ -137,7 +186,10 @@ fn hosts_section(app: &App, t: &Theme, mut menu: El) -> El {
     if let Some(handle) = selected_handle {
         menu = menu.child(separator(t)).child(cwd_section(app, t, &handle));
     }
-    if state.selection.is_some() {
+    if state.selection.is_some()
+        || app.environment_store.pending_for_next.is_some()
+        || app.environment_store.pending_apply.is_some()
+    {
         menu = menu.child(separator(t)).child(
             row()
                 .key("environment-clear-local")

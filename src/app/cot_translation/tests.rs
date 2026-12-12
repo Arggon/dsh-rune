@@ -379,3 +379,266 @@ fn running_toggle_translates_only_completed_paragraphs() {
         Some(&CotState::Ready("   \n\n好".to_string()))
     );
 }
+
+#[test]
+fn update_growth_dispatches_only_the_newly_completed_fragment() {
+    let (mut app, sent) = app_with_recorder();
+    app.session.id = "s1".into();
+    app.cot.limits = parse_cot_limits(&limits_fixture()).expect("limits");
+    let mut tx = Tx::default();
+    app.toggle_cot_translation("s1", 1, "one\n\ntwo growing", true, &mut tx);
+    let old = CotKey::new("s1", 1, "one\n\ntwo growing");
+    let id = *app.cot.latest.get(&old).expect("latest");
+    app.fold_cot_translation_response(id, Ok(serde_json::json!("1")), &mut tx)
+        .expect("handled");
+    assert_eq!(translate_frames(&sent).len(), 1);
+    // The tail completed and a new incomplete tail followed it: only
+    // the newly completed middle fragment goes on the wire.
+    app.update_cot_block(old.clone(), "one\n\ntwo growing\n\nthree", true, &mut tx);
+    let adopted = CotKey::new("s1", 1, "one\n\ntwo growing\n\nthree");
+    assert_eq!(translate_frames(&sent).len(), 2);
+    assert_eq!(translate_frames(&sent)[1].1, "two growing");
+    assert!(
+        app.cot
+            .shown
+            .contains(&App::cot_view_key("s1", 1, "one\n\ntwo growing\n\nthree")),
+        "toggle view follows the adopted text"
+    );
+    assert_eq!(
+        app.cot.cache.get(&adopted),
+        Some(&CotState::Ready("1\n\ntwo growing\n\nthree".to_string()))
+    );
+    let id2 = *app.cot.latest.get(&adopted).expect("latest");
+    app.fold_cot_translation_response(id2, Ok(serde_json::json!("2")), &mut tx)
+        .expect("handled");
+    assert_eq!(translate_frames(&sent).len(), 2, "running tail never sent");
+    assert_eq!(
+        app.cot.cache.get(&adopted),
+        Some(&CotState::Ready("1\n\n2\n\nthree".to_string()))
+    );
+}
+
+#[test]
+fn update_settle_translates_the_former_tail() {
+    let (mut app, sent) = app_with_recorder();
+    app.session.id = "s1".into();
+    app.cot.limits = parse_cot_limits(&limits_fixture()).expect("limits");
+    let mut tx = Tx::default();
+    app.toggle_cot_translation("s1", 1, "done\n\ntail growing", true, &mut tx);
+    let key = CotKey::new("s1", 1, "done\n\ntail growing");
+    let id = *app.cot.latest.get(&key).expect("latest");
+    app.fold_cot_translation_response(id, Ok(serde_json::json!("完")), &mut tx)
+        .expect("handled");
+    assert_eq!(translate_frames(&sent).len(), 1);
+    // running -> false: the last fragment completes and dispatches.
+    app.update_cot_block(key.clone(), "done\n\ntail growing", false, &mut tx);
+    assert!(!app.cot.blocks[&key].running);
+    assert_eq!(translate_frames(&sent).len(), 2);
+    assert_eq!(translate_frames(&sent)[1].1, "tail growing");
+    let id2 = *app.cot.latest.get(&key).expect("latest");
+    app.fold_cot_translation_response(id2, Ok(serde_json::json!("TAIL")), &mut tx)
+        .expect("handled");
+    assert_eq!(
+        app.cot.cache.get(&key),
+        Some(&CotState::Ready("完\n\nTAIL".to_string()))
+    );
+}
+
+#[test]
+fn update_keeps_failed_until_retry() {
+    let (mut app, sent) = app_with_recorder();
+    app.session.id = "s1".into();
+    app.cot.limits = parse_cot_limits(&limits_fixture()).expect("limits");
+    let mut tx = Tx::default();
+    app.toggle_cot_translation("s1", 1, "one\n\ntwo", false, &mut tx);
+    let old = CotKey::new("s1", 1, "one\n\ntwo");
+    let id = *app.cot.latest.get(&old).expect("latest");
+    app.fold_cot_translation_response(id, Err(crate::runtime::RpcError::local("boom")), &mut tx)
+        .expect("handled");
+    assert_eq!(app.cot.cache.get(&old), Some(&CotState::Failed));
+    // Growth while failed: re-fragmented and re-keyed, still failed,
+    // and nothing dispatches (Web `run` early-returns on `failed`).
+    app.update_cot_block(old.clone(), "one\n\ntwo\n\nthree", false, &mut tx);
+    let adopted = CotKey::new("s1", 1, "one\n\ntwo\n\nthree");
+    assert_eq!(app.cot.cache.get(&adopted), Some(&CotState::Failed));
+    assert!(app.cot.blocks[&adopted].failed);
+    assert_eq!(translate_frames(&sent).len(), 1, "failed block stays put");
+    // Retry clears the flag and resumes from the first uncached fragment.
+    app.retry_cot_translation("s1", 1, "one\n\ntwo\n\nthree", false, &mut tx);
+    assert_eq!(translate_frames(&sent).len(), 2);
+    assert_eq!(translate_frames(&sent)[1].1, "one");
+    let retry_id = *app.cot.latest.get(&adopted).expect("latest");
+    app.fold_cot_translation_response(retry_id, Ok(serde_json::json!("1")), &mut tx)
+        .expect("handled");
+    let next = *app.cot.latest.get(&adopted).expect("latest");
+    app.fold_cot_translation_response(next, Ok(serde_json::json!("2")), &mut tx)
+        .expect("handled");
+    let last = *app.cot.latest.get(&adopted).expect("latest");
+    app.fold_cot_translation_response(last, Ok(serde_json::json!("3")), &mut tx)
+        .expect("handled");
+    assert_eq!(
+        app.cot.cache.get(&adopted),
+        Some(&CotState::Ready("1\n\n2\n\n3".to_string()))
+    );
+}
+
+#[test]
+fn update_unchanged_text_and_unknown_key_are_noops() {
+    let (mut app, sent) = app_with_recorder();
+    app.session.id = "s1".into();
+    app.cot.limits = parse_cot_limits(&limits_fixture()).expect("limits");
+    let mut tx = Tx::default();
+    app.toggle_cot_translation("s1", 1, "done\n\ntail", true, &mut tx);
+    let key = CotKey::new("s1", 1, "done\n\ntail");
+    let id = *app.cot.latest.get(&key).expect("latest");
+    app.fold_cot_translation_response(id, Ok(serde_json::json!("完")), &mut tx)
+        .expect("handled");
+    let before = app.cot.blocks[&key].clone();
+    app.update_cot_block(key.clone(), "done\n\ntail", true, &mut tx);
+    app.update_cot_block(key.clone(), "done\n\ntail", true, &mut tx);
+    assert_eq!(translate_frames(&sent).len(), 1, "no dispatch on no-op");
+    assert_eq!(app.cot.blocks[&key], before);
+    // Unknown key: no block created, nothing sent.
+    app.update_cot_block(
+        CotKey::new("s1", 9, "never toggled"),
+        "never toggled",
+        false,
+        &mut tx,
+    );
+    assert_eq!(translate_frames(&sent).len(), 1);
+    assert!(
+        !app.cot
+            .blocks
+            .contains_key(&CotKey::new("s1", 9, "never toggled"))
+    );
+}
+
+#[test]
+fn update_with_inflight_fragment_migrates_the_request() {
+    let (mut app, sent) = app_with_recorder();
+    app.session.id = "s1".into();
+    app.cot.limits = parse_cot_limits(&limits_fixture()).expect("limits");
+    let mut tx = Tx::default();
+    app.toggle_cot_translation("s1", 1, "one\n\ntwo tail", true, &mut tx);
+    let old = CotKey::new("s1", 1, "one\n\ntwo tail");
+    let inflight = *app.cot.latest.get(&old).expect("latest");
+    // Adopt while "one" is in flight: no second dispatch, the request
+    // is re-keyed onto the adopted block.
+    app.update_cot_block(old.clone(), "one\n\ntwo tail\n\nthree", true, &mut tx);
+    let adopted = CotKey::new("s1", 1, "one\n\ntwo tail\n\nthree");
+    assert_eq!(translate_frames(&sent).len(), 1);
+    assert_eq!(app.cot.latest.get(&adopted), Some(&inflight));
+    assert_eq!(app.cot.cache.get(&adopted), Some(&CotState::Loading));
+    // The in-flight fold lands on the adopted block and drives the next
+    // newly completed fragment.
+    app.fold_cot_translation_response(inflight, Ok(serde_json::json!("1")), &mut tx)
+        .expect("handled");
+    assert_eq!(translate_frames(&sent).len(), 2);
+    assert_eq!(translate_frames(&sent)[1].1, "two tail");
+    assert_eq!(
+        app.cot.cache.get(&adopted),
+        Some(&CotState::Ready("1\n\ntwo tail\n\nthree".to_string()))
+    );
+    let id2 = *app.cot.latest.get(&adopted).expect("latest");
+    app.fold_cot_translation_response(id2, Ok(serde_json::json!("2")), &mut tx)
+        .expect("handled");
+    assert_eq!(translate_frames(&sent).len(), 2, "running tail never sent");
+    assert_eq!(
+        app.cot.cache.get(&adopted),
+        Some(&CotState::Ready("1\n\n2\n\nthree".to_string()))
+    );
+}
+
+#[test]
+fn toggle_on_with_grown_text_adopts_the_snapshot() {
+    let (mut app, sent) = app_with_recorder();
+    app.session.id = "s1".into();
+    app.cot.limits = parse_cot_limits(&limits_fixture()).expect("limits");
+    let mut tx = Tx::default();
+    app.toggle_cot_translation("s1", 1, "one\n\ntwo", false, &mut tx);
+    let first = *app
+        .cot
+        .latest
+        .get(&CotKey::new("s1", 1, "one\n\ntwo"))
+        .expect("latest");
+    app.fold_cot_translation_response(first, Ok(serde_json::json!("1")), &mut tx)
+        .expect("handled");
+    // "two" is in flight; toggle off, then on with the grown text
+    // (the chip press passes the current source + running state).
+    app.toggle_cot_translation("s1", 1, "one\n\ntwo", false, &mut tx);
+    app.toggle_cot_translation("s1", 1, "one\n\ntwo\n\nthree", false, &mut tx);
+    let adopted = CotKey::new("s1", 1, "one\n\ntwo\n\nthree");
+    assert_eq!(translate_frames(&sent).len(), 2, "no new dispatch");
+    assert!(app.cot.blocks.contains_key(&adopted));
+    let inflight = *app.cot.latest.get(&adopted).expect("latest");
+    app.fold_cot_translation_response(inflight, Ok(serde_json::json!("2")), &mut tx)
+        .expect("handled");
+    assert_eq!(translate_frames(&sent).len(), 3);
+    assert_eq!(translate_frames(&sent)[2].1, "three");
+    let last = *app.cot.latest.get(&adopted).expect("latest");
+    app.fold_cot_translation_response(last, Ok(serde_json::json!("3")), &mut tx)
+        .expect("handled");
+    assert_eq!(
+        app.cot.cache.get(&adopted),
+        Some(&CotState::Ready("1\n\n2\n\n3".to_string()))
+    );
+}
+
+#[test]
+fn sync_cot_live_blocks_adopts_committed_growth_and_settle() {
+    let (mut app, sent) = app_with_recorder();
+    app.session.id = "s1".into();
+    app.cot.limits = parse_cot_limits(&limits_fixture()).expect("limits");
+    let mut tx = Tx::default();
+    let turn = crate::model::Turn {
+        index: 1,
+        status: crate::model::TurnStatus::Running,
+        items: vec![crate::model::Item::Assistant {
+            id: "m1".into(),
+            text: "answer".into(),
+            reasoning: Some("one\n\ntwo growing".into()),
+            interrupted: false,
+            at_ms: 0,
+        }],
+        ..Default::default()
+    };
+    app.session.turns = vec![turn];
+    app.toggle_cot_translation("s1", 1, "one\n\ntwo growing", true, &mut tx);
+    let id = *app
+        .cot
+        .latest
+        .get(&CotKey::new("s1", 1, "one\n\ntwo growing"))
+        .expect("latest");
+    app.fold_cot_translation_response(id, Ok(serde_json::json!("1")), &mut tx)
+        .expect("handled");
+    // Unchanged committed text: sweep is a no-op.
+    assert!(!app.sync_cot_live_blocks(&mut tx));
+    assert_eq!(translate_frames(&sent).len(), 1);
+    // Reasoning grew in the committed item: sweep adopts and dispatches
+    // only the newly completed middle fragment.
+    if let crate::model::Item::Assistant { reasoning, .. } = &mut app.session.turns[0].items[0] {
+        *reasoning = Some("one\n\ntwo growing\n\nthree".into());
+    }
+    assert!(app.sync_cot_live_blocks(&mut tx));
+    assert_eq!(translate_frames(&sent).len(), 2);
+    assert_eq!(translate_frames(&sent)[1].1, "two growing");
+    // No further change: sweep quiet again.
+    assert!(!app.sync_cot_live_blocks(&mut tx));
+    // Settle: turn completes, tail fragment becomes dispatchable.
+    app.session.turns[0].status = crate::model::TurnStatus::Completed;
+    assert!(app.sync_cot_live_blocks(&mut tx));
+    let adopted = CotKey::new("s1", 1, "one\n\ntwo growing\n\nthree");
+    let id2 = *app.cot.latest.get(&adopted).expect("latest after settle");
+    app.fold_cot_translation_response(id2, Ok(serde_json::json!("2")), &mut tx)
+        .expect("handled");
+    app.fold_cot_translation_response(
+        *app.cot.latest.get(&adopted).expect("latest tail"),
+        Ok(serde_json::json!("3")),
+        &mut tx,
+    )
+    .expect("handled");
+    assert_eq!(
+        app.cot.cache.get(&adopted),
+        Some(&CotState::Ready("1\n\n2\n\n3".to_string()))
+    );
+}

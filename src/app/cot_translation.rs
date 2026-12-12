@@ -200,7 +200,31 @@ impl App {
         }
         self.cot.shown.insert(view);
         if self.cot.cache.contains_key(&key) {
+            // Settle adoption: the text is identical, but `running` may
+            // have flipped since the snapshot (no-op when unchanged).
+            self.update_cot_block(key, text, running, tx);
             tx.instant();
+            return;
+        }
+        // Growth adoption: an older snapshot of this turn's reasoning is
+        // a strict prefix of the current text (append-only streaming).
+        // Adopt it instead of starting a fresh block so an in-flight
+        // fragment and the failed state survive the toggle.
+        let adoptable = self
+            .cot
+            .blocks
+            .iter()
+            .filter(|(other, block)| {
+                other.session_id == key.session_id
+                    && other.turn_index == key.turn_index
+                    && !block.source.is_empty()
+                    && block.source != text
+                    && text.starts_with(&block.source)
+            })
+            .max_by_key(|(_, block)| block.source.len())
+            .map(|(other, _)| other.clone());
+        if let Some(old) = adoptable {
+            self.update_cot_block(old, text, running, tx);
             return;
         }
         self.cot.cache.insert(key.clone(), CotState::Loading);
@@ -218,6 +242,137 @@ impl App {
             }
         }
         self.drive_cot_block(key, tx);
+    }
+
+    /// Web `ReasoningTranslation.update`: re-adopt the current source for
+    /// a block whose text grew or whose turn settled since its snapshot.
+    /// Fragments are rebuilt at the current limits; the fragment-text
+    /// cache is shared, so completed fragments keep their translations
+    /// and only newly completed ones dispatch. An unchanged
+    /// `(source, running)` is a no-op. A failed block stays failed (Web
+    /// `run` early-returns on `failed`) until `retry_cot_translation`;
+    /// newly completed fragments meanwhile stay original. A fragment
+    /// already in flight keeps its request: its pending entry is
+    /// re-keyed so the fold lands on the adopted block (Web caches the
+    /// awaited translation by text and re-scans the new fragments).
+    pub(crate) fn update_cot_block(
+        &mut self,
+        key: CotKey,
+        source: &str,
+        running: bool,
+        tx: &mut Tx,
+    ) {
+        let Some(block) = self.cot.blocks.get(&key) else {
+            return;
+        };
+        if block.source == source && block.running == running {
+            return;
+        }
+        let (failed, pending) = (block.failed, block.pending);
+        let old_view = Self::cot_view_key(&key.session_id, key.turn_index, &block.source);
+        let was_shown = self.cot.shown.remove(&old_view);
+        let mut block = self.cot.blocks.remove(&key).expect("checked above");
+        block.fragments = reasoning_fragments(source, running, self.cot.limits.max_text_chars);
+        block.source = source.to_string();
+        block.running = running;
+        let adopted = CotKey::new(&key.session_id, key.turn_index, source);
+        if let Some(id) = self.cot.latest.remove(&key) {
+            self.cot.latest.insert(adopted.clone(), id);
+        }
+        for entry in self.cot.pending.values_mut() {
+            if entry.key == key {
+                entry.key = adopted.clone();
+            }
+        }
+        self.cot.cache.remove(&key);
+        if was_shown {
+            self.cot.shown.insert(Self::cot_view_key(
+                &adopted.session_id,
+                adopted.turn_index,
+                source,
+            ));
+        }
+        self.cot.blocks.insert(adopted.clone(), block);
+        if failed {
+            self.cot.cache.insert(adopted, CotState::Failed);
+            tx.instant();
+            return;
+        }
+        if self.cot.limits.provider.is_empty() {
+            self.cot.cache.insert(adopted.clone(), CotState::Loading);
+            self.request_cot_limits(tx);
+            tx.instant();
+            return;
+        }
+        if pending {
+            // Publish the adopted emit now; the fold drives the next
+            // fragment when the in-flight request lands.
+            if self.cot.fragment_cache.is_empty() {
+                self.cot.cache.insert(adopted, CotState::Loading);
+            } else {
+                let text = self.cot_emit_text(&adopted);
+                self.cot.cache.insert(adopted, CotState::Ready(text));
+            }
+            tx.instant();
+            return;
+        }
+        self.drive_cot_block(adopted, tx);
+    }
+
+    /// Poll-time adoption sweep (Web `useEffect(update)` analogue): for
+    /// every toggled block whose turn still exists, re-adopt when the
+    /// committed reasoning text or running flag moved since the snapshot.
+    /// Provisional (uncommitted) streaming reasoning has no chip or block,
+    /// so adoption applies to committed items only.
+    pub(crate) fn sync_cot_live_blocks(&mut self, tx: &mut Tx) -> bool {
+        let session_id = self.session.id.clone();
+        if session_id.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        let keys: Vec<CotKey> = self
+            .cot
+            .blocks
+            .keys()
+            .filter(|key| key.session_id == session_id)
+            .cloned()
+            .collect();
+        for key in keys {
+            let Some(block) = self.cot.blocks.get(&key) else {
+                continue;
+            };
+            if !self
+                .cot
+                .shown
+                .contains(&Self::cot_view_key(&key.session_id, key.turn_index, &block.source))
+            {
+                continue;
+            }
+            let Some(turn) = self.session.turns.iter().find(|turn| turn.index == key.turn_index)
+            else {
+                continue;
+            };
+            let running = turn.is_running();
+            let current = turn.items.iter().rev().find_map(|item| match item {
+                crate::model::Item::Assistant {
+                    reasoning: Some(text),
+                    ..
+                } => Some(text.clone()),
+                _ => None,
+            });
+            let Some(current) = current else {
+                continue;
+            };
+            let block = self.cot.blocks.get(&key).expect("checked above");
+            if block.source == current && block.running == running {
+                continue;
+            }
+            let before = self.cot.blocks.len();
+            self.update_cot_block(key, &current, running, tx);
+            changed = true;
+            let _ = before;
+        }
+        changed
     }
 
     /// Web `run` loop step: dispatch the first complete, non-blank,
@@ -332,6 +487,26 @@ impl App {
         tx: &mut Tx,
     ) {
         let key = CotKey::new(session_id, turn_index, text);
+        // Growth/settle adoption first: a block that failed on an older
+        // snapshot of this turn's reasoning still governs the current
+        // text, so adopt it (keeping `failed`) and let the retry clear
+        // the flag below under the adopted key.
+        let adoptable = self
+            .cot
+            .blocks
+            .iter()
+            .filter(|(other, block)| {
+                other.session_id == session_id
+                    && other.turn_index == turn_index
+                    && **other != key
+                    && self.cot.cache.get(other) == Some(&CotState::Failed)
+                    && (text.starts_with(&block.source) || block.source == text)
+            })
+            .max_by_key(|(_, block)| block.source.len())
+            .map(|(other, _)| other.clone());
+        if let Some(old) = adoptable {
+            self.update_cot_block(old, text, running, tx);
+        }
         if self.cot.cache.get(&key) != Some(&CotState::Failed) {
             return;
         }

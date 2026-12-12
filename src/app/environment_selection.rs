@@ -20,6 +20,14 @@ pub(crate) struct EnvironmentSelection {
     pub cwd: String,
 }
 
+/// Popover anchor keys for the three environment-picker mounts: the
+/// composer chip, the new-session hero (empty state), and the inspector
+/// Environment panel row. The open menu anchors to whichever mount
+/// opened it.
+pub(crate) const ENVIRONMENT_COMPOSER_ANCHOR: &str = "composer-environment";
+pub(crate) const ENVIRONMENT_HERO_ANCHOR: &str = "empty-environment";
+pub(crate) const ENVIRONMENT_PANEL_ANCHOR: &str = "inspector-environment";
+
 /// Snapshot of `environmentOption/state` for the current session.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct EnvironmentState {
@@ -60,6 +68,17 @@ pub(crate) struct EnvironmentStateStore {
     /// A selection queued before first materialization, applied after the
     /// first successful prompt (see module design note in the slice docs).
     pub pending_apply: Option<EnvironmentSelection>,
+    /// A selection queued from the new-session hero, before any session
+    /// exists for it. `reset_environment_for_session("")` (the fresh
+    /// `new_session` path) transfers it into `pending_apply`;
+    /// `apply_pending_environment_selection` also drains it as a
+    /// fallback when the first prompt lands on the same session. It is
+    /// dropped when an existing session is opened instead, so it never
+    /// retargets that session.
+    pub pending_for_next: Option<EnvironmentSelection>,
+    /// Anchor key of the mount that opened the picker menu; empty means
+    /// the composer chip (the original mount).
+    pub menu_anchor: String,
     pub listing: Option<EnvironmentListing>,
     pub selected_handle: Option<String>,
     pub cwd_draft: rune::TextEdit,
@@ -217,33 +236,70 @@ fn navigate_environment_listing(app: &mut App, handle: &str, path: &str, tx: &mu
 impl App {
     /// Whether the environment chip should render. Hidden while the host
     /// has not answered, when unavailable, and when no hosts exist and no
-    /// selection is committed (Web parity).
+    /// selection is committed (Web parity). A hero-queued selection for
+    /// the next session keeps every mount visible.
     pub(crate) fn environment_chip_visible(&self) -> bool {
+        if self.environment_store.pending_for_next.is_some() {
+            return true;
+        }
         match &self.environment_store.state {
             Some(state) => !state.hosts.is_empty() || state.selection.is_some(),
             None => false,
         }
     }
 
-    /// Label for the composer chip: committed selection when present,
-    /// otherwise the first host (the picker defaults to it).
+    /// Whether the new-session hero should show its environment chip.
+    /// Mirrors the composer chip gating (hidden once hosts are known
+    /// empty with no pending selection), except the initial `Unknown`
+    /// window: no state fetch can happen before a mount opens the
+    /// picker, so the hero chip is the entry point that triggers the
+    /// first fetch. It hides as soon as state resolves empty.
+    pub(crate) fn environment_hero_visible(&self) -> bool {
+        self.environment_chip_visible()
+            || (self.environment_store.status == EnvironmentStatus::Unknown
+                && self.environment_store.state.is_none()
+                && self.environment_store.state_request.is_none())
+    }
+
+    /// The selection in force for display: committed state first, then
+    /// the hero-queued next-session pick, then a queued apply.
+    pub(crate) fn environment_effective_selection(&self) -> Option<EnvironmentSelection> {
+        self.environment_store
+            .state
+            .as_ref()
+            .and_then(|state| state.selection.clone())
+            .or_else(|| self.environment_store.pending_for_next.clone())
+            .or_else(|| self.environment_store.pending_apply.clone())
+    }
+
+    /// Label for the composer/hero chip: effective selection when
+    /// present, otherwise the first host (the picker defaults to it).
     pub(crate) fn environment_chip_label(&self) -> String {
-        let Some(state) = &self.environment_store.state else {
-            return String::new();
-        };
-        if let Some(selection) = &state.selection {
-            return state
-                .hosts
-                .iter()
-                .find(|host| host.handle == selection.host)
-                .map(|host| host.display_name.clone())
-                .unwrap_or_else(|| selection.host.clone());
+        if let Some(selection) = self.environment_effective_selection() {
+            return environment_host_display(
+                self.environment_store.state.as_ref(),
+                &selection.host,
+            );
         }
-        state
-            .hosts
-            .first()
+        self.environment_store
+            .state
+            .as_ref()
+            .and_then(|state| state.hosts.first())
             .map(|host| host.display_name.clone())
             .unwrap_or_default()
+    }
+
+    /// Value for the inspector panel row: `"<host> · <cwd>"` for the
+    /// effective selection, else the local-machine copy.
+    pub(crate) fn environment_panel_value(&self) -> String {
+        match self.environment_effective_selection() {
+            Some(selection) => format!(
+                "{} · {}",
+                environment_host_display(self.environment_store.state.as_ref(), &selection.host),
+                selection.cwd
+            ),
+            None => crate::t!("dialogs.environment.use_local").to_string(),
+        }
     }
 
     /// Fetch state for the current session. No-op without a bridge, an
@@ -269,9 +325,38 @@ impl App {
         tx.instant();
     }
 
-    /// Open the picker: refresh state first (Web `ensure` semantics).
+    /// Open the picker from the composer chip: refresh state first
+    /// (Web `ensure` semantics).
     pub(crate) fn open_environment_menu(&mut self, tx: &mut Tx) {
+        self.open_environment_menu_at(tx, ENVIRONMENT_COMPOSER_ANCHOR);
+    }
+
+    /// Toggle the picker from one of its mounts. Re-pressing the mount
+    /// that opened it closes; pressing another mount re-anchors.
+    pub(crate) fn toggle_environment_menu_at(&mut self, tx: &mut Tx, anchor: &str) {
+        if matches!(self.overlay, super::types::Overlay::EnvironmentMenu)
+            && self.environment_store.menu_anchor == anchor
+        {
+            self.close_environment_menu();
+        } else {
+            self.open_environment_menu_at(tx, anchor);
+        }
+    }
+
+    /// Open the picker anchored at `anchor` (one of the
+    /// `ENVIRONMENT_*_ANCHOR` keys). A not-yet-minted session id is
+    /// minted here, mirroring the first-send path in `prompt.rs`, so
+    /// the state fetch has an id to ask about; the host record still
+    /// materializes at the first prompt, which the pending queues
+    /// already account for.
+    pub(crate) fn open_environment_menu_at(&mut self, tx: &mut Tx, anchor: &str) {
+        self.environment_store.menu_anchor = anchor.to_string();
         self.overlay = super::types::Overlay::EnvironmentMenu;
+        if self.session.id.is_empty() {
+            self.session.id = crate::entry::mint_session_id();
+            self.session.workspace = self.config.workspace.display().to_string();
+            self.session.status = crate::model::RunStatus::Idle;
+        }
         // Reset browsing to the Web starting level for the host the
         // picker will show. State may still be loading; the host-row and
         // listing flows re-anchor when it lands.
@@ -282,6 +367,12 @@ impl App {
                 .clone()
                 .filter(|h| state.hosts.iter().any(|host| &host.handle == h))
                 .or_else(|| state.selection.as_ref().map(|sel| sel.host.clone()))
+                .or_else(|| {
+                    self.environment_store
+                        .pending_for_next
+                        .as_ref()
+                        .map(|pending| pending.host.clone())
+                })
                 .or_else(|| state.hosts.first().map(|host| host.handle.clone()));
             if let Some(handle) = handle {
                 let start = initial_browse_path(&state, &handle);
@@ -390,7 +481,16 @@ impl App {
         let host_known = self.environment_store.status == EnvironmentStatus::Ready
             && !self.session.id.is_empty();
         if !host_known {
-            self.environment_store.pending_apply = Some(selection);
+            // Hero picks (or any pick on a session with no id yet) queue
+            // for the *next* session; other mounts queue for this one.
+            // Both queues drain through the same first-prompt apply.
+            if self.environment_store.menu_anchor == ENVIRONMENT_HERO_ANCHOR
+                || self.session.id.is_empty()
+            {
+                self.environment_store.pending_for_next = Some(selection);
+            } else {
+                self.environment_store.pending_apply = Some(selection);
+            }
             self.environment_store.error = None;
             self.close_environment_menu();
             tx.instant();
@@ -422,6 +522,7 @@ impl App {
     /// Clear the committed selection back to the local machine.
     pub(crate) fn clear_environment_selection(&mut self, tx: &mut Tx) {
         self.environment_store.pending_apply = None;
+        self.environment_store.pending_for_next = None;
         self.environment_store.pending_selection = None;
         if self.session.id.is_empty() || self.session_held(&self.session.id.clone()) {
             if let Some(state) = &mut self.environment_store.state {
@@ -449,22 +550,37 @@ impl App {
     }
 
     /// After the first successful prompt of a locally minted session, the
-    /// host record now exists: dispatch the queued selection, if any.
-    /// Fire-and-forget: failures surface in the store error, never block.
+    /// host record now exists: dispatch the queued selection, if any
+    /// (`pending_apply` first, then the hero's `pending_for_next`).
+    /// Fire-and-forget: failures surface in the store error, never block;
+    /// an undispatchable selection returns to the slot it came from.
     pub(crate) fn apply_pending_environment_selection(&mut self, tx: &mut Tx) {
-        let Some(selection) = self.environment_store.pending_apply.take() else {
+        let from_apply = self.environment_store.pending_apply.is_some();
+        let selection = if from_apply {
+            self.environment_store.pending_apply.take()
+        } else {
+            self.environment_store.pending_for_next.take()
+        };
+        let Some(selection) = selection else {
             return;
         };
+        let put_back = |store: &mut EnvironmentStateStore, selection: EnvironmentSelection| {
+            if from_apply {
+                store.pending_apply = Some(selection);
+            } else {
+                store.pending_for_next = Some(selection);
+            }
+        };
         if self.session.id.is_empty() || self.session_held(&self.session.id.clone()) {
-            self.environment_store.pending_apply = Some(selection);
+            put_back(&mut self.environment_store, selection);
             return;
         }
         let Some(bridge) = &self.bridge else {
-            self.environment_store.pending_apply = Some(selection);
+            put_back(&mut self.environment_store, selection);
             return;
         };
         if self.environment_store.set_request.is_some() {
-            self.environment_store.pending_apply = Some(selection);
+            put_back(&mut self.environment_store, selection);
             return;
         }
         self.environment_store.busy = true;
@@ -570,6 +686,7 @@ impl App {
                     }
                     self.environment_store.pending_selection = None;
                     self.environment_store.pending_apply = None;
+                    self.environment_store.pending_for_next = None;
                     self.environment_store.error = None;
                 }
                 Err(error) => {
@@ -607,11 +724,33 @@ impl App {
     /// Reset per-session environment views when the current session
     /// changes. A queued pending apply for the old session is dropped:
     /// it names a host/cwd, and carrying it to a new session would
-    /// silently retarget that session's tool calls.
+    /// silently retarget that session's tool calls. The hero's
+    /// next-session pick is the exception: on the fresh-session path
+    /// (empty id, `new_session`) it transfers into the new session's
+    /// pending-apply queue; opening an existing session drops it.
     pub(crate) fn reset_environment_for_session(&mut self, session_id: &str) {
-        let _ = session_id;
+        let pending_for_next = if session_id.is_empty() {
+            self.environment_store.pending_for_next.take()
+        } else {
+            None
+        };
         self.environment_store = EnvironmentStateStore::default();
+        self.environment_store.pending_apply = pending_for_next;
     }
+}
+
+/// Display name for a host handle when the state knows it, else the
+/// handle itself.
+fn environment_host_display(state: Option<&EnvironmentState>, handle: &str) -> String {
+    state
+        .and_then(|state| {
+            state
+                .hosts
+                .iter()
+                .find(|host| host.handle == handle)
+                .map(|host| host.display_name.clone())
+        })
+        .unwrap_or_else(|| handle.to_string())
 }
 
 #[cfg(test)]

@@ -1,9 +1,10 @@
 //! Empty state: whale, wordmark, and starter prompts.
 
-use rune::{Cursor, El, TextEdit, col, row, text};
+use rune::{Cursor, El, TextEdit, col, el, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
+use crate::app::environment_selection::ENVIRONMENT_HERO_ANCHOR;
 use crate::theme::{FONT_CAPTION, FONT_DISPLAY, FONT_SMALL, FONT_UI, RADIUS_MD, RHYTHM_M, Theme};
 use crate::ui::dialogs::button;
 
@@ -13,6 +14,54 @@ fn starters() -> [&'static str; 3] {
         crate::t!("empty.starter_fix"),
         crate::t!("empty.starter_review"),
     ]
+}
+
+/// New-session hero mount (`conversation.hero.options`): environment chip
+/// below the starter prompts. Hidden once hosts are known empty with no
+/// queued pick (same gating as the composer chip); the initial Unknown
+/// window keeps it as the fetch entry point.
+fn environment_chip(app: &App, t: &Theme) -> El {
+    if !app.environment_hero_visible() {
+        return el().size(0.0, 0.0);
+    }
+    let open = matches!(app.overlay, crate::app::Overlay::EnvironmentMenu)
+        && app.environment_store.menu_anchor == ENVIRONMENT_HERO_ANCHOR;
+    let label = app.environment_chip_label();
+    let shown = if label.is_empty() {
+        crate::t!("dialogs.environment.use_local").to_string()
+    } else {
+        label
+    };
+    row()
+        .key(ENVIRONMENT_HERO_ANCHOR)
+        .h(30.0)
+        .px(10.0)
+        .center_y()
+        .gap(6.0)
+        .radius(RADIUS_MD)
+        .fill(t.raised)
+        .border(1.0, t.hairline_weak)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(crate::t!("composer.environment_label"))
+        .expanded(open)
+        .focusable(true)
+        .press_on_return()
+        .on_press(|app: &mut App, tx: &mut rune::Tx| {
+            app.toggle_environment_menu_at(tx, ENVIRONMENT_HERO_ANCHOR);
+            if matches!(app.overlay, crate::app::Overlay::EnvironmentMenu) {
+                tx.focus("environment-cwd", true);
+            }
+        })
+        .child(rune::icon(&icons::TERMINAL, 14.0).color(t.text_faint))
+        .child(
+            text(shown)
+                .font(FONT_UI)
+                .color(t.text_secondary)
+                .single_line()
+                .truncate(),
+        )
 }
 
 /// The first-run view inside the content card.
@@ -94,6 +143,7 @@ pub fn view(app: &App, t: &Theme) -> El {
                 ),
         );
     }
+    let env_chip = environment_chip(app, t);
     page.child(crate::brand::whale(t.text, 42.0))
         .child(
             text(crate::t!("empty.brand_title"))
@@ -108,5 +158,6 @@ pub fn view(app: &App, t: &Theme) -> El {
                 .align(rune::Align::Center),
         )
         .child(row().pt(6.0).child(chips))
+        .child(row().pt(6.0).child(env_chip))
         .child(row().pt(18.0).child(hint))
 }
