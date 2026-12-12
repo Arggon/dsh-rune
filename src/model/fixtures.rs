@@ -7,7 +7,6 @@ use crate::model::session::{
 };
 use serde_json::json;
 
-
 mod market;
 mod panels;
 mod sdk;

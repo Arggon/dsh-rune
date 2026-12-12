@@ -3,6 +3,7 @@
 pub mod environment;
 pub mod files;
 pub mod shared;
+pub mod sidechat;
 pub mod terminal;
 
 use crate::app::{App, InspectorTab};
@@ -113,10 +114,24 @@ fn tabs(app: &App, t: &Theme) -> El {
 }
 
 /// One inspector kind's body, for dock panes rendering a tab.
+///
+/// When the current session has side conversations, the section
+/// listing them is appended under the body (hidden entirely when
+/// there are none, mirroring the Web session-panel section).
 pub(crate) fn tab_body(app: &App, t: &Theme, kind: InspectorTab) -> El {
-    match kind {
+    let body = match kind {
         InspectorTab::Files => files(app, t),
         InspectorTab::Environment => environment(app, t),
         InspectorTab::Terminal => terminal(app, t),
+    };
+    if app.sidechat_children().is_empty() {
+        return body;
     }
+    col()
+        .key("inspector-body-with-sidechat")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(body.grow(1.0).min_h(0.0))
+        .child(sidechat::section(app, t))
 }

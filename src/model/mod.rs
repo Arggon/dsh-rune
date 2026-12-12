@@ -12,6 +12,7 @@ pub mod session;
 pub mod workflow;
 
 pub use session::{
-    ColorScheme, Item, NoticeLevel, RunStatus, Session, SubCall, TodoStatus, ToolStatus, Turn,
-    TurnStatus, WorkflowMember, WorkflowRun, WorkflowRunStatus, submitted_plan,
+    ColorScheme, DraftQuote, Item, NoticeLevel, RunStatus, Session, SubCall, TodoStatus,
+    ToolStatus, Turn, TurnStatus, WorkflowMember, WorkflowRun, WorkflowRunStatus, byte_at_unit,
+    format_quote_text, shift_quotes, submitted_plan, utf16_len, valid_quotes,
 };

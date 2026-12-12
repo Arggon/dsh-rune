@@ -45,7 +45,11 @@ pub fn workflow_run() -> Session {
         title: "Audit the session store".into(),
         workspace: "/work/lumen".into(),
         status: RunStatus::Idle,
-        route: Some(Route { provider: "deepseek-official".into(), model: "deepseek-flash".into(), effort: Some("high".into()) }),
+        route: Some(Route {
+            provider: "deepseek-official".into(),
+            model: "deepseek-flash".into(),
+            effort: Some("high".into()),
+        }),
         ..Session::default()
     };
     session.turns = vec![Turn {
@@ -56,17 +60,41 @@ pub fn workflow_run() -> Session {
         prompt: Some("Run the audit workflow".into()),
         items: vec![
             line("Run the audit workflow"),
-            Item::WorkflowRun { run: WorkflowRun {
-                run_id: "run-audit".into(),
-                name: "audit".into(),
-                status: WorkflowRunStatus::Completed,
-                members: vec![
-                    WorkflowMember { seq: 1, label: "scan-store".into(), phase: Some("collect".into()), child_id: "child-1".into(), status: WorkflowRunStatus::Completed },
-                    WorkflowMember { seq: 2, label: "check-indexes".into(), phase: Some("collect".into()), child_id: "child-2".into(), status: WorkflowRunStatus::Completed },
-                    WorkflowMember { seq: 3, label: "summarize".into(), phase: Some("report".into()), child_id: "child-3".into(), status: WorkflowRunStatus::Failed },
-                ],
-            }},
-            assistant("The audit collected both stores; the summary agent failed.", None, at + 20_000),
+            Item::WorkflowRun {
+                run: WorkflowRun {
+                    run_id: "run-audit".into(),
+                    name: "audit".into(),
+                    status: WorkflowRunStatus::Completed,
+                    members: vec![
+                        WorkflowMember {
+                            seq: 1,
+                            label: "scan-store".into(),
+                            phase: Some("collect".into()),
+                            child_id: "child-1".into(),
+                            status: WorkflowRunStatus::Completed,
+                        },
+                        WorkflowMember {
+                            seq: 2,
+                            label: "check-indexes".into(),
+                            phase: Some("collect".into()),
+                            child_id: "child-2".into(),
+                            status: WorkflowRunStatus::Completed,
+                        },
+                        WorkflowMember {
+                            seq: 3,
+                            label: "summarize".into(),
+                            phase: Some("report".into()),
+                            child_id: "child-3".into(),
+                            status: WorkflowRunStatus::Failed,
+                        },
+                    ],
+                },
+            },
+            assistant(
+                "The audit collected both stores; the summary agent failed.",
+                None,
+                at + 20_000,
+            ),
         ],
         ..Turn::default()
     }];
@@ -194,22 +222,58 @@ pub fn chat() -> Session {
     };
 
     session.turns = vec![first, second];
-    session.trajectory.push("turn/start", at, &serde_json::json!({"turn": 1}));
-    session.trajectory.push("step/start", at + 120, &serde_json::json!({"turn": 1, "step": 1}));
+    session
+        .trajectory
+        .push("turn/start", at, &serde_json::json!({"turn": 1}));
+    session.trajectory.push(
+        "step/start",
+        at + 120,
+        &serde_json::json!({"turn": 1, "step": 1}),
+    );
     session.trajectory.push("tool/call", at + 900, &serde_json::json!({"turn": 1, "step": 1, "callId": "call-1", "name": "read", "arguments": "{\"path\":\"packages/app/src/event-stream.ts\"}"}));
     session.trajectory.push("tool/result", at + 1_350, &serde_json::json!({"turn": 1, "step": 1, "message": {"role": "tool", "toolCallId": "call-1", "content": [{"type": "text", "text": "event-stream.ts"}]}}));
-    session.trajectory.push("step/end", at + 7_400, &serde_json::json!({"turn": 1, "step": 1}));
-    session.trajectory.push("step/start", at + 7_600, &serde_json::json!({"turn": 1, "step": 2}));
+    session.trajectory.push(
+        "step/end",
+        at + 7_400,
+        &serde_json::json!({"turn": 1, "step": 1}),
+    );
+    session.trajectory.push(
+        "step/start",
+        at + 7_600,
+        &serde_json::json!({"turn": 1, "step": 2}),
+    );
     session.trajectory.push("tool/call", at + 8_100, &serde_json::json!({"turn": 1, "step": 2, "callId": "call-2", "name": "edit", "arguments": "{\"path\":\"packages/app/src/event-stream.ts\",\"edits\":1}"}));
     session.trajectory.push("tool/result", at + 8_600, &serde_json::json!({"turn": 1, "step": 2, "message": {"role": "tool", "toolCallId": "call-2", "content": [{"type": "text", "text": "Updated 1 file"}]}}));
     session.trajectory.push("tool/call", at + 9_000, &serde_json::json!({"turn": 1, "step": 2, "callId": "call-3", "name": "bash", "arguments": "{\"command\":\"pnpm test event-stream\"}"}));
     session.trajectory.push("tool/result", at + 41_000, &serde_json::json!({"turn": 1, "step": 2, "message": {"role": "tool", "toolCallId": "call-3", "content": [{"type": "text", "text": "12 tests passed"}]}}));
-    session.trajectory.push("step/end", at + 41_500, &serde_json::json!({"turn": 1, "step": 2}));
-    session.trajectory.push("turn/end", at + 44_000, &serde_json::json!({"turn": 1, "reason": {"kind": "completed"}}));
-    session.trajectory.push("turn/start", at + 64_000, &serde_json::json!({"turn": 2}));
-    session.trajectory.push("step/start", at + 64_120, &serde_json::json!({"turn": 2, "step": 1}));
-    session.trajectory.push("step/end", at + 88_000, &serde_json::json!({"turn": 2, "step": 1}));
-    session.trajectory.push("turn/end", at + 96_000, &serde_json::json!({"turn": 2, "reason": {"kind": "completed"}}));
+    session.trajectory.push(
+        "step/end",
+        at + 41_500,
+        &serde_json::json!({"turn": 1, "step": 2}),
+    );
+    session.trajectory.push(
+        "turn/end",
+        at + 44_000,
+        &serde_json::json!({"turn": 1, "reason": {"kind": "completed"}}),
+    );
+    session
+        .trajectory
+        .push("turn/start", at + 64_000, &serde_json::json!({"turn": 2}));
+    session.trajectory.push(
+        "step/start",
+        at + 64_120,
+        &serde_json::json!({"turn": 2, "step": 1}),
+    );
+    session.trajectory.push(
+        "step/end",
+        at + 88_000,
+        &serde_json::json!({"turn": 2, "step": 1}),
+    );
+    session.trajectory.push(
+        "turn/end",
+        at + 96_000,
+        &serde_json::json!({"turn": 2, "reason": {"kind": "completed"}}),
+    );
     session
 }
 
@@ -245,17 +309,21 @@ pub fn working() -> Session {
     ];
     let started_at = turn.started_at;
     session.trajectory = Default::default();
-    session.trajectory.push("turn/start", started_at, &serde_json::json!({"turn": 1}));
-    session.trajectory.push("step/start", started_at + 120, &serde_json::json!({"turn": 1, "step": 1}));
+    session
+        .trajectory
+        .push("turn/start", started_at, &serde_json::json!({"turn": 1}));
+    session.trajectory.push(
+        "step/start",
+        started_at + 120,
+        &serde_json::json!({"turn": 1, "step": 1}),
+    );
     session.trajectory.push("tool/call", started_at + 5_000, &serde_json::json!({"turn": 1, "step": 1, "callId": "call-running", "name": "bash", "arguments": "{\"command\":\"cargo run --profile perf -- --profile frame\"}"}));
     session
 }
 
 /// A running session whose current step is streaming provisional text.
 pub fn streaming() -> Session {
-    use crate::model::provisional::{
-        AssistantChunk, AssistantStreamFrame, apply_frame,
-    };
+    use crate::model::provisional::{AssistantChunk, AssistantStreamFrame, apply_frame};
     let mut session = working();
     let attempt = "session-fixture-streaming:2";
     apply_frame(
@@ -476,17 +544,65 @@ pub fn ptc_session() -> Session {
     let mut seq = 0;
     let mut apply = |session: &mut Session, kind: &str, at: u64, data: serde_json::Value| {
         seq += 1;
-        crate::model::events::apply_event(session, &serde_json::json!({"type": kind, "seq": seq, "time": at, "data": data}));
+        crate::model::events::apply_event(
+            session,
+            &serde_json::json!({"type": kind, "seq": seq, "time": at, "data": data}),
+        );
     };
-    apply(&mut session, "tool/call", t0, serde_json::json!({"turn": 1, "step": 1, "callId": "call-run-1", "name": "run_code", "arguments": "{\"code\":\"await tools.read({path:'a.ts'})\"}"}));
-    apply(&mut session, "tool/ptc-dispatch-start", t0 + 200, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:0", "name": "read", "arguments": {"path": "a.ts"}}));
-    apply(&mut session, "tool/ptc-dispatch", t0 + 700, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:0", "name": "read", "arguments": {"path": "a.ts"}, "isError": false, "content": [{"type": "text", "text": "export const x = 1"}]}));
-    apply(&mut session, "tool/ptc-dispatch-start", t0 + 800, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:1", "name": "bash", "arguments": {"command": "cargo test"}}));
-    apply(&mut session, "tool/ptc-dispatch", t0 + 1_500, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:1", "name": "bash", "arguments": {"command": "cargo test"}, "isError": true, "content": [], "error": {"name": "ExitError", "code": "exit_1", "reason": "exit code: 1"}}));
-    apply(&mut session, "tool/ptc-dispatch-start", t0 + 1_600, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:2", "name": "run_code", "arguments": {"code": "return tools.grep({pattern:'x'})"}}));
-    apply(&mut session, "tool/ptc-dispatch-start", t0 + 1_700, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1:ptc:2", "subCallId": "call-run-1:ptc:2:ptc:0", "name": "grep", "arguments": {"pattern": "x"}}));
-    apply(&mut session, "tool/ptc-dispatch", t0 + 1_900, serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1:ptc:2", "subCallId": "call-run-1:ptc:2:ptc:0", "name": "grep", "arguments": {"pattern": "x"}, "isError": false, "content": [{"type": "text", "text": "2 matches"}]}));
-    apply(&mut session, "tool/result", t0 + 2_100, serde_json::json!({"turn": 1, "step": 1, "message": {"role": "tool", "toolCallId": "call-run-1", "content": [{"type": "text", "text": "done"}]}}));
+    apply(
+        &mut session,
+        "tool/call",
+        t0,
+        serde_json::json!({"turn": 1, "step": 1, "callId": "call-run-1", "name": "run_code", "arguments": "{\"code\":\"await tools.read({path:'a.ts'})\"}"}),
+    );
+    apply(
+        &mut session,
+        "tool/ptc-dispatch-start",
+        t0 + 200,
+        serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:0", "name": "read", "arguments": {"path": "a.ts"}}),
+    );
+    apply(
+        &mut session,
+        "tool/ptc-dispatch",
+        t0 + 700,
+        serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:0", "name": "read", "arguments": {"path": "a.ts"}, "isError": false, "content": [{"type": "text", "text": "export const x = 1"}]}),
+    );
+    apply(
+        &mut session,
+        "tool/ptc-dispatch-start",
+        t0 + 800,
+        serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:1", "name": "bash", "arguments": {"command": "cargo test"}}),
+    );
+    apply(
+        &mut session,
+        "tool/ptc-dispatch",
+        t0 + 1_500,
+        serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:1", "name": "bash", "arguments": {"command": "cargo test"}, "isError": true, "content": [], "error": {"name": "ExitError", "code": "exit_1", "reason": "exit code: 1"}}),
+    );
+    apply(
+        &mut session,
+        "tool/ptc-dispatch-start",
+        t0 + 1_600,
+        serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1", "subCallId": "call-run-1:ptc:2", "name": "run_code", "arguments": {"code": "return tools.grep({pattern:'x'})"}}),
+    );
+    apply(
+        &mut session,
+        "tool/ptc-dispatch-start",
+        t0 + 1_700,
+        serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1:ptc:2", "subCallId": "call-run-1:ptc:2:ptc:0", "name": "grep", "arguments": {"pattern": "x"}}),
+    );
+    apply(
+        &mut session,
+        "tool/ptc-dispatch",
+        t0 + 1_900,
+        serde_json::json!({"rootCallId": "call-run-1", "parentCallId": "call-run-1:ptc:2", "subCallId": "call-run-1:ptc:2:ptc:0", "name": "grep", "arguments": {"pattern": "x"}, "isError": false, "content": [{"type": "text", "text": "2 matches"}]}),
+    );
+    apply(
+        &mut session,
+        "tool/result",
+        t0 + 2_100,
+        serde_json::json!({"turn": 1, "step": 1, "message": {"role": "tool", "toolCallId": "call-run-1", "content": [{"type": "text", "text": "done"}]}}),
+    );
     session.id = "session-fixture-ptc".into();
     session.title = "Programmatic tool calling fixture".into();
     session.workspace = "/work/lumen".into();

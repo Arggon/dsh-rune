@@ -1152,3 +1152,8 @@ Measured changes in this slice (dsh-rune), scope `src/ui/dialogs/environment.rs`
 - Tests: 4 new in sibling `environment_selection_tests.rs` (extracted via `#[path]` to hold the 800-line cap after the browser grew the module from 695 to 619+371 lines; crumb/descend targets + truncated propagation, up-to-parent + root-null no-op, use-this-directory `setSelection` args, open-reset to selection/startDirectory) with a recording fake backend.
 
 Not claimed: the new-session hero mount and session-panel environment row (Rune mounts the composer chip only, verified: `src/ui/composer.rs` chip + `Overlay::EnvironmentMenu`; no hero/panel mount exists); live-host proof against a registered second environment (ignored fixture test stands); local-mode availability depends on the local server registering `environmentOption/*`.
+
+
+## Corrigenda addendum (2026-12-12, rows 120/130 completion)
+
+Row 120 (sidechat) -> Yes: fork-record fold (sourceId-filtered, dedup first-wins, malformed skipped) at the events seam, inspector Side conversations section with local registration and fork-title renumbering via rename_session. Deviations vs Web: section lives in the inspector rather than a right-sidebar tab; rename response untracked (refusal leaves inherited title, matching Web log-only behavior). Row 130 (message quotes) -> Yes: atomic DraftQuote spans in UTF-16 clipboard coordinates persisted per session, pill rendering with whole-span removal and sync-time maintenance (invalidated spans drop, never corrupt sent text); selection-based quoting and summary previews remain unported. Catalog 1,497 -> 1,500 keys per locale. Counts: 118 Yes / 13 Partial / 4 No over 135 rows.

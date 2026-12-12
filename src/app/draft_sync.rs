@@ -1,3 +1,5 @@
+use rune::{TextEdit, Tx};
+
 use super::App;
 
 impl App {
@@ -75,9 +77,16 @@ impl App {
 
     pub(super) fn sync_draft(&mut self) -> bool {
         let key = self.session.id.clone();
+        // `adopt_unowned_preset_draft` overwrites `draft_seen`, so the
+        // pre-adoption value must be captured first for span diffing.
+        let seen_before_adopt = self.draft_seen.clone();
         if self.adopt_unowned_preset_draft(&key) {
-            // Adopted draft: no persisted spans can belong to it yet.
-            self.draft_quotes.clear();
+            // Adopted draft: maintain spans across the adoption diff
+            // (edits may have landed between registration and this
+            // first sync), then persist beside the adopted text.
+            let text = self.draft.text.clone();
+            self.maintain_draft_quotes(&seen_before_adopt, &text);
+            self.persist_draft_quotes();
             return false;
         }
         let mut changed = false;
@@ -144,6 +153,20 @@ impl App {
         if self.draft_quotes.is_empty() || old == new {
             return;
         }
+        // The previous sync text may predate span registration (the
+        // quote was inserted after it): diff from the text the spans
+        // were last validated against instead, so registration itself
+        // is never mistaken for an overlapping edit.
+        let spanned: Vec<&crate::model::DraftQuote> = self
+            .draft_quotes
+            .iter()
+            .filter(|quote| quote.matches(old))
+            .collect();
+        if spanned.len() != self.draft_quotes.len() {
+            self.draft_quotes = crate::model::valid_quotes(new, &self.draft_quotes);
+            self.persist_draft_quotes();
+            return;
+        }
         // Common prefix (bytes), then common suffix of the remainders:
         // the differing span in `old` is `prefix..old_mid_end`, replaced
         // in `new` by `prefix..new.len() - suffix`. All bounds land on
@@ -155,20 +178,24 @@ impl App {
             .map(|((ob, oc), _)| ob + oc.len_utf8())
             .last()
             .unwrap_or(0);
-        let suffix = old[prefix..]
-            .char_indices()
-            .rev()
-            .zip(new[prefix..].char_indices().rev())
-            .take_while(|((_, oc), (_, nc))| oc == nc)
-            .map(|(old_pair, _)| old.len() - old_pair.0)
-            .last()
-            .unwrap_or(0);
+        // Trailing matched bytes, counted from the ends of both
+        // remainders (char_indices on a subslice are relative to it).
+        let mut suffix = 0usize;
+        let mut old_tail = old[prefix..].char_indices().rev();
+        let mut new_tail = new[prefix..].char_indices().rev();
+        while let (Some((_, oc)), Some((_, nc))) = (old_tail.next(), new_tail.next()) {
+            if oc != nc {
+                break;
+            }
+            suffix += oc.len_utf8();
+        }
         let old_mid_end = old.len() - suffix;
         let new_mid_end = new.len() - suffix;
         let units = |s: &str| s.encode_utf16().count() as u32;
         let edit_start = units(&old[..prefix]);
         let edit_end = units(&old[..old_mid_end]);
-        let delta = units(&new[prefix..new_mid_end]) as i64 - units(&old[prefix..old_mid_end]) as i64;
+        let delta =
+            units(&new[prefix..new_mid_end]) as i64 - units(&old[prefix..old_mid_end]) as i64;
         crate::model::shift_quotes(&mut self.draft_quotes, edit_start, edit_end, delta);
         self.draft_quotes = crate::model::valid_quotes(new, &self.draft_quotes);
         self.persist_draft_quotes();

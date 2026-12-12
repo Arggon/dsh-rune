@@ -50,16 +50,22 @@ mod tests {
         let parsed = ContextPressure::parse(&json!({
             "pressureTokens": 32_000, "projectedTokens": 35_000, "contextWindow": 128_000,
         }));
-        assert_eq!(parsed, Some(ContextPressure {
-            pressure_tokens: Some(32_000),
-            projected_tokens: Some(35_000),
-            context_window: Some(128_000),
-        }));
+        assert_eq!(
+            parsed,
+            Some(ContextPressure {
+                pressure_tokens: Some(32_000),
+                projected_tokens: Some(35_000),
+                context_window: Some(128_000),
+            })
+        );
     }
 
     #[test]
     fn parse_empty_and_malformed() {
-        assert_eq!(ContextPressure::parse(&json!({})), Some(ContextPressure::default()));
+        assert_eq!(
+            ContextPressure::parse(&json!({})),
+            Some(ContextPressure::default())
+        );
         assert_eq!(ContextPressure::parse(&json!([1, 2])), None);
         assert_eq!(ContextPressure::parse(&json!(null)), None);
     }
@@ -72,9 +78,16 @@ mod tests {
             context_window: Some(128_000),
         };
         assert_eq!(pressure.occupancy(), Some((27, 35_000, 128_000)));
-        let no_window = ContextPressure { context_window: None, ..pressure };
+        let no_window = ContextPressure {
+            context_window: None,
+            ..pressure
+        };
         assert_eq!(no_window.occupancy(), None);
-        let no_used = ContextPressure { projected_tokens: None, pressure_tokens: None, ..pressure };
+        let no_used = ContextPressure {
+            projected_tokens: None,
+            pressure_tokens: None,
+            ..pressure
+        };
         assert_eq!(no_used.occupancy(), None);
     }
 

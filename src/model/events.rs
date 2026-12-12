@@ -439,12 +439,89 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
         | "tool-workflow/run-end" => {
             super::workflow::apply_workflow(session, kind, data, current_turn(session, at), at)
         }
+        "plugin:client-ui-sidechat/forked" => {
+            let Some(child) = parse_sidechat_record(data, &session.id) else {
+                return false;
+            };
+            if session
+                .side_children
+                .iter()
+                .any(|entry| entry.id == child.id)
+            {
+                return false;
+            }
+            session.side_children.push(child);
+            true
+        }
         "approval/policy" => false,
         _ => {
             session.unsupported += 1;
             false
         }
     }
+}
+
+/// Parse one `plugin:client-ui-sidechat/forked` record payload for
+/// `session_id`. Mirrors the Host projection (`projection.ts`): the
+/// payload must be exactly `{sourceId, childId, childCreatedAt}` with
+/// non-empty string ids and a numeric creation time, and only records
+/// naming `session_id` itself as source count — a fork of this
+/// session inherits the records with the rest of the log, and they
+/// name the parent, so the fork lists none of them.
+pub(crate) fn parse_sidechat_record(
+    data: &Value,
+    session_id: &str,
+) -> Option<super::session::SideChild> {
+    let object = data.as_object()?;
+    if object.len() != 3 {
+        return None;
+    }
+    let source = object.get("sourceId")?.as_str()?;
+    let child = object.get("childId")?.as_str()?;
+    let created_at = object.get("childCreatedAt")?;
+    // z.number() accepts floats; the Host writes integer epoch ms.
+    let created_at = created_at
+        .as_u64()
+        .or_else(|| {
+            created_at
+                .as_i64()
+                .filter(|value| *value >= 0)
+                .map(|value| value as u64)
+        })
+        .or_else(|| {
+            created_at
+                .as_f64()
+                .filter(|value| value.is_finite())
+                .map(|value| value.max(0.0) as u64)
+        })?;
+    if source.is_empty() || child.is_empty() || source != session_id {
+        return None;
+    }
+    Some(super::session::SideChild {
+        id: child.to_string(),
+        created_at,
+    })
+}
+
+/// Fold a slice of `plugin:client-ui-sidechat/forked` record payloads
+/// (in log order) into the side-conversation list for `session_id`:
+/// creation order preserved, first record per child wins.
+///
+/// The live fold in [`apply_event`] is incremental (one record at a
+/// time); this batch form is the golden-testable statement of the
+/// same rules.
+#[allow(dead_code)]
+pub fn sidechat_children(records: &[Value], session_id: &str) -> Vec<super::session::SideChild> {
+    let mut children: Vec<super::session::SideChild> = Vec::new();
+    for data in records {
+        let Some(child) = parse_sidechat_record(data, session_id) else {
+            continue;
+        };
+        if !children.iter().any(|entry| entry.id == child.id) {
+            children.push(child);
+        }
+    }
+    children
 }
 
 /// Apply a `session.status` notification (`running` or `idle`).
@@ -657,6 +734,11 @@ fn event_summary(kind: &str, data: &Value) -> String {
             .or_else(|| data.get("name"))
             .and_then(Value::as_str)
             .map(|label| clip(label, 100))
+            .unwrap_or_default(),
+        "plugin:client-ui-sidechat/forked" => data
+            .get("childId")
+            .and_then(Value::as_str)
+            .map(|child| clip(child, 100))
             .unwrap_or_default(),
         "plugin:timeline/report" => data
             .get("report")

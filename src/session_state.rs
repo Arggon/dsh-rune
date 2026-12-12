@@ -54,6 +54,11 @@ pub struct SessionState {
     /// Unsent composer drafts by session id.
     #[serde(default)]
     pub drafts: std::collections::BTreeMap<String, String>,
+    /// Atomic quote spans per session draft, in UTF-16 coordinates
+    /// (Web `DraftQuote` mirror; see `model::DraftQuote`). Spans are
+    /// re-validated against the draft text on restore; mismatches drop.
+    #[serde(default)]
+    pub draft_quotes: BTreeMap<String, Vec<crate::model::DraftQuote>>,
     /// Accent preset index.
     #[serde(default)]
     pub accent: u8,
@@ -95,6 +100,20 @@ pub struct SessionState {
     /// Stored reasoning level by model key; absent means no stored level.
     #[serde(default)]
     pub model_reasoning: BTreeMap<String, String>,
+    /// Persisted sidebar width in points; `None` keeps the theme default.
+    #[serde(default)]
+    pub sidebar_width: Option<f32>,
+    /// Dockkit inspector layout by session id. Entries are validated on
+    /// load (see `ui::dock_surface::layout_is_valid`); invalid entries are
+    /// dropped, absent ones seed from the current inspector tabs.
+    #[serde(default)]
+    pub dock_by_session: BTreeMap<String, crate::dockkit::LayoutState>,
+    /// Per-session dock undo history. Runtime-only (`#[serde(skip)]`):
+    /// Web persists only the layout and mint, restoring with
+    /// `EMPTY_HISTORY` (`ui-sidebar-right/persistence.ts`), so history
+    /// lives beside `dock_by_session` but never serializes.
+    #[serde(skip)]
+    pub dock_history: BTreeMap<String, crate::dockkit::sequence::History>,
 }
 
 /// One configurable font role: conversation text, code, or the sidebar terminal.
@@ -183,6 +202,7 @@ impl Default for SessionState {
             onboarding_done: false,
             inspector_width: default_inspector_width(),
             drafts: std::collections::BTreeMap::new(),
+            draft_quotes: BTreeMap::new(),
             accent: 0,
             font_text_size: default_text_font_size(),
             font_code_size: default_code_font_size(),
@@ -196,20 +216,34 @@ impl Default for SessionState {
             model_recents: Vec::new(),
             model_hidden: BTreeSet::new(),
             model_reasoning: BTreeMap::new(),
+            sidebar_width: None,
+            dock_by_session: BTreeMap::new(),
+            dock_history: BTreeMap::new(),
         }
     }
 }
 
 impl SessionState {
     /// Load the state file, returning defaults when it is absent or unreadable.
+    /// Persisted dock layouts that fail reference validation are dropped
+    /// (per session), never panicking the whole load.
     pub fn load() -> Self {
         let Some(path) = state_path() else {
             return Self::default();
         };
-        std::fs::read_to_string(path)
+        let mut state: Self = std::fs::read_to_string(path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        crate::ui::dock_surface::sanitized_dock_by_session(&mut state.dock_by_session);
+        state
+    }
+
+    /// Effective sidebar width: the persisted drag width, else the theme const.
+    pub fn sidebar_width(&self) -> f32 {
+        self.sidebar_width
+            .map(|w| w.clamp(200.0, 420.0))
+            .unwrap_or(crate::theme::SIDEBAR_W)
     }
 
     pub fn save(&self) {
@@ -332,14 +366,23 @@ impl SessionState {
     /// Display label for one role family choice.
     pub fn font_family_label(&self, role: FontRole) -> &'static str {
         let stored = self.font_family(role);
-        FONT_FAMILY_CHOICES.iter().find(|(_, value)| *value == stored).map(|(label, _)| *label).unwrap_or("Default")
+        FONT_FAMILY_CHOICES
+            .iter()
+            .find(|(_, value)| *value == stored)
+            .map(|(label, _)| *label)
+            .unwrap_or("Default")
     }
 
     /// Advance one role family to the next catalog choice, wrapping, and persist.
     pub fn cycle_font_family(&mut self, role: FontRole) {
         let stored = self.font_family(role).to_string();
-        let index = FONT_FAMILY_CHOICES.iter().position(|(_, value)| *value == stored).unwrap_or(0);
-        let next = FONT_FAMILY_CHOICES[(index + 1) % FONT_FAMILY_CHOICES.len()].1.to_string();
+        let index = FONT_FAMILY_CHOICES
+            .iter()
+            .position(|(_, value)| *value == stored)
+            .unwrap_or(0);
+        let next = FONT_FAMILY_CHOICES[(index + 1) % FONT_FAMILY_CHOICES.len()]
+            .1
+            .to_string();
         match role {
             FontRole::Text => self.font_text_family = next,
             FontRole::Code => self.font_code_family = next,
@@ -357,7 +400,11 @@ impl SessionState {
     ///
     /// Fails when the command is unknown or the binding conflicts with
     /// another effective binding or a fixed key.
-    pub fn set_shortcut(&mut self, id: &str, binding: crate::keymap::Binding) -> Result<(), String> {
+    pub fn set_shortcut(
+        &mut self,
+        id: &str,
+        binding: crate::keymap::Binding,
+    ) -> Result<(), String> {
         if crate::keymap::spec(id).is_none() {
             return Err(format!("Unknown shortcut command {id}"));
         }
@@ -463,169 +510,15 @@ pub fn row_dot(status: crate::model::RunStatus, unread: bool) -> RowDot {
     match status {
         RunStatus::Failed => RowDot::Failed,
         RunStatus::Running | RunStatus::Starting => RowDot::Running,
-        RunStatus::Idle => if unread { RowDot::Unread } else { RowDot::None },
+        RunStatus::Idle => {
+            if unread {
+                RowDot::Unread
+            } else {
+                RowDot::None
+            }
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unread_compares_log_time_with_the_last_read_mark() {
-        let mut state = SessionState::default();
-        assert!(state.is_unread("session-a", 10));
-        state.read_at.insert("session-a".into(), 10);
-        assert!(!state.is_unread("session-a", 10));
-        assert!(!state.is_unread("session-a", 9));
-        assert!(state.is_unread("session-a", 11));
-    }
-
-    #[test]
-    fn host_records_overlay_manual_mark_and_read_through() {
-        let mut state = SessionState::default();
-        state.manual_unread.insert("session-a".to_string());
-        state.apply_host_read_records(
-            &[
-                HostReadRecord { session_id: "session-a".to_string(), completed_turn: 3, read_turn: 3, manual_unread: false },
-                HostReadRecord { session_id: "session-b".to_string(), completed_turn: 2, read_turn: 1, manual_unread: true },
-                HostReadRecord { session_id: "session-c".to_string(), completed_turn: 0, read_turn: 0, manual_unread: false },
-            ],
-            &|id| if id == "session-a" { 42 } else { 0 },
-        );
-        assert!(!state.manual_unread.contains("session-a"), "host read clears the local manual mark");
-        assert!(!state.is_unread("session-a", 42), "read-through advances the local read time");
-        assert!(state.manual_unread.contains("session-b"), "host manual unread lands locally");
-        assert_eq!(state.read_at.get("session-c"), None, "no completed turn advances nothing");
-    }
-
-    #[test]
-    fn manual_unread_overrides_the_read_mark_until_read_again() {
-        let mut state = SessionState::default();
-        state.read_at.insert("session-a".into(), 10);
-        assert!(state.toggle_manual_unread("session-a"));
-        assert!(state.is_unread("session-a", 10));
-        assert!(state.is_unread("session-a", 0));
-        state.mark_read("session-a", 10);
-        assert!(!state.is_unread("session-a", 10));
-        state.toggle_manual_unread("session-a");
-        assert_eq!(state.manual_unread.len(), 1);
-    }
-
-    #[test]
-    fn row_dot_prefers_failed_then_running_then_unread() {
-        use crate::model::RunStatus;
-        assert_eq!(row_dot(RunStatus::Failed, true), RowDot::Failed);
-        assert_eq!(row_dot(RunStatus::Running, true), RowDot::Running);
-        assert_eq!(row_dot(RunStatus::Starting, true), RowDot::Running);
-        assert_eq!(row_dot(RunStatus::Idle, true), RowDot::Unread);
-        assert_eq!(row_dot(RunStatus::Idle, false), RowDot::None);
-    }
-
-    #[test]
-    fn font_roles_clamp_to_web_ranges_and_cycle_families() {
-        let mut state = SessionState::default();
-        assert_eq!(state.font_size(FontRole::Text), 14.0);
-        assert_eq!(state.font_size(FontRole::Code), 13.0);
-        assert_eq!(state.font_size(FontRole::Terminal), 10.5);
-        state.font_code_size = 99.0;
-        assert_eq!(state.font_size(FontRole::Code), 16.0);
-        state.bump_font_size(FontRole::Code, 1.0);
-        assert_eq!(state.font_code_size, 16.0);
-        state.bump_font_size(FontRole::Text, -100.0);
-        assert_eq!(state.font_size(FontRole::Text), 10.0);
-        assert_eq!(state.font_family_label(FontRole::Terminal), "Default");
-        state.cycle_font_family(FontRole::Terminal);
-        assert_eq!(state.font_family(FontRole::Terminal), "sans");
-        for _ in 0..FONT_FAMILY_CHOICES.len() - 1 {
-            state.cycle_font_family(FontRole::Terminal);
-        }
-        assert_eq!(state.font_family(FontRole::Terminal), "");
-        // Persisted bumps above wrote the real state file; restore defaults.
-        state.font_text_size = FontRole::Text.default_size();
-        state.font_code_size = FontRole::Code.default_size();
-        state.font_terminal_size = FontRole::Terminal.default_size();
-        state.font_text_family.clear();
-        state.font_code_family.clear();
-        state.font_terminal_family.clear();
-        state.save();
-    }
-
-    #[test]
-    fn state_without_font_fields_loads_role_defaults() {
-        let state: SessionState = serde_json::from_str("{\"pinned\":[\"s\"]}").expect("legacy state");
-        assert_eq!(state.font_text_size, 14.0);
-        assert_eq!(state.font_code_size, 13.0);
-        assert_eq!(state.font_terminal_size, 10.5);
-        assert!(state.font_text_family.is_empty());
-    }
-
-    #[test]
-    fn language_round_trips_and_absent_field_means_detect() {
-        let mut state = SessionState::default();
-        assert_eq!(state.language, None);
-        state.language = Some("zh".into());
-        let text = serde_json::to_string(&state).expect("serialize");
-        let loaded: SessionState = serde_json::from_str(&text).expect("round trip");
-        assert_eq!(loaded.language.as_deref(), Some("zh"));
-        let legacy: SessionState = serde_json::from_str("{\"pinned\":[\"s\"]}").expect("legacy state");
-        assert_eq!(legacy.language, None);
-    }
-
-    #[test]
-    fn state_without_manual_unread_field_still_loads() {
-        let state: SessionState = serde_json::from_str("{\"pinned\":[\"s\"]}").expect("legacy state");
-        assert!(state.manual_unread.is_empty());
-        assert!(state.pinned.contains("s"));
-    }
-
-    #[test]
-    fn legacy_state_without_model_picker_fields_loads_defaults() {
-        let state: SessionState = serde_json::from_str("{\"pinned\":[\"s\"]}").expect("legacy state");
-        assert!(state.model_favorites.is_empty());
-        assert!(state.model_recents.is_empty());
-        assert!(state.model_hidden.is_empty());
-        assert!(state.model_reasoning.is_empty());
-    }
-
-    #[test]
-    fn model_picker_state_survives_a_temp_file_round_trip() {
-        let mut state = SessionState::default();
-        let favorite = crate::model_picker::model_key("deepseek-official", "deepseek-v4-pro");
-        let recent = crate::model_picker::model_key("acme", "acme-fast");
-        state.model_favorites.insert(favorite.clone());
-        state.model_recents = vec![recent.clone(), favorite.clone()];
-        state.model_hidden.insert(recent.clone());
-        state.model_reasoning.insert(favorite.clone(), "high".into());
-        let path = std::env::temp_dir().join(format!("dsh-rune-session-state-{}.json", std::process::id()));
-        std::fs::write(&path, serde_json::to_string_pretty(&state).unwrap()).unwrap();
-        let loaded: SessionState = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let _ = std::fs::remove_file(&path);
-        assert!(loaded.model_favorites.contains(&favorite));
-        assert_eq!(loaded.model_recents, vec![recent, favorite.clone()]);
-        assert!(!loaded.model_hidden.is_empty());
-        assert_eq!(loaded.model_reasoning_level(&favorite), Some("high".to_string()));
-    }
-
-    #[test]
-    fn model_picker_methods_toggle_record_and_normalize() {
-        let mut state = SessionState::default();
-        let key = crate::model_picker::model_key("deepseek-official", "deepseek-flash");
-        assert!(state.toggle_model_favorite(&key));
-        assert!(!state.toggle_model_favorite(&key));
-        state.record_model_recent(&key);
-        state.record_model_recent(&key);
-        assert_eq!(state.model_recents, vec![key.clone()], "recents dedup on record");
-        assert!(state.toggle_model_hidden(&key));
-        state.set_model_reasoning(&key, "off");
-        assert_eq!(state.model_reasoning_level(&key), Some("default".to_string()));
-        state.set_model_reasoning(&key, "MAX");
-        assert_eq!(state.model_reasoning_level(&key), Some("max".to_string()));
-        // Methods above persisted to the real state file; restore defaults.
-        state.model_favorites.clear();
-        state.model_recents.clear();
-        state.model_hidden.clear();
-        state.model_reasoning.clear();
-        state.save();
-    }
-}
+mod tests;

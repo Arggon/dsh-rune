@@ -1495,5 +1495,8 @@
   "timeline.read_aloud": "Listen",
   "timeline.stop_reading": "Stop",
   "workspaces.add_worktree": "Add worktree",
-  "workspaces.remove_worktree": "Remove worktree"
+  "workspaces.remove_worktree": "Remove worktree",
+  "inspector.sidechat.title": "Side conversations",
+  "composer.quote_label": "Quoted message",
+  "composer.remove_quote_label": "Remove quote"
 }

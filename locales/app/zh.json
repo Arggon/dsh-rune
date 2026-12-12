@@ -1495,5 +1495,8 @@
   "timeline.read_aloud": "收听",
   "timeline.stop_reading": "停止",
   "workspaces.add_worktree": "添加工作树",
-  "workspaces.remove_worktree": "移除工作树"
+  "workspaces.remove_worktree": "移除工作树",
+  "inspector.sidechat.title": "侧栏对话",
+  "composer.quote_label": "引用消息",
+  "composer.remove_quote_label": "移除引用"
 }

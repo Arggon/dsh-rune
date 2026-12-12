@@ -60,8 +60,14 @@ pub fn market_page() -> crate::market::MarketPage {
         title: "Community plugins".into(),
         total: 2,
         categories: vec![
-            crate::market::MarketFilter { id: "tools".into(), title: "Tools".into() },
-            crate::market::MarketFilter { id: "connectors".into(), title: "Connectors".into() },
+            crate::market::MarketFilter {
+                id: "tools".into(),
+                title: "Tools".into(),
+            },
+            crate::market::MarketFilter {
+                id: "connectors".into(),
+                title: "Connectors".into(),
+            },
         ],
         entries: vec![
             crate::market::MarketEntry {

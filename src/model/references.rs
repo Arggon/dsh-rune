@@ -56,18 +56,27 @@ mod tests {
     #[test]
     fn segments_known_references_and_keeps_punctuation() {
         let known = vec!["src/a.rs".to_string(), "src/b.rs".to_string()];
-        let segments = reference_segments("check @src/a.rs, then @src/b.rs. also @unknown.rs and mail@src/a.rs", &known);
-        assert_eq!(segments, vec![
-            Segment::Text("check ".to_string()),
-            Segment::Reference("src/a.rs".to_string()),
-            Segment::Text(", then ".to_string()),
-            Segment::Reference("src/b.rs".to_string()),
-            Segment::Text(". also @unknown.rs and mail@src/a.rs".to_string()),
-        ]);
+        let segments = reference_segments(
+            "check @src/a.rs, then @src/b.rs. also @unknown.rs and mail@src/a.rs",
+            &known,
+        );
+        assert_eq!(
+            segments,
+            vec![
+                Segment::Text("check ".to_string()),
+                Segment::Reference("src/a.rs".to_string()),
+                Segment::Text(", then ".to_string()),
+                Segment::Reference("src/b.rs".to_string()),
+                Segment::Text(". also @unknown.rs and mail@src/a.rs".to_string()),
+            ]
+        );
     }
 
     #[test]
     fn no_known_paths_keeps_one_plain_segment() {
-        assert_eq!(reference_segments("@src/a.rs", &[]), vec![Segment::Text("@src/a.rs".to_string())]);
+        assert_eq!(
+            reference_segments("@src/a.rs", &[]),
+            vec![Segment::Text("@src/a.rs".to_string())]
+        );
     }
 }

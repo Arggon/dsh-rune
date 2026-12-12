@@ -208,3 +208,72 @@ pub(super) fn attachment_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
     }
     bar
 }
+
+/// Atomic quote pills above the composer text (Web `QuotePreview`
+/// removable variant): one capped preview per validated draft span,
+/// whole-span removal per pill. The quoted block stays in the draft
+/// text (and on the wire verbatim); the pill only annotates it.
+pub(super) fn quote_pills(app: &App, t: &Theme, tier: ComposerTier) -> El {
+    let quotes = app.live_draft_quotes();
+    if quotes.is_empty() {
+        return el().key("composer-quotes");
+    }
+    let mut bar = row()
+        .key("composer-quotes")
+        .w_full()
+        .gap(4.0)
+        .center_y()
+        .flex_wrap();
+    for (index, quote) in quotes.iter().enumerate() {
+        let preview = quote.preview();
+        bar = bar.child(
+            row()
+                .key(format!("composer-quote-{index}"))
+                .h(24.0)
+                .px(6.0)
+                .gap(4.0)
+                .center_y()
+                .radius(6.0)
+                .border(1.0, t.hairline_weak)
+                .fill(t.panel)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(crate::t!("composer.quote_label"))
+                .focusable(true)
+                .press_on_return()
+                .on_press(|_app: &mut App, tx: &mut Tx| tx.focus("composer", true))
+                .child(text("“").font(FONT_CAPTION).color(t.accent))
+                .child(
+                    text(preview)
+                        .font(FONT_CAPTION)
+                        .color(t.text_secondary)
+                        .min_w(0.0)
+                        .max_w(match tier {
+                            ComposerTier::Full => 160.0,
+                            ComposerTier::Reduced => 128.0,
+                            ComposerTier::Narrow => 96.0,
+                            ComposerTier::Minimal => 64.0,
+                        })
+                        .single_line()
+                        .truncate(),
+                )
+                .child(
+                    el().key(format!("composer-quote-remove-{index}"))
+                        .size(16.0, 16.0)
+                        .center()
+                        .radius(3.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label(crate::t!("composer.remove_quote_label"))
+                        .focusable(true)
+                        .press_on_return()
+                        .on_press(move |app: &mut App, tx: &mut Tx| {
+                            app.remove_draft_quote(index, tx)
+                        })
+                        .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
+                ),
+        );
+    }
+    bar
+}

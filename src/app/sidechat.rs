@@ -3,11 +3,21 @@
 //! tab. The Host selects the cut point at the source's latest stored
 //! event; this module only dispatches, folds the response, and opens
 //! the child through the existing pending-session path.
+//!
+//! On a successful fork the child is also registered on the source
+//! session's in-memory side-children list (the same list the
+//! `plugin:client-ui-sidechat/forked` record fold maintains), so the
+//! inspector section shows it before the next log reload, and the
+//! child is renamed with the next fork number, mirroring the Web
+//! client's `control.ts`.
+
+use std::collections::HashSet;
 
 use rune::Tx;
 use serde_json::Value;
 
 use super::App;
+use crate::model::session::SideChild;
 
 /// Parse the child session id out of a `sidechat/fork` result value
 /// (`{sessionId}`). Returns `None` for a missing or empty id.
@@ -17,6 +27,71 @@ pub(crate) fn parse_sidechat_fork(value: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|id| !id.is_empty())
         .map(str::to_string)
+}
+
+/// Current Unix time in milliseconds (the local `childCreatedAt`).
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Increment a trailing fork number while preserving half-width or
+/// full-width parentheses; an unnumbered title starts at ` (1)`.
+/// Mirrors Web `control.ts` `incrementedTitle`, including its
+/// arbitrary-precision increment (string carry, no overflow).
+fn incremented_title(title: &str) -> String {
+    fn split_numbered(title: &str, open: char, close: char) -> Option<(&str, &str)> {
+        let inner = title.strip_suffix(close)?;
+        let pos = inner.rfind(open)?;
+        let digits = &inner[pos + open.len_utf8()..];
+        (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+            .then_some((&inner[..pos], digits))
+    }
+    fn increment_digits(digits: &str) -> String {
+        let mut bytes: Vec<u8> = digits.bytes().collect();
+        let mut index = bytes.len();
+        loop {
+            if index == 0 {
+                bytes.insert(0, b'1');
+                break;
+            }
+            index -= 1;
+            if bytes[index] == b'9' {
+                bytes[index] = b'0';
+            } else {
+                bytes[index] += 1;
+                break;
+            }
+        }
+        String::from_utf8(bytes).expect("digit bytes are ASCII")
+    }
+    if let Some((prefix, digits)) = split_numbered(title, '(', ')') {
+        return format!("{prefix}({})", increment_digits(digits));
+    }
+    if let Some((prefix, digits)) = split_numbered(title, '（', '）') {
+        return format!("{prefix}（{}）", increment_digits(digits));
+    }
+    format!("{title} (1)")
+}
+
+/// Increment the fork number until the candidate is not taken, as the
+/// ordinary fork numbers its child (Web `control.ts`).
+pub(crate) fn increased_fork_title(title: &str, taken: &HashSet<&str>) -> String {
+    let mut next = incremented_title(title);
+    while taken.contains(next.as_str()) {
+        next = incremented_title(&next);
+    }
+    next
+}
+
+/// Push `entry` onto `children` unless the child is already listed
+/// (first record wins, as in the Host fold).
+fn register_side_child(children: &mut Vec<SideChild>, entry: SideChild) {
+    if !children.iter().any(|child| child.id == entry.id) {
+        children.push(entry);
+    }
 }
 
 /// Extract a structured remote code (`data.remoteCode`) from a fork
@@ -30,6 +105,24 @@ fn remote_code(error: &crate::runtime::RpcError) -> Option<&str> {
 }
 
 impl App {
+    /// Side conversations forked from the current session, in
+    /// creation order: the `plugin:client-ui-sidechat/forked` record
+    /// fold plus children registered locally by [`Self::register_forked_child`]
+    /// during this run (the same list). Empty hides the section.
+    pub(crate) fn sidechat_children(&self) -> &[SideChild] {
+        &self.session.side_children
+    }
+
+    /// Open one side conversation of the current session as a normal
+    /// session tab, through the existing pending-session path (the
+    /// same one the fork fold uses).
+    pub(crate) fn open_sidechat_child(&mut self, id: &str) {
+        self.pending_session = Some(id.to_string());
+        self.start_history();
+        self.try_open_pending_session();
+        self.view = super::View::Session;
+    }
+
     /// Whether the Side conversation menu action is enabled for one
     /// session row: the session must exist, the runtime must be ready,
     /// and the session must not be writer-held on a remote host.
@@ -74,6 +167,61 @@ impl App {
         tx.instant();
     }
 
+    /// Best known title for a session id: the current session, a saved
+    /// tab, or the latest history summary.
+    fn sidechat_session_title(&self, id: &str) -> Option<String> {
+        if self.session.id == id && !self.session.title.is_empty() {
+            return Some(self.session.title.clone());
+        }
+        if let Some(saved) = self.saved.iter().find(|session| session.id == id)
+            && !saved.title.is_empty()
+        {
+            return Some(saved.title.clone());
+        }
+        self.history
+            .iter()
+            .find(|summary| summary.id == id)
+            .map(|summary| summary.title.clone())
+            .filter(|title| !title.is_empty())
+    }
+
+    /// Register a just-forked child on its source session's in-memory
+    /// side-children list, so the inspector section shows it before
+    /// the next log reload (the Host record fold maintains the same
+    /// list). A source held only in history has no in-memory session
+    /// to update; the fold picks the record up on its next open.
+    fn register_forked_child(&mut self, source: &str, child: &str) {
+        let entry = SideChild {
+            id: child.to_string(),
+            created_at: now_ms(),
+        };
+        if self.session.id == source {
+            register_side_child(&mut self.session.side_children, entry);
+        } else if let Some(saved) = self.saved.iter_mut().find(|session| session.id == source) {
+            register_side_child(&mut saved.side_children, entry);
+        }
+    }
+
+    /// Number the child's title after the source's, skipping numbers
+    /// the known titles already use, and dispatch the rename (Web
+    /// `control.ts`). The response is not tracked: Rune's response
+    /// fallthrough ignores it, and a refused rename leaves the child
+    /// with its inherited title — the child still opens either way.
+    fn rename_forked_child(&self, source: &str, child: &str) {
+        let Some(source_title) = self.sidechat_session_title(source) else {
+            return;
+        };
+        let taken: HashSet<&str> = std::iter::once(self.session.title.as_str())
+            .chain(self.saved.iter().map(|session| session.title.as_str()))
+            .chain(self.history.iter().map(|summary| summary.title.as_str()))
+            .filter(|title| !title.is_empty())
+            .collect();
+        let title = increased_fork_title(&source_title, &taken);
+        if let Some(bridge) = &self.bridge {
+            bridge.rename_session(child, &title);
+        }
+    }
+
     /// Fold one `sidechat/fork` response. Returns `Err(result)`
     /// untouched when the id belongs to another request, mirroring
     /// [`App::fold_speech_response`]. On success the child opens through
@@ -86,16 +234,19 @@ impl App {
         result: Result<Value, crate::runtime::RpcError>,
         tx: &mut Tx,
     ) -> Result<(), Result<Value, crate::runtime::RpcError>> {
-        let Some((request, ref _source)) = self.sidechat_fork_request else {
+        let Some((request, ref source)) = self.sidechat_fork_request else {
             return Err(result);
         };
         if request != id {
             return Err(result);
         }
+        let source = source.clone();
         self.sidechat_fork_request.take();
         match result {
             Ok(value) => match parse_sidechat_fork(&value) {
                 Some(child) => {
+                    self.register_forked_child(&source, &child);
+                    self.rename_forked_child(&source, &child);
                     self.pending_session = Some(child);
                     self.start_history();
                     self.try_open_pending_session();
@@ -114,7 +265,10 @@ impl App {
                         .and_then(|data| data.get("sessionId"))
                         .and_then(Value::as_str)
                     {
-                        self.pending_session = Some(child.to_string());
+                        let child = child.to_string();
+                        self.register_forked_child(&source, &child);
+                        self.rename_forked_child(&source, &child);
+                        self.pending_session = Some(child);
                         self.start_history();
                         self.try_open_pending_session();
                     }
@@ -301,5 +455,84 @@ mod tests {
         );
         assert!(foreign.is_err());
         assert_eq!(app.sidechat_fork_request, Some((99, "s1".to_string())));
+    }
+
+    #[test]
+    fn fork_numbering_mirrors_web_control() {
+        let none: HashSet<&str> = HashSet::new();
+        assert_eq!(increased_fork_title("Chat", &none), "Chat (1)");
+        assert_eq!(increased_fork_title("Chat (1)", &none), "Chat (2)");
+        assert_eq!(increased_fork_title("Chat (9)", &none), "Chat (10)");
+        assert_eq!(increased_fork_title("Chat（2）", &none), "Chat（3）");
+        assert_eq!(
+            increased_fork_title("Chat (99999999999999999999999)", &none),
+            "Chat (100000000000000000000000)",
+            "arbitrary-precision increment, no overflow"
+        );
+        assert_eq!(
+            increased_fork_title("Chat (x)", &none),
+            "Chat (x) (1)",
+            "a non-numeric suffix is not a fork number"
+        );
+        let taken: HashSet<&str> = ["Chat (1)", "Chat (2)"].into_iter().collect();
+        assert_eq!(increased_fork_title("Chat", &taken), "Chat (3)");
+    }
+
+    #[test]
+    fn fork_fold_registers_child_and_renames_it() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let (mut app, sent) = app_with_recording_bridge();
+        app.session.id = "s1".into();
+        app.session.title = "Chat".into();
+        let mut tx = Tx::default();
+        app.sidechat_fork_by_id("s1", &mut tx);
+        let (request, _) = app.sidechat_fork_request.clone().expect("dispatched");
+        app.handle_session_response(
+            request,
+            Ok(serde_json::json!({ "sessionId": "child-1" })),
+            &mut tx,
+        );
+        // Local registration: the source session lists the child at once.
+        assert_eq!(app.sidechat_children().len(), 1);
+        assert_eq!(app.sidechat_children()[0].id, "child-1");
+        assert!(app.sidechat_children()[0].created_at > 0);
+        // Numbered rename dispatched after the source title.
+        assert_eq!(sent_methods(&sent), ["sidechat/fork", "session/rename"]);
+        assert_eq!(
+            sent.lock().expect("recording lock")[1].2,
+            serde_json::json!({ "sessionId": "child-1", "title": "Chat (1)" })
+        );
+        // A second fork of the same child registers only once.
+        app.register_forked_child("s1", "child-1");
+        assert_eq!(app.sidechat_children().len(), 1);
+    }
+
+    #[test]
+    fn registration_targets_the_saved_source_session() {
+        let mut app = App::default();
+        app.session.id = "current".into();
+        let mut saved = crate::model::Session::new("s1", "/work");
+        saved.id = "s1".into();
+        app.saved = vec![saved];
+        // Current-session source.
+        app.register_forked_child("current", "child-c");
+        assert_eq!(
+            app.session
+                .side_children
+                .iter()
+                .map(|child| child.id.as_str())
+                .collect::<Vec<_>>(),
+            ["child-c"]
+        );
+        // Saved-session source.
+        app.register_forked_child("s1", "child-s");
+        assert_eq!(app.saved[0].side_children.len(), 1);
+        assert_eq!(app.saved[0].side_children[0].id, "child-s");
+        // History-only source: nothing in memory to update; the record
+        // fold covers it on next open.
+        app.register_forked_child("history-only", "child-h");
+        assert_eq!(app.session.side_children.len(), 1);
+        assert_eq!(app.saved[0].side_children.len(), 1);
     }
 }

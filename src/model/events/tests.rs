@@ -331,3 +331,83 @@ fn action_card_decisions_are_recorded_by_card_id() {
         Some("install-failed")
     );
 }
+
+#[test]
+fn sidechat_records_fold_in_creation_order() {
+    let mut session = Session::new("s1", "/work");
+    assert!(apply_event(
+        &mut session,
+        &event(
+            "plugin:client-ui-sidechat/forked",
+            json!({"sourceId": "s1", "childId": "child-a", "childCreatedAt": 111})
+        )
+    ));
+    assert!(apply_event(
+        &mut session,
+        &event(
+            "plugin:client-ui-sidechat/forked",
+            json!({"sourceId": "s1", "childId": "child-b", "childCreatedAt": 222})
+        )
+    ));
+    assert_eq!(
+        session.side_children,
+        vec![
+            super::super::session::SideChild {
+                id: "child-a".to_string(),
+                created_at: 111,
+            },
+            super::super::session::SideChild {
+                id: "child-b".to_string(),
+                created_at: 222,
+            },
+        ]
+    );
+    // A duplicate record for the same child changes nothing.
+    assert!(!apply_event(
+        &mut session,
+        &event(
+            "plugin:client-ui-sidechat/forked",
+            json!({"sourceId": "s1", "childId": "child-a", "childCreatedAt": 999})
+        )
+    ));
+    assert_eq!(session.side_children.len(), 2);
+    assert_eq!(session.side_children[0].created_at, 111);
+}
+
+#[test]
+fn sidechat_records_from_an_ancestor_do_not_list_on_the_fork() {
+    // A fork inherits its parent's log: the inherited records name the
+    // parent as source, so the fork's own list stays empty (the subtle
+    // projection rule in projection.ts).
+    let mut fork = Session::new("s2", "/work");
+    assert!(!apply_event(
+        &mut fork,
+        &event(
+            "plugin:client-ui-sidechat/forked",
+            json!({"sourceId": "s1", "childId": "child-a", "childCreatedAt": 111})
+        )
+    ));
+    assert!(fork.side_children.is_empty());
+}
+
+#[test]
+fn sidechat_children_skips_malformed_records() {
+    let records = vec![
+        json!({"sourceId": "s1", "childId": "ok", "childCreatedAt": 5}),
+        json!({"sourceId": "", "childId": "x", "childCreatedAt": 5}),
+        json!({"sourceId": "s1", "childId": "", "childCreatedAt": 5}),
+        json!({"sourceId": "s1", "childId": "x"}),
+        json!({"sourceId": "s1", "childId": "x", "childCreatedAt": "soon"}),
+        json!({"sourceId": "s1", "childId": "x", "childCreatedAt": 5, "extra": true}),
+        json!({"sourceId": "other", "childId": "x", "childCreatedAt": 5}),
+        json!({"sourceId": "s1", "childId": "ok", "childCreatedAt": 6}),
+        Value::Null,
+    ];
+    assert_eq!(
+        sidechat_children(&records, "s1"),
+        vec![super::super::session::SideChild {
+            id: "ok".to_string(),
+            created_at: 5,
+        }]
+    );
+}

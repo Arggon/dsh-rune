@@ -55,10 +55,7 @@ pub enum AssistantStreamFrame {
 /// Settlement outcome carried by an end frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AssistantStreamOutcome {
-    Committed {
-        event_type: String,
-        seq: u64,
-    },
+    Committed { event_type: String, seq: u64 },
     Abandoned,
 }
 

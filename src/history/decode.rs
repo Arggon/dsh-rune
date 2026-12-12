@@ -80,12 +80,10 @@ pub(super) fn read_header(reader: &mut LogReader, path: &Path) -> Result<Header,
             })
         }
         NextLine::End => Err(HistoryError::MissingHeader(path.to_path_buf())),
-        NextLine::Failed(source) => {
-            Err(HistoryError::Corrupt {
-                path: path.to_path_buf(),
-                message: source.to_string(),
-            })
-        }
+        NextLine::Failed(source) => Err(HistoryError::Corrupt {
+            path: path.to_path_buf(),
+            message: source.to_string(),
+        }),
     }
 }
 
@@ -101,11 +99,17 @@ pub(super) fn probe_title(reader: &mut LogReader) -> Option<String> {
         let Ok(event) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
-        let kind = event.get("type").and_then(Value::as_str).unwrap_or_default();
+        let kind = event
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let data = event.get("data").unwrap_or(&Value::Null);
         match kind {
             "session/title" => {
-                let title = data.get("title").and_then(Value::as_str).unwrap_or_default();
+                let title = data
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
                 let title = title.trim();
                 if !title.is_empty() {
                     latest = Some(clip(title, TITLE_FALLBACK_CHARS));
@@ -124,7 +128,10 @@ pub(super) fn probe_title(reader: &mut LogReader) -> Option<String> {
                     if latest.is_some() {
                         return latest;
                     }
-                    let line = text.lines().find(|line| !line.trim().is_empty()).unwrap_or(&text);
+                    let line = text
+                        .lines()
+                        .find(|line| !line.trim().is_empty())
+                        .unwrap_or(&text);
                     return Some(clip(line.trim(), TITLE_FALLBACK_CHARS));
                 }
             }
@@ -176,7 +183,11 @@ pub(super) struct LogReader {
 
 impl LogReader {
     /// Open a log, selecting Zstandard or plain decoding by file name.
-    pub(super) fn open(path: &Path, byte_budget: u64, line_budget: usize) -> Result<LogReader, HistoryError> {
+    pub(super) fn open(
+        path: &Path,
+        byte_budget: u64,
+        line_budget: usize,
+    ) -> Result<LogReader, HistoryError> {
         let compressed = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -313,7 +324,8 @@ pub(super) fn read_compressed(path: &Path) -> Result<Vec<u8>, HistoryError> {
 /// them out as one continuous stream.
 pub(super) struct Frames {
     pub(super) source: Cursor<Vec<u8>>,
-    pub(super) decoder: Option<ruzstd::decoding::StreamingDecoder<Cursor<Vec<u8>>, ruzstd::decoding::FrameDecoder>>,
+    pub(super) decoder:
+        Option<ruzstd::decoding::StreamingDecoder<Cursor<Vec<u8>>, ruzstd::decoding::FrameDecoder>>,
 }
 
 impl Frames {

@@ -140,3 +140,146 @@ fn empty_preset_restores_the_persisted_draft() {
     assert_eq!(app.draft.text, "persisted");
     assert_eq!(app.draft_seen, "persisted");
 }
+
+fn quoted_app(draft_before: &str, prompt: &str) -> App {
+    let mut app = App::default();
+    app.session.id = "session-a".into();
+    app.draft = TextEdit::new(draft_before);
+    app.session.turns.push(crate::model::Turn {
+        index: 1,
+        status: crate::model::TurnStatus::Completed,
+        prompt: Some(prompt.into()),
+        ..Default::default()
+    });
+    let mut tx = Tx::default();
+    app.quote_turn_at(0, &mut tx);
+    app
+}
+
+#[test]
+fn quote_turn_registers_a_utf16_span_at_the_caret() {
+    // "before " is 7 units; the formatted block "> first line\n> second line"
+    // is 26 units. The astral variant puts 😀 (2 units) before the caret,
+    // so the offset must be 9, not the 8 a byte/char count would give.
+    let app = quoted_app("before ", "first line\nsecond line");
+    assert_eq!(app.draft.text, "before > first line\n> second line");
+    assert_eq!(
+        app.draft_quotes,
+        vec![crate::model::DraftQuote {
+            offset: 7,
+            length: 26,
+            text: "first line\nsecond line".into(),
+            summary: None,
+        }]
+    );
+    let app = quoted_app("😀 ", "hi");
+    assert_eq!(app.draft.text, "😀 > hi");
+    assert_eq!(
+        app.draft_quotes[0].offset, 3,
+        "astral char counts as 2 units"
+    );
+    assert_eq!(app.draft_quotes[0].length, 4);
+    assert!(app.draft_quotes[0].matches(&app.draft.text));
+}
+
+#[test]
+fn quote_removal_deletes_the_whole_span_and_shifts_later_spans() {
+    let mut app = quoted_app("x ", "one");
+    let mut tx = Tx::default();
+    app.quote_turn_at(0, &mut tx);
+    assert_eq!(app.draft.text, "x > one> one");
+    assert_eq!(
+        app.draft_quotes
+            .iter()
+            .map(|q| q.offset)
+            .collect::<Vec<_>>(),
+        [2, 7]
+    );
+    app.remove_draft_quote(0, &mut tx);
+    assert_eq!(app.draft.text, "x > one", "whole first span deleted");
+    assert_eq!(app.draft_quotes.len(), 1);
+    assert_eq!(
+        app.draft_quotes[0].offset, 2,
+        "later span shifted by 5 units"
+    );
+    assert!(app.draft_quotes[0].matches(&app.draft.text));
+    assert_eq!(app.live_draft_quotes().len(), 1);
+}
+
+#[test]
+fn quote_span_survives_edits_before_it_and_drops_when_edited() {
+    let mut app = quoted_app("> a", "b");
+    // Caret sits after the inserted quote; move it to the draft start
+    // and type two units before the span: the span shifts, stays valid.
+    app.draft.set_caret(0);
+    app.draft.insert("zz");
+    app.sync_draft();
+    assert_eq!(app.draft.text, "zz> a> b");
+    assert_eq!(app.draft_quotes.len(), 1);
+    assert_eq!(app.draft_quotes[0].offset, 5, "span shifted by the insert");
+    assert!(app.draft_quotes[0].matches(&app.draft.text));
+    // Editing inside the span invalidates it; the text is untouched.
+    app.draft.set_caret(7);
+    app.draft.insert("X");
+    app.sync_draft();
+    assert_eq!(app.draft.text, "zz> a> Xb");
+    assert!(app.draft_quotes.is_empty(), "edited span dropped silently");
+    assert!(app.live_draft_quotes().is_empty());
+    app.session_state.drafts.remove("session-a");
+    app.session_state.draft_quotes.remove("session-a");
+    app.session_state.save();
+}
+
+#[test]
+fn quote_spans_persist_with_the_draft_and_restore_on_navigation() {
+    let mut app = quoted_app("n ", "one\ntwo");
+    app.sync_draft();
+    let persisted = app
+        .session_state
+        .draft_quotes
+        .get("session-a")
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(persisted.len(), 1, "span persisted beside the draft text");
+    assert_eq!(persisted[0].offset, 2);
+    // Navigate away and back: the span restores from the sidecar.
+    app.session.id = "session-b".into();
+    app.sync_draft();
+    assert_eq!(app.draft.text.trim(), "");
+    assert!(app.draft_quotes.is_empty());
+    app.session.id = "session-a".into();
+    app.sync_draft();
+    assert_eq!(app.draft.text, "n > one\n> two");
+    assert_eq!(app.draft_quotes, persisted);
+    // sync_draft persisted to the real state file; restore it clean so
+    // parallel tests loading defaults never see these sessions.
+    app.session_state.drafts.remove("session-a");
+    app.session_state.drafts.remove("session-b");
+    app.session_state.draft_quotes.remove("session-a");
+    app.session_state.draft_quotes.remove("session-b");
+    app.session_state.save();
+}
+
+#[test]
+fn mismatched_persisted_span_is_dropped_on_restore() {
+    let mut app = App::default();
+    app.session.id = "session-a".into();
+    app.session_state
+        .drafts
+        .insert("session-a".into(), "> a".into());
+    app.session_state.draft_quotes.insert(
+        "session-a".into(),
+        vec![crate::model::DraftQuote {
+            offset: 0,
+            length: 3,
+            text: "stale".into(),
+            summary: None,
+        }],
+    );
+    app.sync_draft();
+    assert_eq!(app.draft.text, "> a", "draft text is never rewritten");
+    assert!(app.draft_quotes.is_empty(), "stale span dropped on restore");
+    app.session_state.drafts.remove("session-a");
+    app.session_state.draft_quotes.remove("session-a");
+    app.session_state.save();
+}

@@ -72,7 +72,7 @@ mod band;
 mod menus;
 
 use self::band::band_view;
-use self::menus::{attachment_chip, command_menu, reference_menu};
+use self::menus::{attachment_chip, command_menu, quote_pills, reference_menu};
 
 fn composer_input_disabled(phase: &RuntimePhase) -> bool {
     matches!(phase, RuntimePhase::Failed { .. })
@@ -172,7 +172,8 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         dock = dock.child(band_view(app, t));
     }
     dock.child(
-        card.child(el().key("composer-field").w_full().child(field))
+        card.child(quote_pills(app, t, tier))
+            .child(el().key("composer-field").w_full().child(field))
             .child(attachment_chip(app, t, tier))
             .child(bar),
     )

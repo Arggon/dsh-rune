@@ -6,8 +6,8 @@
 
 use serde_json::Value;
 
-use super::events::{text_blocks, MAX_ARGUMENT_CHARS, MAX_RESULT_CHARS};
-use super::session::{clip, Item, Session, SubCall, ToolStatus};
+use super::events::{MAX_ARGUMENT_CHARS, MAX_RESULT_CHARS, text_blocks};
+use super::session::{Item, Session, SubCall, ToolStatus, clip};
 
 /// Fold one `tool/ptc-dispatch-start`: attach a running sub-call under its parent.
 ///
@@ -52,7 +52,10 @@ pub fn apply_dispatch(session: &mut Session, data: &Value, at: u64) -> bool {
     if parent_id == sub_id {
         return false;
     }
-    let is_error = data.get("isError").and_then(Value::as_bool).unwrap_or(false);
+    let is_error = data
+        .get("isError")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let result = text_blocks(data.get("content"));
     let error = dispatch_error(data);
     with_root_subs(session, root_id, |subs| {
@@ -83,7 +86,11 @@ pub fn apply_dispatch(session: &mut Session, data: &Value, at: u64) -> bool {
 
 /// Apply one settlement outcome to a sub-call record.
 fn settle(sub: &mut SubCall, is_error: bool, result: &str, error: Option<String>, at: u64) {
-    sub.status = if is_error { ToolStatus::Error } else { ToolStatus::Ok };
+    sub.status = if is_error {
+        ToolStatus::Error
+    } else {
+        ToolStatus::Ok
+    };
     sub.result = (!result.is_empty()).then(|| clip(result, MAX_RESULT_CHARS));
     sub.error = error;
     sub.finished_ms = (at > 0).then_some(at);
@@ -99,12 +106,17 @@ fn dispatch_ids(data: &Value) -> Option<(&str, &str, &str, &str)> {
 }
 
 fn non_empty<'a>(data: &'a Value, key: &str) -> Option<&'a str> {
-    data.get(key).and_then(Value::as_str).filter(|value| !value.is_empty())
+    data.get(key)
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
 }
 
 /// The dispatched arguments as one JSON string, clipped like root call arguments.
 fn dispatch_arguments(data: &Value) -> String {
-    let text = data.get("arguments").map(Value::to_string).unwrap_or_default();
+    let text = data
+        .get("arguments")
+        .map(Value::to_string)
+        .unwrap_or_default();
     clip(&text, MAX_ARGUMENT_CHARS)
 }
 
@@ -120,10 +132,16 @@ fn dispatch_error(data: &Value) -> Option<String> {
 }
 
 /// Run `action` over the root tool call's sub-call list, when that root is folded.
-fn with_root_subs<R>(session: &mut Session, root_id: &str, action: impl FnOnce(&mut Vec<SubCall>) -> R) -> Option<R> {
+fn with_root_subs<R>(
+    session: &mut Session,
+    root_id: &str,
+    action: impl FnOnce(&mut Vec<SubCall>) -> R,
+) -> Option<R> {
     for turn in &mut session.turns {
         for item in &mut turn.items {
-            if let Item::Tool { call_id, sub_calls, .. } = item
+            if let Item::Tool {
+                call_id, sub_calls, ..
+            } = item
                 && call_id == root_id
             {
                 return Some(action(sub_calls));
@@ -134,7 +152,11 @@ fn with_root_subs<R>(session: &mut Session, root_id: &str, action: impl FnOnce(&
 }
 
 /// The child list of `parent_id` (the root list itself when the parent is the root call).
-fn parent_list_mut<'a>(subs: &'a mut Vec<SubCall>, root_id: &str, parent_id: &str) -> Option<&'a mut Vec<SubCall>> {
+fn parent_list_mut<'a>(
+    subs: &'a mut Vec<SubCall>,
+    root_id: &str,
+    parent_id: &str,
+) -> Option<&'a mut Vec<SubCall>> {
     if parent_id == root_id {
         return Some(subs);
     }
@@ -156,7 +178,8 @@ fn find_sub_mut<'a>(subs: &'a mut [SubCall], id: &str) -> Option<&'a mut SubCall
 
 /// Whether a sub-call id already exists anywhere in the tree.
 fn contains_sub(subs: &[SubCall], id: &str) -> bool {
-    subs.iter().any(|sub| sub.call_id == id || contains_sub(&sub.sub_calls, id))
+    subs.iter()
+        .any(|sub| sub.call_id == id || contains_sub(&sub.sub_calls, id))
 }
 
 #[cfg(test)]
@@ -190,9 +213,17 @@ mod tests {
     #[test]
     fn start_and_settle_nest_under_the_root_with_duration_times() {
         let mut session = session_with_root();
-        let started = apply_dispatch_start(&mut session, &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "read", "arguments": {"path": "/tmp/a.txt"}}), 1_100);
+        let started = apply_dispatch_start(
+            &mut session,
+            &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "read", "arguments": {"path": "/tmp/a.txt"}}),
+            1_100,
+        );
         assert!(started);
-        let settled = apply_dispatch(&mut session, &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "read", "arguments": {"path": "/tmp/a.txt"}, "isError": false, "content": [{"type": "text", "text": "file body"}]}), 1_600);
+        let settled = apply_dispatch(
+            &mut session,
+            &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "read", "arguments": {"path": "/tmp/a.txt"}, "isError": false, "content": [{"type": "text", "text": "file body"}]}),
+            1_600,
+        );
         assert!(settled);
         let subs = root_subs(&session);
         assert_eq!(subs.len(), 1);
@@ -206,25 +237,44 @@ mod tests {
     #[test]
     fn settle_carries_error_identity_and_text() {
         let mut session = session_with_root();
-        let settled = apply_dispatch(&mut session, &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "bash", "arguments": {"command": "false"}, "isError": true, "content": [], "error": {"name": "ExitError", "code": "exit_1", "reason": "exit code: 1"}}), 1_200);
+        let settled = apply_dispatch(
+            &mut session,
+            &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "bash", "arguments": {"command": "false"}, "isError": true, "content": [], "error": {"name": "ExitError", "code": "exit_1", "reason": "exit code: 1"}}),
+            1_200,
+        );
         assert!(settled);
         let subs = root_subs(&session);
         assert_eq!(subs[0].status, ToolStatus::Error);
         assert_eq!(subs[0].error.as_deref(), Some("exit code: 1"));
-        assert_eq!(subs[0].started_ms, None, "settle without a start has no start time");
+        assert_eq!(
+            subs[0].started_ms, None,
+            "settle without a start has no start time"
+        );
         assert_eq!(subs[0].finished_ms, Some(1_200));
     }
 
     #[test]
     fn nested_dispatch_attaches_under_its_parent_subcall() {
         let mut session = session_with_root();
-        assert!(apply_dispatch_start(&mut session, &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "run_code", "arguments": {}}), 1_100));
-        assert!(apply_dispatch_start(&mut session, &json!({"rootCallId": "call_run", "parentCallId": "call_run:ptc:0", "subCallId": "call_run:ptc:0:ptc:0", "name": "grep", "arguments": {"pattern": "x"}}), 1_200));
+        assert!(apply_dispatch_start(
+            &mut session,
+            &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "run_code", "arguments": {}}),
+            1_100
+        ));
+        assert!(apply_dispatch_start(
+            &mut session,
+            &json!({"rootCallId": "call_run", "parentCallId": "call_run:ptc:0", "subCallId": "call_run:ptc:0:ptc:0", "name": "grep", "arguments": {"pattern": "x"}}),
+            1_200
+        ));
         let subs = root_subs(&session);
         assert_eq!(subs.len(), 1);
         assert_eq!(subs[0].sub_calls.len(), 1);
         assert_eq!(subs[0].sub_calls[0].name, "grep");
-        assert_eq!(subs[0].sub_calls[0].status, ToolStatus::Running, "an unsettled nested dispatch stays running");
+        assert_eq!(
+            subs[0].sub_calls[0].status,
+            ToolStatus::Running,
+            "an unsettled nested dispatch stays running"
+        );
     }
 
     #[test]
@@ -239,7 +289,11 @@ mod tests {
         assert_eq!(subs[2].sub_calls.len(), 1);
         assert_eq!(subs[2].sub_calls[0].name, "grep");
         match &session.turns[0].items[0] {
-            Item::Tool { started_ms, finished_ms, .. } => {
+            Item::Tool {
+                started_ms,
+                finished_ms,
+                ..
+            } => {
                 assert!(started_ms.is_some());
                 assert!(finished_ms.is_some());
             }
@@ -249,11 +303,37 @@ mod tests {
     #[test]
     fn orphan_duplicate_and_self_dispatches_are_tolerated() {
         let mut session = session_with_root();
-        assert!(!apply_dispatch_start(&mut session, &json!({"rootCallId": "missing", "parentCallId": "missing", "subCallId": "missing:ptc:0", "name": "read", "arguments": {}}), 1_100));
-        assert!(!apply_dispatch_start(&mut session, &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run", "name": "read", "arguments": {}}), 1_100));
-        assert!(apply_dispatch_start(&mut session, &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "read", "arguments": {}}), 1_100));
-        assert!(!apply_dispatch_start(&mut session, &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "read", "arguments": {}}), 1_200), "duplicate start is ignored");
-        assert!(!apply_dispatch_start(&mut session, &json!({"rootCallId": "call_run", "parentCallId": "nope", "subCallId": "call_run:ptc:1", "name": "read", "arguments": {}}), 1_200), "unknown parent is dropped");
+        assert!(!apply_dispatch_start(
+            &mut session,
+            &json!({"rootCallId": "missing", "parentCallId": "missing", "subCallId": "missing:ptc:0", "name": "read", "arguments": {}}),
+            1_100
+        ));
+        assert!(!apply_dispatch_start(
+            &mut session,
+            &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run", "name": "read", "arguments": {}}),
+            1_100
+        ));
+        assert!(apply_dispatch_start(
+            &mut session,
+            &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "read", "arguments": {}}),
+            1_100
+        ));
+        assert!(
+            !apply_dispatch_start(
+                &mut session,
+                &json!({"rootCallId": "call_run", "parentCallId": "call_run", "subCallId": "call_run:ptc:0", "name": "read", "arguments": {}}),
+                1_200
+            ),
+            "duplicate start is ignored"
+        );
+        assert!(
+            !apply_dispatch_start(
+                &mut session,
+                &json!({"rootCallId": "call_run", "parentCallId": "nope", "subCallId": "call_run:ptc:1", "name": "read", "arguments": {}}),
+                1_200
+            ),
+            "unknown parent is dropped"
+        );
         assert_eq!(root_subs(&session).len(), 1);
     }
 }
