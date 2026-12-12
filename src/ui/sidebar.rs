@@ -167,7 +167,6 @@ pub fn view(app: &App, t: &Theme) -> El {
         .child(nav)
         .child(
             col()
-                .focus_group()
                 .role("list")
                 .w_full()
                 .grow(1.0)
@@ -280,7 +279,10 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
         .cursor(Cursor::Pointer)
         .role("button")
         .label(title.clone())
-        .focusable(true).press_on_return()
+        .focusable(true)
+        .tab_always(true)
+        .focus_on_press()
+        .press_on_return()
         .on_press(move |app: &mut App| {
             if let Some(index) = index {
                 app.open_saved(index);
@@ -292,6 +294,9 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
                 id: menu_id.clone(),
                 title: menu_title.clone(),
             };
+        })
+        .on_key_preview(move |app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx| {
+            crate::entry::keyboard::session_row_key(app, index, event, tx)
         });
     if selected {
         row_el = row_el.fill(t.selected);
@@ -301,12 +306,33 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
         .min_w(0.0)
         .gap(1.0)
         .child(
-            rune::text(title)
-                .font(if selected { FONT_UI_MED } else { FONT_UI })
-                .color(if selected { t.text } else { t.text_secondary })
+            rune::el()
+                .key(match index {
+                    Some(index) => format!("session-open-{index}"),
+                    None => "session-open-current".to_string(),
+                })
                 .w_full()
-                .single_line()
-                .truncate(),
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(title.clone())
+                .focusable(true)
+                .tab_always(true)
+                .focus_on_press()
+                .press_on_return()
+                .on_press(move |app: &mut App| {
+                    if let Some(index) = index {
+                        app.open_saved(index);
+                    }
+                    app.view = View::Session;
+                })
+                .child(
+                    rune::text(title)
+                        .font(if selected { FONT_UI_MED } else { FONT_UI })
+                        .color(if selected { t.text } else { t.text_secondary })
+                        .w_full()
+                        .single_line()
+                        .truncate(),
+                ),
         )
         .child(
             rune::text(workspace)

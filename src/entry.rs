@@ -5,7 +5,7 @@ use crate::app::App;
 #[cfg(test)]
 use crate::app::{Overlay, View};
 
-mod keyboard;
+pub(crate) mod keyboard;
 mod scenes;
 mod scenes_extra;
 mod scenes_phase_e;
@@ -693,6 +693,23 @@ mod tests {
         app.overlay = Overlay::CreateSchedule;
         let rt = runtime_with(app);
         assert_eq!(rt.presented_focus_key(), Some("schedule-title"));
+    }
+
+    #[test]
+    fn sidebar_tabs_from_start_land_on_session_row() {
+        let mut app = App::default();
+        app.saved.push(crate::model::Session::new("sess-a", "/work"));
+        app.saved.push(crate::model::Session::new("sess-b", "/work"));
+        let mut rt = runtime_with(app);
+        for _ in 0..40 {
+            press_key(&mut rt, rune::Key::Tab);
+            if rt.presented_focus_key() == Some("session-current") {
+                break;
+            }
+        }
+        assert_eq!(rt.presented_focus_key(), Some("session-current"), "Tab walk should land on first session row");
+        press_key(&mut rt, rune::Key::Down);
+        assert_eq!(rt.presented_focus_key(), Some("session-0"), "Down after Tab entry should rove to first saved");
     }
 
     #[test]

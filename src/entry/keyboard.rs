@@ -52,6 +52,9 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
     if inspector_tree_key(app, event, tx) {
         return true;
     }
+    if sidebar_session_key(app, event, tx) {
+        return true;
+    }
     if matches!(event.key, rune::Key::Escape)
         && app.view == View::Extensions
         && matches!(app.overlay, Overlay::None)
@@ -348,6 +351,92 @@ fn inspector_tree_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) 
             true
         }
     }
+}
+
+/// Owned rows of the sidebar session list, in display order. Mirrors
+/// `ui::sidebar::view`: current session first, then saved sessions that
+/// pass the query and are not archived. Live Tab lands on each row
+/// ancestor (`session-current`/`session-{index}`), so roving targets
+/// those keys; the leaf buttons inside share the same order.
+fn sidebar_session_leaves(app: &App) -> Vec<String> {
+    let query = app.session_query.text.trim().to_lowercase();
+    let matches = |title: &str, workspace: &str, id: &str| {
+        query.is_empty()
+            || title.to_lowercase().contains(&query)
+            || workspace.to_lowercase().contains(&query)
+            || id.to_lowercase().contains(&query)
+    };
+    let mut leaves = Vec::with_capacity(app.saved.len() + 1);
+    leaves.push("session-current".to_string());
+    for (index, session) in app.saved.iter().enumerate() {
+        if app.session_state.archived.contains(&session.id) {
+            continue;
+        }
+        if !matches(&session.title, &session.workspace, &session.id) {
+            continue;
+        }
+        leaves.push(format!("session-{index}"));
+    }
+    leaves
+}
+
+/// Up/Down routing for the sidebar session list.
+///
+/// Rune's generic directional focus does not move between the session
+/// rows in the live window, and the app-level `on_key` never runs with
+/// a row focused, so each row carries its own handler instead:
+/// Down/Up step focus to the neighbouring row (clamped), Home/End jump
+/// to the ends. Only plain arrows act. `index` is the row's position
+/// in the same display order `sidebar_session_leaves` mirrors
+/// (None = current session, first).
+pub fn session_row_key(app: &mut App, index: Option<usize>, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    let step = match tree_step(event) {
+        Some(TreeStep::Down) => 1isize,
+        Some(TreeStep::Up) => -1,
+        Some(TreeStep::Home) => isize::MIN,
+        Some(TreeStep::End) => isize::MAX,
+        _ => return false,
+    };
+    if !matches!(app.overlay, Overlay::None) {
+        return false;
+    }
+    let leaves = sidebar_session_leaves(app);
+    if leaves.len() < 2 {
+        return false;
+    }
+    let own_key = match index {
+        Some(index) => format!("session-{index}"),
+        None => "session-current".to_string(),
+    };
+    let Some(current) = leaves.iter().position(|key| *key == own_key) else {
+        return false;
+    };
+    let target = if step == isize::MIN {
+        0
+    } else if step == isize::MAX {
+        leaves.len() - 1
+    } else {
+        (current as isize + step).clamp(0, leaves.len() as isize - 1) as usize
+    };
+    if target == current {
+        return true;
+    }
+    tx.focus(leaves[target].clone(), true);
+    tx.instant();
+    true
+}
+
+/// Fallback routing used when no row handler fires (harness clicks).
+fn sidebar_session_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    let Some(focused) = tx.focused().map(str::to_string) else {
+        return false;
+    };
+    let leaves = sidebar_session_leaves(app);
+    let Some(pos) = leaves.iter().position(|key| *key == focused) else {
+        return false;
+    };
+    let index = if pos == 0 { None } else { Some(pos - 1) };
+    session_row_key(app, index, event, tx)
 }
 
 #[cfg(test)]
