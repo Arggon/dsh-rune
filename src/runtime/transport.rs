@@ -16,11 +16,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use super::Event;
 use super::backend::{Backend, INITIALIZE_TIMEOUT, Route};
 use super::protocol::{
     self, Frame, LineRead, MAX_FRAME_BYTES, RpcId, request_frame, response_frame,
 };
-use super::Event;
 
 /// Number of stderr lines retained for diagnostics.
 pub const STDERR_RING_LINES: usize = 200;
@@ -48,8 +48,6 @@ pub(super) enum WriteJob {
 pub(super) enum TimerMsg {
     /// Fail this request id if its response has not arrived within `after`.
     Arm { id: u64, after: Duration },
-    /// Drop a pending timer.
-    Cancel { id: u64 },
 }
 
 /// State shared by the bridge threads.
@@ -92,10 +90,7 @@ impl Shared {
     }
 
     pub(super) fn stderr_text(&self) -> String {
-        self.stderr
-            .lock()
-            .map(|ring| ring.iter().cloned().collect::<Vec<_>>().join("\n"))
-            .unwrap_or_default()
+        join_stderr_ring(&self.stderr)
     }
 }
 
@@ -108,6 +103,8 @@ pub(super) struct StdioBackend {
     writer: Sender<WriteJob>,
     timers: Sender<TimerMsg>,
     owner: Sender<()>,
+    /// Clone of the shared stderr ring, read by `stderr_tail` (Backend trait).
+    #[allow(dead_code)]
     stderr: Arc<Mutex<VecDeque<String>>>,
     initialize_id: Arc<AtomicU64>,
     dead: Arc<AtomicBool>,
@@ -132,45 +129,45 @@ impl StdioBackend {
         route: Route,
     ) -> std::io::Result<(Self, Receiver<Event>)> {
         let ignored_ids = Arc::new(Mutex::new(HashSet::new()));
-    let (writer_tx, writer_rx) = mpsc::channel::<WriteJob>();
-    let (event_tx, event_rx) = mpsc::channel::<Event>();
-    let (timer_tx, timer_rx) = mpsc::channel::<TimerMsg>();
-    let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
+        let (writer_tx, writer_rx) = mpsc::channel::<WriteJob>();
+        let (event_tx, event_rx) = mpsc::channel::<Event>();
+        let (timer_tx, timer_rx) = mpsc::channel::<TimerMsg>();
+        let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
 
-    let shared = Arc::new(Shared {
-        events: event_tx,
-        wake,
-        stderr: Arc::new(Mutex::new(VecDeque::with_capacity(STDERR_RING_LINES))),
-        dead: Arc::new(AtomicBool::new(false)),
-        initialize_id: Arc::new(AtomicU64::new(0)),
-        shutdown: shutdown_tx.clone(),
-    });
+        let shared = Arc::new(Shared {
+            events: event_tx,
+            wake,
+            stderr: Arc::new(Mutex::new(VecDeque::with_capacity(STDERR_RING_LINES))),
+            dead: Arc::new(AtomicBool::new(false)),
+            initialize_id: Arc::new(AtomicU64::new(0)),
+            shutdown: shutdown_tx.clone(),
+        });
 
-    let reader_shared = Arc::clone(&shared);
-    let reader_writer = writer_tx.clone();
-    let reader_ignored = Arc::clone(&ignored_ids);
-    thread::Builder::new()
-        .name("dsh-runtime-reader".to_owned())
-        .spawn(move || reader_loop(stdout, reader_shared, reader_writer, reader_ignored))?;
+        let reader_shared = Arc::clone(&shared);
+        let reader_writer = writer_tx.clone();
+        let reader_ignored = Arc::clone(&ignored_ids);
+        thread::Builder::new()
+            .name("dsh-runtime-reader".to_owned())
+            .spawn(move || reader_loop(stdout, reader_shared, reader_writer, reader_ignored))?;
 
-    thread::Builder::new()
-        .name("dsh-runtime-writer".to_owned())
-        .spawn(move || writer_loop(stdin, writer_rx))?;
+        thread::Builder::new()
+            .name("dsh-runtime-writer".to_owned())
+            .spawn(move || writer_loop(stdin, writer_rx))?;
 
-    let stderr_ring = Arc::clone(&shared.stderr);
-    thread::Builder::new()
-        .name("dsh-runtime-stderr".to_owned())
-        .spawn(move || stderr_loop(stderr, stderr_ring))?;
+        let stderr_ring = Arc::clone(&shared.stderr);
+        thread::Builder::new()
+            .name("dsh-runtime-stderr".to_owned())
+            .spawn(move || stderr_loop(stderr, stderr_ring))?;
 
-    let timer_shared = Arc::clone(&shared);
-    thread::Builder::new()
-        .name("dsh-runtime-timer".to_owned())
-        .spawn(move || timer_loop(timer_rx, timer_shared))?;
+        let timer_shared = Arc::clone(&shared);
+        thread::Builder::new()
+            .name("dsh-runtime-timer".to_owned())
+            .spawn(move || timer_loop(timer_rx, timer_shared))?;
 
-    let owner_shared = Arc::clone(&shared);
-    thread::Builder::new()
-        .name("dsh-runtime-owner".to_owned())
-        .spawn(move || owner_loop(child, shutdown_rx, owner_shared))?;
+        let owner_shared = Arc::clone(&shared);
+        thread::Builder::new()
+            .name("dsh-runtime-owner".to_owned())
+            .spawn(move || owner_loop(child, shutdown_rx, owner_shared))?;
 
         let backend = Self {
             writer: writer_tx,
@@ -231,13 +228,6 @@ impl Backend for StdioBackend {
         self.send_frame(request_frame(id, "shutdown", None));
         let _ = self.writer.send(WriteJob::Close);
         let _ = self.owner.send(());
-    }
-
-    fn stderr_tail(&self) -> String {
-        self.stderr
-            .lock()
-            .map(|ring| ring.iter().cloned().collect::<Vec<_>>().join("\n"))
-            .unwrap_or_default()
     }
 }
 
@@ -335,7 +325,8 @@ fn handle_frame(
                 });
             }
         }
-        Frame::Request { id, method, params } => match protocol::server_call(&id, &method, &params) {
+        Frame::Request { id, method, params } => match protocol::server_call(&id, &method, &params)
+        {
             protocol::ServerCall::Event(event) => shared.emit(event),
             protocol::ServerCall::Unsupported(method) => {
                 let _ = writer.send(WriteJob::Frame(protocol::error_frame(
@@ -422,8 +413,9 @@ fn timer_loop(timers: Receiver<TimerMsg>, shared: Arc<Shared>) {
                                 .is_ok()
                             {
                                 shared.emit(Event::StartFailed {
-                                    message: "initialize timed out waiting for the runtime handshake"
-                                        .to_owned(),
+                                    message:
+                                        "initialize timed out waiting for the runtime handshake"
+                                            .to_owned(),
                                 });
                             }
                         }
@@ -435,7 +427,6 @@ fn timer_loop(timers: Receiver<TimerMsg>, shared: Arc<Shared>) {
         };
         match message {
             TimerMsg::Arm { id, after } => entries.push((id, Instant::now() + after)),
-            TimerMsg::Cancel { id } => entries.retain(|(entry, _)| *entry != id),
         }
     }
 }
@@ -533,6 +524,13 @@ fn signal(child: &Child, signal: &str) {
 #[cfg(not(unix))]
 fn signal(_child: &Child, _signal: &str) {}
 
+fn join_stderr_ring(stderr: &Arc<Mutex<std::collections::VecDeque<String>>>) -> String {
+    stderr
+        .lock()
+        .map(|ring| ring.iter().cloned().collect::<Vec<_>>().join("\n"))
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -579,7 +577,10 @@ mod tests {
         let events: Vec<Event> = rx.try_iter().collect();
         assert_eq!(events.len(), 1, "only one disconnect may be emitted");
         match &events[0] {
-            Event::Disconnected { message, stderr_tail } => {
+            Event::Disconnected {
+                message,
+                stderr_tail,
+            } => {
                 assert_eq!(message, "first");
                 assert_eq!(stderr_tail, "boom");
             }
@@ -593,7 +594,10 @@ mod tests {
         // correlation rule that routes a response by numeric id only.
         assert!(matches!(
             protocol::classify(r#"{"id":3,"result":{}}"#),
-            Ok(Frame::Response { id: RpcId::Num(3), .. })
+            Ok(Frame::Response {
+                id: RpcId::Num(3),
+                ..
+            })
         ));
     }
 }

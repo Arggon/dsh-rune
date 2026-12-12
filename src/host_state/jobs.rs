@@ -3,6 +3,8 @@
 
 use serde_json::Value;
 
+use crate::runtime::{bool_or, req_str, rows_req, str_or, u64_field, u64_or};
+
 use crate::trajectory::JobRecord;
 
 /// Live output accumulated for one observed job.
@@ -22,32 +24,32 @@ pub struct JobObservation {
 
 /// Parse one `jobs/list` row; rows without an id are dropped.
 fn job_row(row: &Value) -> Option<JobRecord> {
-    let id = row.get("id")?.as_str()?;
+    let id = req_str(row, "id")?;
     if id.is_empty() {
         return None;
     }
-    let status = row.get("status").and_then(Value::as_str).unwrap_or_default().to_string();
+    let status = str_or(row, "status", "").to_string();
     Some(JobRecord {
-        id: id.to_string(),
-        kind: row.get("kind").and_then(Value::as_str).unwrap_or_default().to_string(),
-        label: row.get("label").and_then(Value::as_str).unwrap_or_default().to_string(),
-        started_ms: row.get("startedAt").and_then(Value::as_u64).unwrap_or(0),
-        finished_ms: row.get("finishedAt").and_then(Value::as_u64),
+        id,
+        kind: str_or(row, "kind", "").to_string(),
+        label: str_or(row, "label", "").to_string(),
+        started_ms: u64_or(row, "startedAt", 0),
+        finished_ms: u64_field(row, "finishedAt"),
         ok: status == "completed",
-        detail: row.get("detail").and_then(Value::as_str).unwrap_or_default().to_string(),
+        detail: str_or(row, "detail", "").to_string(),
         status,
         exit_code: row.get("exitCode").and_then(Value::as_i64),
-        progress: row.get("progress").and_then(Value::as_str).unwrap_or_default().to_string(),
-        output_total: row.pointer("/output/total").and_then(Value::as_u64).unwrap_or(0),
+        progress: str_or(row, "progress", "").to_string(),
+        output_total: row
+            .pointer("/output/total")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
     })
 }
 
 /// Parse the `jobs/list` result: the visible roster in registration order.
 pub fn parse_jobs_list(value: &Value) -> Result<Vec<JobRecord>, String> {
-    let rows = value
-        .get("jobs")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "jobs/list returned no jobs array".to_string())?;
+    let rows = rows_req(value, "jobs", "jobs/list returned no jobs array")?;
     Ok(rows.iter().filter_map(job_row).collect())
 }
 
@@ -55,33 +57,32 @@ pub fn parse_jobs_list(value: &Value) -> Result<Vec<JobRecord>, String> {
 ///
 /// A result for the observed job appends its chunks; any other job starts a
 /// fresh accumulation. A lossy read or a chunk gap marks the stream lossy.
-pub fn parse_job_observe(value: &Value, prior: Option<&JobObservation>) -> Result<JobObservation, String> {
-    let job = value.get("job").ok_or_else(|| "jobs/observe returned no job".to_string())?;
-    let job_id = job
-        .get("id")
-        .and_then(Value::as_str)
-        .ok_or_else(|| "jobs/observe job has no id".to_string())?;
-    let chunks = value
-        .get("chunks")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "jobs/observe returned no chunks array".to_string())?;
+pub fn parse_job_observe(
+    value: &Value,
+    prior: Option<&JobObservation>,
+) -> Result<JobObservation, String> {
+    let job = value
+        .get("job")
+        .ok_or_else(|| "jobs/observe returned no job".to_string())?;
+    let job_id = req_str(job, "id").ok_or_else(|| "jobs/observe job has no id".to_string())?;
+    let chunks = rows_req(value, "chunks", "jobs/observe returned no chunks array")?;
     let (mut text, mut lossy) = match prior.filter(|prior| prior.job_id == job_id) {
         Some(prior) => (prior.text.clone(), prior.lossy),
         None => (String::new(), false),
     };
     for chunk in chunks {
-        if chunk.get("gapBefore").and_then(Value::as_bool).unwrap_or(false) {
+        if bool_or(chunk, "gapBefore", false) {
             lossy = true;
         }
-        text.push_str(chunk.get("text").and_then(Value::as_str).unwrap_or_default());
+        text.push_str(str_or(chunk, "text", ""));
     }
-    if value.get("lossy").and_then(Value::as_bool).unwrap_or(false) {
+    if bool_or(value, "lossy", false) {
         lossy = true;
     }
     Ok(JobObservation {
-        job_id: job_id.to_string(),
+        job_id,
         text,
-        next: value.get("next").and_then(Value::as_u64).unwrap_or(0),
+        next: u64_or(value, "next", 0),
         lossy,
         error: None,
     })
@@ -155,7 +156,13 @@ mod tests {
 
     #[test]
     fn chunk_gap_marks_the_stream_lossy() {
-        let prior = JobObservation { job_id: "bash-1".into(), text: "a".into(), next: 1, lossy: false, error: None };
+        let prior = JobObservation {
+            job_id: "bash-1".into(),
+            text: "a".into(),
+            next: 1,
+            lossy: false,
+            error: None,
+        };
         let next_obs = parse_job_observe(
             &json!({"job": {"id": "bash-1"}, "chunks": [{"at": 9, "text": "b", "gapBefore": true}], "next": 10, "lossy": false}),
             Some(&prior),
@@ -168,10 +175,28 @@ mod tests {
     #[test]
     fn merge_replaces_folded_rows_in_place_and_appends_live_only_rows() {
         fn row(id: &str, label: &str, status: &str, output_total: u64) -> JobRecord {
-            JobRecord { id: id.into(), kind: "bash".into(), label: label.into(), started_ms: 1, finished_ms: None, ok: false, detail: String::new(), status: status.into(), exit_code: None, progress: String::new(), output_total }
+            JobRecord {
+                id: id.into(),
+                kind: "bash".into(),
+                label: label.into(),
+                started_ms: 1,
+                finished_ms: None,
+                ok: false,
+                detail: String::new(),
+                status: status.into(),
+                exit_code: None,
+                progress: String::new(),
+                output_total,
+            }
         }
-        let folded = vec![row("bash-1", "old", "", 0), row("bash-2", "folded", "completed", 0)];
-        let live = vec![row("bash-1", "live", "running", 9), row("bash-9", "unowned", "running", 0)];
+        let folded = vec![
+            row("bash-1", "old", "", 0),
+            row("bash-2", "folded", "completed", 0),
+        ];
+        let live = vec![
+            row("bash-1", "live", "running", 9),
+            row("bash-9", "unowned", "running", 0),
+        ];
         let merged = merge_jobs(&folded, &live);
         assert_eq!(merged.len(), 3);
         assert_eq!(merged[0].label, "live");

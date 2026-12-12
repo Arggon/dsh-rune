@@ -22,11 +22,6 @@ use super::protocol::RpcId;
 use super::transport;
 use super::{Event, Options};
 
-/// Bound on the `initialize` handshake; a silent runtime fails the handshake.
-pub use super::backend::INITIALIZE_TIMEOUT;
-/// Number of stderr lines retained for diagnostics.
-pub use super::transport::STDERR_RING_LINES;
-
 /// Why a bridge could not be created.
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
@@ -74,13 +69,11 @@ impl Bridge {
     }
 }
 
-
 impl Drop for Bridge {
     fn drop(&mut self) {
         self.shutdown();
     }
 }
-
 
 mod lifecycle;
 mod requests;
@@ -153,10 +146,7 @@ mod tests {
             Some(Event::Ready { server_name }) => {
                 assert_eq!(server_name, "deepseek-harness-sdk-runtime");
             }
-            other => panic!(
-                "runtime did not become ready: {other:?}; stderr: {}",
-                bridge.stderr_tail()
-            ),
+            other => panic!("runtime did not become ready: {other:?}"),
         }
         bridge.shutdown();
         let disconnected = wait_for(&bridge, Duration::from_secs(15), |event| {

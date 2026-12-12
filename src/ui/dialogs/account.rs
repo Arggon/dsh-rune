@@ -1,11 +1,10 @@
 //! Credential, feedback, and sign-out dialogs.
 
-use rune::{El, col, row, text};
-use rune_kit::Dialog;
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
+use rune::{El, col, row, text};
 
-use super::button;
+use super::{ConfirmDialog, button, confirm_dialog, modal};
 
 pub(super) fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &str) {
     let input = rune::text_input(&app.credential_value, FONT_CODE)
@@ -22,9 +21,12 @@ pub(super) fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &
         .padding(20.0)
         .gap(8.0)
         .child(
-            text(crate::t!("dialogs.credential.value_for", reference = reference))
-                .font(FONT_SMALL)
-                .color(t.text_faint),
+            text(crate::t!(
+                "dialogs.credential.value_for",
+                reference = reference
+            ))
+            .font(FONT_SMALL)
+            .color(t.text_faint),
         )
         .child(input)
         .child(
@@ -45,33 +47,48 @@ pub(super) fn credential(app: &App, t: &Theme, layer: &mut Vec<El>, reference: &
             button(t, crate::t!("dialogs.common.save"), true, false)
                 .on_press(|app: &mut App, tx: &mut rune::Tx| app.save_credential(tx)),
         );
-    Dialog::new("credential-dialog", crate::t!("dialogs.credential.title", reference = reference))
-        .open(true)
-        .modal(true)
-        .width(480.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
-        .on_close(|app: &mut App| app.overlay = Overlay::None)
-        .child(body)
-        .footer(footer)
-        .build(t.kit(), layer);
+    modal(
+        "credential-dialog",
+        crate::t!("dialogs.credential.title", reference = reference),
+        480.0,
+    )
+    .child(body)
+    .footer(footer)
+    .build(t.kit(), layer);
 }
 
 pub(super) fn feedback_dialog(app: &App, t: &Theme, rating: &str, layer: &mut Vec<El>) {
     let categories: &[(&str, &str)] = &[
-        ("task-result", crate::t!("dialogs.feedback.category_task_result")),
-        ("instruction-following", crate::t!("dialogs.feedback.category_instructions")),
-        ("product-interaction", crate::t!("dialogs.feedback.category_interaction")),
-        ("service-stability", crate::t!("dialogs.feedback.category_stability")),
+        (
+            "task-result",
+            crate::t!("dialogs.feedback.category_task_result"),
+        ),
+        (
+            "instruction-following",
+            crate::t!("dialogs.feedback.category_instructions"),
+        ),
+        (
+            "product-interaction",
+            crate::t!("dialogs.feedback.category_interaction"),
+        ),
+        (
+            "service-stability",
+            crate::t!("dialogs.feedback.category_stability"),
+        ),
         ("resource-cost", crate::t!("dialogs.feedback.category_cost")),
-        ("security-privacy-permission", crate::t!("dialogs.feedback.category_security")),
+        (
+            "security-privacy-permission",
+            crate::t!("dialogs.feedback.category_security"),
+        ),
         ("other", crate::t!("dialogs.feedback.category_other")),
     ];
     let note = rune::text_input(&app.feedback_note, FONT_UI)
         .key("feedback-note")
         .label(crate::t!("dialogs.feedback.note_label"))
-        .placeholder(crate::t!("dialogs.feedback.details_placeholder"), t.text_faint)
+        .placeholder(
+            crate::t!("dialogs.feedback.details_placeholder"),
+            t.text_faint,
+        )
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(8.0)
@@ -138,48 +155,33 @@ pub(super) fn feedback_dialog(app: &App, t: &Theme, rating: &str, layer: &mut Ve
                         .on_press(|app: &mut App| app.submit_feedback(true)),
                 ),
         );
-    Dialog::new("feedback-dialog", crate::t!("dialogs.feedback.title"))
-        .open(true)
-        .modal(true)
-        .width(520.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
-        .on_close(|app: &mut App| app.overlay = Overlay::None)
-        .child(body)
-        .footer(footer)
-        .build(t.kit(), layer);
+    modal(
+        "feedback-dialog",
+        crate::t!("dialogs.feedback.title"),
+        520.0,
+    )
+    .child(body)
+    .footer(footer)
+    .build(t.kit(), layer);
 }
 
 pub(super) fn sign_out_account(t: &Theme, layer: &mut Vec<El>) {
-    let body = col().w_full().padding(20.0).gap(8.0).child(
-        text(crate::t!("dialogs.sign_out.body"))
-            .font(FONT_SMALL)
-            .color(t.text)
-            .wrap(),
-    );
-    let footer = row()
-        .w_full()
-        .padding(12.0)
-        .justify_end()
-        .gap(8.0)
-        .child(
-            button(t, crate::t!("dialogs.common.cancel"), false, false)
-                .on_press(|app: &mut App| app.overlay = Overlay::None),
-        )
-        .child(button(t, crate::t!("dialogs.common.sign_out"), true, false).on_press(|app: &mut App| {
+    confirm_dialog(
+        t,
+        layer,
+        ConfirmDialog {
+            key: "sign-out-account-dialog",
+            title: crate::t!("dialogs.sign_out.title").to_string(),
+            body: text(crate::t!("dialogs.sign_out.body"))
+                .font(FONT_SMALL)
+                .color(t.text)
+                .wrap(),
+            confirm_label: crate::t!("dialogs.common.sign_out"),
+            danger: false,
+        },
+        |app: &mut App, _tx: &mut rune::Tx| {
             app.sign_out_account();
             app.overlay = Overlay::None;
-        }));
-    Dialog::new("sign-out-account-dialog", crate::t!("dialogs.sign_out.title"))
-        .open(true)
-        .modal(true)
-        .width(440.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
-        .on_close(|app: &mut App| app.overlay = Overlay::None)
-        .child(body)
-        .footer(footer)
-        .build(t.kit(), layer);
+        },
+    );
 }

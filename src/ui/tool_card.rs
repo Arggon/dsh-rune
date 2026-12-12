@@ -46,7 +46,11 @@ impl ToolVariant {
 pub fn classify_tool(name: &str) -> ToolVariant {
     match name {
         "bash" | "pwsh" => ToolVariant::Bash,
-        "read" | "read_image" | "web_fetch" | "cordis_package_inspect" | "cordis_runtime_inspect" => ToolVariant::Read,
+        "read"
+        | "read_image"
+        | "web_fetch"
+        | "cordis_package_inspect"
+        | "cordis_runtime_inspect" => ToolVariant::Read,
         "web_search" | "grep" | "glob" | "search" => ToolVariant::Search,
         "write" => ToolVariant::Write,
         "edit" | "apply_patch" => ToolVariant::Edit,
@@ -68,11 +72,15 @@ pub enum DiffKind {
 
 /// Derive diff lines from write, edit, or patch tool arguments.
 pub fn diff_lines(name: &str, arguments: &str) -> Vec<(DiffKind, String)> {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(arguments) else { return Vec::new() };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(arguments) else {
+        return Vec::new();
+    };
     let mut lines = Vec::new();
     let push = |lines: &mut Vec<(DiffKind, String)>, kind: DiffKind, text: &str| {
         for line in text.lines() {
-            if lines.len() >= 200 { return; }
+            if lines.len() >= 200 {
+                return;
+            }
             lines.push((kind, clip_line(line, 200)));
         }
     };
@@ -93,8 +101,16 @@ pub fn diff_lines(name: &str, arguments: &str) -> Vec<(DiffKind, String)> {
         "apply_patch" => {
             if let Some(patch) = value.get("patch").and_then(serde_json::Value::as_str) {
                 for line in patch.lines() {
-                    if lines.len() >= 200 { break; }
-                    let kind = if line.starts_with('-') && !line.starts_with("---") { DiffKind::Removed } else if line.starts_with('+') && !line.starts_with("+++") { DiffKind::Added } else { DiffKind::Context };
+                    if lines.len() >= 200 {
+                        break;
+                    }
+                    let kind = if line.starts_with('-') && !line.starts_with("---") {
+                        DiffKind::Removed
+                    } else if line.starts_with('+') && !line.starts_with("+++") {
+                        DiffKind::Added
+                    } else {
+                        DiffKind::Context
+                    };
                     lines.push((kind, clip_line(line, 200)));
                 }
             }
@@ -107,7 +123,13 @@ pub fn diff_lines(name: &str, arguments: &str) -> Vec<(DiffKind, String)> {
 /// The workspace path a tool call names, when its arguments carry one.
 pub fn tool_path(arguments: &str) -> Option<String> {
     let value = serde_json::from_str::<serde_json::Value>(arguments).ok()?;
-    ["file_path", "path", "filePath"].iter().find_map(|key| value.get(*key).and_then(serde_json::Value::as_str).filter(|path| !path.trim().is_empty()).map(str::to_string))
+    ["file_path", "path", "filePath"].iter().find_map(|key| {
+        value
+            .get(*key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|path| !path.trim().is_empty())
+            .map(str::to_string)
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -147,14 +169,23 @@ pub fn tool_card(
         .cursor(Cursor::Pointer)
         .hover(t.hover)
         .role("button")
-        .label(crate::t!("tool_card.tool_label", name = name, status = status_label))
-        .focusable(true).press_on_return()
+        .label(crate::t!(
+            "tool_card.tool_label",
+            name = name,
+            status = status_label
+        ))
+        .focusable(true)
+        .press_on_return()
         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             app.toggle(toggle_id.clone());
             tx.instant();
         })
         .child(rune::icon(icon, 15.0).color(t.text_faint))
-        .child(text(name.to_string()).font(FONT_UI_MED).color(t.text_secondary))
+        .child(
+            text(name.to_string())
+                .font(FONT_UI_MED)
+                .color(t.text_secondary),
+        )
         .child(variant_chip(t, classify_tool(name)))
         .child(
             text(summary)
@@ -166,10 +197,23 @@ pub fn tool_card(
                 .min_w(0.0),
         );
     if let Some(duration) = duration_text(started_ms, finished_ms) {
-        header = header.child(text(duration).font(FONT_CAPTION).color(t.text_faint).single_line());
+        header = header.child(
+            text(duration)
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .single_line(),
+        );
     }
     if !sub_calls.is_empty() {
-        header = header.child(text(crate::t!("tool_card.sub_calls_count", count = sub_calls.len())).font(FONT_CAPTION).color(t.text_faint).single_line());
+        header = header.child(
+            text(crate::t!(
+                "tool_card.sub_calls_count",
+                count = sub_calls.len()
+            ))
+            .font(FONT_CAPTION)
+            .color(t.text_faint)
+            .single_line(),
+        );
     }
     header = header
         .child(el().size(6.0, 6.0).radius(3.0).fill(status_color))
@@ -181,7 +225,11 @@ pub fn tool_card(
         )
         .child(
             rune::icon(
-                if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT },
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON_RIGHT
+                },
                 12.0,
             )
             .color(t.text_faint),
@@ -239,7 +287,9 @@ pub fn tool_card(
 /// Elapsed label for a settled call or sub-call, when both event times folded.
 fn duration_text(started_ms: Option<u64>, finished_ms: Option<u64>) -> Option<String> {
     match (started_ms, finished_ms) {
-        (Some(started), Some(finished)) => Some(crate::ui::activity::ms_label(finished.saturating_sub(started))),
+        (Some(started), Some(finished)) => Some(crate::ui::activity::ms_label(
+            finished.saturating_sub(started),
+        )),
         _ => None,
     }
 }
@@ -257,7 +307,12 @@ fn sub_call_row(t: &Theme, sub: &SubCall, depth: usize) -> El {
         .gap(6.0)
         .center_y()
         .child(el().size(6.0, 6.0).radius(3.0).fill(color))
-        .child(text(sub.name.clone()).font(FONT_UI_MED).color(t.text_secondary).single_line());
+        .child(
+            text(sub.name.clone())
+                .font(FONT_UI_MED)
+                .color(t.text_secondary)
+                .single_line(),
+        );
     head = head.child(
         text(tool_summary(&sub.arguments))
             .font(t.code_font)
@@ -268,16 +323,40 @@ fn sub_call_row(t: &Theme, sub: &SubCall, depth: usize) -> El {
             .min_w(0.0),
     );
     if let Some(duration) = duration_text(sub.started_ms, sub.finished_ms) {
-        head = head.child(text(duration).font(FONT_CAPTION).color(t.text_faint).single_line());
+        head = head.child(
+            text(duration)
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .single_line(),
+        );
     }
-    head = head.child(text(label.to_string()).font(FONT_CAPTION).color(color).single_line());
+    head = head.child(
+        text(label.to_string())
+            .font(FONT_CAPTION)
+            .color(color)
+            .single_line(),
+    );
     block = block.child(head);
     if let Some(result) = &sub.result {
         let preview = result.lines().next().unwrap_or_default();
-        block = block.child(text(preview.to_string()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().pl(12.0));
+        block = block.child(
+            text(preview.to_string())
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .single_line()
+                .truncate()
+                .pl(12.0),
+        );
     }
     if let Some(error) = &sub.error {
-        block = block.child(text(error.clone()).font(FONT_CAPTION).color(t.danger).single_line().truncate().pl(12.0));
+        block = block.child(
+            text(error.clone())
+                .font(FONT_CAPTION)
+                .color(t.danger)
+                .single_line()
+                .truncate()
+                .pl(12.0),
+        );
     }
     for child in &sub.sub_calls {
         block = block.child(sub_call_row(t, child, depth + 1));
@@ -285,17 +364,27 @@ fn sub_call_row(t: &Theme, sub: &SubCall, depth: usize) -> El {
     block
 }
 fn variant_chip(t: &Theme, variant: ToolVariant) -> El {
-    el()
-        .h(20.0)
+    el().h(20.0)
         .px(6.0)
         .center()
         .radius(10.0)
         .fill(t.selected)
-        .child(text(variant.label()).font(FONT_CAPTION).color(t.text_faint).single_line())
+        .child(
+            text(variant.label())
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .single_line(),
+        )
 }
 
 fn diff_block(t: &Theme, lines: &[(DiffKind, String)]) -> El {
-    let mut block = col().w_full().gap(1.0).padding(10.0).radius(RADIUS_MD).fill(t.code_bg).border(1.0, t.hairline_weak);
+    let mut block = col()
+        .w_full()
+        .gap(1.0)
+        .padding(10.0)
+        .radius(RADIUS_MD)
+        .fill(t.code_bg)
+        .border(1.0, t.hairline_weak);
     for (kind, line) in lines {
         let (prefix, color) = match kind {
             DiffKind::Added => ("+", t.success),
@@ -310,8 +399,7 @@ fn diff_block(t: &Theme, lines: &[(DiffKind, String)]) -> El {
 
 fn copy_result_button(t: &Theme, result: &str) -> El {
     let owned = result.to_string();
-    el()
-        .key("tool-copy-result")
+    el().key("tool-copy-result")
         .h(24.0)
         .px(8.0)
         .center()
@@ -328,12 +416,15 @@ fn copy_result_button(t: &Theme, result: &str) -> El {
             tx.copy(owned.clone());
             app.notify(crate::t!("tool_card.copied_result"), tx);
         })
-        .child(text(crate::t!("tool_card.copy_result")).font(FONT_CAPTION).color(t.text_secondary))
+        .child(
+            text(crate::t!("tool_card.copy_result"))
+                .font(FONT_CAPTION)
+                .color(t.text_secondary),
+        )
 }
 
 fn open_path_button(t: &Theme, path: String) -> El {
-    el()
-        .key("tool-open-path")
+    el().key("tool-open-path")
         .h(24.0)
         .px(8.0)
         .center()
@@ -350,16 +441,21 @@ fn open_path_button(t: &Theme, path: String) -> El {
             app.inspector_open = true;
             app.open_file(&path);
         })
-        .child(text(crate::t!("tool_card.open_file")).font(FONT_CAPTION).color(t.text_secondary))
+        .child(
+            text(crate::t!("tool_card.open_file"))
+                .font(FONT_CAPTION)
+                .color(t.text_secondary),
+        )
 }
 
 fn section_label(t: &Theme, label: &str) -> El {
-    text(label.to_string()).font(FONT_CAPTION).color(t.text_faint)
+    text(label.to_string())
+        .font(FONT_CAPTION)
+        .color(t.text_faint)
 }
 
 fn code_block(t: &Theme, body: &str) -> El {
-    el()
-        .w_full()
+    el().w_full()
         .padding(10.0)
         .radius(RADIUS_MD)
         .fill(t.code_bg)
@@ -390,14 +486,26 @@ fn tool_summary(arguments: &str) -> String {
     if let Some(plan) = value.get("plan").and_then(serde_json::Value::as_str) {
         let heading = plan.lines().map(str::trim).find_map(|line| {
             let title = line.trim_start_matches('#').trim();
-            if line.starts_with('#') && !title.is_empty() { Some(title) } else { None }
+            if line.starts_with('#') && !title.is_empty() {
+                Some(title)
+            } else {
+                None
+            }
         });
         let summary = heading.or_else(|| plan.lines().map(str::trim).find(|line| !line.is_empty()));
         if let Some(summary) = summary {
             return clip_line(summary, 96);
         }
     }
-    let keys = ["command", "path", "file_path", "pattern", "query", "url", "description"];
+    let keys = [
+        "command",
+        "path",
+        "file_path",
+        "pattern",
+        "query",
+        "url",
+        "description",
+    ];
     for key in keys {
         if let Some(value) = value.get(key).and_then(serde_json::Value::as_str) {
             let value = value.lines().next().unwrap_or(value);
@@ -409,7 +517,7 @@ fn tool_summary(arguments: &str) -> String {
     clip_line(arguments, 72)
 }
 
-fn prettify(arguments: &str) -> String {
+pub(crate) fn prettify(arguments: &str) -> String {
     serde_json::from_str::<serde_json::Value>(arguments)
         .ok()
         .and_then(|value| serde_json::to_string_pretty(&value).ok())
@@ -441,7 +549,6 @@ fn clip_body(text: &str, max: usize) -> String {
     out
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -459,8 +566,18 @@ mod tests {
 
     #[test]
     fn diff_lines_derive_from_edit_and_write_arguments() {
-        let edit = diff_lines("edit", r##"{"file_path":"a.rs","old_string":"let x = 1;","new_string":"let x = 2;\nlet y = 3;"}"##);
-        assert_eq!(edit, vec![(DiffKind::Removed, "let x = 1;".to_string()), (DiffKind::Added, "let x = 2;".to_string()), (DiffKind::Added, "let y = 3;".to_string())]);
+        let edit = diff_lines(
+            "edit",
+            r##"{"file_path":"a.rs","old_string":"let x = 1;","new_string":"let x = 2;\nlet y = 3;"}"##,
+        );
+        assert_eq!(
+            edit,
+            vec![
+                (DiffKind::Removed, "let x = 1;".to_string()),
+                (DiffKind::Added, "let x = 2;".to_string()),
+                (DiffKind::Added, "let y = 3;".to_string())
+            ]
+        );
         let write = diff_lines("write", r##"{"path":"b.rs","content":"fn main() {}"}"##);
         assert_eq!(write, vec![(DiffKind::Added, "fn main() {}".to_string())]);
         assert!(diff_lines("read", r##"{"path":"b.rs"}"##).is_empty());
@@ -469,15 +586,30 @@ mod tests {
 
     #[test]
     fn tool_summary_plan_uses_heading() {
-        assert_eq!(tool_summary(r##"{"plan":"# Ship the watchdog\n\n1. Add the silence timer."}"##), "Ship the watchdog");
-        assert_eq!(tool_summary(r###"{"description":"ignored","plan":"##  Phase two\n\nSteps"}"###), "Phase two");
-        assert_eq!(tool_summary(r##"{"plan":"\n\nAdd the silence timer.\n2. Reconnect."}"##), "Add the silence timer.");
+        assert_eq!(
+            tool_summary(r##"{"plan":"# Ship the watchdog\n\n1. Add the silence timer."}"##),
+            "Ship the watchdog"
+        );
+        assert_eq!(
+            tool_summary(r###"{"description":"ignored","plan":"##  Phase two\n\nSteps"}"###),
+            "Phase two"
+        );
+        assert_eq!(
+            tool_summary(r##"{"plan":"\n\nAdd the silence timer.\n2. Reconnect."}"##),
+            "Add the silence timer."
+        );
     }
 
     #[test]
     fn tool_path_reads_file_arguments() {
-        assert_eq!(tool_path(r##"{"file_path":"src/a.rs"}"##).as_deref(), Some("src/a.rs"));
-        assert_eq!(tool_path(r##"{"path":"src/b.rs"}"##).as_deref(), Some("src/b.rs"));
+        assert_eq!(
+            tool_path(r##"{"file_path":"src/a.rs"}"##).as_deref(),
+            Some("src/a.rs")
+        );
+        assert_eq!(
+            tool_path(r##"{"path":"src/b.rs"}"##).as_deref(),
+            Some("src/b.rs")
+        );
         assert_eq!(tool_path(r##"{"command":"ls"}"##), None);
     }
 }

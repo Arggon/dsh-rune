@@ -27,72 +27,125 @@ pub(super) fn settings_account(app: &App, t: &Theme) -> El {
         "credential-stored" => (crate::t!("settings.account.signed_in"), t.success),
         _ => (crate::t!("settings.account.signed_out"), t.text_faint),
     };
-    page = page.child(detail_row(t, crate::t!("settings.account.status"), label, false));
+    page = page.child(detail_row(
+        t,
+        crate::t!("settings.account.status"),
+        label,
+        false,
+    ));
     if let Some(attempt) = &state.attempt {
-        page = page.child(detail_row(t, crate::t!("settings.account.sign_in_label"), attempt, false));
+        page = page.child(detail_row(
+            t,
+            crate::t!("settings.account.sign_in_label"),
+            attempt,
+            false,
+        ));
     }
     if let Some(profile) = &app.account_profile {
         if let Some(name) = &profile.name {
-            page = page.child(detail_row(t, crate::t!("settings.account.name"), name, false));
+            page = page.child(detail_row(
+                t,
+                crate::t!("settings.account.name"),
+                name,
+                false,
+            ));
         }
         if let Some(contact) = &profile.contact {
-            page = page.child(detail_row(t, crate::t!("settings.account.contact"), contact, false));
+            page = page.child(detail_row(
+                t,
+                crate::t!("settings.account.contact"),
+                contact,
+                false,
+            ));
         }
     }
     if let Some(balance) = &app.account_balance {
         if !balance.wallets.is_empty() {
-            page = page.child(detail_row(t, crate::t!("settings.account.balance"), &balance.wallets.join(" · "), false));
+            page = page.child(detail_row(
+                t,
+                crate::t!("settings.account.balance"),
+                &balance.wallets.join(" · "),
+                false,
+            ));
         }
         if !balance.bonus.is_empty() {
-            page = page.child(detail_row(t, crate::t!("settings.account.bonus"), &balance.bonus.join(" · "), false));
+            page = page.child(detail_row(
+                t,
+                crate::t!("settings.account.bonus"),
+                &balance.bonus.join(" · "),
+                false,
+            ));
         }
     }
     page = page.child(
         text(crate::t!("settings.account.shared_note"))
-        .font(FONT_CAPTION)
-        .color(t.text_faint)
-        .wrap(),
+            .font(FONT_CAPTION)
+            .color(t.text_faint)
+            .wrap(),
     );
     let usage = state.usage_url.clone();
     let top_up = state.top_up_url.clone();
-    let mut actions = row()
-        .w_full()
-        .gap(8.0)
-        .child(button(t, crate::t!("settings.account.refresh"), false, app.account_busy).on_press(|app: &mut App| {
+    let mut actions = row().w_full().gap(8.0).child(
+        button(
+            t,
+            crate::t!("settings.account.refresh"),
+            false,
+            app.account_busy,
+        )
+        .on_press(|app: &mut App| {
             app.request_account();
-        }));
+        }),
+    );
     if let Some(url) = &state.attempt_url {
         let url = url.clone();
         actions = actions
-            .child(button(t, crate::t!("settings.account.open_sign_in_page"), true, false).on_press(
-                move |app: &mut App, tx: &mut rune::Tx| {
-                    app.open_url(&url, tx);
-                },
-            ))
             .child(
-                button(t, crate::t!("settings.account.cancel_sign_in"), false, false)
-                    .on_press(|app: &mut App| app.cancel_account_signin()),
+                button(
+                    t,
+                    crate::t!("settings.account.open_sign_in_page"),
+                    true,
+                    false,
+                )
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.open_url(&url, tx);
+                }),
+            )
+            .child(
+                button(
+                    t,
+                    crate::t!("settings.account.cancel_sign_in"),
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App| app.cancel_account_signin()),
             );
     } else if state.status != "credential-stored" {
         actions = actions.child(
-            button(t, crate::t!("settings.account.sign_in_button"), true, app.account_busy)
-                .disabled(app.account_busy)
-                .on_press(|app: &mut App| app.sign_in_account()),
+            button(
+                t,
+                crate::t!("settings.account.sign_in_button"),
+                true,
+                app.account_busy,
+            )
+            .disabled(app.account_busy)
+            .on_press(|app: &mut App| app.sign_in_account()),
         );
     }
     if state.status == "credential-stored" {
         actions = actions
             .child(
-                button(t, crate::t!("settings.account.usage"), false, false)
-                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                button(t, crate::t!("settings.account.usage"), false, false).on_press(
+                    move |app: &mut App, tx: &mut rune::Tx| {
                         app.open_browser_url(&usage, tx);
-                    }),
+                    },
+                ),
             )
             .child(
-                button(t, crate::t!("settings.account.top_up"), false, false)
-                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                button(t, crate::t!("settings.account.top_up"), false, false).on_press(
+                    move |app: &mut App, tx: &mut rune::Tx| {
                         app.open_browser_url(&top_up, tx);
-                    }),
+                    },
+                ),
             )
             .child(
                 button(t, crate::t!("settings.account.sign_out"), false, false)
@@ -101,7 +154,12 @@ pub(super) fn settings_account(app: &App, t: &Theme) -> El {
     }
     page = page.child(actions);
     if !app.account_notifications.is_empty() {
-        page = page.child(text(crate::t!("settings.account.notifications")).font(FONT_UI_MED).color(t.text).pt(6.0));
+        page = page.child(
+            text(crate::t!("settings.account.notifications"))
+                .font(FONT_UI_MED)
+                .color(t.text)
+                .pt(6.0),
+        );
         for notification in &app.account_notifications {
             let mut card = col()
                 .key(format!("account-notification-{}", notification.id))
@@ -128,19 +186,19 @@ pub(super) fn settings_account(app: &App, t: &Theme) -> El {
                 let id = notification.id.clone();
                 let target = action.target.clone();
                 let primary = action.target != "dismiss";
-                row_actions = row_actions.child(
-                    button(t, &action.label, primary, false)
-                        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-                            app.act_account_notification(&id, &target, tx);
-                        }),
-                );
+                row_actions = row_actions.child(button(t, &action.label, primary, false).on_press(
+                    move |app: &mut App, tx: &mut rune::Tx| {
+                        app.act_account_notification(&id, &target, tx);
+                    },
+                ));
             }
             let dismiss_id = notification.id.clone();
             row_actions = row_actions.child(
-                button(t, crate::t!("settings.account.dismiss"), false, false)
-                    .on_press(move |app: &mut App| {
+                button(t, crate::t!("settings.account.dismiss"), false, false).on_press(
+                    move |app: &mut App| {
                         app.dismiss_account_notification(&dismiss_id);
-                    }),
+                    },
+                ),
             );
             card = card.child(row_actions);
             page = page.child(card);

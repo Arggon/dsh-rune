@@ -1,13 +1,14 @@
 //! Prompt editing, connector authorization, approval, and question dialogs.
 
-use rune::{Cursor, El, col, el, row, text};
-use rune_kit::Dialog;
-use rune_theme_opencode::icons;
 use crate::app::{App, Overlay, QuestionRequest};
 use crate::model::{Item, Session};
-use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_H3, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
+use crate::theme::{
+    FONT_CAPTION, FONT_CODE, FONT_H3, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme,
+};
+use rune::{Cursor, El, col, el, row, text};
+use rune_theme_opencode::icons;
 
-use super::button;
+use super::{button, modal};
 
 pub(super) fn edit_prompt(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let body = col().w_full().padding(20.0).gap(8.0).child(
@@ -33,20 +34,22 @@ pub(super) fn edit_prompt(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         )
         .child(
-            button(t, crate::t!("dialogs.edit_prompt.send_on_fork"), true, false)
-                .on_press(|app: &mut App, tx: &mut rune::Tx| app.submit_prompt_edit(tx)),
+            button(
+                t,
+                crate::t!("dialogs.edit_prompt.send_on_fork"),
+                true,
+                false,
+            )
+            .on_press(|app: &mut App, tx: &mut rune::Tx| app.submit_prompt_edit(tx)),
         );
-    Dialog::new("edit-prompt-dialog", crate::t!("dialogs.edit_prompt.title"))
-        .open(true)
-        .modal(true)
-        .width(620.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
-        .on_close(|app: &mut App| app.overlay = Overlay::None)
-        .child(body)
-        .footer(footer)
-        .build(t.kit(), layer);
+    modal(
+        "edit-prompt-dialog",
+        crate::t!("dialogs.edit_prompt.title"),
+        620.0,
+    )
+    .child(body)
+    .footer(footer)
+    .build(t.kit(), layer);
 }
 
 pub(super) fn connector_auth(app: &App, t: &Theme, layer: &mut Vec<El>) {
@@ -60,12 +63,7 @@ pub(super) fn connector_auth(app: &App, t: &Theme, layer: &mut Vec<El>) {
             .color(t.text_tertiary),
     );
     if let Some(url) = &auth.url {
-        body = body.child(
-            text(url.clone())
-                .font(FONT_SMALL)
-                .color(t.text)
-                .wrap(),
-        );
+        body = body.child(text(url.clone()).font(FONT_SMALL).color(t.text).wrap());
     }
     if let Some(error) = &auth.error {
         body = body.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
@@ -87,29 +85,36 @@ pub(super) fn connector_auth(app: &App, t: &Theme, layer: &mut Vec<El>) {
             .on_press(|app: &mut App| app.sign_out_connector()),
     );
     footer = footer.child(
-        button(t, crate::t!("dialogs.connector_auth.cancel_attempt"), false, !can_cancel)
-            .disabled(!can_cancel)
-            .on_press(|app: &mut App| app.cancel_connector_auth()),
+        button(
+            t,
+            crate::t!("dialogs.connector_auth.cancel_attempt"),
+            false,
+            !can_cancel,
+        )
+        .disabled(!can_cancel)
+        .on_press(|app: &mut App| app.cancel_connector_auth()),
     );
     if auth.url.is_some() {
         footer = footer.child(
-            button(t, crate::t!("dialogs.connector_auth.open_browser"), true, false)
-                .on_press(|app: &mut App, tx: &mut rune::Tx| {
-                    app.open_connector_auth_url(tx);
-                }),
+            button(
+                t,
+                crate::t!("dialogs.connector_auth.open_browser"),
+                true,
+                false,
+            )
+            .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                app.open_connector_auth_url(tx);
+            }),
         );
     }
-    Dialog::new("connector-auth-dialog", crate::t!("dialogs.connector_auth.title"))
-        .open(true)
-        .modal(true)
-        .width(520.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
-        .on_close(|app: &mut App| app.overlay = Overlay::None)
-        .child(body)
-        .footer(footer)
-        .build(t.kit(), layer);
+    modal(
+        "connector-auth-dialog",
+        crate::t!("dialogs.connector_auth.title"),
+        520.0,
+    )
+    .child(body)
+    .footer(footer)
+    .build(t.kit(), layer);
 }
 
 pub(super) fn approval(
@@ -131,23 +136,35 @@ pub(super) fn approval(
             .child(
                 col()
                     .gap(2.0)
-                    .child(text(request.tool_name.clone()).font(FONT_UI_MED).color(t.text))
-                    .child(text(crate::t!("dialogs.approval.wants_to_run_once")).font(FONT_CAPTION).color(t.text_faint)),
+                    .child(
+                        text(request.tool_name.clone())
+                            .font(FONT_UI_MED)
+                            .color(t.text),
+                    )
+                    .child(
+                        text(crate::t!("dialogs.approval.wants_to_run_once"))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
             ),
     );
     if let Some(reason) = &request.reason {
-        body = body.child(text(reason.clone()).font(FONT_UI).color(t.text_secondary).wrap());
+        body = body.child(
+            text(reason.clone())
+                .font(FONT_UI)
+                .color(t.text_secondary)
+                .wrap(),
+        );
     }
     if let Some(arguments) = arguments {
         body = body.child(
-            el()
-                .w_full()
+            el().w_full()
                 .padding(12.0)
                 .radius(RADIUS_MD)
                 .fill(t.code_bg)
                 .border(1.0, t.hairline_weak)
                 .child(
-                    text(prettify(arguments))
+                    text(crate::ui::tool_card::prettify(arguments))
                         .font(FONT_CODE)
                         .color(t.text_secondary)
                         .wrap(),
@@ -182,17 +199,15 @@ pub(super) fn approval(
             button(t, crate::t!("dialogs.approval.allow_once"), true, false)
                 .on_press(|app: &mut App| app.resolve_approval("allowed-once")),
         );
-    Dialog::new("approval-dialog", crate::t!("dialogs.approval.title"))
-        .open(true)
-        .modal(true)
-        .width(520.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
-        .on_close(|app: &mut App| app.resolve_approval("cancelled"))
-        .child(body)
-        .footer(footer)
-        .build(t.kit(), layer);
+    modal(
+        "approval-dialog",
+        crate::t!("dialogs.approval.title"),
+        520.0,
+    )
+    .on_close(|app: &mut App| app.resolve_approval("cancelled"))
+    .child(body)
+    .footer(footer)
+    .build(t.kit(), layer);
 }
 
 pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>) {
@@ -224,26 +239,29 @@ pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label(option.label.clone())
-                .focusable(true).press_on_return()
+                .focusable(true)
+                .press_on_return()
                 .on_press(move |app: &mut App| {
                     if let Overlay::Question(open) = &mut app.overlay
-                        && let Some(target) = open.questions.get_mut(qi) {
-                            if target.multi {
-                                if let Some(pos) =
-                                    target.selected.iter().position(|selected| selected == &label)
-                                {
-                                    target.selected.remove(pos);
-                                } else {
-                                    target.selected.push(label.clone());
-                                }
+                        && let Some(target) = open.questions.get_mut(qi)
+                    {
+                        if target.multi {
+                            if let Some(pos) = target
+                                .selected
+                                .iter()
+                                .position(|selected| selected == &label)
+                            {
+                                target.selected.remove(pos);
                             } else {
-                                target.selected = vec![label.clone()];
+                                target.selected.push(label.clone());
                             }
+                        } else {
+                            target.selected = vec![label.clone()];
                         }
+                    }
                 })
                 .child(
-                    el()
-                        .size(14.0, 14.0)
+                    el().size(14.0, 14.0)
                         .radius(7.0)
                         .border(1.0, if chosen { t.accent } else { t.hairline_strong })
                         .center()
@@ -279,7 +297,10 @@ pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>
         }
         body = body.child(block.child(options));
     }
-    let complete = request.questions.iter().all(|question| !question.selected.is_empty());
+    let complete = request
+        .questions
+        .iter()
+        .all(|question| !question.selected.is_empty());
     let footer = row()
         .w_full()
         .padding(12.0)
@@ -299,13 +320,7 @@ pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>
         .first()
         .and_then(|question| question.header.clone())
         .unwrap_or_else(|| crate::t!("dialogs.question.fallback_title").to_string());
-    Dialog::new("question-dialog", title)
-        .open(true)
-        .modal(true)
-        .width(560.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
+    modal("question-dialog", title, 560.0)
         .on_close(|app: &mut App| app.cancel_questions())
         .child(body)
         .footer(footer)
@@ -320,17 +335,11 @@ fn tool_arguments<'a>(session: &'a Session, call_id: &str) -> Option<&'a str> {
                 arguments,
                 ..
             } = item
-                && id == call_id {
-                    return Some(arguments);
-                }
+                && id == call_id
+            {
+                return Some(arguments);
+            }
         }
     }
     None
-}
-
-fn prettify(arguments: &str) -> String {
-    serde_json::from_str::<serde_json::Value>(arguments)
-        .ok()
-        .and_then(|value| serde_json::to_string_pretty(&value).ok())
-        .unwrap_or_else(|| arguments.to_string())
 }

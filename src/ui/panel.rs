@@ -5,8 +5,7 @@ use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::theme::{
-    FONT_CAPTION, FONT_H2, FONT_SMALL, FONT_UI, FONT_UI_MED, HEADER_H, RADIUS_LG, RADIUS_MD,
-    Theme,
+    FONT_CAPTION, FONT_H2, FONT_SMALL, FONT_UI, FONT_UI_MED, HEADER_H, RADIUS_LG, RADIUS_MD, Theme,
 };
 
 /// One panel page: a 48-point header over a centered, scrolling body.
@@ -76,7 +75,12 @@ pub fn header(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>) -> El {
 }
 
 /// A neutral header action.
-pub fn action(t: &Theme, icon: &'static rune::Icon, label: &str, on_press: impl Fn(&mut App) + 'static) -> El {
+pub fn action(
+    t: &Theme,
+    icon: &'static rune::Icon,
+    label: &str,
+    on_press: impl Fn(&mut App) + 'static,
+) -> El {
     row()
         .key(format!("panel-action-{label}"))
         .h(28.0)
@@ -94,9 +98,12 @@ pub fn action(t: &Theme, icon: &'static rune::Icon, label: &str, on_press: impl 
         .press_on_return()
         .on_press(on_press)
         .child(rune::icon(icon, 14.0).color(t.text_tertiary))
-        .child(text(label.to_string()).font(FONT_UI).color(t.text_secondary))
+        .child(
+            text(label.to_string())
+                .font(FONT_UI)
+                .color(t.text_secondary),
+        )
 }
-
 
 /// A header action that can use the Rune transaction.
 pub fn action_tx(
@@ -122,11 +129,20 @@ pub fn action_tx(
         .press_on_return()
         .on_press(on_press)
         .child(rune::icon(icon, 14.0).color(t.text_tertiary))
-        .child(text(label.to_string()).font(FONT_UI).color(t.text_secondary))
+        .child(
+            text(label.to_string())
+                .font(FONT_UI)
+                .color(t.text_secondary),
+        )
 }
 
 /// A prominent header action.
-pub fn primary_action(t: &Theme, icon: &'static rune::Icon, label: &str, on_press: impl Fn(&mut App) + 'static) -> El {
+pub fn primary_action(
+    t: &Theme,
+    icon: &'static rune::Icon,
+    label: &str,
+    on_press: impl Fn(&mut App) + 'static,
+) -> El {
     row()
         .key(format!("panel-action-{label}"))
         .h(28.0)
@@ -147,7 +163,13 @@ pub fn primary_action(t: &Theme, icon: &'static rune::Icon, label: &str, on_pres
 }
 
 /// Centered empty state with an explanation and optional actions.
-pub fn empty(t: &Theme, icon: &'static rune::Icon, title: &str, body: &str, actions: Vec<El>) -> El {
+pub fn empty(
+    t: &Theme,
+    icon: &'static rune::Icon,
+    title: &str,
+    body: &str,
+    actions: Vec<El>,
+) -> El {
     let mut column = col()
         .w_full()
         .pt(64.0)
@@ -196,14 +218,21 @@ pub fn card(t: &Theme) -> El {
 
 /// One quiet section label above a group.
 pub fn group_label(t: &Theme, label: &str) -> El {
-    row()
-        .w_full()
-        .pt(10.0)
-        .pb(4.0)
-        .child(text(label.to_string()).font(FONT_CAPTION).color(t.text_faint))
+    row().w_full().pt(10.0).pb(4.0).child(
+        text(label.to_string())
+            .font(FONT_CAPTION)
+            .color(t.text_faint),
+    )
 }
 
 /// A glyph-only refresh action.
 pub fn refresh_action(t: &Theme) -> El {
-    action(t, &icons::REFRESH, crate::t!("panel.refresh"), |app: &mut App| app.refresh_panels())
+    action(
+        t,
+        &icons::REFRESH,
+        crate::t!("panel.refresh"),
+        |app: &mut App| app.refresh_panels(),
+    )
 }
+
+pub use crate::ui::dock_panel::dock_area;

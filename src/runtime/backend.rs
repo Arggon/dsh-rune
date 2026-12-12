@@ -53,7 +53,4 @@ pub trait Backend: Send {
     /// ignored); a gateway backend ignores it and only disconnects. A remote
     /// backend must never shut down the host process.
     fn shutdown(&self, id: u64);
-
-    /// Diagnostic tail (stdio stderr lines; empty for a gateway backend).
-    fn stderr_tail(&self) -> String;
 }

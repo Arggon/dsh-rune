@@ -1,7 +1,7 @@
 //! General settings.
 
 use crate::app::{App, Overlay};
-use crate::model::{ColorScheme};
+use crate::model::ColorScheme;
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_UI, FONT_UI_MED, Theme};
 use crate::ui::dialogs::button;
 use rune::{Cursor, El, col, el, row, text};
@@ -14,7 +14,12 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
         row()
             .w_full()
             .gap(8.0)
-            .child(text(crate::t!("settings.general.appearance")).font(FONT_UI_MED).color(t.text).grow(1.0))
+            .child(
+                text(crate::t!("settings.general.appearance"))
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
             .child(scheme_button(t, app.scheme, ColorScheme::Auto))
             .child(scheme_button(t, app.scheme, ColorScheme::Light))
             .child(scheme_button(t, app.scheme, ColorScheme::Dark)),
@@ -23,9 +28,24 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
         row()
             .w_full()
             .gap(8.0)
-            .child(text(crate::t!("language.title")).font(FONT_UI_MED).color(t.text).grow(1.0))
-            .child(language_button(t, crate::i18n::current_locale_id(), "en", crate::t!("language.en")))
-            .child(language_button(t, crate::i18n::current_locale_id(), "zh", crate::t!("language.zh"))),
+            .child(
+                text(crate::t!("language.title"))
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(language_button(
+                t,
+                crate::i18n::current_locale_id(),
+                "en",
+                crate::t!("language.en"),
+            ))
+            .child(language_button(
+                t,
+                crate::i18n::current_locale_id(),
+                "zh",
+                crate::t!("language.zh"),
+            )),
     );
     let mut accents = row().w_full().gap(8.0).center_y().child(
         text(crate::t!("settings.general.accent"))
@@ -42,7 +62,11 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
         accents = accents.child(accent_button(t, app.session_state.accent, index, color));
     }
     page = page.child(accents);
-    for role in [crate::session_state::FontRole::Text, crate::session_state::FontRole::Code, crate::session_state::FontRole::Terminal] {
+    for role in [
+        crate::session_state::FontRole::Text,
+        crate::session_state::FontRole::Code,
+        crate::session_state::FontRole::Terminal,
+    ] {
         page = page.child(font_role_row(app, t, role));
     }
     page = page.child(
@@ -58,7 +82,11 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
             .child(
                 button(
                     t,
-                    if app.sidebar_open { crate::t!("settings.general.hide") } else { crate::t!("settings.general.show") },
+                    if app.sidebar_open {
+                        crate::t!("settings.general.hide")
+                    } else {
+                        crate::t!("settings.general.show")
+                    },
                     false,
                     false,
                 )
@@ -102,7 +130,11 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
             .child(
                 button(
                     t,
-                    if app.session_state.sounds { crate::t!("settings.general.on") } else { crate::t!("settings.general.off") },
+                    if app.session_state.sounds {
+                        crate::t!("settings.general.on")
+                    } else {
+                        crate::t!("settings.general.off")
+                    },
                     false,
                     false,
                 )
@@ -120,17 +152,66 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                     .grow(1.0),
             )
             .child(
-                button(t, crate::t!("settings.general.play_test_sound"), false, false)
-                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.play_test_sound(tx)),
+                button(
+                    t,
+                    crate::t!("settings.general.play_test_sound"),
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App, tx: &mut rune::Tx| app.play_test_sound(tx)),
             ),
     );
     page = page
-        .child(general_toggle_row(app, t, crate::t!("settings.general.developer_tools"), crate::settings_form::DEVELOPER_TOOLS_NS, app.developer_tools_enabled()))
-        .child(general_toggle_row(app, t, crate::t!("settings.general.action_cards"), crate::settings_form::ACTION_CARDS_NS, app.action_cards_enabled()))
-        .child(general_cycle_row(app, t, crate::t!("settings.general.transcript_view"), crate::settings_form::CHAT_NS, "transcriptView", &app.transcript_view(), &crate::settings_form::TRANSCRIPT_VIEWS))
-        .child(general_cycle_row(app, t, crate::t!("settings.general.performance_usage"), crate::settings_form::CHAT_NS, "performanceUsage", &app.performance_usage(), &crate::settings_form::PERFORMANCE_USAGES))
-        .child(general_cycle_row(app, t, crate::t!("settings.general.link_opening"), crate::settings_form::CHAT_NS, "linkOpening", &app.link_opening(), &crate::settings_form::LINK_OPENINGS))
-        .child(general_cycle_row(app, t, crate::t!("settings.general.busy_enter_label"), crate::settings_form::CONVERSATION_NS, "busyEnter", &app.busy_enter(), &crate::settings_form::BUSY_ENTERS));
+        .child(general_toggle_row(
+            app,
+            t,
+            crate::t!("settings.general.developer_tools"),
+            crate::settings_form::DEVELOPER_TOOLS_NS,
+            app.developer_tools_enabled(),
+        ))
+        .child(general_toggle_row(
+            app,
+            t,
+            crate::t!("settings.general.action_cards"),
+            crate::settings_form::ACTION_CARDS_NS,
+            app.action_cards_enabled(),
+        ))
+        .child(general_cycle_row(
+            app,
+            t,
+            crate::t!("settings.general.transcript_view"),
+            crate::settings_form::CHAT_NS,
+            "transcriptView",
+            &app.transcript_view(),
+            &crate::settings_form::TRANSCRIPT_VIEWS,
+        ))
+        .child(general_cycle_row(
+            app,
+            t,
+            crate::t!("settings.general.performance_usage"),
+            crate::settings_form::CHAT_NS,
+            "performanceUsage",
+            &app.performance_usage(),
+            &crate::settings_form::PERFORMANCE_USAGES,
+        ))
+        .child(general_cycle_row(
+            app,
+            t,
+            crate::t!("settings.general.link_opening"),
+            crate::settings_form::CHAT_NS,
+            "linkOpening",
+            &app.link_opening(),
+            &crate::settings_form::LINK_OPENINGS,
+        ))
+        .child(general_cycle_row(
+            app,
+            t,
+            crate::t!("settings.general.busy_enter_label"),
+            crate::settings_form::CONVERSATION_NS,
+            "busyEnter",
+            &app.busy_enter(),
+            &crate::settings_form::BUSY_ENTERS,
+        ));
     page = page
         .child(
             row()
@@ -143,10 +224,11 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                         .grow(1.0),
                 )
                 .child(
-                    button(t, crate::t!("settings.general.open"), false, false)
-                        .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                    button(t, crate::t!("settings.general.open"), false, false).on_press(
+                        |app: &mut App, tx: &mut rune::Tx| {
                             app.open_workspace(tx);
-                        }),
+                        },
+                    ),
                 ),
         )
         .child(detail_row(
@@ -170,29 +252,29 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
             true,
         ));
     page = page.child(
-        row()
-            .w_full()
-            .gap(8.0)
-            .center_y()
-            .child(
-                col()
-                    .gap(1.0)
-                    .grow(1.0)
-                    .child(text(crate::t!("settings.general.terminal")).font(FONT_UI_MED).color(t.text))
-                    .child(
-                        text(crate::t!(
-                            "settings.general.terminal_info",
-                            shell = if app.session_state.terminal_shell.is_empty() {
-                                crate::t!("settings.general.shell_default")
-                            } else {
-                                app.session_state.terminal_shell.as_str()
-                            },
-                            lines = app.session_state.terminal_scrollback
-                        ))
-                        .font(FONT_CAPTION)
-                        .color(t.text_faint),
-                    ),
-            ),
+        row().w_full().gap(8.0).center_y().child(
+            col()
+                .gap(1.0)
+                .grow(1.0)
+                .child(
+                    text(crate::t!("settings.general.terminal"))
+                        .font(FONT_UI_MED)
+                        .color(t.text),
+                )
+                .child(
+                    text(crate::t!(
+                        "settings.general.terminal_info",
+                        shell = if app.session_state.terminal_shell.is_empty() {
+                            crate::t!("settings.general.shell_default")
+                        } else {
+                            app.session_state.terminal_shell.as_str()
+                        },
+                        lines = app.session_state.terminal_scrollback
+                    ))
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint),
+                ),
+        ),
     );
     page = page.child(
         row()
@@ -207,7 +289,10 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                     .caret(t.accent, t.selected)
                     .grow(1.0)
                     .h(30.0)
-                    .placeholder(crate::t!("settings.general.shell_placeholder"), t.text_faint)
+                    .placeholder(
+                        crate::t!("settings.general.shell_placeholder"),
+                        t.text_faint,
+                    )
                     .on_edit(|app: &mut App| &mut app.terminal_shell_draft),
             )
             .child(
@@ -218,14 +303,18 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                     .caret(t.accent, t.selected)
                     .w(100.0)
                     .h(30.0)
-                    .placeholder(crate::t!("settings.general.lines_placeholder"), t.text_faint)
+                    .placeholder(
+                        crate::t!("settings.general.lines_placeholder"),
+                        t.text_faint,
+                    )
                     .on_edit(|app: &mut App| &mut app.terminal_scrollback_draft),
             )
             .child(
-                button(t, crate::t!("settings.general.save"), false, false)
-                    .on_press(|app: &mut App, tx: &mut rune::Tx| {
+                button(t, crate::t!("settings.general.save"), false, false).on_press(
+                    |app: &mut App, tx: &mut rune::Tx| {
                         app.save_terminal_settings(tx);
-                    }),
+                    },
+                ),
             ),
     );
     let cli_path = std::env::var_os("HOME")
@@ -244,7 +333,11 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                 col()
                     .gap(1.0)
                     .grow(1.0)
-                    .child(text(crate::t!("settings.general.cli_command")).font(FONT_UI_MED).color(t.text))
+                    .child(
+                        text(crate::t!("settings.general.cli_command"))
+                            .font(FONT_UI_MED)
+                            .color(t.text),
+                    )
                     .child(
                         text(cli_path.display().to_string())
                             .font(FONT_CAPTION)
@@ -256,7 +349,11 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
             .child(
                 button(
                     t,
-                    if cli_installed { crate::t!("settings.general.repair") } else { crate::t!("settings.general.install") },
+                    if cli_installed {
+                        crate::t!("settings.general.repair")
+                    } else {
+                        crate::t!("settings.general.install")
+                    },
                     false,
                     false,
                 )
@@ -277,7 +374,11 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
                 col()
                     .gap(1.0)
                     .grow(1.0)
-                    .child(text(crate::t!("settings.general.deep_links")).font(FONT_UI_MED).color(t.text))
+                    .child(
+                        text(crate::t!("settings.general.deep_links"))
+                            .font(FONT_UI_MED)
+                            .color(t.text),
+                    )
                     .child(
                         text(if handler_installed {
                             crate::t!("settings.general.handler_registered").to_string()
@@ -291,7 +392,11 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
             .child(
                 button(
                     t,
-                    if handler_installed { crate::t!("settings.general.repair") } else { crate::t!("settings.general.register") },
+                    if handler_installed {
+                        crate::t!("settings.general.repair")
+                    } else {
+                        crate::t!("settings.general.register")
+                    },
                     false,
                     false,
                 )
@@ -302,66 +407,117 @@ pub(super) fn settings_general(app: &App, t: &Theme) -> El {
         row()
             .w_full()
             .gap(8.0)
-            .child(text(crate::t!("settings.general.about")).font(FONT_UI_MED).color(t.text).grow(1.0))
             .child(
-                button(t, crate::t!("settings.general.about_dsh_rune"), false, false)
-                    .on_press(|app: &mut App| app.overlay = Overlay::About),
+                text(crate::t!("settings.general.about"))
+                    .font(FONT_UI_MED)
+                    .color(t.text)
+                    .grow(1.0),
+            )
+            .child(
+                button(
+                    t,
+                    crate::t!("settings.general.about_dsh_rune"),
+                    false,
+                    false,
+                )
+                .on_press(|app: &mut App| app.overlay = Overlay::About),
             ),
     );
-    page.child(detail_row(t, crate::t!("settings.general.active_profile"), "sdk", false))
+    page.child(detail_row(
+        t,
+        crate::t!("settings.general.active_profile"),
+        "sdk",
+        false,
+    ))
 }
 
-
 fn general_toggle_row(app: &App, t: &Theme, label: &str, ns: &'static str, enabled: bool) -> El {
-    let served = app.settings_namespaces.as_deref().is_some_and(|rows| crate::settings_form::general_namespace(rows, ns).is_some());
-    let row_el = row()
-        .w_full()
-        .gap(8.0)
-        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text).grow(1.0));
+    let served = app
+        .settings_namespaces
+        .as_deref()
+        .is_some_and(|rows| crate::settings_form::general_namespace(rows, ns).is_some());
+    let row_el = row().w_full().gap(8.0).child(
+        text(label.to_string())
+            .font(FONT_UI_MED)
+            .color(t.text)
+            .grow(1.0),
+    );
     if !served {
-        return row_el.child(text(crate::t!("settings.general.not_served")).font(FONT_CAPTION).color(t.text_faint));
+        return row_el.child(
+            text(crate::t!("settings.general.not_served"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
     }
     row_el.child(
         button(
             t,
-            if enabled { crate::t!("settings.general.on") } else { crate::t!("settings.general.off") },
+            if enabled {
+                crate::t!("settings.general.on")
+            } else {
+                crate::t!("settings.general.off")
+            },
             false,
             false,
         )
         .label(format!(
             "{}: {}",
             label,
-            if enabled { crate::t!("settings.general.on") } else { crate::t!("settings.general.off") }
+            if enabled {
+                crate::t!("settings.general.on")
+            } else {
+                crate::t!("settings.general.off")
+            }
         ))
-            .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-                app.set_general_pref(ns, "enabled", serde_json::json!(!enabled), tx);
-            }),
+        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+            app.set_general_pref(ns, "enabled", serde_json::json!(!enabled), tx);
+        }),
     )
 }
 
-fn general_cycle_row(app: &App, t: &Theme, label: &str, ns: &'static str, field: &'static str, current: &str, choices: &'static [&'static str]) -> El {
-    let served = app.settings_namespaces.as_deref().is_some_and(|rows| crate::settings_form::general_namespace(rows, ns).is_some());
-    let row_el = row()
-        .w_full()
-        .gap(8.0)
-        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text).grow(1.0));
+fn general_cycle_row(
+    app: &App,
+    t: &Theme,
+    label: &str,
+    ns: &'static str,
+    field: &'static str,
+    current: &str,
+    choices: &'static [&'static str],
+) -> El {
+    let served = app
+        .settings_namespaces
+        .as_deref()
+        .is_some_and(|rows| crate::settings_form::general_namespace(rows, ns).is_some());
+    let row_el = row().w_full().gap(8.0).child(
+        text(label.to_string())
+            .font(FONT_UI_MED)
+            .color(t.text)
+            .grow(1.0),
+    );
     if !served {
-        return row_el.child(text(crate::t!("settings.general.not_served")).font(FONT_CAPTION).color(t.text_faint));
+        return row_el.child(
+            text(crate::t!("settings.general.not_served"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
     }
     let next = crate::settings_form::next_choice(current, choices);
     let shown = crate::i18n::setting_value_label(current);
-    row_el.child(
-        button(t, &shown, false, false)
-            .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-                app.set_general_pref(ns, field, serde_json::json!(next), tx);
-            }),
-    )
+    row_el.child(button(t, &shown, false, false).on_press(
+        move |app: &mut App, tx: &mut rune::Tx| {
+            app.set_general_pref(ns, field, serde_json::json!(next), tx);
+        },
+    ))
 }
 
 /// One per-role font row: size stepper and family cycle.
 fn font_role_row(app: &App, t: &Theme, role: crate::session_state::FontRole) -> El {
     let size = app.session_state.font_size(role);
-    let size_text = if size.fract() == 0.0 { format!("{size:.0}") } else { format!("{size:.1}") };
+    let size_text = if size.fract() == 0.0 {
+        format!("{size:.0}")
+    } else {
+        format!("{size:.1}")
+    };
     let size_label = crate::t!("settings.general.font_size", size = size_text);
     let role_label = match role {
         crate::session_state::FontRole::Text => crate::t!("settings.general.font_text"),
@@ -376,18 +532,36 @@ fn font_role_row(app: &App, t: &Theme, role: crate::session_state::FontRole) -> 
         .child(text(size_label).font(FONT_CAPTION).color(t.text_faint))
         .child(
             button(t, "-", false, false)
-                .label(crate::t!("settings.general.font_size_decrease", role = role_label))
-                .on_press(move |app: &mut App, tx: &mut rune::Tx| app.bump_font_size(role, -1.0, tx)),
+                .label(crate::t!(
+                    "settings.general.font_size_decrease",
+                    role = role_label
+                ))
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.bump_font_size(role, -1.0, tx)
+                }),
         )
         .child(
             button(t, "+", false, false)
-                .label(crate::t!("settings.general.font_size_increase", role = role_label))
-                .on_press(move |app: &mut App, tx: &mut rune::Tx| app.bump_font_size(role, 1.0, tx)),
+                .label(crate::t!(
+                    "settings.general.font_size_increase",
+                    role = role_label
+                ))
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.bump_font_size(role, 1.0, tx)
+                }),
         )
-        .child(button(t, match app.session_state.font_family_label(role) {
-        "Default" => crate::t!("settings.general.font_default"),
-        other => other,
-    }, false, false).on_press(move |app: &mut App, tx: &mut rune::Tx| app.cycle_font_family(role, tx)))
+        .child(
+            button(
+                t,
+                match app.session_state.font_family_label(role) {
+                    "Default" => crate::t!("settings.general.font_default"),
+                    other => other,
+                },
+                false,
+                false,
+            )
+            .on_press(move |app: &mut App, tx: &mut rune::Tx| app.cycle_font_family(role, tx)),
+        )
 }
 
 fn accent_button(t: &Theme, current: u8, index: u8, color: rune::Color) -> El {
@@ -397,7 +571,10 @@ fn accent_button(t: &Theme, current: u8, index: u8, color: rune::Color) -> El {
         .center()
         .radius(11.0)
         .fill(color)
-        .border(selected as u8 as f32 * 2.0 + 1.0, if selected { t.text } else { t.hairline_weak })
+        .border(
+            selected as u8 as f32 * 2.0 + 1.0,
+            if selected { t.text } else { t.hairline_weak },
+        )
         .hover(t.hover)
         .cursor(rune::Cursor::Pointer)
         .role("button")
@@ -427,7 +604,14 @@ fn language_button(t: &Theme, current: &str, id: &'static str, label: &'static s
         .center()
         .radius(6.0)
         .fill(if active { t.selected } else { t.raised })
-        .border(1.0, if active { t.hairline_strong } else { t.hairline_weak })
+        .border(
+            1.0,
+            if active {
+                t.hairline_strong
+            } else {
+                t.hairline_weak
+            },
+        )
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
@@ -435,7 +619,11 @@ fn language_button(t: &Theme, current: &str, id: &'static str, label: &'static s
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App, tx: &mut rune::Tx| app.set_language(id, tx))
-        .child(text(label).font(FONT_UI).color(if active { t.text } else { t.text_tertiary }))
+        .child(
+            text(label)
+                .font(FONT_UI)
+                .color(if active { t.text } else { t.text_tertiary }),
+        )
 }
 
 fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
@@ -467,9 +655,9 @@ fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
                 ColorScheme::Dark => rune::ColorScheme::Dark,
             });
         })
-        .child(text(scheme_key_label(scheme)).font(FONT_UI).color(if active {
-            t.text
-        } else {
-            t.text_tertiary
-        }))
+        .child(
+            text(scheme_key_label(scheme))
+                .font(FONT_UI)
+                .color(if active { t.text } else { t.text_tertiary }),
+        )
 }

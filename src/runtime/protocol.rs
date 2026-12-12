@@ -79,7 +79,11 @@ impl RpcError {
 
     /// Build a local error (used for timeouts and protocol violations).
     pub fn local(message: impl Into<String>) -> RpcError {
-        RpcError { code: None, message: message.into(), data: None }
+        RpcError {
+            code: None,
+            message: message.into(),
+            data: None,
+        }
     }
 }
 
@@ -151,8 +155,8 @@ impl std::fmt::Display for FrameError {
 /// Mirrors the runtime's transport: requests always carry an `id` *and* a
 /// `method`, responses an `id` alone, notifications a `method` alone.
 pub fn classify(line: &str) -> Result<Frame, FrameError> {
-    let value: Value = serde_json::from_str(line)
-        .map_err(|error| FrameError::Malformed(error.to_string()))?;
+    let value: Value =
+        serde_json::from_str(line).map_err(|error| FrameError::Malformed(error.to_string()))?;
     let object = value.as_object().ok_or(FrameError::NotAnObject)?;
     let id = object.get("id").and_then(parse_id);
     let method = object.get("method").and_then(Value::as_str);
@@ -313,7 +317,9 @@ pub(crate) fn server_call(id: &RpcId, method: &str, params: &Value) -> ServerCal
                 return ServerCall::Invalid("user-question/ask requires sessionId".to_owned());
             };
             let Some(questions) = params.get("questions").and_then(Value::as_array) else {
-                return ServerCall::Invalid("user-question/ask requires a questions array".to_owned());
+                return ServerCall::Invalid(
+                    "user-question/ask requires a questions array".to_owned(),
+                );
             };
             ServerCall::Event(Event::UserQuestion {
                 id: id.clone(),
@@ -354,8 +360,14 @@ pub(crate) fn notification_event(method: &str, params: &Value) -> Option<Event> 
         "plugins.install-state" => Some(Event::PluginInstallState {
             request_id: string_field(params, "requestId")?,
             phase: string_field(params, "phase").unwrap_or_default(),
-            attempt_index: params.get("attempt").and_then(|attempt| attempt.get("index")).and_then(Value::as_u64),
-            attempt_total: params.get("attempt").and_then(|attempt| attempt.get("total")).and_then(Value::as_u64),
+            attempt_index: params
+                .get("attempt")
+                .and_then(|attempt| attempt.get("index"))
+                .and_then(Value::as_u64),
+            attempt_total: params
+                .get("attempt")
+                .and_then(|attempt| attempt.get("total"))
+                .and_then(Value::as_u64),
         }),
         "jobs.changed" => Some(Event::JobsChanged {
             session_id: string_field(params, "sessionId"),
@@ -405,8 +417,12 @@ fn text_of_blocks(value: &Value) -> Option<String> {
 }
 
 fn string_field(value: &Value, key: &str) -> Option<String> {
-    value.get(key).and_then(Value::as_str).map(str::to_owned)
+    req_str(value, key)
 }
+
+mod wire;
+
+pub use self::wire::{bool_or, opt_str, req_str, rows_req, str_or, u64_field, u64_or};
 
 #[cfg(test)]
 mod tests {
@@ -475,7 +491,10 @@ mod tests {
 
     #[test]
     fn ignores_object_without_id_or_method() {
-        assert_eq!(classify(r#"{"jsonrpc":"2.0"}"#).expect("valid"), Frame::Ignored);
+        assert_eq!(
+            classify(r#"{"jsonrpc":"2.0"}"#).expect("valid"),
+            Frame::Ignored
+        );
     }
 
     #[test]
@@ -489,7 +508,10 @@ mod tests {
 
     #[test]
     fn echoes_server_request_id_in_response() {
-        let frame = response_frame(&RpcId::Str("req_9".into()), serde_json::json!({"outcome":"cancelled"}));
+        let frame = response_frame(
+            &RpcId::Str("req_9".into()),
+            serde_json::json!({"outcome":"cancelled"}),
+        );
         assert_eq!(frame["id"], Value::String("req_9".into()));
         assert_eq!(frame["result"]["outcome"], "cancelled");
 
@@ -583,7 +605,12 @@ mod tests {
         )
         .expect("event");
         match event {
-            Event::QueryCompleted { command_id, final_response, finish_reason, .. } => {
+            Event::QueryCompleted {
+                command_id,
+                final_response,
+                finish_reason,
+                ..
+            } => {
                 assert_eq!(command_id, "c1");
                 assert_eq!(final_response, "ok");
                 assert_eq!(finish_reason, "completed");
@@ -603,7 +630,11 @@ mod tests {
         )
         .expect("event");
         match event {
-            Event::SubagentFinished { last_message, status, .. } => {
+            Event::SubagentFinished {
+                last_message,
+                status,
+                ..
+            } => {
                 assert_eq!(last_message.as_deref(), Some("done"));
                 assert_eq!(status, "ok");
             }
@@ -621,7 +652,13 @@ mod tests {
             }),
         )
         .expect("event");
-        assert!(matches!(event, Event::SubagentFinished { last_message: None, .. }));
+        assert!(matches!(
+            event,
+            Event::SubagentFinished {
+                last_message: None,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -637,14 +674,29 @@ mod tests {
             &serde_json::json!({"requestId": "req-1", "phase": "installing", "attempt": {"registry": null, "index": 1, "total": 2}}),
         )
         .expect("event");
-        assert!(matches!(event, Event::PluginInstallState { ref request_id, ref phase, attempt_index: Some(1), attempt_total: Some(2) } if request_id == "req-1" && phase == "installing"));
+        assert!(
+            matches!(event, Event::PluginInstallState { ref request_id, ref phase, attempt_index: Some(1), attempt_total: Some(2) } if request_id == "req-1" && phase == "installing")
+        );
         let applying = notification_event(
             "plugins.install-state",
             &serde_json::json!({"requestId": "req-1", "phase": "applying"}),
         )
         .expect("event");
-        assert!(matches!(applying, Event::PluginInstallState { attempt_index: None, attempt_total: None, .. }));
-        assert!(notification_event("plugins.install-state", &serde_json::json!({"phase": "applying"})).is_none());
+        assert!(matches!(
+            applying,
+            Event::PluginInstallState {
+                attempt_index: None,
+                attempt_total: None,
+                ..
+            }
+        ));
+        assert!(
+            notification_event(
+                "plugins.install-state",
+                &serde_json::json!({"phase": "applying"})
+            )
+            .is_none()
+        );
     }
     #[test]
     fn maps_jobs_changed_notifications() {
@@ -653,20 +705,28 @@ mod tests {
             &serde_json::json!({"jobId": "bash-1", "type": "output", "sessionId": "sess-1"}),
         )
         .expect("event");
-        assert!(matches!(owned, Event::JobsChanged { session_id: Some(ref id), kind: ref k, .. } if id == "sess-1" && k == "output"));
+        assert!(
+            matches!(owned, Event::JobsChanged { session_id: Some(ref id), kind: ref k, .. } if id == "sess-1" && k == "output")
+        );
         let unowned = notification_event(
             "jobs.changed",
             &serde_json::json!({"jobId": "bash-2", "type": "settled"}),
         )
         .expect("event");
-        assert!(matches!(unowned, Event::JobsChanged { session_id: None, kind: ref k, .. } if k == "settled"));
-        assert!(notification_event("jobs.changed", &serde_json::json!({"type": "output"})).is_none());
+        assert!(
+            matches!(unowned, Event::JobsChanged { session_id: None, kind: ref k, .. } if k == "settled")
+        );
+        assert!(
+            notification_event("jobs.changed", &serde_json::json!({"type": "output"})).is_none()
+        );
     }
 
     #[test]
     fn drops_unknown_notifications_and_malformed_events() {
         assert!(notification_event("session.ping", &serde_json::json!({})).is_none());
-        assert!(notification_event("session.event", &serde_json::json!({"sessionId":"s"})).is_none());
+        assert!(
+            notification_event("session.event", &serde_json::json!({"sessionId":"s"})).is_none()
+        );
     }
 
     #[test]
@@ -677,7 +737,12 @@ mod tests {
             &serde_json::json!({"sessionId":"s","toolName":"write","callId":"c","reason":"r"}),
         );
         match approval {
-            ServerCall::Event(Event::ApprovalRequest { id, tool_name, call_id, .. }) => {
+            ServerCall::Event(Event::ApprovalRequest {
+                id,
+                tool_name,
+                call_id,
+                ..
+            }) => {
                 assert_eq!(id, RpcId::Str("req_1".into()));
                 assert_eq!(tool_name, "write");
                 assert_eq!(call_id.as_deref(), Some("c"));
@@ -691,7 +756,11 @@ mod tests {
             &serde_json::json!({"requestId":"q","sessionId":"s","questions":[{"id":"a"}]}),
         );
         match question {
-            ServerCall::Event(Event::UserQuestion { questions, request_id, .. }) => {
+            ServerCall::Event(Event::UserQuestion {
+                questions,
+                request_id,
+                ..
+            }) => {
                 assert_eq!(questions.len(), 1);
                 assert_eq!(request_id, "q");
             }
@@ -713,8 +782,16 @@ mod tests {
 
     #[test]
     fn validates_initialize_identity() {
-        assert!(validate_initialize(&serde_json::json!({"serverInfo":{"name":"deepseek-harness-sdk-runtime"}})).is_ok());
-        assert_eq!(server_name(&serde_json::json!({"serverInfo":{"name":"x"}})), "x");
+        assert!(
+            validate_initialize(
+                &serde_json::json!({"serverInfo":{"name":"deepseek-harness-sdk-runtime"}})
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            server_name(&serde_json::json!({"serverInfo":{"name":"x"}})),
+            "x"
+        );
         assert!(validate_initialize(&serde_json::json!({"serverInfo":{}})).is_err());
         assert!(validate_initialize(&serde_json::json!({})).is_err());
     }

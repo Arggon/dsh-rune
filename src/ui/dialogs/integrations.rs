@@ -5,15 +5,15 @@
 //! patch path as every other profile write.
 
 use rune::{Cursor, El, Tx, col, el, row, text};
-use rune_kit::Dialog;
 use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::provider_templates::{TemplateSection, provider_templates, template_matches};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
-use super::button;
-use super::model_picker::{back_row, section_heading};
+use super::model_picker::section_heading;
+use super::{button, modal};
+use crate::ui::settings::shared::{back_row, field};
 
 /// Mount the integrations dialog: catalog list, or one template's form.
 pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
@@ -34,31 +34,30 @@ pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
                     .on_press(|app: &mut App| app.close_integrations_template()),
             )
             .child(
-                button(t, crate::t!("dialogs.model.add_provider"), true, app.profile_busy)
-                    .disabled(app.profile_busy)
-                    .on_press(|app: &mut App, tx: &mut Tx| app.submit_provider_form(tx)),
+                button(
+                    t,
+                    crate::t!("dialogs.model.add_provider"),
+                    true,
+                    app.profile_busy,
+                )
+                .disabled(app.profile_busy)
+                .on_press(|app: &mut App, tx: &mut Tx| app.submit_provider_form(tx)),
             )
     } else {
-        row()
-            .w_full()
-            .padding(12.0)
-            .justify_end()
-            .child(
-                button(t, crate::t!("dialogs.common.close"), false, false)
-                    .on_press(|app: &mut App| app.close_integrations()),
-            )
+        row().w_full().padding(12.0).justify_end().child(
+            button(t, crate::t!("dialogs.common.close"), false, false)
+                .on_press(|app: &mut App| app.close_integrations()),
+        )
     };
-    Dialog::new("integrations-dialog", crate::t!("dialogs.integrations.title"))
-        .open(true)
-        .modal(true)
-        .width(520.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
-        .on_close(|app: &mut App| app.close_integrations())
-        .child(body)
-        .footer(footer)
-        .build(t.kit(), layer);
+    modal(
+        "integrations-dialog",
+        crate::t!("dialogs.integrations.title"),
+        520.0,
+    )
+    .on_close(|app: &mut App| app.close_integrations())
+    .child(body)
+    .footer(footer)
+    .build(t.kit(), layer);
 }
 
 fn connected_route_matches(route: &crate::dsh_state::ProviderRoute, query: &str) -> bool {
@@ -78,16 +77,24 @@ fn catalog_body(app: &App, t: &Theme) -> El {
         .key("integrations-search")
         .autofocus()
         .label(crate::t!("dialogs.integrations.search_placeholder"))
-        .placeholder(crate::t!("dialogs.integrations.search_placeholder"), t.text_faint)
+        .placeholder(
+            crate::t!("dialogs.integrations.search_placeholder"),
+            t.text_faint,
+        )
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(0.0)
         .w_full()
         .on_edit(|app: &mut App| &mut app.integrations_query);
     let mut body = col().w_full().padding(16.0).gap(4.0);
-    body = body.child(back_row(t, "integrations-back", |app: &mut App| {
-        app.close_integrations();
-    }));
+    body = body.child(back_row(
+        t,
+        "integrations-back",
+        crate::t!("dialogs.common.back"),
+        |app: &mut App| {
+            app.close_integrations();
+        },
+    ));
     body = body.child(
         text(crate::t!("dialogs.integrations.subtitle"))
             .font(FONT_SMALL)
@@ -115,7 +122,11 @@ fn catalog_body(app: &App, t: &Theme) -> El {
         .collect();
     let mut any_visible = !connected.is_empty();
     if any_visible {
-        body = body.child(section_heading(t, crate::t!("dialogs.integrations.connected"), ""));
+        body = body.child(section_heading(
+            t,
+            crate::t!("dialogs.integrations.connected"),
+            "",
+        ));
     }
     for route in &connected {
         let mut row_el = row()
@@ -131,7 +142,14 @@ fn catalog_body(app: &App, t: &Theme) -> El {
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(1.0)
-                    .child(text(route.label.clone()).font(FONT_UI).color(t.text).w_full().single_line().truncate())
+                    .child(
+                        text(route.label.clone())
+                            .font(FONT_UI)
+                            .color(t.text)
+                            .w_full()
+                            .single_line()
+                            .truncate(),
+                    )
                     .child(
                         text(format!(
                             "{} · {}",
@@ -155,8 +173,14 @@ fn catalog_body(app: &App, t: &Theme) -> El {
         body = body.child(row_el);
     }
     let sections = [
-        (TemplateSection::Popular, crate::t!("dialogs.integrations.popular").to_string()),
-        (TemplateSection::Services, crate::t!("dialogs.integrations.services").to_string()),
+        (
+            TemplateSection::Popular,
+            crate::t!("dialogs.integrations.popular").to_string(),
+        ),
+        (
+            TemplateSection::Services,
+            crate::t!("dialogs.integrations.services").to_string(),
+        ),
         (
             TemplateSection::Custom,
             crate::t!("dialogs.integrations.custom_section").to_string(),
@@ -208,7 +232,14 @@ fn catalog_body(app: &App, t: &Theme) -> El {
                             .grow(1.0)
                             .min_w(0.0)
                             .gap(1.0)
-                            .child(text(title).font(FONT_UI_MED).color(t.text).w_full().single_line().truncate())
+                            .child(
+                                text(title)
+                                    .font(FONT_UI_MED)
+                                    .color(t.text)
+                                    .w_full()
+                                    .single_line()
+                                    .truncate(),
+                            )
                             .child(text(sub).font(FONT_SMALL).color(t.text_faint).wrap()),
                     )
                     .child(rune::icon(&icons::CHEVRON_RIGHT, 14.0).color(t.text_faint)),
@@ -241,20 +272,28 @@ fn form_body(app: &App, t: &Theme) -> El {
         crate::t!("dialogs.integrations.form_models_hint")
     };
     let mut body = col().w_full().padding(16.0).gap(10.0);
-    body = body.child(back_row(t, "integrations-form-back", |app: &mut App| {
-        app.close_integrations_template();
-    }));
+    body = body.child(back_row(
+        t,
+        "integrations-form-back",
+        crate::t!("dialogs.common.back"),
+        |app: &mut App| {
+            app.close_integrations_template();
+        },
+    ));
     if show_protocol {
         body = body.child(protocol_picker(app, t));
     }
     body = body.child(field(
         t,
         crate::t!("dialogs.integrations.form_provider_id"),
-        "",
+        None,
         rune::text_input(&app.provider_form_provider, FONT_UI)
             .key("provider-form-provider")
             .label(crate::t!("dialogs.integrations.form_provider_id"))
-            .placeholder(crate::t!("dialogs.integrations.form_provider_id"), t.text_faint)
+            .placeholder(
+                crate::t!("dialogs.integrations.form_provider_id"),
+                t.text_faint,
+            )
             .color(t.text)
             .caret(t.accent, t.selected)
             .padding(0.0)
@@ -264,11 +303,14 @@ fn form_body(app: &App, t: &Theme) -> El {
     body = body.child(field(
         t,
         crate::t!("dialogs.integrations.form_display_name"),
-        "",
+        None,
         rune::text_input(&app.provider_form_display_name, FONT_UI)
             .key("provider-form-name")
             .label(crate::t!("dialogs.integrations.form_display_name"))
-            .placeholder(crate::t!("dialogs.integrations.form_display_name"), t.text_faint)
+            .placeholder(
+                crate::t!("dialogs.integrations.form_display_name"),
+                t.text_faint,
+            )
             .color(t.text)
             .caret(t.accent, t.selected)
             .padding(0.0)
@@ -279,11 +321,14 @@ fn form_body(app: &App, t: &Theme) -> El {
         body = body.child(field(
             t,
             crate::t!("dialogs.integrations.form_base_url"),
-            "",
+            None,
             rune::text_input(&app.provider_form_base_url, FONT_UI)
                 .key("provider-form-base-url")
                 .label(crate::t!("dialogs.integrations.form_base_url"))
-                .placeholder(crate::t!("dialogs.integrations.form_base_url"), t.text_faint)
+                .placeholder(
+                    crate::t!("dialogs.integrations.form_base_url"),
+                    t.text_faint,
+                )
                 .color(t.text)
                 .caret(t.accent, t.selected)
                 .padding(0.0)
@@ -294,11 +339,14 @@ fn form_body(app: &App, t: &Theme) -> El {
     body = body.child(field(
         t,
         crate::t!("dialogs.integrations.form_api_key_env"),
-        "",
+        None,
         rune::text_input(&app.provider_form_api_key_env, FONT_UI)
             .key("provider-form-key-env")
             .label(crate::t!("dialogs.integrations.form_api_key_env"))
-            .placeholder(crate::t!("dialogs.integrations.form_api_key_env"), t.text_faint)
+            .placeholder(
+                crate::t!("dialogs.integrations.form_api_key_env"),
+                t.text_faint,
+            )
             .color(t.text)
             .caret(t.accent, t.selected)
             .padding(0.0)
@@ -308,7 +356,7 @@ fn form_body(app: &App, t: &Theme) -> El {
     body = body.child(field(
         t,
         crate::t!("dialogs.integrations.form_api_key"),
-        crate::t!("dialogs.integrations.form_api_key_hint"),
+        Some(crate::t!("dialogs.integrations.form_api_key_hint")),
         rune::text_input(&app.provider_form_api_key, FONT_UI)
             .key("provider-form-api-key")
             .secure()
@@ -323,7 +371,7 @@ fn form_body(app: &App, t: &Theme) -> El {
     body = body.child(field(
         t,
         crate::t!("dialogs.integrations.form_models"),
-        models_hint,
+        Some(models_hint),
         rune::text_input(&app.provider_form_models, FONT_UI)
             .key("provider-form-models")
             .label(crate::t!("dialogs.integrations.form_models"))
@@ -361,13 +409,16 @@ fn protocol_picker(app: &App, t: &Theme) -> El {
         let selected = app.provider_form_api.as_deref() == Some(api);
         let value = api.to_string();
         row_el = row_el.child(
-            el()
-                .key(format!("provider-form-api-{api}"))
+            el().key(format!("provider-form-api-{api}"))
                 .h(26.0)
                 .px(9.0)
                 .center()
                 .radius(5.0)
-                .fill(if selected { t.selected } else { rune::Color::TRANSPARENT })
+                .fill(if selected {
+                    t.selected
+                } else {
+                    rune::Color::TRANSPARENT
+                })
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -391,32 +442,6 @@ fn protocol_picker(app: &App, t: &Theme) -> El {
                 .color(t.text_faint),
         )
         .child(row_el)
-}
-
-fn field(t: &Theme, label: &str, hint: &str, input: El) -> El {
-    let mut head = col()
-        .w_full()
-        .min_w(0.0)
-        .gap(1.0)
-        .child(text(label.to_string()).font(FONT_UI_MED).color(t.text).wrap());
-    if !hint.is_empty() {
-        head = head.child(text(hint.to_string()).font(FONT_CAPTION).color(t.text_faint).wrap());
-    }
-    col()
-        .w_full()
-        .min_w(0.0)
-        .gap(4.0)
-        .child(head)
-        .child(
-            row()
-                .w_full()
-                .min_w(0.0)
-                .padding(8.0)
-                .radius(RADIUS_MD)
-                .fill(t.code_bg)
-                .border(1.0, t.hairline_weak)
-                .child(input),
-        )
 }
 
 /// Detect-models controls and checklist for the add form. Detection
@@ -453,16 +478,13 @@ fn detection_section(app: &App, t: &Theme) -> El {
                     .wrap(),
             )
             .child(
-                row()
-                    .w_full()
-                    .center_y()
-                    .child(
-                        button(t, label, false, detecting)
-                            .disabled(detecting)
-                            .on_press(|app: &mut App| {
-                                app.start_model_detection(false);
-                            }),
-                    ),
+                row().w_full().center_y().child(
+                    button(t, label, false, detecting)
+                        .disabled(detecting)
+                        .on_press(|app: &mut App| {
+                            app.start_model_detection(false);
+                        }),
+                ),
             )
     } else if catalog_template {
         text(crate::t!("dialogs.integrations.catalog_models_note"))
@@ -470,16 +492,13 @@ fn detection_section(app: &App, t: &Theme) -> El {
             .color(t.text_faint)
             .wrap()
     } else {
-        row()
-            .w_full()
-            .center_y()
-            .child(
-                button(t, label, false, detecting)
-                    .disabled(detecting)
-                    .on_press(|app: &mut App| {
-                        app.start_model_detection(false);
-                    }),
-            )
+        row().w_full().center_y().child(
+            button(t, label, false, detecting)
+                .disabled(detecting)
+                .on_press(|app: &mut App| {
+                    app.start_model_detection(false);
+                }),
+        )
     };
     let mut col_el = col().w_full().gap(6.0).child(head);
     match &app.provider_form_detection {
@@ -510,11 +529,7 @@ fn detection_section(app: &App, t: &Theme) -> El {
                         .w_full()
                         .gap(8.0)
                         .center_y()
-                        .child(
-                            text(heading)
-                                .font(FONT_UI_MED)
-                                .color(t.text),
-                        )
+                        .child(text(heading).font(FONT_UI_MED).color(t.text))
                         .child(
                             text(crate::t!(
                                 "dialogs.integrations.detect_selected_count",
@@ -524,12 +539,22 @@ fn detection_section(app: &App, t: &Theme) -> El {
                             .color(t.text_faint),
                         )
                         .child(
-                            button(t, crate::t!("dialogs.integrations.detect_select_all"), false, false)
-                                .on_press(|app: &mut App| app.select_all_detected()),
+                            button(
+                                t,
+                                crate::t!("dialogs.integrations.detect_select_all"),
+                                false,
+                                false,
+                            )
+                            .on_press(|app: &mut App| app.select_all_detected()),
                         )
                         .child(
-                            button(t, crate::t!("dialogs.integrations.detect_select_none"), false, false)
-                                .on_press(|app: &mut App| app.select_none_detected()),
+                            button(
+                                t,
+                                crate::t!("dialogs.integrations.detect_select_none"),
+                                false,
+                                false,
+                            )
+                            .on_press(|app: &mut App| app.select_none_detected()),
                         ),
                 )
                 .child(
@@ -601,7 +626,11 @@ fn check_box(t: &Theme, checked: bool) -> El {
         .radius(4.0)
         .center()
         .border(1.0, if checked { t.accent } else { t.hairline_weak })
-        .fill(if checked { t.selected } else { rune::Color::TRANSPARENT });
+        .fill(if checked {
+            t.selected
+        } else {
+            rune::Color::TRANSPARENT
+        });
     if checked {
         box_el = box_el.child(rune::icon(&icons::CHECK, 12.0).color(t.accent));
     }

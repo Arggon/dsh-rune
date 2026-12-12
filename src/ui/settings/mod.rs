@@ -5,14 +5,13 @@ pub mod general;
 pub mod models;
 pub mod provider_detail;
 pub mod runtime;
-pub mod shortcuts;
 pub mod shared;
+pub mod shortcuts;
 
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_UI, FONT_UI_MED, Theme};
 use crate::ui::dialogs::button;
 use rune::{Cursor, El, col, el, row, text};
-use rune_kit::Dialog;
 
 use self::account::settings_account;
 use self::general::settings_general;
@@ -49,11 +48,17 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .padding(12.0)
         .justify_between()
         .child(
-            button(t, crate::t!("settings.common.reconnect_runtime"), false, false)
-                .on_press(|app: &mut App, tx: &mut rune::Tx| app.restart_runtime(tx)),
+            button(
+                t,
+                crate::t!("settings.common.reconnect_runtime"),
+                false,
+                false,
+            )
+            .on_press(|app: &mut App, tx: &mut rune::Tx| app.restart_runtime(tx)),
         )
         .child(
-            button(t, crate::t!("settings.common.close"), true, false).on_press(|app: &mut App| app.overlay = Overlay::None),
+            button(t, crate::t!("settings.common.close"), true, false)
+                .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
     let tabs_bar = col().w_full().px(16.0).pt(16.0).child(tabs);
     let body = col()
@@ -65,16 +70,15 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .scroll(rune::ScrollSpec::default())
         .scroll_edge_fade(16.0)
         .child(
-            col().w_full().px(16.0).pt(12.0).pb(16.0)
+            col()
+                .w_full()
+                .px(16.0)
+                .pt(12.0)
+                .pb(16.0)
                 .child(page.key(format!("settings-page-{}", app.settings_tab.stable_name()))),
         );
-    Dialog::new("settings-dialog", crate::t!("settings.common.title"))
-        .open(true)
-        .modal(true)
-        .width(760.0)
-        .fit()
-        .close_button(false)
-        .on_close(|app: &mut App| app.overlay = Overlay::None)
+    crate::ui::dialogs::modal("settings-dialog", crate::t!("settings.common.title"), 760.0)
+        .body_scrollable(false)
         .child(tabs_bar)
         .child(body)
         .footer(footer)

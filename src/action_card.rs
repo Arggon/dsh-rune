@@ -26,9 +26,7 @@ pub fn split_cards(text: &str) -> (String, Vec<ActionCard>) {
     for line in text.lines() {
         if let Some((marker, width, content)) = fence.as_mut() {
             let trimmed = line.trim();
-            if trimmed.len() >= *width
-                && trimmed.chars().all(|character| character == *marker)
-            {
+            if trimmed.len() >= *width && trimmed.chars().all(|character| character == *marker) {
                 if let Some(card) = parse_card(&content.join("\n")) {
                     cards.push(card);
                 }
@@ -54,7 +52,10 @@ fn opening_fence(line: &str) -> Option<(char, usize)> {
     if marker != '`' && marker != '~' {
         return None;
     }
-    let width = trimmed.chars().take_while(|character| *character == marker).count();
+    let width = trimmed
+        .chars()
+        .take_while(|character| *character == marker)
+        .count();
     if width < 3 {
         return None;
     }

@@ -4,26 +4,29 @@
 
 use serde_json::Value;
 
+use crate::runtime::{bool_or, opt_str, req_str, rows_req, str_or};
+
 use super::SdkScheduleTask;
 
 /// Parse one schedule task row shared by catalog and create results.
 fn schedule_row(row: &Value) -> Option<SdkScheduleTask> {
-    let id = row.get("id")?.as_str()?;
     Some(SdkScheduleTask {
-        id: id.to_string(),
-        title: row.get("title").and_then(Value::as_str).unwrap_or_default().to_string(),
-        prompt: row.get("prompt").and_then(Value::as_str).unwrap_or_default().to_string(),
-        status: row.get("status").and_then(Value::as_str).unwrap_or("ended").to_string(),
-        kind: row.get("kind").and_then(Value::as_str).unwrap_or("unknown").to_string(),
-        scheduled_at: row.get("scheduledAt").and_then(Value::as_str).map(str::to_string),
-        target: row.get("target").and_then(Value::as_str).map(str::to_string),
-        updated_at: row.get("updatedAt").and_then(Value::as_str).map(str::to_string),
+        id: req_str(row, "id")?,
+        title: str_or(row, "title", "").to_string(),
+        prompt: str_or(row, "prompt", "").to_string(),
+        status: str_or(row, "status", "ended").to_string(),
+        kind: str_or(row, "kind", "unknown").to_string(),
+        scheduled_at: opt_str(row, "scheduledAt"),
+        target: opt_str(row, "target"),
+        updated_at: opt_str(row, "updatedAt"),
     })
 }
 
 /// Parse the `schedule/create` result: the created task.
 pub fn parse_schedule_create(value: &Value) -> Result<SdkScheduleTask, String> {
-    let task = value.get("task").ok_or_else(|| "schedule/create returned no task".to_string())?;
+    let task = value
+        .get("task")
+        .ok_or_else(|| "schedule/create returned no task".to_string())?;
     schedule_row(task).ok_or_else(|| "schedule/create task has no id".to_string())
 }
 
@@ -75,17 +78,19 @@ pub fn parse_recommendation_details(value: &Value) -> Result<RecommendationDetai
         Some("available") => Ok(RecommendationDetails::Available {
             title: localized_text(value.get("title")),
             description: localized_text(value.get("description")),
-            enabled: value.get("enabled").and_then(Value::as_bool).unwrap_or(false),
-            connector: value.get("connector").and_then(Value::as_bool).unwrap_or(false),
+            enabled: bool_or(value, "enabled", false),
+            connector: bool_or(value, "connector", false),
         }),
         Some("installable") => Ok(RecommendationDetails::Installable {
             title: localized_text(value.get("title")),
             description: localized_text(value.get("description")),
         }),
         Some("refused") => Ok(RecommendationDetails::Refused {
-            reason: value.get("reason").and_then(Value::as_str).unwrap_or("unavailable").to_string(),
+            reason: str_or(value, "reason", "unavailable").to_string(),
         }),
-        other => Err(format!("action-cards/describe returned unknown status {other:?}")),
+        other => Err(format!(
+            "action-cards/describe returned unknown status {other:?}"
+        )),
     }
 }
 
@@ -104,20 +109,21 @@ pub struct OfficialConnector {
 
 /// Parse the §connectors/catalog§ result.
 pub fn parse_official_catalog(value: &Value) -> Result<Vec<OfficialConnector>, String> {
-    let rows = value
-        .get("connectors")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "connectors/catalog returned no connectors array".to_string())?;
+    let rows = rows_req(
+        value,
+        "connectors",
+        "connectors/catalog returned no connectors array",
+    )?;
     let mut connectors = Vec::with_capacity(rows.len());
     for row in rows {
-        let Some(package_name) = row.get("packageName").and_then(Value::as_str) else {
+        let Some(package_name) = req_str(row, "packageName") else {
             continue;
         };
         connectors.push(OfficialConnector {
-            package_name: package_name.to_string(),
+            package_name,
             title: localized_text(row.get("title")),
             description: localized_text(row.get("description")),
-            icon: row.get("icon").and_then(Value::as_str).unwrap_or_default().to_string(),
+            icon: str_or(row, "icon", "").to_string(),
         });
     }
     Ok(connectors)
@@ -147,20 +153,22 @@ pub struct SkillDetail {
 
 /// Parse the §skills/get§ result (null skill parses to None).
 pub fn parse_skill_detail(value: &Value) -> Result<Option<SkillDetail>, String> {
-    let skill = value.get("skill").ok_or_else(|| "skills/get returned no skill field".to_string())?;
+    let skill = value
+        .get("skill")
+        .ok_or_else(|| "skills/get returned no skill field".to_string())?;
     if skill.is_null() {
         return Ok(None);
     }
-    let name = skill.get("name").and_then(Value::as_str).ok_or_else(|| "skills/get skill has no name".to_string())?;
+    let name = req_str(skill, "name").ok_or_else(|| "skills/get skill has no name".to_string())?;
     Ok(Some(SkillDetail {
-        name: name.to_string(),
-        description: skill.get("description").and_then(Value::as_str).unwrap_or_default().to_string(),
-        when_to_use: skill.get("whenToUse").and_then(Value::as_str).map(str::to_string),
-        source: skill.get("source").and_then(Value::as_str).unwrap_or_default().to_string(),
-        provider: skill.get("provider").and_then(Value::as_str).unwrap_or_default().to_string(),
-        model_invocable: skill.get("modelInvocable").and_then(Value::as_bool).unwrap_or(false),
-        user_invocable: skill.get("userInvocable").and_then(Value::as_bool).unwrap_or(false),
-        content: skill.get("content").and_then(Value::as_str).unwrap_or_default().to_string(),
+        name,
+        description: str_or(skill, "description", "").to_string(),
+        when_to_use: opt_str(skill, "whenToUse"),
+        source: str_or(skill, "source", "").to_string(),
+        provider: str_or(skill, "provider", "").to_string(),
+        model_invocable: bool_or(skill, "modelInvocable", false),
+        user_invocable: bool_or(skill, "userInvocable", false),
+        content: str_or(skill, "content", "").to_string(),
     }))
 }
 
@@ -185,17 +193,28 @@ mod tests {
         let available = json!({"status": "available", "title": {"en": "Linear", "zh": "X"}, "description": "Issues", "enabled": true, "connector": true});
         assert_eq!(
             parse_recommendation_details(&available).unwrap(),
-            RecommendationDetails::Available { title: "Linear".into(), description: "Issues".into(), enabled: true, connector: true }
+            RecommendationDetails::Available {
+                title: "Linear".into(),
+                description: "Issues".into(),
+                enabled: true,
+                connector: true
+            }
         );
-        let installable = json!({"status": "installable", "title": "Feishu", "description": {"zh": "Docs"}});
+        let installable =
+            json!({"status": "installable", "title": "Feishu", "description": {"zh": "Docs"}});
         assert_eq!(
             parse_recommendation_details(&installable).unwrap(),
-            RecommendationDetails::Installable { title: "Feishu".into(), description: "Docs".into() }
+            RecommendationDetails::Installable {
+                title: "Feishu".into(),
+                description: "Docs".into()
+            }
         );
         let refused = json!({"status": "refused", "reason": "unavailable"});
         assert_eq!(
             parse_recommendation_details(&refused).unwrap(),
-            RecommendationDetails::Refused { reason: "unavailable".into() }
+            RecommendationDetails::Refused {
+                reason: "unavailable".into()
+            }
         );
         assert!(parse_recommendation_details(&json!({"status": "weird"})).is_err());
     }
@@ -221,7 +240,11 @@ mod tests {
         assert_eq!(detail.name, "alpha");
         assert_eq!(detail.content, "# Alpha");
         assert_eq!(detail.when_to_use.as_deref(), Some("When alpha"));
-        assert!(parse_skill_detail(&json!({"skill": null})).unwrap().is_none());
+        assert!(
+            parse_skill_detail(&json!({"skill": null}))
+                .unwrap()
+                .is_none()
+        );
         assert!(parse_skill_detail(&json!({})).is_err());
     }
 }

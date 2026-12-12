@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::runtime::{bool_or, opt_str, req_str, rows_req, str_or};
+
 /// One live loader entry returned by `plugins/list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkPlugin {
@@ -75,9 +77,15 @@ pub struct SdkPreset {
 pub(crate) mod jobs;
 pub(crate) mod part2;
 pub(crate) mod presets;
-pub use self::jobs::{merge_jobs, parse_job_observe, parse_jobs_list, JobObservation};
-pub use self::part2::{parse_official_catalog, parse_recommendation_details, parse_schedule_create, parse_skill_detail, OfficialConnector, RecommendationDetails, SkillDetail};
-pub use self::presets::{parse_preset_composition, parse_preset_document, PresetRowEnabled, SdkPresetComposition, SdkPresetDocument};
+pub use self::jobs::{JobObservation, merge_jobs, parse_job_observe, parse_jobs_list};
+pub use self::part2::{
+    OfficialConnector, RecommendationDetails, SkillDetail, parse_official_catalog,
+    parse_recommendation_details, parse_schedule_create, parse_skill_detail,
+};
+pub use self::presets::{
+    PresetRowEnabled, SdkPresetComposition, SdkPresetDocument, parse_preset_composition,
+    parse_preset_document,
+};
 
 /// Display label for one preset identity, falling back to the id itself.
 pub fn preset_label(id: &str) -> String {
@@ -227,35 +235,22 @@ pub struct CredentialStatus {
 
 /// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
-    let rows = value
-        .get("plugins")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "plugins/list returned no plugins array".to_string())?;
+    let rows = rows_req(value, "plugins", "plugins/list returned no plugins array")?;
     let mut plugins = Vec::with_capacity(rows.len());
     for row in rows {
-        let Some(id) = row.get("id").and_then(Value::as_str) else {
+        let Some(id) = req_str(row, "id") else {
             continue;
         };
-        let Some(module) = row.get("moduleName").and_then(Value::as_str) else {
+        let Some(module) = req_str(row, "moduleName") else {
             continue;
         };
         plugins.push(SdkPlugin {
-            id: id.to_string(),
-            module: module.to_string(),
-            enabled: row.get("enabled").and_then(Value::as_bool).unwrap_or(false),
-            phase: row
-                .get("phase")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown")
-                .to_string(),
-            read_only: row
-                .get("readOnlyReason")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            diagnostic: row
-                .get("diagnostic")
-                .and_then(Value::as_str)
-                .map(str::to_string),
+            id,
+            module,
+            enabled: bool_or(row, "enabled", false),
+            phase: str_or(row, "phase", "unknown").to_string(),
+            read_only: opt_str(row, "readOnlyReason"),
+            diagnostic: opt_str(row, "diagnostic"),
         });
     }
     Ok(plugins)
@@ -263,39 +258,24 @@ pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
 
 /// Parse the `connectors/list` result.
 pub fn parse_connectors(value: &Value) -> Result<Vec<SdkConnector>, String> {
-    let rows = value
-        .get("connectors")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "connectors/list returned no connectors array".to_string())?;
+    let rows = rows_req(
+        value,
+        "connectors",
+        "connectors/list returned no connectors array",
+    )?;
     let mut connectors = Vec::with_capacity(rows.len());
     for row in rows {
-        let Some(name) = row.get("name").and_then(Value::as_str) else {
+        let Some(name) = req_str(row, "name") else {
             continue;
         };
         let authorization = row.get("authorization");
         connectors.push(SdkConnector {
-            name: name.to_string(),
-            configured: row
-                .get("configured")
-                .and_then(Value::as_bool)
-                .unwrap_or(true),
-            state: row
-                .get("state")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown")
-                .to_string(),
-            detail: row
-                .get("detail")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            authorization: authorization
-                .and_then(|auth| auth.get("phase"))
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            url: authorization
-                .and_then(|auth| auth.get("url"))
-                .and_then(Value::as_str)
-                .map(str::to_string),
+            name,
+            configured: bool_or(row, "configured", true),
+            state: str_or(row, "state", "unknown").to_string(),
+            detail: opt_str(row, "detail"),
+            authorization: authorization.and_then(|auth| opt_str(auth, "phase")),
+            url: authorization.and_then(|auth| opt_str(auth, "url")),
         });
     }
     Ok(connectors)
@@ -303,38 +283,24 @@ pub fn parse_connectors(value: &Value) -> Result<Vec<SdkConnector>, String> {
 
 /// Parse the `plugins/bundles` result.
 pub fn parse_bundles(value: &Value) -> Result<Vec<SdkBundle>, String> {
-    let rows = value
-        .get("bundles")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "plugins/bundles returned no bundles array".to_string())?;
+    let rows = rows_req(
+        value,
+        "bundles",
+        "plugins/bundles returned no bundles array",
+    )?;
     let mut bundles = Vec::with_capacity(rows.len());
     for row in rows {
-        let Some(name) = row.get("name").and_then(Value::as_str) else {
+        let Some(name) = req_str(row, "name") else {
             continue;
         };
         bundles.push(SdkBundle {
-            name: name.to_string(),
-            enabled: row.get("enabled").and_then(Value::as_bool).unwrap_or(false),
-            installed: row
-                .get("installed")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            version: row
-                .get("version")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            description: row
-                .get("description")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            removable: row
-                .get("removable")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            optional: row
-                .get("optional")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
+            name,
+            enabled: bool_or(row, "enabled", false),
+            installed: bool_or(row, "installed", false),
+            version: opt_str(row, "version"),
+            description: opt_str(row, "description"),
+            removable: bool_or(row, "removable", false),
+            optional: bool_or(row, "optional", false),
         });
     }
     Ok(bundles)
@@ -342,10 +308,7 @@ pub fn parse_bundles(value: &Value) -> Result<Vec<SdkBundle>, String> {
 
 /// Parse the `presets/list` result.
 pub fn parse_presets(value: &Value) -> Result<Vec<SdkPreset>, String> {
-    let rows = value
-        .get("presets")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "presets/list returned no presets array".to_string())?;
+    let rows = rows_req(value, "presets", "presets/list returned no presets array")?;
     let mut presets = Vec::with_capacity(rows.len());
     for row in rows {
         let Some(id) = row.get("id").and_then(Value::as_str) else {
@@ -373,58 +336,27 @@ pub fn parse_presets(value: &Value) -> Result<Vec<SdkPreset>, String> {
 
 /// Parse the `presets/select` or `presets/set-default` result: the committed preset id.
 pub fn parse_preset_selection(value: &Value) -> Result<String, String> {
-    value
-        .get("agentPreset")
-        .and_then(Value::as_str)
-        .map(str::to_string)
+    req_str(value, "agentPreset")
         .ok_or_else(|| "preset selection returned no agentPreset".to_string())
 }
 
 /// Parse the `schedule/catalog` result.
 pub fn parse_schedule(value: &Value) -> Result<Vec<SdkScheduleTask>, String> {
-    let rows = value
-        .get("tasks")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "schedule/catalog returned no tasks array".to_string())?;
+    let rows = rows_req(value, "tasks", "schedule/catalog returned no tasks array")?;
     let mut tasks = Vec::with_capacity(rows.len());
     for row in rows {
-        let Some(id) = row.get("id").and_then(Value::as_str) else {
+        let Some(id) = req_str(row, "id") else {
             continue;
         };
         tasks.push(SdkScheduleTask {
-            id: id.to_string(),
-            title: row
-                .get("title")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            prompt: row
-                .get("prompt")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            status: row
-                .get("status")
-                .and_then(Value::as_str)
-                .unwrap_or("ended")
-                .to_string(),
-            kind: row
-                .get("kind")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown")
-                .to_string(),
-            scheduled_at: row
-                .get("scheduledAt")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            target: row
-                .get("target")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            updated_at: row
-                .get("updatedAt")
-                .and_then(Value::as_str)
-                .map(str::to_string),
+            id,
+            title: str_or(row, "title", "").to_string(),
+            prompt: str_or(row, "prompt", "").to_string(),
+            status: str_or(row, "status", "ended").to_string(),
+            kind: str_or(row, "kind", "unknown").to_string(),
+            scheduled_at: opt_str(row, "scheduledAt"),
+            target: opt_str(row, "target"),
+            updated_at: opt_str(row, "updatedAt"),
         });
     }
     Ok(tasks)
@@ -432,27 +364,21 @@ pub fn parse_schedule(value: &Value) -> Result<Vec<SdkScheduleTask>, String> {
 
 /// Parse the `account/state` result.
 pub fn parse_account_state(value: &Value) -> Option<AccountState> {
-    let status = value.get("status")?.as_str()?;
+    let status = req_str(value, "status")?;
     let links = value.get("links")?;
     Some(AccountState {
-        status: status.to_string(),
-        usage_url: links.get("usageUrl")?.as_str()?.to_string(),
-        top_up_url: links.get("topUpUrl")?.as_str()?.to_string(),
+        status,
+        usage_url: req_str(links, "usageUrl")?,
+        top_up_url: req_str(links, "topUpUrl")?,
         attempt: value
             .get("attempt")
-            .and_then(|attempt| attempt.get("phase"))
-            .and_then(Value::as_str)
-            .map(str::to_string),
+            .and_then(|attempt| opt_str(attempt, "phase")),
         attempt_id: value
             .get("attempt")
-            .and_then(|attempt| attempt.get("id"))
-            .and_then(Value::as_str)
-            .map(str::to_string),
+            .and_then(|attempt| opt_str(attempt, "id")),
         attempt_url: value
             .get("attempt")
-            .and_then(|attempt| attempt.get("authorizeUrl"))
-            .and_then(Value::as_str)
-            .map(str::to_string),
+            .and_then(|attempt| opt_str(attempt, "authorizeUrl")),
     })
 }
 
@@ -463,15 +389,9 @@ pub fn parse_account_profile(value: &Value) -> Option<AccountProfile> {
     }
     let value = value.get("value")?;
     Some(AccountProfile {
-        name: value.get("name").and_then(Value::as_str).map(str::to_string),
-        contact: value
-            .get("contact")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        avatar: value
-            .get("avatarUrl")
-            .and_then(Value::as_str)
-            .map(str::to_string),
+        name: opt_str(value, "name"),
+        contact: opt_str(value, "contact"),
+        avatar: opt_str(value, "avatarUrl"),
     })
 }
 
@@ -483,8 +403,8 @@ pub fn parse_account_balance(value: &Value) -> Option<AccountBalance> {
             .map(|rows| {
                 rows.iter()
                     .filter_map(|row| {
-                        let currency = row.get("currency")?.as_str()?;
-                        let balance = row.get("balance")?.as_str()?;
+                        let currency = req_str(row, "currency")?;
+                        let balance = req_str(row, "balance")?;
                         let amount = balance
                             .parse::<f64>()
                             .map(|amount| format!("{amount:.2}"))
@@ -513,9 +433,9 @@ pub fn parse_account_notifications(value: &Value) -> Vec<AccountNotification> {
         .map(|rows| {
             rows.iter()
                 .filter_map(|row| {
-                    let id = row.get("id")?.as_str()?;
-                    let title = row.get("title")?.as_str()?;
-                    let body = row.get("body")?.as_str().unwrap_or_default();
+                    let id = req_str(row, "id")?;
+                    let title = req_str(row, "title")?;
+                    let body = str_or(row, "body", "");
                     let actions = row
                         .get("actions")
                         .and_then(Value::as_array)
@@ -523,21 +443,21 @@ pub fn parse_account_notifications(value: &Value) -> Vec<AccountNotification> {
                             rows.iter()
                                 .filter_map(|action| {
                                     Some(AccountNotificationAction {
-                                        label: action.get("label")?.as_str()?.to_string(),
+                                        label: req_str(action, "label")?,
                                         target: action
                                             .get("target")
-                                            .and_then(|target| target.get("type"))
-                                            .and_then(Value::as_str)
-                                            .unwrap_or("dismiss")
-                                            .to_string(),
+                                            .map(|target| {
+                                                str_or(target, "type", "dismiss").to_string()
+                                            })
+                                            .unwrap_or_else(|| "dismiss".to_string()),
                                     })
                                 })
                                 .collect()
                         })
                         .unwrap_or_default();
                     Some(AccountNotification {
-                        id: id.to_string(),
-                        title: title.to_string(),
+                        id,
+                        title,
                         body: body.to_string(),
                         actions,
                     })
@@ -556,17 +476,9 @@ pub fn parse_commands(value: &Value) -> Vec<CommandInfo> {
             rows.iter()
                 .filter_map(|row| {
                     Some(CommandInfo {
-                        name: row.get("name")?.as_str()?.to_string(),
-                        description: row
-                            .get("description")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_string(),
-                        hint: row
-                            .get("input")
-                            .and_then(|input| input.get("hint"))
-                            .and_then(Value::as_str)
-                            .map(str::to_string),
+                        name: req_str(row, "name")?,
+                        description: str_or(row, "description", "").to_string(),
+                        hint: row.get("input").and_then(|input| opt_str(input, "hint")),
                     })
                 })
                 .collect()
@@ -588,9 +500,9 @@ pub fn parse_feedback_list(value: &Value) -> Vec<FeedbackItem> {
 pub fn parse_feedback_item(value: &Value) -> Option<FeedbackItem> {
     let item = value.get("value").unwrap_or(value);
     Some(FeedbackItem {
-        message_id: item.get("messageId")?.as_str()?.to_string(),
-        rating: item.get("rating")?.as_str()?.to_string(),
-        version: item.get("version")?.as_str()?.to_string(),
+        message_id: req_str(item, "messageId")?,
+        rating: req_str(item, "rating")?,
+        version: req_str(item, "version")?,
     })
 }
 
@@ -603,34 +515,13 @@ pub fn parse_skills(value: &Value) -> Vec<SkillInfo> {
             rows.iter()
                 .filter_map(|row| {
                     Some(SkillInfo {
-                        name: row.get("name")?.as_str()?.to_string(),
-                        description: row
-                            .get("description")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_string(),
-                        when_to_use: row
-                            .get("whenToUse")
-                            .and_then(Value::as_str)
-                            .map(str::to_string),
-                        source: row
-                            .get("source")
-                            .and_then(Value::as_str)
-                            .unwrap_or("unknown")
-                            .to_string(),
-                        provider: row
-                            .get("provider")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_string(),
-                        model_invocable: row
-                            .get("modelInvocable")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
-                        user_invocable: row
-                            .get("userInvocable")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
+                        name: req_str(row, "name")?,
+                        description: str_or(row, "description", "").to_string(),
+                        when_to_use: opt_str(row, "whenToUse"),
+                        source: str_or(row, "source", "unknown").to_string(),
+                        provider: str_or(row, "provider", "").to_string(),
+                        model_invocable: bool_or(row, "modelInvocable", false),
+                        user_invocable: bool_or(row, "userInvocable", false),
                     })
                 })
                 .collect()
@@ -649,22 +540,10 @@ pub fn parse_credentials(value: &Value) -> BTreeMap<String, CredentialStatus> {
                     (
                         reference.clone(),
                         CredentialStatus {
-                            configured: row
-                                .get("configured")
-                                .and_then(Value::as_bool)
-                                .unwrap_or(false),
-                            writable: row
-                                .get("writable")
-                                .and_then(Value::as_bool)
-                                .unwrap_or(false),
-                            source: row
-                                .get("source")
-                                .and_then(Value::as_str)
-                                .map(str::to_string),
-                            masked: row
-                                .get("masked")
-                                .and_then(Value::as_str)
-                                .map(str::to_string),
+                            configured: bool_or(row, "configured", false),
+                            writable: bool_or(row, "writable", false),
+                            source: opt_str(row, "source"),
+                            masked: opt_str(row, "masked"),
                         },
                     )
                 })
@@ -773,7 +652,8 @@ mod tests {
         assert_eq!(state.status, "credential-stored");
         assert_eq!(state.attempt.as_deref(), Some("waiting-browser"));
 
-        let profile = json!({"status": "ready", "value": {"id": null, "name": "Ada", "contact": "a***"}});
+        let profile =
+            json!({"status": "ready", "value": {"id": null, "name": "Ada", "contact": "a***"}});
         let profile = parse_account_profile(&profile).unwrap();
         assert_eq!(profile.name.as_deref(), Some("Ada"));
         assert!(parse_account_profile(&json!({"status": "failed"})).is_none());

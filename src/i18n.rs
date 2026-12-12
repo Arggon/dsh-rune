@@ -107,9 +107,15 @@ mod tests {
         set_locale("xx");
         assert_eq!(current_locale_id(), "en");
         assert_eq!(crate::t!("language.title"), "Language");
-        assert_eq!(crate::t!("settings.general.accent_index", index = 2), "Accent 2");
+        assert_eq!(
+            crate::t!("settings.general.accent_index", index = 2),
+            "Accent 2"
+        );
         set_locale("zh");
-        assert_eq!(crate::t!("settings.general.accent_index", index = 2), "强调色 2");
+        assert_eq!(
+            crate::t!("settings.general.accent_index", index = 2),
+            "强调色 2"
+        );
         set_locale("");
         assert_eq!(current_locale_id(), "en");
         assert_eq!(crate::t!("settings.general.appearance"), "Appearance");
@@ -140,7 +146,10 @@ mod tests {
         let _guard = TEST_LOCK.lock().expect("locale test lock");
         set_locale("en");
         assert_eq!(permission_preset_label("read-only"), "Read Only");
-        assert_eq!(permission_preset_label("workspace-write"), "Workspace Write");
+        assert_eq!(
+            permission_preset_label("workspace-write"),
+            "Workspace Write"
+        );
         assert_eq!(permission_preset_label("danger-full-access"), "Full access");
         assert_eq!(permission_preset_label("ask"), "Ask");
         assert_eq!(permission_preset_label("ops-only"), "ops-only");
@@ -165,7 +174,10 @@ mod tests {
         for (keys, catalog, name) in [(&en_keys, &en, "en"), (&zh_keys, &zh, "zh")] {
             for key in keys {
                 let value = catalog.get(*key).and_then(serde_json::Value::as_str);
-                assert!(value.is_some_and(|v| !v.is_empty()), "{name} key {key} must be a non-empty string");
+                assert!(
+                    value.is_some_and(|v| !v.is_empty()),
+                    "{name} key {key} must be a non-empty string"
+                );
             }
         }
     }

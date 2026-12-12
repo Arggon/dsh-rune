@@ -2,7 +2,7 @@
 //! manage-models visibility view. The integrations catalog lives in the sibling integrations module.
 
 use rune::{Cursor, El, Tx, col, el, row, text};
-use rune_kit::{Dialog, Placement, Popover};
+use rune_kit::{Placement, Popover};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, Overlay};
@@ -11,7 +11,8 @@ use crate::model_picker::{
 };
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
-use super::button;
+use super::{button, modal};
+use crate::ui::settings::shared::back_row as shared_back_row;
 
 /// Mount the model picker dialog and, when open, its reasoning submenu.
 pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
@@ -21,11 +22,15 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let mut body = col().w_full().padding(16.0).gap(4.0);
     body = body.child(header(app, t));
     body = body.child(
-        text(crate::t!("dialogs.model.current_route", provider = app.config.provider, model = crate::model::session::model_label(&app.config.model)))
-            .font(FONT_SMALL)
-            .color(t.text_faint)
-            .px(4.0)
-            .pt(4.0),
+        text(crate::t!(
+            "dialogs.model.current_route",
+            provider = app.config.provider,
+            model = crate::model::session::model_label(&app.config.model)
+        ))
+        .font(FONT_SMALL)
+        .color(t.text_faint)
+        .px(4.0)
+        .pt(4.0),
     );
     let mut last_heading: Option<String> = None;
     for (index, picker_row) in rows.iter().enumerate() {
@@ -97,24 +102,13 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
             .pt(8.0)
             .wrap(),
     );
-    let footer = row()
-        .w_full()
-        .padding(12.0)
-        .justify_end()
-        .child(
-            button(t, crate::t!("dialogs.common.close"), false, false)
-                .on_press(|app: &mut App| {
-                    app.model_submenu = None;
-                    app.overlay = Overlay::None;
-                }),
-        );
-    Dialog::new("model-dialog", crate::t!("dialogs.model.title"))
-        .open(true)
-        .modal(true)
-        .width(460.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
+    let footer = row().w_full().padding(12.0).justify_end().child(
+        button(t, crate::t!("dialogs.common.close"), false, false).on_press(|app: &mut App| {
+            app.model_submenu = None;
+            app.overlay = Overlay::None;
+        }),
+    );
+    modal("model-dialog", crate::t!("dialogs.model.title"), 460.0)
         .on_close(|app: &mut App| {
             // The dialog receives Escape before the submenu popover, so
             // the first Escape only closes the submenu.
@@ -168,8 +162,16 @@ pub(super) fn section_heading(t: &Theme, title: &str, sub: &str) -> El {
         .pb(2.0)
         .px(4.0)
         .gap(8.0)
-        .child(text(title.to_string()).font(FONT_CAPTION).color(t.text_faint))
-        .child(text(sub.to_string()).font(FONT_CAPTION).color(t.text_faint.alpha(0.7)))
+        .child(
+            text(title.to_string())
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        )
+        .child(
+            text(sub.to_string())
+                .font(FONT_CAPTION)
+                .color(t.text_faint.alpha(0.7)),
+        )
 }
 
 fn header(app: &App, t: &Theme) -> El {
@@ -291,15 +293,20 @@ fn model_row(app: &App, t: &Theme, picker_row: &PickerRow, index: usize) -> El {
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label(crate::t!("dialogs.model.reasoning_for", model = entry.label()))
+                .label(crate::t!(
+                    "dialogs.model.reasoning_for",
+                    model = entry.label()
+                ))
                 .focusable(true)
                 .press_on_return()
                 .on_press(move |app: &mut App| {
                     app.toggle_model_submenu(&provider_menu, &model_menu);
                 })
-                .children(stored.into_iter().map(|level| {
-                    text(level).font(FONT_SMALL).color(t.text_faint)
-                }))
+                .children(
+                    stored
+                        .into_iter()
+                        .map(|level| text(level).font(FONT_SMALL).color(t.text_faint)),
+                )
                 .child(rune::icon(&icons::CHEVRON_RIGHT, 12.0).color(t.text_faint)),
         )
 }
@@ -360,7 +367,10 @@ fn reasoning_submenu(app: &App, t: &Theme, layer: &mut Vec<El>, entry: ModelEntr
     );
     Popover::new("model-reasoning-menu")
         .anchor_key(reasoning_key(index))
-        .label(crate::t!("dialogs.model.reasoning_for", model = entry.label()))
+        .label(crate::t!(
+            "dialogs.model.reasoning_for",
+            model = entry.label()
+        ))
         .placement(Placement::RightStart)
         .width(240.0)
         .padding(4.0)
@@ -387,7 +397,11 @@ fn menu_row(
         .gap(8.0)
         .center_y()
         .radius(RADIUS_MD)
-        .fill(if selected { t.selected } else { rune::Color::TRANSPARENT })
+        .fill(if selected {
+            t.selected
+        } else {
+            rune::Color::TRANSPARENT
+        })
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("option")
@@ -397,9 +411,10 @@ fn menu_row(
         .on_press(on_select)
         .child(text(label).font(FONT_UI_MED).color(t.text))
         .child(el().grow(1.0))
-        .children(hint.into_iter().map(|hint| {
-            text(hint).font(FONT_SMALL).color(t.text_faint)
-        }))
+        .children(
+            hint.into_iter()
+                .map(|hint| text(hint).font(FONT_SMALL).color(t.text_faint)),
+        )
         .child(if selected {
             rune::icon(&icons::CHECK, 14.0).color(t.accent)
         } else {
@@ -415,9 +430,14 @@ fn menu_row(
 pub(super) fn manage_models(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let routes = app.model_picker_routes();
     let mut body = col().w_full().padding(16.0).gap(4.0);
-    body = body.child(back_row(t, "model-manage-back", |app: &mut App| {
-        app.close_manage_models();
-    }));
+    body = body.child(shared_back_row(
+        t,
+        "model-manage-back",
+        crate::t!("dialogs.common.back"),
+        |app: &mut App| {
+            app.close_manage_models();
+        },
+    ));
     for route in &routes {
         body = body.child(section_heading(t, &route.label, &route.provider));
         if route.models.is_empty() {
@@ -447,16 +467,12 @@ pub(super) fn manage_models(app: &App, t: &Theme, layer: &mut Vec<El>) {
                         col()
                             .grow(1.0)
                             .gap(1.0)
-                            .child(
-                                text(label.clone())
-                                    .font(FONT_UI)
-                                    .color(if hidden { t.text_faint } else { t.text }),
-                            )
-                            .child(
-                                text(model_id.clone())
-                                    .font(FONT_SMALL)
-                                    .color(t.text_faint),
-                            ),
+                            .child(text(label.clone()).font(FONT_UI).color(if hidden {
+                                t.text_faint
+                            } else {
+                                t.text
+                            }))
+                            .child(text(model_id.clone()).font(FONT_SMALL).color(t.text_faint)),
                     )
                     .child(icon_button(
                         t,
@@ -466,49 +482,24 @@ pub(super) fn manage_models(app: &App, t: &Theme, layer: &mut Vec<El>) {
                             crate::t!("dialogs.model.hide_model", model = label)
                         },
                         format!("model-visibility-{}-{model_id}", route.provider),
-                        if hidden { &icons::OUTLINE_EYE_SLASH } else { &icons::EYE },
+                        if hidden {
+                            &icons::OUTLINE_EYE_SLASH
+                        } else {
+                            &icons::EYE
+                        },
                         move |app: &mut App| app.toggle_model_hidden(&provider, &model),
                     )),
             );
         }
     }
-    Dialog::new("manage-models-dialog", crate::t!("dialogs.model.manage_models"))
-        .open(true)
-        .modal(true)
-        .width(460.0)
-        .fit()
-        .body_scrollable(true)
-        .close_button(false)
-        .on_close(|app: &mut App| app.close_manage_models())
-        .child(body)
-        .build(t.kit(), layer);
-}
-
-pub(super) fn back_row(t: &Theme, key: &'static str, action: impl Fn(&mut App) + 'static) -> El {
-    row()
-        .w_full()
-        .child(
-            el()
-                .key(key)
-                .h(28.0)
-                .px(8.0)
-                .gap(6.0)
-                .center()
-                .radius(6.0)
-                .hover(t.hover)
-                .cursor(Cursor::Pointer)
-                .role("button")
-                .label(crate::t!("dialogs.common.back"))
-                .focusable(true)
-                .press_on_return()
-                .on_press(action)
-                .child(rune::icon(&icons::ARROW_LEFT, 14.0).color(t.text_faint))
-                .child(
-                    text(crate::t!("dialogs.common.back"))
-                        .font(FONT_UI_MED)
-                        .color(t.text_secondary),
-                ),
-        )
+    modal(
+        "manage-models-dialog",
+        crate::t!("dialogs.model.manage_models"),
+        460.0,
+    )
+    .on_close(|app: &mut App| app.close_manage_models())
+    .child(body)
+    .build(t.kit(), layer);
 }
 
 fn icon_button(
@@ -518,8 +509,7 @@ fn icon_button(
     icon: &'static rune::Icon,
     action: impl Fn(&mut App) + 'static,
 ) -> El {
-    el()
-        .key(key.into())
+    el().key(key.into())
         .size(28.0, 28.0)
         .center()
         .radius(6.0)

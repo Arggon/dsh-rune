@@ -21,7 +21,11 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
             .child(
                 row()
                     .w_full()
-                    .child(text(crate::t!("settings.models.current_route")).font(FONT_CAPTION).color(t.text_faint))
+                    .child(
+                        text(crate::t!("settings.models.current_route"))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    )
                     .child(el().grow(1.0))
                     .child(
                         button(t, crate::t!("settings.models.change_model"), false, false)
@@ -34,7 +38,14 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                     .color(t.text),
             )
             .child(
-                text(crate::t!("settings.models.reasoning", effort = app.config.effort.as_deref().unwrap_or(crate::t!("settings.models.provider_default"))))
+                text(crate::t!(
+                    "settings.models.reasoning",
+                    effort = app
+                        .config
+                        .effort
+                        .as_deref()
+                        .unwrap_or(crate::t!("settings.models.provider_default"))
+                ))
                 .font(FONT_SMALL)
                 .color(t.text_faint),
             ),
@@ -94,9 +105,12 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                         .color(t.text_faint),
                 )
                 .child(
-                    text(crate::t!("settings.models.model_count", count = route.models.len()))
-                        .font(FONT_CAPTION)
-                        .color(t.text_faint),
+                    text(crate::t!(
+                        "settings.models.model_count",
+                        count = route.models.len()
+                    ))
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint),
                 );
             page = page.child(route_row);
         }
@@ -133,15 +147,14 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                 .gap(8.0)
                 .radius(RADIUS_MD)
                 .border(1.0, t.hairline_weak)
-                .child(
-                    text(label)
-                        .font(FONT_UI)
-                        .color(t.text)
-                        .grow(1.0),
-                )
+                .child(text(label).font(FONT_UI).color(t.text).grow(1.0))
                 .child(text(preset.id.clone()).font(FONT_CODE).color(t.text_faint));
             if preset.is_default {
-                row_el = row_el.child(text(crate::t!("settings.models.default_label")).font(FONT_CAPTION).color(t.success));
+                row_el = row_el.child(
+                    text(crate::t!("settings.models.default_label"))
+                        .font(FONT_CAPTION)
+                        .color(t.success),
+                );
             }
             if let Some(broken) = &preset.broken {
                 row_el = row_el.child(text(broken.clone()).font(FONT_CAPTION).color(t.danger));
@@ -157,9 +170,11 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
             }
             let edit_id = preset.id.clone();
             row_el = row_el.child(
-                button(t, crate::t!("settings.models.edit"), false, false).on_press(move |app: &mut App, tx: &mut Tx| {
-                    app.open_preset_editor(edit_id.clone(), tx);
-                }),
+                button(t, crate::t!("settings.models.edit"), false, false).on_press(
+                    move |app: &mut App, tx: &mut Tx| {
+                        app.open_preset_editor(edit_id.clone(), tx);
+                    },
+                ),
             );
             page = page.child(row_el);
         }
@@ -198,19 +213,45 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                         .radius(RADIUS_MD)
                         .border(1.0, t.hairline_weak)
                         .child(
-                            text(if enabled { crate::t!("settings.models.delegation_on") } else { crate::t!("settings.models.delegation_off") })
-                                .font(FONT_UI)
-                                .color(t.text)
-                                .grow(1.0),
+                            text(if enabled {
+                                crate::t!("settings.models.delegation_on")
+                            } else {
+                                crate::t!("settings.models.delegation_off")
+                            })
+                            .font(FONT_UI)
+                            .color(t.text)
+                            .grow(1.0),
                         )
-                        .child(button(t, if enabled { crate::t!("settings.models.turn_off") } else { crate::t!("settings.models.turn_on") }, false, false).on_press(move |app: &mut App, tx: &mut Tx| {
-                            app.save_subagent_models(!enabled, &allowed_for_toggle_enabled, &default_for_toggle_enabled, tx);
-                        })),
+                        .child(
+                            button(
+                                t,
+                                if enabled {
+                                    crate::t!("settings.models.turn_off")
+                                } else {
+                                    crate::t!("settings.models.turn_on")
+                                },
+                                false,
+                                false,
+                            )
+                            .on_press(
+                                move |app: &mut App, tx: &mut Tx| {
+                                    app.save_subagent_models(
+                                        !enabled,
+                                        &allowed_for_toggle_enabled,
+                                        &default_for_toggle_enabled,
+                                        tx,
+                                    );
+                                },
+                            ),
+                        ),
                 )
                 .child(
-                    text(crate::t!("settings.models.delegation_default", route = unnamed))
-                        .font(FONT_SMALL)
-                        .color(t.text_faint),
+                    text(crate::t!(
+                        "settings.models.delegation_default",
+                        route = unnamed
+                    ))
+                    .font(FONT_SMALL)
+                    .color(t.text_faint),
                 );
             let mut catalog = Vec::new();
             if let Some(profile) = &app.profile {
@@ -228,32 +269,69 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                 let is_default = default.as_ref() == Some(route);
                 let label = crate::model::session::model_label(&route.model);
                 let mut row_el = row()
-                    .key(format!("settings-subagent-{}-{}", route.provider, route.model))
+                    .key(format!(
+                        "settings-subagent-{}-{}",
+                        route.provider, route.model
+                    ))
                     .w_full()
                     .padding(8.0)
                     .gap(8.0)
                     .radius(RADIUS_MD)
                     .border(1.0, t.hairline_weak)
                     .child(text(label).font(FONT_UI).color(t.text).grow(1.0))
-                    .child(text(route.provider.clone()).font(FONT_CAPTION).color(t.text_faint));
+                    .child(
+                        text(route.provider.clone())
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    );
                 if is_default {
-                    row_el = row_el.child(text(crate::t!("settings.models.default_label")).font(FONT_CAPTION).color(t.success));
+                    row_el = row_el.child(
+                        text(crate::t!("settings.models.default_label"))
+                            .font(FONT_CAPTION)
+                            .color(t.success),
+                    );
                 }
                 if is_allowed && !is_default {
                     let route_for_default = route.clone();
                     let allowed_for_default = allowed.clone();
-                    row_el = row_el.child(button(t, crate::t!("settings.models.use_as_default"), false, false).on_press(move |app: &mut App, tx: &mut Tx| {
-                        app.save_subagent_models(enabled, &allowed_for_default, &Some(route_for_default.clone()), tx);
-                    }));
+                    row_el = row_el.child(
+                        button(t, crate::t!("settings.models.use_as_default"), false, false)
+                            .on_press(move |app: &mut App, tx: &mut Tx| {
+                                app.save_subagent_models(
+                                    enabled,
+                                    &allowed_for_default,
+                                    &Some(route_for_default.clone()),
+                                    tx,
+                                );
+                            }),
+                    );
                 }
                 let route_for_toggle = route.clone();
                 let allowed_for_toggle = allowed.clone();
                 let default_for_toggle = default.clone();
-                row_el = row_el.child(button(t, if is_allowed { crate::t!("settings.models.remove") } else { crate::t!("settings.models.allow") }, false, false).on_press(move |app: &mut App, tx: &mut Tx| {
-                    let next = crate::settings_form::subagent_toggle(&allowed_for_toggle, &route_for_toggle);
-                    let next_default = crate::settings_form::subagent_default_after(&next, &default_for_toggle);
-                    app.save_subagent_models(enabled, &next, &next_default, tx);
-                }));
+                row_el = row_el.child(
+                    button(
+                        t,
+                        if is_allowed {
+                            crate::t!("settings.models.remove")
+                        } else {
+                            crate::t!("settings.models.allow")
+                        },
+                        false,
+                        false,
+                    )
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        let next = crate::settings_form::subagent_toggle(
+                            &allowed_for_toggle,
+                            &route_for_toggle,
+                        );
+                        let next_default = crate::settings_form::subagent_default_after(
+                            &next,
+                            &default_for_toggle,
+                        );
+                        app.save_subagent_models(enabled, &next, &next_default, tx);
+                    }),
+                );
                 page = page.child(row_el);
             }
             for route in allowed.iter().filter(|route| !catalog.contains(route)) {
@@ -269,12 +347,26 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                         .radius(RADIUS_MD)
                         .border(1.0, t.hairline_weak)
                         .child(text(label).font(FONT_UI).color(t.text).grow(1.0))
-                        .child(text(crate::t!("settings.models.saved_route_not_in_catalog")).font(FONT_CAPTION).color(t.text_faint))
-                        .child(button(t, crate::t!("settings.models.remove"), false, false).on_press(move |app: &mut App, tx: &mut Tx| {
-                            let next = crate::settings_form::subagent_toggle(&allowed_for_toggle, &route_for_toggle);
-                            let next_default = crate::settings_form::subagent_default_after(&next, &default_for_toggle);
-                            app.save_subagent_models(enabled, &next, &next_default, tx);
-                        })),
+                        .child(
+                            text(crate::t!("settings.models.saved_route_not_in_catalog"))
+                                .font(FONT_CAPTION)
+                                .color(t.text_faint),
+                        )
+                        .child(
+                            button(t, crate::t!("settings.models.remove"), false, false).on_press(
+                                move |app: &mut App, tx: &mut Tx| {
+                                    let next = crate::settings_form::subagent_toggle(
+                                        &allowed_for_toggle,
+                                        &route_for_toggle,
+                                    );
+                                    let next_default = crate::settings_form::subagent_default_after(
+                                        &next,
+                                        &default_for_toggle,
+                                    );
+                                    app.save_subagent_models(enabled, &next, &next_default, tx);
+                                },
+                            ),
+                        ),
                 );
             }
             if let Some(error) = &app.settings_error {

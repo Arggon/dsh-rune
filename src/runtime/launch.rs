@@ -193,15 +193,6 @@ pub fn resolve(
     })
 }
 
-/// Exact argv of the source launch: no shell, no `pnpm` banner.
-///
-/// `RUNE_PATCH` is the legacy in-checkout spelling. Callers that know the
-/// checkout root should use [`runtime_args_for`], which resolves the Rune
-/// overlay shipped with this crate when the checkout has no vendored copy.
-pub fn runtime_args() -> Vec<String> {
-    runtime_args_with_patch(RUNE_PATCH)
-}
-
 fn runtime_args_with_patch(rune_patch: &str) -> Vec<String> {
     let mut args = vec![
         "--import".to_owned(),
@@ -321,12 +312,13 @@ fn resolve_repo_root(
     if let Some(root) = explicit
         .iter()
         .find(|path| path.exists() && path.join("package.json").exists())
-        && let Some(missing) = missing_checkout_part(root) {
-            return Err(LaunchError::RepoIncomplete {
-                root: root.clone(),
-                missing: missing.to_owned(),
-            });
-        }
+        && let Some(missing) = missing_checkout_part(root)
+    {
+        return Err(LaunchError::RepoIncomplete {
+            root: root.clone(),
+            missing: missing.to_owned(),
+        });
+    }
 
     Err(LaunchError::RepoRootMissing {
         searched: tried
@@ -450,7 +442,10 @@ mod tests {
         let checkout = Checkout::new();
         let subdir = checkout.root.join("apps/rune");
         assert_eq!(checkout_root_from(&subdir), Some(checkout.root.clone()));
-        assert_eq!(checkout_root_from(&checkout.root), Some(checkout.root.clone()));
+        assert_eq!(
+            checkout_root_from(&checkout.root),
+            Some(checkout.root.clone())
+        );
     }
 
     /// A PATH containing `/bin` so the `node` fallback resolves on Linux and
@@ -484,7 +479,7 @@ mod tests {
     #[test]
     fn argv_matches_the_source_launch() {
         assert_eq!(
-            runtime_args(),
+            runtime_args_with_patch(RUNE_PATCH),
             vec![
                 "--import",
                 "tsx/esm",

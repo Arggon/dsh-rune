@@ -28,7 +28,10 @@ pub(super) fn permission_menu(app: &App, t: &Theme, layer: &mut Vec<El>) {
 fn body(app: &App, t: &Theme) -> El {
     let current = current_session_preset(app);
     let mut menu = col().w_full().focus_group().gap(2.0);
-    menu = menu.child(section_heading(t, crate::t!("settings.permissions.current_session")));
+    menu = menu.child(section_heading(
+        t,
+        crate::t!("settings.permissions.current_session"),
+    ));
     for preset in settings_form::SHIPPED_PERMISSION_PRESETS {
         let selected = preset == current;
         menu = menu.child(preset_row(
@@ -73,7 +76,10 @@ fn default_section(app: &App, t: &Theme) -> El {
     let overridden = settings_form::permission_is_overridden(namespace);
     section = section.child(section_heading(
         t,
-        &crate::t!("settings.permissions.default_for_new", current = crate::i18n::permission_preset_label(&current)),
+        &crate::t!(
+            "settings.permissions.default_for_new",
+            current = crate::i18n::permission_preset_label(&current)
+        ),
     ));
     for option in &options {
         let selected = option == &current;
@@ -106,15 +112,20 @@ fn default_section(app: &App, t: &Theme) -> El {
                     .px(8.0)
                     .pt(4.0)
                     .child(
-                        button(t, crate::t!("settings.permissions.confirm_danger"), true, app.settings_busy)
-                            .key("permission-confirm-danger")
-                            .disabled(app.settings_busy)
-                            .on_press(|app: &mut App, tx: &mut Tx| {
-                                app.select_permission_default_from_menu(
-                                    settings_form::DANGER_PERMISSION_PRESET,
-                                    tx,
-                                );
-                            }),
+                        button(
+                            t,
+                            crate::t!("settings.permissions.confirm_danger"),
+                            true,
+                            app.settings_busy,
+                        )
+                        .key("permission-confirm-danger")
+                        .disabled(app.settings_busy)
+                        .on_press(|app: &mut App, tx: &mut Tx| {
+                            app.select_permission_default_from_menu(
+                                settings_form::DANGER_PERMISSION_PRESET,
+                                tx,
+                            );
+                        }),
                     )
                     .child(
                         button(t, crate::t!("settings.permissions.cancel"), false, false)
@@ -139,12 +150,17 @@ fn default_section(app: &App, t: &Theme) -> El {
                         .color(t.warning),
                 )
                 .child(
-                    button(t, &crate::t!("settings.permissions.reset_to_base", base = base), false, app.settings_busy)
-                        .key("permission-reset-base")
-                        .disabled(app.settings_busy)
-                        .on_press(|app: &mut App, tx: &mut Tx| {
-                            app.reset_permission_default_from_menu(tx);
-                        }),
+                    button(
+                        t,
+                        &crate::t!("settings.permissions.reset_to_base", base = base),
+                        false,
+                        app.settings_busy,
+                    )
+                    .key("permission-reset-base")
+                    .disabled(app.settings_busy)
+                    .on_press(|app: &mut App, tx: &mut Tx| {
+                        app.reset_permission_default_from_menu(tx);
+                    }),
                 ),
         );
     }
@@ -187,9 +203,17 @@ fn preset_row(
         .gap(8.0)
         .center_y()
         .radius(RADIUS_MD)
-        .fill(if selected { t.selected } else { rune::Color::TRANSPARENT })
+        .fill(if selected {
+            t.selected
+        } else {
+            rune::Color::TRANSPARENT
+        })
         .hover(t.hover)
-        .cursor(if disabled { Cursor::Default } else { Cursor::Pointer })
+        .cursor(if disabled {
+            Cursor::Default
+        } else {
+            Cursor::Pointer
+        })
         .role("option")
         .label(label.clone())
         .checked(selected)
