@@ -5,27 +5,36 @@
 use rune::Tx;
 use serde_json::Value;
 
-use super::types::RuntimePhase;
 use super::App;
+use super::types::RuntimePhase;
 
 impl App {
     /// Copy a redacted diagnostics report to the clipboard.
     pub fn copy_diagnostics(&mut self, tx: &mut Tx) {
         let diagnostics = self.diagnostics_json();
-        let text = serde_json::to_string_pretty(&diagnostics).unwrap_or_else(|_| "diagnostics unavailable".into());
+        let text = serde_json::to_string_pretty(&diagnostics)
+            .unwrap_or_else(|_| "diagnostics unavailable".into());
         tx.copy(text);
         self.notify(crate::t!("notify.diagnostics_copied"), tx);
     }
 
     /// SDK profile patch path served by this build.
     fn sdk_profile_path(&self) -> String {
-        self.config.repo_root.join(crate::runtime::launch::RUNE_PATCH).display().to_string()
+        self.config
+            .repo_root
+            .join(crate::runtime::launch::RUNE_PATCH)
+            .display()
+            .to_string()
     }
 
     /// Browser engine status: the embedded pane exists when this
     /// process created its host; scene runs report headless.
     fn browser_engine_status(&self) -> &'static str {
-        if self.browser.is_some() { "embedded pane" } else { "not opened" }
+        if self.browser.is_some() {
+            "embedded pane"
+        } else {
+            "not opened"
+        }
     }
 
     /// Diagnostics payload: explicit fields only. Remote origins are safe
@@ -33,7 +42,9 @@ impl App {
     /// bounded before leaving the process.
     pub(super) fn diagnostics_json(&self) -> Value {
         let runtime_error = match &self.phase {
-            RuntimePhase::Failed { message } => Some(crate::diagnostics::bounded_tail(&crate::diagnostics::redact(message))),
+            RuntimePhase::Failed { message } => Some(crate::diagnostics::bounded_tail(
+                &crate::diagnostics::redact(message),
+            )),
             _ => None,
         };
         serde_json::json!({
@@ -63,14 +74,30 @@ mod tests {
     #[test]
     fn diagnostics_include_origin_but_never_cookie_token_or_secrets() {
         let mut app = App::default();
-        app.remote_doc.profiles.push(crate::remote_profile::RemoteProfile { id: "p1".into(), name: "h".into(), origin: "http://127.0.0.1:8787".into(), cookie_pair: "dsh-auth-sentinel=v2.COOKIESENTINEL.signature".into() });
+        app.remote_doc
+            .profiles
+            .push(crate::remote_profile::RemoteProfile {
+                id: "p1".into(),
+                name: "h".into(),
+                origin: "http://127.0.0.1:8787".into(),
+                cookie_pair: "dsh-auth-sentinel=v2.COOKIESENTINEL.signature".into(),
+            });
         app.remote_doc.active_id = Some("p1".into());
         app.remote_origin = Some("http://127.0.0.1:8787".into());
         app.remote_profile_id = Some("p1".into());
         app.stderr_tail = "token=STDERRSECRETVALUE Authorization: Bearer BEARERSECRETVALUE1234567890 /home/u/.dsh/rune/remote-profiles.json".into();
-        app.phase = RuntimePhase::Failed { message: "failed password: PHASESECRET".into() };
+        app.phase = RuntimePhase::Failed {
+            message: "failed password: PHASESECRET".into(),
+        };
         let text = serde_json::to_string_pretty(&app.diagnostics_json()).unwrap();
-        for leaked in ["COOKIESENTINEL", "dsh-auth-sentinel", "STDERRSECRETVALUE", "BEARERSECRETVALUE1234567890", "PHASESECRET", "remote-profiles.json"] {
+        for leaked in [
+            "COOKIESENTINEL",
+            "dsh-auth-sentinel",
+            "STDERRSECRETVALUE",
+            "BEARERSECRETVALUE1234567890",
+            "PHASESECRET",
+            "remote-profiles.json",
+        ] {
             assert!(!text.contains(leaked), "leaked {leaked}: {text}");
         }
         assert!(text.contains("http://127.0.0.1:8787"), "{text}");

@@ -5,7 +5,9 @@ fn absolute_cwd(path: &std::path::Path) -> std::path::PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
     } else {
-        std::env::current_dir().map(|current| current.join(path)).unwrap_or_else(|_| path.to_path_buf())
+        std::env::current_dir()
+            .map(|current| current.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
     }
 }
 
@@ -55,11 +57,13 @@ impl Bridge {
             model: options.model,
             effort: options.reasoning_effort,
         };
-        let (backend, events) = transport::StdioBackend::start(child, stdin, stdout, stderr, wake, route)
-            .map_err(|source| StartError::Spawn {
-                program: "runtime worker threads".into(),
-                source,
-            })?;
+        let (backend, events) = transport::StdioBackend::start(
+            child, stdin, stdout, stderr, wake, route,
+        )
+        .map_err(|source| StartError::Spawn {
+            program: "runtime worker threads".into(),
+            source,
+        })?;
         Ok(Bridge::from_backend(Box::new(backend), events))
     }
 
@@ -104,7 +108,8 @@ impl Bridge {
     /// different route; only transport death produces [`Event::Disconnected`].
     pub fn initialize(&self, approval_requests: bool, user_questions: bool) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.backend.initialize(id, approval_requests, user_questions);
+        self.backend
+            .initialize(id, approval_requests, user_questions);
         id
     }
 
@@ -132,22 +137,7 @@ impl Bridge {
         if let Some(preset) = agent_preset {
             params["agentPreset"] = json!(preset);
         }
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session/query", params);
-        id
-    }
-
-    /// Submit one prompt with an inline image attachment.
-    pub fn prompt_with_image(
-        &self,
-        session_id: &str,
-        text: &str,
-        mime: &str,
-        data: &str,
-        name: &str,
-        time_zone: Option<&str>,
-    ) -> u64 {
-        self.prompt_blocks(session_id, text, &[(mime, data, name)], &[], time_zone, None)
+        self.req("session/query", params)
     }
 
     /// Submit a prompt with either or both attachment kinds.
@@ -177,28 +167,21 @@ impl Bridge {
         if let Some(preset) = agent_preset {
             params["agentPreset"] = json!(preset);
         }
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session/query", params);
-        id
+        self.req("session/query", params)
     }
 
     /// Upload one non-image file for the next prompt.
     pub fn upload_file(&self, session_id: &str, name: &str, data: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "files/upload",
             json!({ "sessionId": session_id, "name": name, "data": data }),
-        );
-        id
+        )
     }
 
     /// Restore a persisted session without sending input. History is not
     /// replayed; only newly committed events arrive.
     pub fn resume(&self, session_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session/resume", json!({ "sessionId": session_id }));
-        id
+        self.req("session/resume", json!({ "sessionId": session_id }))
     }
 
     /// List sessions on the attached runtime (`session/list`).
@@ -206,48 +189,35 @@ impl Bridge {
     /// Local mode scans the session log from disk instead and never calls
     /// this; a remote backend answers it from the host's session list.
     pub fn session_list(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session/list", json!({}));
-        id
+        self.req("session/list", json!({}))
     }
 
     /// Request the live loader plugin inventory (`plugins/list`).
     pub fn plugins_list(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "plugins/list", json!({}));
-        id
+        self.req("plugins/list", json!({}))
     }
 
     /// Persist one plugin's enablement through the plugin manager.
     pub fn set_plugin_enabled(&self, entry_id: &str, enabled: bool) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "plugins/set-enabled",
             json!({ "id": entry_id, "enabled": enabled }),
-        );
-        id
+        )
     }
 
     /// Request the live MCP connector inventory (`connectors/list`).
     pub fn connectors_list(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "connectors/list", json!({}));
-        id
+        self.req("connectors/list", json!({}))
     }
 
     /// Request the profile's installed bundle inventory (`plugins/bundles`).
     pub fn plugins_bundles(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "plugins/bundles", json!({}));
-        id
+        self.req("plugins/bundles", json!({}))
     }
 
     /// Inspect one install spec through the plugin manager, without installing.
     pub fn inspect_plugin(&self, spec: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "plugins/inspect", json!({ "spec": spec }));
-        id
+        self.req("plugins/inspect", json!({ "spec": spec }))
     }
 
     /// Install one bundle spec through the plugin manager.
@@ -258,7 +228,6 @@ impl Bridge {
         request_id: Option<&str>,
         approved_builds: &[String],
     ) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let mut params = json!({ "spec": spec, "enabled": enabled });
         if let Some(request_id) = request_id {
             params["requestId"] = json!(request_id);
@@ -266,148 +235,112 @@ impl Bridge {
         if !approved_builds.is_empty() {
             params["approvedBuilds"] = json!(approved_builds);
         }
-        self.send(id, "plugins/install", params);
-        id
+        self.req("plugins/install", params)
     }
 
     /// Recover one in-flight installation by its request id, without cancelling it.
     pub fn wait_for_install(&self, request_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "plugins/wait-install", json!({ "requestId": request_id }));
-        id
+        self.req("plugins/wait-install", json!({ "requestId": request_id }))
     }
 
     /// Stop one in-flight installation by its request id.
     pub fn cancel_install(&self, request_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "plugins/cancel-install", json!({ "requestId": request_id }));
-        id
+        self.req("plugins/cancel-install", json!({ "requestId": request_id }))
     }
 
     /// Remove one bundle through the plugin manager.
     pub fn remove_plugin(&self, name: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "plugins/remove", json!({ "name": name }));
-        id
+        self.req("plugins/remove", json!({ "name": name }))
     }
 
     /// Select or deselect one bundle layer through the plugin manager.
     pub fn set_bundle_enabled(&self, name: &str, enabled: bool) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "plugins/set-bundle-enabled",
             json!({ "name": name, "enabled": enabled }),
-        );
-        id
+        )
     }
 
     /// Restart one managed MCP connector.
     pub fn restart_connector(&self, name: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "connectors/restart", json!({ "name": name }));
-        id
+        self.req("connectors/restart", json!({ "name": name }))
     }
 
     /// Start or join explicit OAuth authorization for one connector.
     pub fn authorize_connector(&self, name: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "connectors/authorize", json!({ "name": name }));
-        id
+        self.req("connectors/authorize", json!({ "name": name }))
     }
 
     /// Cancel one pending connector authorization attempt.
     pub fn cancel_connector_authorization(&self, name: &str, attempt: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "connectors/cancel-authorization",
             json!({ "name": name, "id": attempt }),
-        );
-        id
+        )
     }
 
     /// Delete one connector's local OAuth grant.
     pub fn sign_out_connector(&self, name: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "connectors/sign-out", json!({ "name": name }));
-        id
+        self.req("connectors/sign-out", json!({ "name": name }))
     }
 
     /// Request the agent preset roster (`presets/list`).
     pub fn presets_list(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "presets/list", json!({}));
-        id
+        self.req("presets/list", json!({}))
     }
 
     /// Select a preset on one live blank session (`presets/select`).
     pub fn presets_select(&self, session_id: &str, agent_preset: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "presets/select",
             json!({ "sessionId": session_id, "agentPreset": agent_preset }),
-        );
-        id
+        )
     }
 
     /// Persist one preset as the default (`presets/set-default`).
     pub fn presets_set_default(&self, agent_preset: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "presets/set-default", json!({ "agentPreset": agent_preset }));
-        id
+        self.req(
+            "presets/set-default",
+            json!({ "agentPreset": agent_preset }),
+        )
     }
 
     /// Read one preset declaration (`presets/read`).
     pub fn presets_read(&self, agent_preset: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "presets/read", json!({ "agentPreset": agent_preset }));
-        id
+        self.req("presets/read", json!({ "agentPreset": agent_preset }))
     }
 
     /// Read composition rows for one preset (`presets/composition`).
     pub fn presets_composition(&self, agent_preset: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "presets/composition", json!({ "agentPreset": agent_preset }));
-        id
+        self.req(
+            "presets/composition",
+            json!({ "agentPreset": agent_preset }),
+        )
     }
 
     /// Request redacted plugin settings namespaces (`settings/describe`).
     pub fn settings_describe(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "settings/describe", json!({}));
-        id
+        self.req("settings/describe", json!({}))
     }
 
     /// Apply path-addressed settings edits to one namespace.
     pub fn settings_mutate(&self, ns: &str, ops: &[Value], revision: u64) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "settings/mutate",
             json!({ "ns": ns, "ops": ops, "expectedRevision": revision }),
-        );
-        id
+        )
     }
 
     /// Describe credential references.
     pub fn credentials_describe(&self, refs: &[String]) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "credentials/describe", json!({ "refs": refs }));
-        id
+        self.req("credentials/describe", json!({ "refs": refs }))
     }
 
     /// Store one credential value.
     pub fn credential_set(&self, reference: &str, value: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "credentials/set",
             json!({ "ref": reference, "value": value }),
-        );
-        id
+        )
     }
-
-
 }

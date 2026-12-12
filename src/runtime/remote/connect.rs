@@ -18,9 +18,6 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// the issued cookie.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ConnectError {
-    /// interactions was neither answer nor none.
-    #[error("interactions must be answer or none")]
-    InvalidInteractions,
     /// The origin was empty after trimming.
     #[error("remote origin is empty")]
     EmptyOrigin,
@@ -42,6 +39,9 @@ pub(crate) enum Interactions {
     /// Owner answering client.
     Answer,
     /// Passive client; the host refuses $events streams for it.
+    /// Wire parity: authorizeConnect accepts interactions=none, so this
+    /// variant stays even though no in-repo caller pairs passively yet.
+    #[allow(dead_code)]
     None,
 }
 
@@ -148,7 +148,10 @@ mod tests {
         let pair = parse_set_cookie_pair(&header).expect("pair");
         assert_eq!(pair, RECORDED_HEADER);
         assert!(!pair.contains("Max-Age"), "attributes must not be stored");
-        assert!(!pair.contains(' '), "pair is a single Cookie header segment");
+        assert!(
+            !pair.contains(' '),
+            "pair is a single Cookie header segment"
+        );
     }
 
     #[test]
@@ -157,7 +160,10 @@ mod tests {
         assert_eq!(parse_set_cookie_pair("=value; Path=/"), None);
         assert_eq!(parse_set_cookie_pair("name=; Path=/"), None);
         assert_eq!(parse_set_cookie_pair("  ; Path=/"), None);
-        assert!(matches!(cookie_pair_from_headers(&[]), Err(ConnectError::MissingCookie)));
+        assert!(matches!(
+            cookie_pair_from_headers(&[]),
+            Err(ConnectError::MissingCookie)
+        ));
     }
 
     #[test]
@@ -169,7 +175,11 @@ mod tests {
     #[test]
     fn builds_connect_url_and_encodes_token() {
         assert_eq!(
-            connect_url("http://127.0.0.1:8787/", "abc-DEF_123", Interactions::Answer),
+            connect_url(
+                "http://127.0.0.1:8787/",
+                "abc-DEF_123",
+                Interactions::Answer
+            ),
             "http://127.0.0.1:8787/connect?token=abc-DEF_123&interactions=answer"
         );
         assert_eq!(

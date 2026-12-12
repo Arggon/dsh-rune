@@ -20,12 +20,14 @@ impl App {
                 self.phase = RuntimePhase::Ready;
                 self.stderr_tail.clear();
                 if let Some(session) = self.resume_on_ready.take()
-                    && let Some(bridge) = &self.bridge {
-                        self.resume_request = Some(bridge.resume(&session));
-                    }
+                    && let Some(bridge) = &self.bridge
+                {
+                    self.resume_request = Some(bridge.resume(&session));
+                }
                 if self.session.status == RunStatus::Starting {
                     self.session.status = RunStatus::Idle;
                 }
+                self.open_band_watch(tx);
                 self.request_host_state();
                 self.request_jobs();
                 self.request_analytics_policy();
@@ -104,12 +106,20 @@ impl App {
                         });
                     }
                     Some("tool/call")
-                        if event.get("data").and_then(|data| data.get("name")).and_then(Value::as_str) == Some("exit_plan_mode") =>
+                        if event
+                            .get("data")
+                            .and_then(|data| data.get("name"))
+                            .and_then(Value::as_str)
+                            == Some("exit_plan_mode") =>
                     {
                         self.notify_event(crate::notify::NotifyEvent::PlanReview);
                     }
                     Some("job/settled") => {
-                        let ok = event.get("data").and_then(|data| data.get("status")).and_then(Value::as_str) == Some("completed");
+                        let ok = event
+                            .get("data")
+                            .and_then(|data| data.get("status"))
+                            .and_then(Value::as_str)
+                            == Some("completed");
                         self.notify_event(crate::notify::NotifyEvent::JobSettled { ok });
                     }
                     _ => {}
@@ -175,15 +185,18 @@ impl App {
             }
             Event::UserQuestionCancelled { request_id } => {
                 if let Overlay::Question(open) = &self.overlay
-                    && open.request_id == request_id {
-                        self.overlay = Overlay::None;
-                        return true;
-                    }
+                    && open.request_id == request_id
+                {
+                    self.overlay = Overlay::None;
+                    return true;
+                }
                 false
             }
             Event::ApprovalCancelled { id } => {
                 let mut cleared = false;
-                if let Overlay::Approval(open) = &self.overlay && open.rpc == id {
+                if let Overlay::Approval(open) = &self.overlay
+                    && open.rpc == id
+                {
                     self.overlay = Overlay::None;
                     cleared = true;
                 }
@@ -192,22 +205,36 @@ impl App {
                 cleared || self.approval_queue.len() != before
             }
             Event::QueryCompleted { .. } => false,
-            Event::PluginInstallState { request_id, phase, attempt_index, attempt_total } => {
+            Event::PluginInstallState {
+                request_id,
+                phase,
+                attempt_index,
+                attempt_total,
+            } => {
                 self.note_plugin_install_progress(&request_id, &phase, attempt_index, attempt_total)
             }
             Event::ScheduleChanged => {
                 self.invalidate_schedule_catalog();
                 true
             }
-            Event::JobsChanged { session_id, job_id, kind } => {
-                let observed = self.jobs.observed.as_ref().is_some_and(|obs| obs.job_id == job_id);
+            Event::JobsChanged {
+                session_id,
+                job_id,
+                kind,
+            } => {
+                let observed = self
+                    .jobs
+                    .observed
+                    .as_ref()
+                    .is_some_and(|obs| obs.job_id == job_id);
                 if kind == "output" {
                     if observed {
                         self.refresh_job_observe();
                     }
                     return observed;
                 }
-                let mine = session_id.is_none() || session_id.as_deref() == Some(self.session.id.as_str());
+                let mine =
+                    session_id.is_none() || session_id.as_deref() == Some(self.session.id.as_str());
                 if !mine && !observed {
                     return false;
                 }
@@ -298,10 +325,7 @@ impl App {
             return;
         }
         self.held_sessions.push(session_id);
-        self.notify(
-            crate::t!("notify.session_held_prompting_disabled"),
-            tx,
-        );
+        self.notify(crate::t!("notify.session_held_prompting_disabled"), tx);
     }
 
     /// Whether session_id is writer-held on a remote host.
@@ -334,7 +358,12 @@ pub(super) fn schedule_delivery_text(event: &Value) -> Option<String> {
         return None;
     }
     let data = event.get("data")?;
-    if data.get("source").and_then(|source| source.get("kind")).and_then(Value::as_str) != Some("schedule") {
+    if data
+        .get("source")
+        .and_then(|source| source.get("kind"))
+        .and_then(Value::as_str)
+        != Some("schedule")
+    {
         return None;
     }
     let text: String = data
@@ -351,15 +380,23 @@ pub(super) fn schedule_delivery_text(event: &Value) -> Option<String> {
 /// Extract the held session id from a writer-held Response error, if any.
 /// Gateway failures carry data.remoteCode=session/writer-held (plus
 /// data.sessionId); follow-stream failures carry the code as message prefix.
-pub(super) fn writer_held_session(error: &crate::runtime::RpcError, current: &str) -> Option<String> {
+pub(super) fn writer_held_session(
+    error: &crate::runtime::RpcError,
+    current: &str,
+) -> Option<String> {
     let data = error.data.as_ref();
-    let remote_code = data.and_then(|value| value.get("remoteCode")).and_then(Value::as_str);
+    let remote_code = data
+        .and_then(|value| value.get("remoteCode"))
+        .and_then(Value::as_str);
     let is_held = remote_code == Some("session/writer-held")
         || error.message.starts_with("session/writer-held");
     if !is_held {
         return None;
     }
-    let from_data = data.and_then(|value| value.get("sessionId")).and_then(Value::as_str).filter(|id| !id.is_empty());
+    let from_data = data
+        .and_then(|value| value.get("sessionId"))
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty());
     match from_data {
         Some(id) => Some(id.to_owned()),
         None if !current.is_empty() => Some(current.to_owned()),
@@ -373,12 +410,19 @@ mod tests {
     use serde_json::json;
 
     fn error(message: &str, data: Option<Value>) -> crate::runtime::RpcError {
-        crate::runtime::RpcError { code: None, message: message.to_owned(), data }
+        crate::runtime::RpcError {
+            code: None,
+            message: message.to_owned(),
+            data,
+        }
     }
 
     #[test]
     fn detects_writer_held_from_remote_code_data() {
-        let held = error("session/writer-held: held", Some(json!({ "remoteCode": "session/writer-held", "sessionId": "s9" })));
+        let held = error(
+            "session/writer-held: held",
+            Some(json!({ "remoteCode": "session/writer-held", "sessionId": "s9" })),
+        );
         assert_eq!(writer_held_session(&held, "current"), Some("s9".to_owned()));
     }
 
@@ -392,7 +436,10 @@ mod tests {
     #[test]
     fn schedule_delivery_text_extracts_only_schedule_user_messages() {
         let delivery = json!({"type": "user/message", "data": {"source": {"kind": "schedule"}, "content": [{"type": "text", "text": "Check the inbox"}]}});
-        assert_eq!(schedule_delivery_text(&delivery).as_deref(), Some("Check the inbox"));
+        assert_eq!(
+            schedule_delivery_text(&delivery).as_deref(),
+            Some("Check the inbox")
+        );
         let human = json!({"type": "user/message", "data": {"source": {"kind": "user"}, "content": [{"type": "text", "text": "hi"}]}});
         assert_eq!(schedule_delivery_text(&human), None);
         let other = json!({"type": "assistant/message", "data": {"source": {"kind": "schedule"}}});
@@ -409,7 +456,9 @@ mod tests {
             rename_field: rune::TextEdit::new(field_title),
             rename_target: Some("session-a".into()),
             rename_request: Some(7),
-            overlay: Overlay::RenameSession { id: "session-a".into() },
+            overlay: Overlay::RenameSession {
+                id: "session-a".into(),
+            },
             ..App::default()
         }
     }
@@ -464,6 +513,12 @@ mod tests {
     #[test]
     fn ignores_other_errors() {
         assert_eq!(writer_held_session(&error("boom", None), "s1"), None);
-        assert_eq!(writer_held_session(&error("nope", Some(json!({ "remoteCode": "gateway/http-401" }))), "s1"), None);
+        assert_eq!(
+            writer_held_session(
+                &error("nope", Some(json!({ "remoteCode": "gateway/http-401" }))),
+                "s1"
+            ),
+            None
+        );
     }
 }

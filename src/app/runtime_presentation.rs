@@ -58,7 +58,6 @@ pub fn runtime_presentation(
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::RuntimePresentation;

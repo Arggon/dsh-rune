@@ -99,7 +99,9 @@ impl fmt::Display for Refusal {
             Self::EmptyNeedle => write!(f, "{}", crate::t!("hunk.refusal_empty_needle")),
             Self::NoChange => write!(f, "{}", crate::t!("hunk.refusal_no_change")),
             Self::NotFound => write!(f, "{}", crate::t!("hunk.refusal_not_found")),
-            Self::Ambiguous(count) => write!(f, "{}", crate::t!("hunk.refusal_ambiguous", count = count)),
+            Self::Ambiguous(count) => {
+                write!(f, "{}", crate::t!("hunk.refusal_ambiguous", count = count))
+            }
             Self::Binary => write!(f, "{}", crate::t!("hunk.refusal_binary")),
             Self::TooLarge => write!(f, "{}", crate::t!("hunk.refusal_too_large")),
             Self::PathEscape => write!(f, "{}", crate::t!("hunk.refusal_path_escape")),
@@ -135,7 +137,11 @@ pub fn splice_once(content: &str, find: &str, replace: &str) -> Result<String, R
 
 /// Apply one hunk: replace its old text with its new text, once.
 pub fn apply_hunk(content: &str, hunk: &Hunk) -> Result<String, Refusal> {
-    let old = hunk.old.as_deref().filter(|old| !old.is_empty()).ok_or(Refusal::EmptyNeedle)?;
+    let old = hunk
+        .old
+        .as_deref()
+        .filter(|old| !old.is_empty())
+        .ok_or(Refusal::EmptyNeedle)?;
     splice_once(content, old, &hunk.new)
 }
 
@@ -194,17 +200,28 @@ pub fn relative_inside(root: &Path, path: &str) -> Result<String, Refusal> {
     if !requested.is_absolute() {
         return validate_relative(path, requested);
     }
-    let canonical_root = root.canonicalize().map_err(|_| Refusal::Io(crate::t!("hunk.io_workspace_unavailable").to_string()))?;
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|_| Refusal::Io(crate::t!("hunk.io_workspace_unavailable").to_string()))?;
     if let Ok(relative) = requested.strip_prefix(&canonical_root) {
         return relative_text(relative);
     }
-    let canonical = requested.canonicalize().map_err(|_| Refusal::Io(crate::t!("hunk.io_cannot_read_file").to_string()))?;
-    let relative = canonical.strip_prefix(&canonical_root).map_err(|_| Refusal::PathEscape)?;
+    let canonical = requested
+        .canonicalize()
+        .map_err(|_| Refusal::Io(crate::t!("hunk.io_cannot_read_file").to_string()))?;
+    let relative = canonical
+        .strip_prefix(&canonical_root)
+        .map_err(|_| Refusal::PathEscape)?;
     relative_text(relative)
 }
 
 fn validate_relative(path: &str, requested: &Path) -> Result<String, Refusal> {
-    if requested.components().any(|component| matches!(component, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
+    if requested.components().any(|component| {
+        matches!(
+            component,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) {
         return Err(Refusal::PathEscape);
     }
     Ok(path.to_string())
@@ -212,21 +229,31 @@ fn validate_relative(path: &str, requested: &Path) -> Result<String, Refusal> {
 
 fn relative_text(relative: &Path) -> Result<String, Refusal> {
     let text = relative.to_string_lossy().into_owned();
-    if text.is_empty() { Err(Refusal::PathEscape) } else { Ok(text) }
+    if text.is_empty() {
+        Err(Refusal::PathEscape)
+    } else {
+        Ok(text)
+    }
 }
 
 /// Read one workspace file as UTF-8 text, refusing binary or oversized files.
 pub fn read_text(root: &Path, path: &str) -> Result<String, Refusal> {
     let relative = relative_inside(root, path)?;
-    let target = crate::workspace_files::join_inside(root, &relative).map_err(|_| Refusal::PathEscape)?;
-    let metadata = std::fs::metadata(&target).map_err(|_| Refusal::Io(crate::t!("hunk.io_cannot_read", path = relative)))?;
+    let target =
+        crate::workspace_files::join_inside(root, &relative).map_err(|_| Refusal::PathEscape)?;
+    let metadata = std::fs::metadata(&target)
+        .map_err(|_| Refusal::Io(crate::t!("hunk.io_cannot_read", path = relative)))?;
     if !metadata.is_file() {
-        return Err(Refusal::Io(crate::t!("hunk.io_not_a_file", path = relative)));
+        return Err(Refusal::Io(crate::t!(
+            "hunk.io_not_a_file",
+            path = relative
+        )));
     }
     if metadata.len() > MAX_HUNK_BYTES {
         return Err(Refusal::TooLarge);
     }
-    let bytes = std::fs::read(&target).map_err(|_| Refusal::Io(crate::t!("hunk.io_cannot_read", path = relative)))?;
+    let bytes = std::fs::read(&target)
+        .map_err(|_| Refusal::Io(crate::t!("hunk.io_cannot_read", path = relative)))?;
     if bytes.contains(&0) {
         return Err(Refusal::Binary);
     }
@@ -245,7 +272,11 @@ mod tests {
     use crate::hunk::HunkState as State;
 
     fn hunk(old: Option<&str>, new: &str) -> Hunk {
-        Hunk { old: old.map(str::to_string), new: new.to_string(), state: State::Pending }
+        Hunk {
+            old: old.map(str::to_string),
+            new: new.to_string(),
+            state: State::Pending,
+        }
     }
 
     #[test]
@@ -277,10 +308,22 @@ mod tests {
 
     #[test]
     fn empty_and_no_change_sides_refuse() {
-        assert_eq!(apply_hunk("body\n", &hunk(None, "body")), Err(Refusal::EmptyNeedle));
-        assert_eq!(apply_hunk("body\n", &hunk(Some(""), "body")), Err(Refusal::EmptyNeedle));
-        assert_eq!(revert_hunk("body\n", &hunk(Some("body"), "")), Err(Refusal::EmptyNeedle));
-        assert_eq!(apply_hunk("same\n", &hunk(Some("same"), "same")), Err(Refusal::NoChange));
+        assert_eq!(
+            apply_hunk("body\n", &hunk(None, "body")),
+            Err(Refusal::EmptyNeedle)
+        );
+        assert_eq!(
+            apply_hunk("body\n", &hunk(Some(""), "body")),
+            Err(Refusal::EmptyNeedle)
+        );
+        assert_eq!(
+            revert_hunk("body\n", &hunk(Some("body"), "")),
+            Err(Refusal::EmptyNeedle)
+        );
+        assert_eq!(
+            apply_hunk("same\n", &hunk(Some("same"), "same")),
+            Err(Refusal::NoChange)
+        );
         assert_eq!(splice_once("abc", "", "x"), Err(Refusal::EmptyNeedle));
     }
 
@@ -299,13 +342,18 @@ mod tests {
         // order reverts cleanly.
         let first = hunk(Some("alpha"), "beta");
         let second = hunk(Some("beta\ngamma"), "BETA\ngamma");
-        let mut file = ReviewFile { path: "f.txt".into(), hunks: vec![first.clone(), second.clone()] };
+        let mut file = ReviewFile {
+            path: "f.txt".into(),
+            hunks: vec![first.clone(), second.clone()],
+        };
         let current = "BETA\ngamma\n";
         // Forward revert would fail on the first hunk (beta alone is ambiguous context);
         // batch revert succeeds newest-first.
         let reverted = revert_file(current, &file).expect("batch revert");
         assert_eq!(reverted, "alpha\ngamma\n");
-        file.hunks.iter_mut().for_each(|h| h.state = State::Reverted);
+        file.hunks
+            .iter_mut()
+            .for_each(|h| h.state = State::Reverted);
         let applied = apply_file(&reverted, &file).expect("batch apply");
         assert_eq!(applied, current);
     }
@@ -330,7 +378,10 @@ mod tests {
         assert_eq!(read_text(&dir, "../outside.txt"), Err(Refusal::PathEscape));
         assert_eq!(read_text(&dir, "ok.txt").expect("read"), "hello\n");
         write_text(&dir, "ok.txt", "bye\n").expect("write");
-        assert_eq!(std::fs::read_to_string(dir.join("ok.txt")).expect("reread"), "bye\n");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("ok.txt")).expect("reread"),
+            "bye\n"
+        );
         assert!(write_text(&dir, "../outside.txt", "x").is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

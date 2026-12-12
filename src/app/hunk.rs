@@ -4,8 +4,8 @@ use rune::Tx;
 
 use crate::hunk::{HunkOp, HunkState};
 
-use super::types::Overlay;
 use super::App;
+use super::types::Overlay;
 
 impl App {
     /// Open the confirmation dialog for one hunk (`hunk: Some`) or a whole
@@ -33,8 +33,20 @@ impl App {
         }
     }
 
-    fn perform_hunk_op(&mut self, path: &str, hunk: Option<usize>, op: HunkOp) -> Result<String, String> {
-        let Some(file) = self.session.review.files.iter().find(|file| file.path == path).cloned() else {
+    fn perform_hunk_op(
+        &mut self,
+        path: &str,
+        hunk: Option<usize>,
+        op: HunkOp,
+    ) -> Result<String, String> {
+        let Some(file) = self
+            .session
+            .review
+            .files
+            .iter()
+            .find(|file| file.path == path)
+            .cloned()
+        else {
             return Err(crate::t!("hunk.file_gone").to_string());
         };
         let root = self.config.workspace.clone();
@@ -75,7 +87,13 @@ impl App {
         }
         .map_err(|error| error.to_string())?;
         crate::hunk::write_text(&root, path, &next).map_err(|error| error.to_string())?;
-        if let Some(file) = self.session.review.files.iter_mut().find(|file| file.path == path) {
+        if let Some(file) = self
+            .session
+            .review
+            .files
+            .iter_mut()
+            .find(|file| file.path == path)
+        {
             for index in &eligible {
                 if let Some(hunk) = file.hunks.get_mut(*index) {
                     hunk.state = op.resulting_state();
@@ -100,7 +118,11 @@ mod tests {
     fn confirming_a_revert_splices_the_file_and_marks_the_hunk() {
         let dir = std::env::temp_dir().join(format!("dsh-hunk-app-test-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("packages/app/src")).expect("mkdir");
-        std::fs::write(dir.join("packages/app/src/event-stream.ts"), "stream.onError(() => reconnect())\n}\n").expect("seed");
+        std::fs::write(
+            dir.join("packages/app/src/event-stream.ts"),
+            "stream.onError(() => reconnect())\n}\n",
+        )
+        .expect("seed");
         let mut app = App::default();
         app.config.workspace = dir.clone();
         app.session.review.add_meta(&serde_json::json!({"diffs": [{
@@ -111,17 +133,33 @@ mod tests {
         // The recorded change is not in the file yet; apply it, then revert it.
         app.session.review.files[0].hunks[0].state = HunkState::Pending;
         let mut tx = rune::Tx::default();
-        app.open_hunk_op("packages/app/src/event-stream.ts".into(), Some(0), HunkOp::Apply);
+        app.open_hunk_op(
+            "packages/app/src/event-stream.ts".into(),
+            Some(0),
+            HunkOp::Apply,
+        );
         app.confirm_hunk_op(&mut tx);
-        let after_apply = std::fs::read_to_string(dir.join("packages/app/src/event-stream.ts")).expect("read");
+        let after_apply =
+            std::fs::read_to_string(dir.join("packages/app/src/event-stream.ts")).expect("read");
         assert!(after_apply.contains("armWatchdog"), "{after_apply}");
-        assert_eq!(app.session.review.files[0].hunks[0].state, HunkState::Applied);
+        assert_eq!(
+            app.session.review.files[0].hunks[0].state,
+            HunkState::Applied
+        );
         assert!(app.hunk_error.is_none());
-        app.open_hunk_op("packages/app/src/event-stream.ts".into(), Some(0), HunkOp::Revert);
+        app.open_hunk_op(
+            "packages/app/src/event-stream.ts".into(),
+            Some(0),
+            HunkOp::Revert,
+        );
         app.confirm_hunk_op(&mut tx);
-        let after_revert = std::fs::read_to_string(dir.join("packages/app/src/event-stream.ts")).expect("read");
+        let after_revert =
+            std::fs::read_to_string(dir.join("packages/app/src/event-stream.ts")).expect("read");
         assert_eq!(after_revert, "stream.onError(() => reconnect())\n}\n");
-        assert_eq!(app.session.review.files[0].hunks[0].state, HunkState::Reverted);
+        assert_eq!(
+            app.session.review.files[0].hunks[0].state,
+            HunkState::Reverted
+        );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = PathBuf::from("");
     }
@@ -140,9 +178,18 @@ mod tests {
         app.open_hunk_op("a.txt".into(), Some(0), HunkOp::Revert);
         app.confirm_hunk_op(&mut tx);
         assert!(app.hunk_error.is_some(), "refusal is shown in the dialog");
-        assert!(matches!(app.overlay, super::super::Overlay::ConfirmHunk { .. }));
-        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).expect("read"), "present\n");
-        assert_eq!(app.session.review.files[0].hunks[0].state, HunkState::Pending);
+        assert!(matches!(
+            app.overlay,
+            super::super::Overlay::ConfirmHunk { .. }
+        ));
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).expect("read"),
+            "present\n"
+        );
+        assert_eq!(
+            app.session.review.files[0].hunks[0].state,
+            HunkState::Pending
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -20,13 +20,22 @@ impl RemoteInner {
             Some("snapshot") => self.on_snapshot(session_id, value),
             Some("event") => {
                 if let Some(event) = value.get("event") {
-                    self.emit(Event::Session { session_id: session_id.to_owned(), event: event.clone() });
+                    self.emit(Event::Session {
+                        session_id: session_id.to_owned(),
+                        event: event.clone(),
+                    });
                 }
             }
             Some("assistant-stream") => {
                 if let Some(frame) = value.get("frame")
-                    && let Some((_, parsed)) = crate::runtime::assistant_stream::parse(&json!({ "sessionId": session_id, "frame": frame })) {
-                    self.emit(Event::AssistantStream { session_id: session_id.to_owned(), frame: parsed });
+                    && let Some((_, parsed)) = crate::runtime::assistant_stream::parse(
+                        &json!({ "sessionId": session_id, "frame": frame }),
+                    )
+                {
+                    self.emit(Event::AssistantStream {
+                        session_id: session_id.to_owned(),
+                        frame: parsed,
+                    });
                 }
             }
             _ => {}
@@ -35,14 +44,19 @@ impl RemoteInner {
 
     fn on_snapshot(&self, session_id: &str, value: &Value) {
         if let Some(cursor) = value.get("cursor").and_then(Value::as_i64)
-            && let Ok(mut cursors) = self.follow_cursors.lock() {
+            && let Ok(mut cursors) = self.follow_cursors.lock()
+        {
             cursors.insert(session_id.to_owned(), cursor);
         }
         if let Some(records) = value.get("records").and_then(Value::as_array) {
             for record in records {
                 if record.get("type").and_then(Value::as_str) == Some("event")
-                    && let Some(event) = record.get("event") {
-                    self.emit(Event::Session { session_id: session_id.to_owned(), event: event.clone() });
+                    && let Some(event) = record.get("event")
+                {
+                    self.emit(Event::Session {
+                        session_id: session_id.to_owned(),
+                        event: event.clone(),
+                    });
                 }
             }
         }
@@ -61,11 +75,20 @@ impl RemoteInner {
 /// start frame, one chunk frame per accumulated chunk, positioned at the
 /// attempt's nextIndex, so the provisional assembler sees a dense sequence.
 fn baseline_events(session_id: &str, baseline: &Value) -> Vec<Event> {
-    let Some(attempt) = baseline.get("activeAttempt").filter(|value| !value.is_null()) else {
+    let Some(attempt) = baseline
+        .get("activeAttempt")
+        .filter(|value| !value.is_null())
+    else {
         return Vec::new();
     };
-    let revision = baseline.get("revision").and_then(Value::as_u64).unwrap_or_default();
-    let attempt_id = attempt.get("attemptId").and_then(Value::as_str).unwrap_or_default();
+    let revision = baseline
+        .get("revision")
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
+    let attempt_id = attempt
+        .get("attemptId")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let mut frames = vec![json!({
         "type": "start",
         "attemptId": attempt_id,
@@ -88,8 +111,15 @@ fn baseline_events(session_id: &str, baseline: &Value) -> Vec<Event> {
     }
     frames
         .iter()
-        .filter_map(|frame| crate::runtime::assistant_stream::parse(&json!({ "sessionId": session_id, "frame": frame }))
-            .map(|(_, parsed)| Event::AssistantStream { session_id: session_id.to_owned(), frame: parsed }))
+        .filter_map(|frame| {
+            crate::runtime::assistant_stream::parse(
+                &json!({ "sessionId": session_id, "frame": frame }),
+            )
+            .map(|(_, parsed)| Event::AssistantStream {
+                session_id: session_id.to_owned(),
+                frame: parsed,
+            })
+        })
         .collect()
 }
 
@@ -109,9 +139,27 @@ mod tests {
         });
         let events = baseline_events("s1", &baseline);
         assert_eq!(events.len(), 3);
-        assert!(matches!(events[0], Event::AssistantStream { frame: AssistantStreamFrame::Start { .. }, .. }));
-        assert!(matches!(events[1], Event::AssistantStream { frame: AssistantStreamFrame::Chunk { index: 0, .. }, .. }));
-        assert!(matches!(events[2], Event::AssistantStream { frame: AssistantStreamFrame::Chunk { index: 1, .. }, .. }));
+        assert!(matches!(
+            events[0],
+            Event::AssistantStream {
+                frame: AssistantStreamFrame::Start { .. },
+                ..
+            }
+        ));
+        assert!(matches!(
+            events[1],
+            Event::AssistantStream {
+                frame: AssistantStreamFrame::Chunk { index: 0, .. },
+                ..
+            }
+        ));
+        assert!(matches!(
+            events[2],
+            Event::AssistantStream {
+                frame: AssistantStreamFrame::Chunk { index: 1, .. },
+                ..
+            }
+        ));
     }
 
     #[test]

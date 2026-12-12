@@ -50,10 +50,17 @@ pub(super) fn parse_downlink(value: &Value) -> Result<DownlinkFrame, String> {
     let Some(object) = value.as_object() else {
         return Err("$events item is not an object".to_owned());
     };
-    let text = |key: &str| object.get(key).and_then(Value::as_str).map(ToOwned::to_owned);
+    let text = |key: &str| {
+        object
+            .get(key)
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned)
+    };
     match object.get("type").and_then(Value::as_str) {
         Some("ready") => Ok(DownlinkFrame::Ready {
-            client_id: text("clientId").filter(|id| !id.is_empty()).ok_or_else(|| "ready frame carries no clientId".to_owned())?,
+            client_id: text("clientId")
+                .filter(|id| !id.is_empty())
+                .ok_or_else(|| "ready frame carries no clientId".to_owned())?,
             host_home: object
                 .get("host")
                 .and_then(Value::as_object)
@@ -68,12 +75,16 @@ pub(super) fn parse_downlink(value: &Value) -> Result<DownlinkFrame, String> {
         }),
         Some("waterfall") => Ok(DownlinkFrame::Waterfall {
             event: text("event").ok_or_else(|| "waterfall frame carries no event".to_owned())?,
-            event_id: text("eventId").filter(|id| !id.is_empty()).ok_or_else(|| "waterfall frame carries no eventId".to_owned())?,
+            event_id: text("eventId")
+                .filter(|id| !id.is_empty())
+                .ok_or_else(|| "waterfall frame carries no eventId".to_owned())?,
             agent_id: text("agentId").unwrap_or_default(),
             request: object.get("request").cloned().unwrap_or(Value::Null),
         }),
         Some("cancel") => Ok(DownlinkFrame::Cancel {
-            event_id: text("eventId").filter(|id| !id.is_empty()).ok_or_else(|| "cancel frame carries no eventId".to_owned())?,
+            event_id: text("eventId")
+                .filter(|id| !id.is_empty())
+                .ok_or_else(|| "cancel frame carries no eventId".to_owned())?,
         }),
         other => Err(format!("unknown $events frame type {other:?}")),
     }
@@ -91,7 +102,12 @@ pub(super) fn result_outcome(value: Value) -> Value {
 }
 
 /// Outcome: this client rejects the waterfall with a wire-safe error.
-pub(super) fn rejected_outcome(name: &str, message: &str, code: Option<&str>, details: Option<Value>) -> Value {
+pub(super) fn rejected_outcome(
+    name: &str,
+    message: &str,
+    code: Option<&str>,
+    details: Option<Value>,
+) -> Value {
     let mut error = json!({ "name": name, "message": message });
     if let Some(code) = code {
         error["code"] = json!(code);
@@ -109,12 +125,22 @@ mod tests {
     #[test]
     fn parses_ready_emit_waterfall_and_cancel() {
         assert_eq!(
-            parse_downlink(&json!({ "type": "ready", "clientId": "c1", "host": { "home": "/home/op" } })).unwrap(),
-            DownlinkFrame::Ready { client_id: "c1".to_owned(), host_home: "/home/op".to_owned() }
+            parse_downlink(
+                &json!({ "type": "ready", "clientId": "c1", "host": { "home": "/home/op" } })
+            )
+            .unwrap(),
+            DownlinkFrame::Ready {
+                client_id: "c1".to_owned(),
+                host_home: "/home/op".to_owned()
+            }
         );
         assert_eq!(
-            parse_downlink(&json!({ "type": "emit", "event": "session.updated", "args": [1, 2] })).unwrap(),
-            DownlinkFrame::Emit { event: "session.updated".to_owned(), args: json!([1, 2]) }
+            parse_downlink(&json!({ "type": "emit", "event": "session.updated", "args": [1, 2] }))
+                .unwrap(),
+            DownlinkFrame::Emit {
+                event: "session.updated".to_owned(),
+                args: json!([1, 2])
+            }
         );
         assert_eq!(
             parse_downlink(&json!({ "type": "waterfall", "event": "agent.tool.approval", "eventId": "e1", "agentId": "s1", "request": { "toolName": "shell" } })).unwrap(),
@@ -127,7 +153,9 @@ mod tests {
         );
         assert_eq!(
             parse_downlink(&json!({ "type": "cancel", "eventId": "e1" })).unwrap(),
-            DownlinkFrame::Cancel { event_id: "e1".to_owned() }
+            DownlinkFrame::Cancel {
+                event_id: "e1".to_owned()
+            }
         );
     }
 
@@ -142,7 +170,10 @@ mod tests {
     #[test]
     fn builds_outcomes() {
         assert_eq!(next_outcome(), json!({ "kind": "next" }));
-        assert_eq!(result_outcome(json!({ "outcome": "allowed-once" })), json!({ "kind": "result", "value": { "outcome": "allowed-once" } }));
+        assert_eq!(
+            result_outcome(json!({ "outcome": "allowed-once" })),
+            json!({ "kind": "result", "value": { "outcome": "allowed-once" } })
+        );
         assert_eq!(
             rejected_outcome("Error", "no", Some("x/y"), None),
             json!({ "kind": "rejected", "error": { "name": "Error", "message": "no", "code": "x/y" } })

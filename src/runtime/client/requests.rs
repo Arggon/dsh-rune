@@ -3,38 +3,27 @@ use super::*;
 impl Bridge {
     /// Remove one credential value.
     pub fn credential_unset(&self, reference: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "credentials/unset", json!({ "ref": reference }));
-        id
+        self.req("credentials/unset", json!({ "ref": reference }))
     }
-
 
     /// Read the Host product-analytics collection policy snapshot.
     pub fn product_analytics_enabled(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "productAnalytics/enabled", json!({}));
-        id
+        self.req("productAnalytics/enabled", json!({}))
     }
 
     /// Report one gated product event to Host intake.
     pub fn product_analytics_report(&self, event: &Value) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "productAnalytics/report", json!({ "event": event }));
-        id
+        self.req("productAnalytics/report", json!({ "event": event }))
     }
 
     /// List configured plugin market indexes.
     pub fn market_indexes(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "market/list-indexes", json!({}));
-        id
+        self.req("market/list-indexes", json!({}))
     }
 
     /// Replace configured plugin market indexes.
     pub fn market_set_indexes(&self, urls: &[String]) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "market/set-indexes", json!({ "urls": urls }));
-        id
+        self.req("market/set-indexes", json!({ "urls": urls }))
     }
 
     /// Search one configured plugin market index.
@@ -46,24 +35,16 @@ impl Bridge {
         offset: u64,
         limit: u64,
     ) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let mut params = json!({ "url": url, "text": text, "offset": offset, "limit": limit });
         if let Some(category) = category {
             params["category"] = json!(category);
         }
-        self.send(
-            id,
-            "market/search",
-            params,
-        );
-        id
+        self.req("market/search", params)
     }
 
     /// Read one market entry's long description.
     pub fn market_detail(&self, url: &str, name: &str, version: &str, language: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "market/read-detail",
             json!({
                 "url": url,
@@ -71,13 +52,17 @@ impl Bridge {
                 "version": version,
                 "language": language,
             }),
-        );
-        id
+        )
     }
 
     /// Act on one action card, optionally carrying the card-kind payload.
-    pub fn action_card_act(&self, session_id: &str, card_id: &str, verb: &str, payload: Option<Value>) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+    pub fn action_card_act(
+        &self,
+        session_id: &str,
+        card_id: &str,
+        verb: &str,
+        payload: Option<Value>,
+    ) -> u64 {
         let mut params = json!({
             "sessionId": session_id,
             "cardId": card_id,
@@ -86,62 +71,50 @@ impl Bridge {
         if let Some(payload) = payload {
             params["payload"] = payload;
         }
-        self.send(id, "action-cards/act", params);
-        id
+        self.req("action-cards/act", params)
     }
 
     /// Read catalog details for one plugin-recommendation card.
     pub fn action_card_describe(&self, session_id: &str, card_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "action-cards/describe",
             json!({
                 "sessionId": session_id,
                 "cardId": card_id,
             }),
-        );
-        id
+        )
     }
 
     /// Create one Host schedule task from validated params.
     pub fn schedule_create(&self, params: Value) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "schedule/create", params);
-        id
+        self.req("schedule/create", params)
     }
 
     /// List the official connector catalog embedded in the runtime.
     pub fn connectors_catalog(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "connectors/catalog", json!({}));
-        id
+        self.req("connectors/catalog", json!({}))
     }
 
     /// Request the Host schedule catalog.
     pub fn schedule_catalog(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "schedule/catalog", json!({}));
-        id
+        self.req("schedule/catalog", json!({}))
     }
 
     /// Snapshot the background jobs one session can see.
     pub fn jobs_list(&self, session_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "jobs/list", json!({ "sessionId": session_id }));
-        id
+        self.req("jobs/list", json!({ "sessionId": session_id }))
     }
 
     /// Stop one background job on the human's behalf.
     pub fn jobs_kill(&self, session_id: &str, job_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "jobs/kill", json!({ "sessionId": session_id, "jobId": job_id }));
-        id
+        self.req(
+            "jobs/kill",
+            json!({ "sessionId": session_id, "jobId": job_id }),
+        )
     }
 
     /// Read one job's retained output from an absolute offset.
     pub fn jobs_observe(&self, session_id: Option<&str>, job_id: &str, from: Option<u64>) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let mut params = json!({ "jobId": job_id });
         if let Some(session_id) = session_id {
             params["sessionId"] = json!(session_id);
@@ -149,8 +122,7 @@ impl Bridge {
         if let Some(from) = from {
             params["from"] = json!(from);
         }
-        self.send(id, "jobs/observe", params);
-        id
+        self.req("jobs/observe", params)
     }
     /// Pause, resume, edit, or delete one scheduled task.
     pub fn schedule_edit(
@@ -160,7 +132,6 @@ impl Bridge {
         patch: Option<Value>,
         expected_updated_at: Option<&str>,
     ) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let mut params = json!({ "id": task, "action": action });
         if let Some(patch) = patch {
             params["patch"] = patch;
@@ -168,171 +139,134 @@ impl Bridge {
         if let Some(expected) = expected_updated_at {
             params["expectedUpdatedAt"] = json!(expected);
         }
-        self.send(id, "schedule/edit", params);
-        id
+        self.req("schedule/edit", params)
     }
 
     /// Run one scheduled task now.
     pub fn schedule_run(&self, task: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "schedule/run", json!({ "id": task }));
-        id
+        self.req("schedule/run", json!({ "id": task }))
     }
 
     /// Rename one persisted or live session.
     pub fn rename_session(&self, session_id: &str, title: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "session/rename",
             json!({ "sessionId": session_id, "title": title }),
-        );
-        id
+        )
     }
 
     /// Fork one session at its latest completed-turn boundary.
     pub fn fork_session(&self, session_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session/fork", json!({ "sessionId": session_id }));
-        id
+        self.req("session/fork", json!({ "sessionId": session_id }))
     }
 
     /// Fork a Session at one inclusive completed source event.
     pub fn fork_session_at(&self, session_id: &str, seq: u64) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "session/fork",
             json!({ "sessionId": session_id, "atSeq": seq }),
-        );
-        id
+        )
+    }
+
+    /// Fork a session into a side conversation; the Host selects the cut
+    /// point and the response result carries the child `{sessionId}`.
+    pub fn sidechat_fork(&self, session_id: &str) -> u64 {
+        self.req("sidechat/fork", json!({ "sessionId": session_id }))
     }
 
     /// Retry the latest eligible failed generation.
     pub fn retry_session(&self, session_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session/retry", json!({ "sessionId": session_id }));
-        id
+        self.req("session/retry", json!({ "sessionId": session_id }))
     }
 
     /// Cancel the active turn of a live session, keeping queued input.
     pub fn cancel_session(&self, session_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session/cancel", json!({ "sessionId": session_id }));
-        id
+        self.req("session/cancel", json!({ "sessionId": session_id }))
     }
 
     /// Replace the text of one queued prompt.
     pub fn queued_edit(&self, session_id: &str, item_id: &str, text: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "session/queue/edit",
             json!({ "sessionId": session_id, "itemId": item_id, "text": text }),
-        );
-        id
+        )
     }
 
     /// Remove one queued prompt.
     pub fn queued_remove(&self, session_id: &str, item_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "session/queue/remove",
             json!({ "sessionId": session_id, "itemId": item_id }),
-        );
-        id
+        )
     }
 
     /// Steer the running turn toward one queued prompt.
     pub fn queued_steer(&self, session_id: &str, item_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "session/queue/steer",
             json!({ "sessionId": session_id, "itemId": item_id }),
-        );
-        id
+        )
     }
 
     /// Read DeepSeek account status and links.
     pub fn account_state(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "account/state", json!({}));
-        id
+        self.req("account/state", json!({}))
     }
 
     /// Read the account profile.
     pub fn account_profile(&self, locale: &str, offset: i64) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "account/profile",
             json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
-        );
-        id
+        )
     }
 
     /// Read account wallet balances.
     pub fn account_balance(&self, locale: &str, offset: i64) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "account/balance",
             json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
-        );
-        id
+        )
     }
 
     /// Remove the local account grant.
     pub fn account_sign_out(&self, locale: &str, offset: i64) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "account/sign-out",
             json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
-        );
-        id
+        )
     }
 
     /// Start browser sign-in for the DeepSeek account.
     pub fn account_sign_in(&self, locale: &str, offset: i64) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "account/sign-in",
             json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
-        );
-        id
+        )
     }
 
     /// Cancel one pending account sign-in attempt.
     pub fn account_cancel_sign_in(&self, attempt: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
-            "account/cancel-sign-in",
-            json!({ "attemptId": attempt }),
-        );
-        id
+        self.req("account/cancel-sign-in", json!({ "attemptId": attempt }))
     }
 
     /// Read unconsumed DeepSeek account notifications.
     pub fn account_notifications(&self, locale: &str, offset: i64) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "account/notifications",
             json!({ "locale": locale, "timezoneOffsetSeconds": offset }),
-        );
-        id
+        )
     }
 
     /// Report an account-notification interaction.
-    pub fn account_notification_event(&self, id: &str, event: &str, locale: &str, offset: i64) -> u64 {
-        let request = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            request,
+    pub fn account_notification_event(
+        &self,
+        id: &str,
+        event: &str,
+        locale: &str,
+        offset: i64,
+    ) -> u64 {
+        self.req(
             "account/notification-event",
             json!({
                 "id": id,
@@ -340,64 +274,246 @@ impl Bridge {
                 "locale": locale,
                 "timezoneOffsetSeconds": offset
             }),
-        );
-        request
+        )
     }
 
     /// List slash commands available in one session.
     pub fn commands_list(&self, session_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "commands/list", json!({ "sessionId": session_id }));
-        id
+        self.req("commands/list", json!({ "sessionId": session_id }))
     }
 
     /// List the Host skill inventory for a working directory.
     pub fn skills_list(&self, cwd: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "skills/list", json!({ "cwd": cwd }));
-        id
+        self.req("skills/list", json!({ "cwd": cwd }))
     }
 
     /// Transcribe one finished WAV recording through the Host speech wire.
     pub fn speech_transcribe(&self, audio_base64: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "speech/transcribe", json!({ "audioBase64": audio_base64 }));
-        id
+        self.req("speech/transcribe", json!({ "audioBase64": audio_base64 }))
+    }
+
+    /// Read the speech provider roster, resolved selection, and intake limits.
+    pub fn speech_catalog(&self) -> u64 {
+        self.req("speech/catalog", json!({}))
+    }
+
+    /// Persist recognition preferences; omitted patch fields keep saved values.
+    #[allow(dead_code)] // wire-complete: no preference UI calls it yet
+    pub fn speech_configure(&self, patch: Value) -> u64 {
+        self.req("speech/configure", json!({ "patch": patch }))
+    }
+
+    /// Start preparing one provider's resources, e.g. a local model download.
+    pub fn speech_prepare(&self, provider_id: &str, download_source: Option<&str>) -> u64 {
+        let mut params = json!({ "providerId": provider_id });
+        if let Some(source) = download_source {
+            params["options"] = json!({ "downloadSource": source });
+        }
+        self.req("speech/prepare", params)
+    }
+
+    /// Cancel one provider's in-flight resource preparation.
+    pub fn speech_cancel_preparation(&self, provider_id: &str) -> u64 {
+        self.req(
+            "speech/cancel-preparation",
+            json!({ "providerId": provider_id }),
+        )
+    }
+
+    /// Read execution environments, selection, and start directory.
+    pub fn environment_state(&self, session_id: &str) -> u64 {
+        self.req(
+            "environmentOption/state",
+            json!({ "sessionId": session_id }),
+        )
+    }
+
+    /// List one directory of an execution environment.
+    pub fn environment_list_directories(&self, handle: &str, path: &str) -> u64 {
+        self.req(
+            "environmentOption/listDirectories",
+            json!({ "handle": handle, "path": path }),
+        )
+    }
+
+    /// Record the execution environment and cwd for a session.
+    pub fn environment_set_selection(&self, session_id: &str, handle: &str, cwd: &str) -> u64 {
+        self.req(
+            "environmentOption/setSelection",
+            json!({ "sessionId": session_id, "handle": handle, "cwd": cwd }),
+        )
+    }
+
+    /// Return a session's tool calls to the local machine.
+    pub fn environment_clear_selection(&self, session_id: &str) -> u64 {
+        self.req(
+            "environmentOption/clearSelection",
+            json!({ "sessionId": session_id }),
+        )
+    }
+
+    /// Plan one read-aloud reading from its session and message identity.
+    pub fn read_aloud_plan(&self, session_id: &str, message_id: &str) -> u64 {
+        self.req(
+            "readAloud/plan",
+            json!({ "sessionId": session_id, "messageId": message_id }),
+        )
+    }
+
+    /// Save the voice later readings use.
+    #[allow(dead_code)] // wire-complete: no voice-picker UI calls it yet
+    pub fn read_aloud_configure(&self, voice: &str) -> u64 {
+        self.req("readAloud/configure", json!({ "voice": voice }))
+    }
+
+    /// Synthesize one planned segment; frames arrive as successive
+    /// `Event::Response`s under the returned id, ending with the
+    /// `{streamEnded: true}` marker.
+    pub fn read_aloud_synthesize(
+        &self,
+        session_id: &str,
+        message_id: &str,
+        seq: u64,
+        voice: &str,
+        start: u64,
+        end: u64,
+    ) -> u64 {
+        self.req(
+            "readAloud/synthesize",
+            json!({
+                "sessionId": session_id,
+                "messageId": message_id,
+                "seq": seq,
+                "voice": voice,
+                "start": start,
+                "end": end,
+            }),
+        )
+    }
+
+    /// Audition one voice; frames arrive like `read_aloud_synthesize`.
+    #[allow(dead_code)] // wire-complete: no sample UI calls it yet
+    pub fn read_aloud_sample(&self, voice: &str, language: &str) -> u64 {
+        self.req(
+            "readAloud/sample",
+            json!({ "voice": voice, "language": language }),
+        )
+    }
+
+    /// Cancel the stream behind a synthesize/sample request id.
+    pub fn read_aloud_cancel(&self, id: u64) -> u64 {
+        self.req("readAloud/cancel", json!({ "id": id }))
+    }
+
+    /// Open the Claude Code mods band watch stream for a session (`agentId`);
+    /// snapshots arrive as successive `Event::Response`s under the returned
+    /// id, ending with `{streamEnded: true}` on host half-close or a typed
+    /// error when the namespace is absent. Cancel via `read_aloud_cancel`.
+    pub fn claude_code_mods_watch_band(&self, agent_id: &str) -> u64 {
+        self.req("claudeCodeMods/watchBand", json!({ "agentId": agent_id }))
+    }
+
+    /// Press one band button of the named generation; the unary result is
+    /// the snapshot after the press.
+    pub fn claude_code_mods_press_band(
+        &self,
+        agent_id: &str,
+        generation: u64,
+        action_id: &str,
+    ) -> u64 {
+        self.req(
+            "claudeCodeMods/pressBand",
+            json!({
+                "agentId": agent_id,
+                "generation": generation,
+                "actionId": action_id,
+            }),
+        )
+    }
+
+    /// Open the IM connector watch (first snapshot as unary result).
+    pub fn im_connector_watch(&self) -> u64 {
+        self.req("imConnector/watch", json!({}))
+    }
+
+    /// Check one IM bot's platform-application readiness.
+    pub fn im_connector_check(&self, id: &str) -> u64 {
+        self.req("imConnector/check", json!({ "id": id }))
+    }
+
+    /// Create one IM bot from its platform credentials; the request nests
+    /// under `request`, mirroring `cot_translation_translate`.
+    pub fn im_connector_create(&self, request: &Value) -> u64 {
+        self.req("imConnector/create", json!({ "request": request }))
+    }
+
+    /// Replace fields of one stored IM bot; omitted patch fields keep
+    /// their stored value.
+    pub fn im_connector_update(&self, id: &str, patch: &Value) -> u64 {
+        self.req("imConnector/update", json!({ "id": id, "patch": patch }))
+    }
+
+    /// Replace one IM bot's application secret.
+    pub fn im_connector_set_secret(&self, id: &str, secret: &str) -> u64 {
+        self.req(
+            "imConnector/setSecret",
+            json!({ "id": id, "secret": secret }),
+        )
+    }
+
+    /// Delete one IM bot, its admission rule, and its secret record.
+    pub fn im_connector_remove_bot(&self, id: &str) -> u64 {
+        self.req("imConnector/removeBot", json!({ "id": id }))
+    }
+
+    /// Start platform provisioning of one IM bot (QR/link flow); frames
+    /// arrive as successive `Event::Response`s under the returned id
+    /// (`notice` frames, then the final `created` frame; stream end is
+    /// `{streamEnded: true}`), mirroring `read_aloud_synthesize`. Cancel
+    /// via `read_aloud_cancel` (the generic stream-cancel intercept).
+    pub fn im_connector_provision(&self, request: &Value) -> u64 {
+        self.req("imConnector/provision", json!({ "request": request }))
+    }
+
+    /// Read expanded-reasoning translation preferences and the request limit.
+    pub fn cot_translation_limits(&self) -> u64 {
+        self.req("cotTranslation/limits", json!({}))
+    }
+
+    /// Translate one complete reasoning fragment through the selected route.
+    pub fn cot_translation_translate(&self, request: &Value) -> u64 {
+        self.req("cotTranslation/translate", json!({ "request": request }))
     }
 
     /// Read Host-shared session reading records.
     pub fn session_status_list(&self) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session-status/list", json!({}));
-        id
+        self.req("session-status/list", json!({}))
     }
 
     /// Read one session's Host token-meter context pressure.
     pub fn session_context_pressure(&self, session_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session/context-pressure", json!({ "sessionId": session_id }));
-        id
+        self.req(
+            "session/context-pressure",
+            json!({ "sessionId": session_id }),
+        )
     }
 
     /// Record one reading-state change for a session on the Host.
     pub fn session_status_mark(&self, session_id: &str, action: &Value) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "session-status/mark", json!({ "sessionId": session_id, "action": action }));
-        id
+        self.req(
+            "session-status/mark",
+            json!({ "sessionId": session_id, "action": action }),
+        )
     }
 
     /// Load one skill definition for a working directory.
     pub fn skills_get(&self, name: &str, cwd: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "skills/get", json!({ "name": name, "cwd": cwd }));
-        id
+        self.req("skills/get", json!({ "name": name, "cwd": cwd }))
     }
 
     /// Read message feedback for one session.
     pub fn feedback_list(&self, session_id: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(id, "feedback/list", json!({ "sessionId": session_id }));
-        id
+        self.req("feedback/list", json!({ "sessionId": session_id }))
     }
 
     /// Rate one assistant message.
@@ -410,7 +526,6 @@ impl Bridge {
         note: Option<&str>,
         category: Option<&str>,
     ) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let mut params = json!({
             "sessionId": session_id,
             "messageId": message_id,
@@ -423,35 +538,24 @@ impl Bridge {
         if let Some(category) = category {
             params["category"] = json!(category);
         }
-        self.send(
-            id,
-            "feedback/put",
-            params,
-        );
-        id
+        self.req("feedback/put", params)
     }
 
     /// Remove one message rating.
     pub fn feedback_delete(&self, session_id: &str, message_id: &str, version: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "feedback/delete",
             json!({ "sessionId": session_id, "messageId": message_id, "ifVersion": version }),
-        );
-        id
+        )
     }
 
     /// Change one session's working directory and return the validated path in
     /// the [`Event::Response`] result.
     pub fn set_working_directory(&self, session_id: &str, path: &str) -> u64 {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        self.send(
-            id,
+        self.req(
             "session/working-directory/set",
             json!({ "sessionId": session_id, "path": path }),
-        );
-        id
+        )
     }
 
     /// Answer a runtime request (approval or user question), echoing its id.
@@ -468,11 +572,6 @@ impl Bridge {
         self.events.try_recv().ok()
     }
 
-    /// Last [`STDERR_RING_LINES`] stderr lines, oldest first.
-    pub fn stderr_tail(&self) -> String {
-        self.backend.stderr_tail()
-    }
-
     /// Ask the runtime to shut down and reap it in the background.
     ///
     /// Idempotent and non-blocking: queues `shutdown`, closes the child's stdin,
@@ -484,6 +583,12 @@ impl Bridge {
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         self.backend.shutdown(id);
+    }
+
+    pub(super) fn req(&self, method: &str, params: Value) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        self.send(id, method, params);
+        id
     }
 
     pub(super) fn send(&self, id: u64, method: &str, params: Value) {

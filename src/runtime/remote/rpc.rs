@@ -48,6 +48,9 @@ pub(super) fn build_request_envelope(rpc_id: &str, endpoint: &str, args: Value) 
 
 /// Build the $events/result envelope: payload.args is the RemoteEventResult
 /// {clientId, eventId, outcome} the gateway parses (stream-protocol.ts).
+/// Kept as the typed wire builder; the live path inlines the same args via
+/// post_unary in the remote backend.
+#[allow(dead_code)]
 pub(super) fn build_event_result_envelope(
     rpc_id: &str,
     client_id: &str,
@@ -68,13 +71,17 @@ pub(super) fn parse_response_envelope(value: &Value) -> Result<Value, UnaryError
         return Err(UnaryError::Protocol("response is not an object".to_owned()));
     };
     if object.get("type").and_then(Value::as_str) != Some("server-response") {
-        return Err(UnaryError::Protocol("response type is not server-response".to_owned()));
+        return Err(UnaryError::Protocol(
+            "response type is not server-response".to_owned(),
+        ));
     }
     if object.get("rpcId").and_then(Value::as_str).is_none() {
         return Err(UnaryError::Protocol("response carries no rpcId".to_owned()));
     }
     let Some(result) = object.get("result").and_then(Value::as_object) else {
-        return Err(UnaryError::Protocol("response carries no result object".to_owned()));
+        return Err(UnaryError::Protocol(
+            "response carries no result object".to_owned(),
+        ));
     };
     match result.get("ok").and_then(Value::as_bool) {
         Some(true) => Ok(result.get("value").cloned().unwrap_or(Value::Null)),
@@ -94,9 +101,15 @@ pub(super) fn parse_response_envelope(value: &Value) -> Result<Value, UnaryError
                 .and_then(|fields| fields.get("details"))
                 .cloned()
                 .unwrap_or_else(|| json!({}));
-            Err(UnaryError::Remote { code, message, details })
+            Err(UnaryError::Remote {
+                code,
+                message,
+                details,
+            })
         }
-        None => Err(UnaryError::Protocol("result.ok is not a boolean".to_owned())),
+        None => Err(UnaryError::Protocol(
+            "result.ok is not a boolean".to_owned(),
+        )),
     }
 }
 
@@ -158,7 +171,9 @@ pub(super) fn post_unary(
         .map_err(|error| UnaryError::Protocol(format!("response body is not JSON: {error}")))?;
     let echoed = parsed.get("rpcId").and_then(Value::as_str);
     if echoed != Some(rpc_id.as_str()) {
-        return Err(UnaryError::Protocol("response rpcId does not match the request".to_owned()));
+        return Err(UnaryError::Protocol(
+            "response rpcId does not match the request".to_owned(),
+        ));
     }
     parse_response_envelope(&parsed)
 }
@@ -194,7 +209,10 @@ mod tests {
     #[test]
     fn parses_success_value_and_void_success() {
         let with_value = json!({ "type": "server-response", "rpcId": "r", "result": { "ok": true, "value": { "items": [] } } });
-        assert_eq!(parse_response_envelope(&with_value).unwrap(), json!({ "items": [] }));
+        assert_eq!(
+            parse_response_envelope(&with_value).unwrap(),
+            json!({ "items": [] })
+        );
         let void_ok = json!({ "type": "server-response", "rpcId": "r", "result": { "ok": true } });
         assert_eq!(parse_response_envelope(&void_ok).unwrap(), Value::Null);
     }
@@ -203,7 +221,11 @@ mod tests {
     fn parses_remote_failure_with_code_message_details() {
         let failed = json!({ "type": "server-response", "rpcId": "r", "result": { "ok": false, "error": { "code": "session/writer-held", "message": "held", "details": { "sessionId": "s1" } } } });
         match parse_response_envelope(&failed) {
-            Err(UnaryError::Remote { code, message, details }) => {
+            Err(UnaryError::Remote {
+                code,
+                message,
+                details,
+            }) => {
                 assert_eq!(code, "session/writer-held");
                 assert_eq!(message, "held");
                 assert_eq!(details, json!({ "sessionId": "s1" }));
@@ -220,7 +242,10 @@ mod tests {
             json!({ "type": "server-response", "rpcId": "r", "result": { "ok": "yes" } }),
             json!(["not", "an", "object"]),
         ] {
-            assert!(matches!(parse_response_envelope(&value), Err(UnaryError::Protocol(_))));
+            assert!(matches!(
+                parse_response_envelope(&value),
+                Err(UnaryError::Protocol(_))
+            ));
         }
     }
 }

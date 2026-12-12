@@ -3,8 +3,8 @@
 
 use rune::Tx;
 
-use super::types::RuntimePhase;
 use super::App;
+use super::types::RuntimePhase;
 
 impl App {
     /// Enter the failed phase, writing the fatal report file once for
@@ -51,10 +51,23 @@ impl App {
             RuntimePhase::Failed { .. } => "failed",
         };
         let runtime_error = match &self.phase {
-            RuntimePhase::Failed { message } => crate::diagnostics::bounded_tail(&crate::diagnostics::redact(message)),
+            RuntimePhase::Failed { message } => {
+                crate::diagnostics::bounded_tail(&crate::diagnostics::redact(message))
+            }
             _ => String::new(),
         };
-        let stderr = crate::diagnostics::bounded_tail(&crate::diagnostics::redact(&self.stderr_tail));
-        format!("DSH Rune fatal report\ntime: {}\napp: DSH Rune {}\nphase: {phase}\nprovider: {}\nmodel: {}\nrepository: {}\ndshHome: {}\nruntimeError: {runtime_error}\nstderrTail:\n{stderr}\n", crate::diagnostics::fmt_utc(ms), env!("CARGO_PKG_VERSION"), self.config.provider, self.config.model, self.config.repo_root.display(), crate::history::home().map(|home| home.display().to_string()).unwrap_or_default())
+        let stderr =
+            crate::diagnostics::bounded_tail(&crate::diagnostics::redact(&self.stderr_tail));
+        format!(
+            "DSH Rune fatal report\ntime: {}\napp: DSH Rune {}\nphase: {phase}\nprovider: {}\nmodel: {}\nrepository: {}\ndshHome: {}\nruntimeError: {runtime_error}\nstderrTail:\n{stderr}\n",
+            crate::diagnostics::fmt_utc(ms),
+            env!("CARGO_PKG_VERSION"),
+            self.config.provider,
+            self.config.model,
+            self.config.repo_root.display(),
+            crate::history::home()
+                .map(|home| home.display().to_string())
+                .unwrap_or_default()
+        )
     }
 }

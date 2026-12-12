@@ -65,7 +65,12 @@ impl App {
     pub fn toggle_job_output(&mut self, job_id: &str) {
         let key = format!("job-output-{job_id}");
         if self.expanded.remove(&key) {
-            if self.jobs.observed.as_ref().is_some_and(|obs| obs.job_id == job_id) {
+            if self
+                .jobs
+                .observed
+                .as_ref()
+                .is_some_and(|obs| obs.job_id == job_id)
+            {
                 self.jobs.observed = None;
             }
             return;
@@ -80,7 +85,11 @@ impl App {
             return;
         }
         let Some(bridge) = &self.bridge else { return };
-        let session = if self.session.id.is_empty() { None } else { Some(self.session.id.as_str()) };
+        let session = if self.session.id.is_empty() {
+            None
+        } else {
+            Some(self.session.id.as_str())
+        };
         let from = self
             .jobs
             .observed
@@ -110,7 +119,8 @@ impl App {
             return;
         }
         self.jobs.kill_armed = None;
-        if !self.phase.is_ready() || self.session.id.is_empty() || self.jobs.kill_request.is_some() {
+        if !self.phase.is_ready() || self.session.id.is_empty() || self.jobs.kill_request.is_some()
+        {
             return;
         }
         let Some(bridge) = &self.bridge else { return };
@@ -131,7 +141,11 @@ mod tests {
         assert_eq!(app.jobs.kill_armed.as_deref(), Some("bash-1"));
         assert!(app.jobs.kill_request.is_none(), "first press only arms");
         app.press_job_kill("bash-2");
-        assert_eq!(app.jobs.kill_armed.as_deref(), Some("bash-2"), "arming another job moves the arm");
+        assert_eq!(
+            app.jobs.kill_armed.as_deref(),
+            Some("bash-2"),
+            "arming another job moves the arm"
+        );
         app.press_job_kill("bash-2");
         assert!(app.jobs.kill_armed.is_none(), "confirming press disarms");
     }
@@ -150,6 +164,9 @@ mod tests {
         });
         app.toggle_job_output("bash-1");
         assert!(!app.expanded.contains("job-output-bash-1"));
-        assert!(app.jobs.observed.is_none(), "collapse stops the observation");
+        assert!(
+            app.jobs.observed.is_none(),
+            "collapse stops the observation"
+        );
     }
 }

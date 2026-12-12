@@ -48,7 +48,13 @@ impl App {
         match store.save(&self.remote_doc) {
             Ok(()) => true,
             Err(error) => {
-                self.notify(crate::t!("notify.error.could_not_save_connection_profiles", error = error), tx);
+                self.notify(
+                    crate::t!(
+                        "notify.error.could_not_save_connection_profiles",
+                        error = error
+                    ),
+                    tx,
+                );
                 false
             }
         }
@@ -106,7 +112,12 @@ impl App {
 
     /// Make one stored profile active and restart onto it.
     pub fn set_active_remote(&mut self, id: &str, tx: &mut Tx) {
-        if !self.remote_doc.profiles.iter().any(|profile| profile.id == id) {
+        if !self
+            .remote_doc
+            .profiles
+            .iter()
+            .any(|profile| profile.id == id)
+        {
             return;
         }
         self.remote_doc.active_id = Some(id.to_owned());
@@ -154,9 +165,14 @@ impl App {
                             profile.cookie_pair = cookie_pair;
                             RemoteExchange::Added { profile }
                         }
-                        ExchangeMode::Repair(profile_id) => RemoteExchange::Repaired { profile_id, cookie_pair },
+                        ExchangeMode::Repair(profile_id) => RemoteExchange::Repaired {
+                            profile_id,
+                            cookie_pair,
+                        },
                     },
-                    Err(message) => RemoteExchange::Failed(format!("Pairing with {origin} failed · {message}")),
+                    Err(message) => {
+                        RemoteExchange::Failed(format!("Pairing with {origin} failed · {message}"))
+                    }
                 };
                 let _ = sender.send(outcome);
             });
@@ -168,14 +184,27 @@ impl App {
             RemoteExchange::Added { profile } => {
                 let origin = profile.origin.clone();
                 self.remote_doc.upsert(profile);
-                self.remote_doc.active_id = self.remote_doc.profiles.iter().find(|stored| stored.origin == origin).map(|stored| stored.id.clone());
+                self.remote_doc.active_id = self
+                    .remote_doc
+                    .profiles
+                    .iter()
+                    .find(|stored| stored.origin == origin)
+                    .map(|stored| stored.id.clone());
                 if self.save_remote_doc(tx) {
                     self.notify(crate::t!("notify.host_paired"), tx);
                     self.restart_runtime(tx);
                 }
             }
-            RemoteExchange::Repaired { profile_id, cookie_pair } => {
-                if let Some(profile) = self.remote_doc.profiles.iter_mut().find(|stored| stored.id == profile_id) {
+            RemoteExchange::Repaired {
+                profile_id,
+                cookie_pair,
+            } => {
+                if let Some(profile) = self
+                    .remote_doc
+                    .profiles
+                    .iter_mut()
+                    .find(|stored| stored.id == profile_id)
+                {
                     profile.cookie_pair = cookie_pair;
                 }
                 if self.save_remote_doc(tx) {

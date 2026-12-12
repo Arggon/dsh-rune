@@ -61,12 +61,16 @@ pub(super) fn open_frame(stream_id: &str, endpoint: &str, args: Value) -> Value 
     json!({ "type": "open", "streamId": stream_id, "endpoint": endpoint, "payload": { "args": args } })
 }
 
-/// Client uplink item frame.
+/// Client uplink item frame. Wire parity: stream-protocol.ts uplink items
+/// ({type:item}) are built here; no live stream sends payload items yet.
+#[allow(dead_code)]
 pub(super) fn item_frame(stream_id: &str, value: Value) -> Value {
     json!({ "type": "item", "streamId": stream_id, "value": value })
 }
 
-/// Client half-close frame.
+/// Client half-close frame. Wire parity: stream-protocol.ts half-close
+/// ({type:end}) is built here; live streams currently end via cancel/close.
+#[allow(dead_code)]
 pub(super) fn end_frame(stream_id: &str) -> Value {
     json!({ "type": "end", "streamId": stream_id })
 }
@@ -79,7 +83,8 @@ pub(super) fn cancel_frame(stream_id: &str) -> Value {
 /// Parse one server frame text. Malformed frames are a typed error the
 /// caller reports as a transport disconnect, never silently dropped.
 pub(super) fn parse_server_frame(text: &str) -> Result<ServerFrame, String> {
-    let value: Value = serde_json::from_str(text).map_err(|error| format!("mux frame is not JSON: {error}"))?;
+    let value: Value =
+        serde_json::from_str(text).map_err(|error| format!("mux frame is not JSON: {error}"))?;
     let Some(object) = value.as_object() else {
         return Err("mux frame is not an object".to_owned());
     };
@@ -167,9 +172,11 @@ impl MuxHandle {
             return Err(MuxError::BadOrigin);
         };
         let url = format!("{ws_origin}/api/remote.mux");
-        let uri: tungstenite::http::Uri = url
-            .parse()
-            .map_err(|error: tungstenite::http::uri::InvalidUri| MuxError::Connect(error.to_string()))?;
+        let uri: tungstenite::http::Uri =
+            url.parse()
+                .map_err(|error: tungstenite::http::uri::InvalidUri| {
+                    MuxError::Connect(error.to_string())
+                })?;
         let request = tungstenite::ClientRequestBuilder::new(uri)
             .with_header("Cookie", cookie_pair.to_owned())
             .with_header("Origin", origin.to_owned());
@@ -185,7 +192,9 @@ impl MuxHandle {
             .name("dsh-rune-mux".to_owned())
             .spawn(move || run_loop(socket, command_rx, on_text, on_close))
             .map_err(|error| MuxError::Connect(error.to_string()))?;
-        Ok(Self { commands: Mutex::new(Some(command_tx)) })
+        Ok(Self {
+            commands: Mutex::new(Some(command_tx)),
+        })
     }
 
     /// Queue one client frame for the socket thread.
@@ -193,17 +202,24 @@ impl MuxHandle {
     /// # Errors
     /// Returns the frame summary text when the socket thread is gone.
     pub(super) fn send(&self, frame: Value) -> Result<(), String> {
-        let guard = self.commands.lock().map_err(|_| "mux handle lock poisoned".to_owned())?;
+        let guard = self
+            .commands
+            .lock()
+            .map_err(|_| "mux handle lock poisoned".to_owned())?;
         let Some(sender) = guard.as_ref() else {
             return Err("mux socket is closed".to_owned());
         };
-        sender.send(MuxCommand::Send(frame)).map_err(|_| "mux socket thread is gone".to_owned())
+        sender
+            .send(MuxCommand::Send(frame))
+            .map_err(|_| "mux socket thread is gone".to_owned())
     }
 
     /// Close the socket: the thread sends a WebSocket close and exits,
     /// firing on_close. Safe to call more than once.
     pub(super) fn close(&self) {
-        let Ok(mut guard) = self.commands.lock() else { return };
+        let Ok(mut guard) = self.commands.lock() else {
+            return;
+        };
         if let Some(sender) = guard.take() {
             let _ = sender.send(MuxCommand::Close);
         }
@@ -291,24 +307,39 @@ mod tests {
             open_frame("s1", "$events", json!({})),
             json!({ "type": "open", "streamId": "s1", "endpoint": "$events", "payload": { "args": {} } })
         );
-        assert_eq!(item_frame("s1", json!(1)), json!({ "type": "item", "streamId": "s1", "value": 1 }));
+        assert_eq!(
+            item_frame("s1", json!(1)),
+            json!({ "type": "item", "streamId": "s1", "value": 1 })
+        );
         assert_eq!(end_frame("s1"), json!({ "type": "end", "streamId": "s1" }));
-        assert_eq!(cancel_frame("s1"), json!({ "type": "cancel", "streamId": "s1" }));
+        assert_eq!(
+            cancel_frame("s1"),
+            json!({ "type": "cancel", "streamId": "s1" })
+        );
     }
 
     #[test]
     fn parses_item_end_and_error_frames() {
         assert_eq!(
-            parse_server_frame("{\"type\":\"item\",\"streamId\":\"s1\",\"value\":{\"a\":1}}").unwrap(),
-            ServerFrame::Item { stream_id: "s1".to_owned(), value: json!({ "a": 1 }) }
+            parse_server_frame("{\"type\":\"item\",\"streamId\":\"s1\",\"value\":{\"a\":1}}")
+                .unwrap(),
+            ServerFrame::Item {
+                stream_id: "s1".to_owned(),
+                value: json!({ "a": 1 })
+            }
         );
         assert_eq!(
             parse_server_frame("{\"type\":\"item\",\"streamId\":\"s1\"}").unwrap(),
-            ServerFrame::Item { stream_id: "s1".to_owned(), value: Value::Null }
+            ServerFrame::Item {
+                stream_id: "s1".to_owned(),
+                value: Value::Null
+            }
         );
         assert_eq!(
             parse_server_frame("{\"type\":\"end\",\"streamId\":\"s1\"}").unwrap(),
-            ServerFrame::End { stream_id: "s1".to_owned() }
+            ServerFrame::End {
+                stream_id: "s1".to_owned()
+            }
         );
         match parse_server_frame("{\"type\":\"error\",\"streamId\":\"s1\",\"error\":{\"code\":\"gateway/interactions-forbidden\",\"message\":\"no\",\"details\":{}}}").unwrap() {
             ServerFrame::Error { stream_id, code, .. } => {
@@ -368,38 +399,54 @@ mod fixture_tests {
             json!({ "_request": {} }),
         )
         .expect("session/list");
-        assert!(listed.get("items").is_some_and(Value::is_array), "session/list returns items: {listed}");
+        assert!(
+            listed.get("items").is_some_and(Value::is_array),
+            "session/list returns items: {listed}"
+        );
 
         let (frame_tx, frame_rx) = channel::<String>();
         let (close_tx, _close_rx) = channel::<String>();
         let mux = MuxHandle::start(
             &origin,
             &cookie,
-            move |text| { let _ = frame_tx.send(text); },
-            move |reason| { let _ = close_tx.send(reason); },
+            move |text| {
+                let _ = frame_tx.send(text);
+            },
+            move |reason| {
+                let _ = close_tx.send(reason);
+            },
         )
         .expect("mux connect");
         let stream_id = new_stream_id();
-        mux.send(open_frame(&stream_id, "$events", json!({}))).expect("open $events");
+        mux.send(open_frame(&stream_id, "$events", json!({})))
+            .expect("open $events");
         let deadline = Instant::now() + Duration::from_secs(20);
         let mut ready_client_id = String::new();
         while Instant::now() < deadline {
-            let text = frame_rx.recv_timeout(Duration::from_secs(5)).expect("mux frame before deadline");
+            let text = frame_rx
+                .recv_timeout(Duration::from_secs(5))
+                .expect("mux frame before deadline");
             match parse_server_frame(&text).expect("server frame") {
-                ServerFrame::Item { stream_id: got, value } if got == stream_id => {
-                    match parse_downlink(&value).expect("downlink frame") {
-                        DownlinkFrame::Ready { client_id, .. } => {
-                            ready_client_id = client_id;
-                            break;
-                        }
-                        other => panic!("expected ready, got {other:?}"),
+                ServerFrame::Item {
+                    stream_id: got,
+                    value,
+                } if got == stream_id => match parse_downlink(&value).expect("downlink frame") {
+                    DownlinkFrame::Ready { client_id, .. } => {
+                        ready_client_id = client_id;
+                        break;
                     }
+                    other => panic!("expected ready, got {other:?}"),
+                },
+                ServerFrame::Error { code, message, .. } => {
+                    panic!("mux stream failed: {code}: {message}")
                 }
-                ServerFrame::Error { code, message, .. } => panic!("mux stream failed: {code}: {message}"),
                 _ => {}
             }
         }
         mux.close();
-        assert!(!ready_client_id.is_empty(), "$events ready carries a clientId");
+        assert!(
+            !ready_client_id.is_empty(),
+            "$events ready carries a clientId"
+        );
     }
 }

@@ -8,11 +8,15 @@
 //! Session scope: session/query (prompt and native commands), resume via
 //! follow, rename, fork, retry, queue mutations, files/upload, and
 //! session/list. Admin scope: plugins, market, settings, credentials,
-//! schedule, account, feedback, presets, connectors, commands, and action
-//! cards, with result reshaping in apply_shape. Anything unmapped is
+//! schedule, account, feedback, presets, connectors, commands, action
+//! cards, cotTranslation, sidechat, and imConnector, with result reshaping
+//! in apply_shape.
+//! Anything unmapped is
 //! typed-unsupported, never a silent local fallback.
 
 use serde_json::{Value, json};
+
+use crate::runtime::protocol::{opt_str, str_or};
 
 /// What the remote backend should do for one Bridge dispatch.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,6 +78,20 @@ pub(super) enum Plan {
         /// Session to follow and activate.
         session_id: String,
     },
+    /// One gateway stream whose items arrive as successive unary results
+    /// under the Bridge request id (readAloud/synthesize, readAloud/sample).
+    /// Each item becomes `Event::Response { id, Ok(value) }`, `End` becomes
+    /// the terminal `Ok({streamEnded: true})` marker, and `Error` becomes
+    /// the terminal `Err`. The app folds frames in arrival order; stop
+    /// cancels by dispatching `readAloud/cancel` with this id (see dispatch).
+    Stream {
+        /// Stream endpoint to open.
+        endpoint: String,
+        /// Wire args object for the open frame.
+        args: Value,
+        /// Session scope for the stream resource, when session-scoped.
+        session_id: Option<String>,
+    },
     /// No gateway equivalent in remote mode: the backend answers a typed
     /// remoteUnsupported error for this method.
     Unsupported,
@@ -83,7 +101,7 @@ pub(super) enum Plan {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Shape {
     /// Wrap a bare value as {key: value} unless already wrapped.
-    Wrap{key: &'static str},
+    Wrap { key: &'static str },
     /// bare array -> {commands: [...]}
     CommandList,
     /// watch rows -> {connectors: [{name, configured, state, authorization{phase,url}}]}
@@ -110,21 +128,32 @@ pub(super) enum Shape {
     SessionStatusList,
     /// session projections value -> the contextPressure entry (the SDK session/context-pressure result).
     ContextPressure,
+    /// imConnector snapshot passes through untouched (the wire shape is the
+    /// SDK-shaped value the Bots view parses).
+    Passthrough,
 }
 
 /// Reshape one successful gateway result into the value the corresponding
 /// Bridge response handler parses. Unknown shapes pass through untouched.
 pub(super) fn apply_shape(shape: Shape, value: Value) -> Value {
     match shape {
+        Shape::Passthrough => value,
         Shape::Wrap { key } => {
-            if value.as_object().is_some_and(|object| object.contains_key(key)) {
+            if value
+                .as_object()
+                .is_some_and(|object| object.contains_key(key))
+            {
                 value
             } else {
                 json!({ key: value })
             }
         }
         Shape::CommandList => {
-            if value.is_array() { json!({ "commands": value }) } else { value }
+            if value.is_array() {
+                json!({ "commands": value })
+            } else {
+                value
+            }
         }
         Shape::ConnectorList => {
             let rows = value.as_array().cloned().unwrap_or_default();
@@ -166,10 +195,18 @@ pub(super) fn apply_shape(shape: Shape, value: Value) -> Value {
             }
         }
         Shape::PresetSelection => {
-            if let Some(text) = value.as_str() { json!({ "agentPreset": text }) } else { value }
+            if let Some(text) = value.as_str() {
+                json!({ "agentPreset": text })
+            } else {
+                value
+            }
         }
         Shape::AccountProfile => {
-            if value.is_null() { json!({ "status": "unavailable" }) } else { json!({ "status": "ready", "value": value }) }
+            if value.is_null() {
+                json!({ "status": "unavailable" })
+            } else {
+                json!({ "status": "ready", "value": value })
+            }
         }
         Shape::AccountBalance => {
             if value.is_null() {
@@ -185,7 +222,10 @@ pub(super) fn apply_shape(shape: Shape, value: Value) -> Value {
         Shape::AccountNotifications => {
             if value.is_null() {
                 json!({ "notifications": [] })
-            } else if value.as_object().is_some_and(|object| object.contains_key("notifications")) {
+            } else if value
+                .as_object()
+                .is_some_and(|object| object.contains_key("notifications"))
+            {
                 value
             } else {
                 json!({ "notifications": value })
@@ -205,7 +245,14 @@ pub(super) fn apply_shape(shape: Shape, value: Value) -> Value {
             authorization
         }
         Shape::PresetComposition => {
-            const FIBER_STATES: [&str; 6] = ["PENDING", "LOADING", "ACTIVE", "FAILED", "DISPOSED", "UNLOADING"];
+            const FIBER_STATES: [&str; 6] = [
+                "PENDING",
+                "LOADING",
+                "ACTIVE",
+                "FAILED",
+                "DISPOSED",
+                "UNLOADING",
+            ];
             let rows = value.as_array().cloned().unwrap_or_default();
             let presets: Vec<Value> = rows
                 .iter()
@@ -268,20 +315,18 @@ pub(super) fn apply_shape(shape: Shape, value: Value) -> Value {
 }
 
 fn text_field(params: &Value, key: &str) -> String {
-    params.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
-}
-
-fn opt_text_field(params: &Value, key: &str) -> Option<String> {
-    params.get(key).and_then(Value::as_str).filter(|text| !text.is_empty()).map(ToOwned::to_owned)
+    str_or(params, key, "").to_string()
 }
 
 /// Translate one Bridge method plus SDK params into a gateway plan.
+#[cfg(test)]
 pub(super) fn plan(method: &str, params: &Value) -> Plan {
     plan_with_origin(method, params, "")
 }
 
 /// Like plan, with the host origin for endpoints that must echo it back
 /// (account sign-in callbackOrigin).
+#[cfg(test)]
 pub(super) fn plan_with_origin(method: &str, params: &Value, origin: &str) -> Plan {
     plan_with_context(method, params, origin, None)
 }
@@ -289,10 +334,17 @@ pub(super) fn plan_with_origin(method: &str, params: &Value, origin: &str) -> Pl
 /// Like plan_with_origin, with the active remote session for cwd-form
 /// session-scoped adaptations (skills/list derives its workspace host-side
 /// from the session; the local cwd param is ignored in remote mode).
-pub(super) fn plan_with_context(method: &str, params: &Value, origin: &str, active_session: Option<&str>) -> Plan {
+pub(super) fn plan_with_context(
+    method: &str,
+    params: &Value,
+    origin: &str,
+    active_session: Option<&str>,
+) -> Plan {
     match method {
         "session/query" => prompt_or_command_plan(params),
-        "session/resume" => Plan::Resume { session_id: text_field(params, "sessionId") },
+        "session/resume" => Plan::Resume {
+            session_id: text_field(params, "sessionId"),
+        },
         "session/list" => Plan::Unary {
             endpoint: "session/list".to_owned(),
             args: json!({ "_request": {} }),
@@ -306,16 +358,28 @@ pub(super) fn plan_with_context(method: &str, params: &Value, origin: &str, acti
             if let Some(at_seq) = params.get("atSeq") {
                 request["atSeq"] = at_seq.clone();
             }
-            Plan::Unary { endpoint: "session/fork".to_owned(), args: json!({ "request": request }) }
+            Plan::Unary {
+                endpoint: "session/fork".to_owned(),
+                args: json!({ "request": request }),
+            }
         }
-        "session/working-directory/set" => Plan::Unary { endpoint: "session/workingDirectorySet".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "path": text_field(params, "path") } }) },
-        "session/working-directory/get" => Plan::Unary { endpoint: "session/workingDirectoryGet".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }) },
+        "session/working-directory/set" => Plan::Unary {
+            endpoint: "session/workingDirectorySet".to_owned(),
+            args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "path": text_field(params, "path") } }),
+        },
+        "session/working-directory/get" => Plan::Unary {
+            endpoint: "session/workingDirectoryGet".to_owned(),
+            args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }),
+        },
         "session/retry" => retry_plan(params),
         "session/cancel" => Plan::Unary {
             endpoint: "session/cancel".to_owned(),
             args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }),
         },
-        "session/queue/edit" => queue_plan(params, json!({ "kind": "edit", "content": [{ "type": "text", "text": text_field(params, "text") }] })),
+        "session/queue/edit" => queue_plan(
+            params,
+            json!({ "kind": "edit", "content": [{ "type": "text", "text": text_field(params, "text") }] }),
+        ),
         "session/queue/remove" => queue_plan(params, json!({ "kind": "remove" })),
         "session/queue/steer" => queue_plan(params, json!({ "kind": "steer" })),
         "files/upload" => Plan::Unary {
@@ -325,264 +389,371 @@ pub(super) fn plan_with_context(method: &str, params: &Value, origin: &str, acti
                 "request": { "data": text_field(params, "data"), "name": text_field(params, "name") },
             }),
         },
-        "plugins/list" => Plan::Shaped { endpoint: "pluginManager/listPlugins".to_owned(), args: json!({}), shape: Shape::Wrap { key: "plugins" } },
-        "plugins/set-enabled" => Plan::Shaped { endpoint: "pluginManager/setPluginEnabled".to_owned(), args: json!({ "id": text_field(params, "id"), "enabled": params.get("enabled").and_then(Value::as_bool).unwrap_or(false) }), shape: Shape::PluginChange },
-        "connectors/list" => Plan::WatchFirst { endpoint: "mcpManager/watch".to_owned(), args: json!({}), shape: Shape::ConnectorList },
-        "plugins/bundles" => Plan::Shaped { endpoint: "pluginManager/listBundles".to_owned(), args: json!({}), shape: Shape::Wrap { key: "bundles" } },
-        "plugins/install" => Plan::Shaped { endpoint: "pluginManager/installBundle".to_owned(), args: json!({ "spec": text_field(params, "spec"), "options": plugin_install_options(params) }), shape: Shape::PluginChange },
-        "plugins/inspect" => Plan::Shaped { endpoint: "pluginManager/inspect".to_owned(), args: json!({ "spec": text_field(params, "spec"), "options": plugin_inspect_options(params) }), shape: Shape::Wrap { key: "inspection" } },
-        "plugins/wait-install" => Plan::Shaped { endpoint: "pluginManager/waitForInstall".to_owned(), args: json!({ "requestId": text_field(params, "requestId") }), shape: Shape::PluginInstallWait },
-        "plugins/cancel-install" => Plan::Unary { endpoint: "pluginManager/cancelInstall".to_owned(), args: json!({ "requestId": text_field(params, "requestId") }) },
-        "plugins/remove" => Plan::Shaped { endpoint: "pluginManager/removeBundle".to_owned(), args: json!({ "name": text_field(params, "name") }), shape: Shape::PluginChange },
-        "plugins/set-bundle-enabled" => Plan::Shaped { endpoint: "pluginManager/setBundleEnabled".to_owned(), args: json!({ "name": text_field(params, "name"), "enabled": params.get("enabled").and_then(Value::as_bool).unwrap_or(false) }), shape: Shape::PluginChange },
-        "connectors/restart" => Plan::Unary { endpoint: "mcpManager/restart".to_owned(), args: json!({ "name": text_field(params, "name") }) },
-        "connectors/authorize" => Plan::Shaped { endpoint: "mcpManager/startAuthorization".to_owned(), args: json!({ "name": text_field(params, "name") }), shape: Shape::ConnectorAuthorization },
-        "connectors/cancel-authorization" => Plan::Unary { endpoint: "mcpManager/cancelAuthorization".to_owned(), args: json!({ "name": text_field(params, "name"), "id": text_field(params, "id") }) },
-        "connectors/sign-out" => Plan::Unary { endpoint: "mcpManager/signOut".to_owned(), args: json!({ "name": text_field(params, "name") }) },
-        "presets/list" => Plan::Unary { endpoint: "agentPresets/list".to_owned(), args: json!({}) },
-        "presets/select" => Plan::Shaped { endpoint: "agentPresets/select".to_owned(), args: json!({ "agentId": text_field(params, "sessionId"), "agentPreset": text_field(params, "agentPreset") }), shape: Shape::PresetSelection },
-        "presets/read" => Plan::Unary { endpoint: "agentPresets/read".to_owned(), args: json!({ "agentPreset": text_field(params, "agentPreset") }) },
-        "presets/composition" => Plan::Shaped { endpoint: "agentPresets/composition".to_owned(), args: preset_composition_args(params), shape: Shape::PresetComposition },
-        "presets/set-default" => Plan::Shaped { endpoint: "agentPresets/setDefault".to_owned(), args: preset_set_default_args(params), shape: Shape::PresetSelection },
-        "settings/describe" => Plan::Unary { endpoint: "settings/describe".to_owned(), args: json!({}) },
-        "productAnalytics/enabled" => Plan::Shaped { endpoint: "productAnalytics/enabled".to_owned(), args: json!({}), shape: Shape::Wrap { key: "enabled" } },
-        "productAnalytics/report" => Plan::Unary { endpoint: "productAnalytics/report".to_owned(), args: json!({ "event": params.get("event").cloned().unwrap_or_else(|| json!({})) }) },
-        "settings/mutate" => Plan::Unary { endpoint: "settings/mutate".to_owned(), args: params.clone() },
-        "credentials/describe" => Plan::Shaped { endpoint: "credentials/describe".to_owned(), args: json!({ "refs": params.get("refs").cloned().unwrap_or_else(|| json!([])) }), shape: Shape::Wrap { key: "credentials" } },
-        "credentials/set" => Plan::Unary { endpoint: "credentials/set".to_owned(), args: json!({ "ref": text_field(params, "ref"), "value": text_field(params, "value") }) },
-        "credentials/unset" => Plan::Unary { endpoint: "credentials/unset".to_owned(), args: json!({ "ref": text_field(params, "ref") }) },
-        "market/list-indexes" => Plan::Shaped { endpoint: "pluginMarket/listIndexes".to_owned(), args: json!({}), shape: Shape::Wrap { key: "indexes" } },
-        "market/set-indexes" => Plan::Unary { endpoint: "pluginMarket/setIndexes".to_owned(), args: json!({ "urls": params.get("urls").cloned().unwrap_or_else(|| json!([])) }) },
-        "market/search" => Plan::Unary { endpoint: "pluginMarket/search".to_owned(), args: json!({ "url": text_field(params, "url"), "query": market_query(params) }) },
-        "market/read-detail" => Plan::Unary { endpoint: "pluginMarket/readEntryDetail".to_owned(), args: json!({ "url": text_field(params, "url"), "name": text_field(params, "name"), "version": text_field(params, "version"), "language": text_field(params, "language") }) },
-        "action-cards/act" => Plan::Unary { endpoint: "actionCards/act".to_owned(), args: json!({ "agentId": text_field(params, "sessionId"), "cardId": text_field(params, "cardId"), "verb": text_field(params, "verb") }) },
-        "schedule/catalog" => Plan::Shaped { endpoint: "schedule/catalog".to_owned(), args: json!({}), shape: Shape::Wrap { key: "tasks" } },
-        "schedule/edit" => Plan::Unary { endpoint: "schedule/edit".to_owned(), args: json!({ "request": schedule_edit_request(params) }) },
-        "schedule/run" => Plan::Unary { endpoint: "schedule/run".to_owned(), args: json!({ "request": { "id": text_field(params, "id") } }) },
-        "account/state" => Plan::Unary { endpoint: "account/getState".to_owned(), args: json!({}) },
-        "account/profile" => Plan::Shaped { endpoint: "account/getProfile".to_owned(), args: json!({ "client": account_client(params) }), shape: Shape::AccountProfile },
-        "account/balance" => Plan::Shaped { endpoint: "account/getBalance".to_owned(), args: json!({ "client": account_client(params) }), shape: Shape::AccountBalance },
-        "account/sign-out" => Plan::Unary { endpoint: "account/signOut".to_owned(), args: json!({ "client": account_client(params) }) },
-        "account/sign-in" => Plan::Unary { endpoint: "account/startSignIn".to_owned(), args: json!({ "client": account_client(params), "callbackOrigin": origin, "loginSource": "desktop" }) },
-        "account/cancel-sign-in" => Plan::Unary { endpoint: "account/cancelSignIn".to_owned(), args: json!({ "attemptId": text_field(params, "attemptId") }) },
-        "account/notifications" => Plan::Shaped { endpoint: "account/getNotifications".to_owned(), args: json!({ "client": account_client(params) }), shape: Shape::AccountNotifications },
-        "account/notification-event" => Plan::Unary { endpoint: "account/reportNotificationEvent".to_owned(), args: json!({ "id": text_field(params, "id"), "event": text_field(params, "event"), "client": account_client(params) }) },
-        "commands/list" => Plan::Shaped { endpoint: "commands/list".to_owned(), args: json!({ "agentId": text_field(params, "sessionId") }), shape: Shape::CommandList },
-        "speech/transcribe" => Plan::Unary { endpoint: "speech/transcribe".to_owned(), args: json!({ "request": speech_transcribe_request(params) }) },
-        "speech/catalog" => Plan::Unary { endpoint: "speech/catalog".to_owned(), args: json!({}) },
-        "speech/configure" => Plan::Unary { endpoint: "speech/configure".to_owned(), args: json!({ "patch": params.get("patch").cloned().unwrap_or_else(|| json!({})) }) },
-        "speech/prepare" => Plan::Unary { endpoint: "speech/prepare".to_owned(), args: speech_prepare_args(params) },
-        "speech/cancel-preparation" => Plan::Unary { endpoint: "speech/cancelPreparation".to_owned(), args: json!({ "providerId": text_field(params, "providerId") }) },
-        "session-status/list" => Plan::WatchFirst { endpoint: "sessionStatus/follow".to_owned(), args: json!({}), shape: Shape::SessionStatusList },
-        "session/context-pressure" => Plan::Shaped { endpoint: "session/projections".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }), shape: Shape::ContextPressure },
-        "session-status/mark" => Plan::Unary { endpoint: "sessionStatus/mark".to_owned(), args: json!({ "sessionId": text_field(params, "sessionId"), "action": params.get("action").cloned().unwrap_or(Value::Null) }) },
-        "skills/list" | "skills/get" => match opt_text_field(params, "sessionId").or_else(|| active_session.map(str::to_owned)) {
-            Some(session_id) => {
-                let mut request = json!({ "sessionId": session_id });
-                if method == "skills/get" { request["name"] = json!(text_field(params, "name")); }
-                Plan::Unary { endpoint: method.to_owned(), args: json!({ "request": request }) }
-            }
-            None => Plan::Unsupported,
+        "plugins/list" => Plan::Shaped {
+            endpoint: "pluginManager/listPlugins".to_owned(),
+            args: json!({}),
+            shape: Shape::Wrap { key: "plugins" },
         },
-        "feedback/list" => Plan::Shaped { endpoint: "messageFeedback/list".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }), shape: Shape::FeedbackValue },
-        "feedback/put" => Plan::Unary { endpoint: "messageFeedback/put".to_owned(), args: json!({ "request": feedback_put_request(params) }) },
-        "feedback/delete" => Plan::Unary { endpoint: "messageFeedback/delete".to_owned(), args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "messageId": text_field(params, "messageId"), "ifVersion": params.get("ifVersion").cloned().unwrap_or(Value::Null) } }) },
+        "plugins/set-enabled" => Plan::Shaped {
+            endpoint: "pluginManager/setPluginEnabled".to_owned(),
+            args: json!({ "id": text_field(params, "id"), "enabled": params.get("enabled").and_then(Value::as_bool).unwrap_or(false) }),
+            shape: Shape::PluginChange,
+        },
+        "connectors/list" => Plan::WatchFirst {
+            endpoint: "mcpManager/watch".to_owned(),
+            args: json!({}),
+            shape: Shape::ConnectorList,
+        },
+        "plugins/bundles" => Plan::Shaped {
+            endpoint: "pluginManager/listBundles".to_owned(),
+            args: json!({}),
+            shape: Shape::Wrap { key: "bundles" },
+        },
+        "plugins/install" => Plan::Shaped {
+            endpoint: "pluginManager/installBundle".to_owned(),
+            args: json!({ "spec": text_field(params, "spec"), "options": plugin_install_options(params) }),
+            shape: Shape::PluginChange,
+        },
+        "plugins/inspect" => Plan::Shaped {
+            endpoint: "pluginManager/inspect".to_owned(),
+            args: json!({ "spec": text_field(params, "spec"), "options": plugin_inspect_options(params) }),
+            shape: Shape::Wrap { key: "inspection" },
+        },
+        "plugins/wait-install" => Plan::Shaped {
+            endpoint: "pluginManager/waitForInstall".to_owned(),
+            args: json!({ "requestId": text_field(params, "requestId") }),
+            shape: Shape::PluginInstallWait,
+        },
+        "plugins/cancel-install" => Plan::Unary {
+            endpoint: "pluginManager/cancelInstall".to_owned(),
+            args: json!({ "requestId": text_field(params, "requestId") }),
+        },
+        "plugins/remove" => Plan::Shaped {
+            endpoint: "pluginManager/removeBundle".to_owned(),
+            args: json!({ "name": text_field(params, "name") }),
+            shape: Shape::PluginChange,
+        },
+        "plugins/set-bundle-enabled" => Plan::Shaped {
+            endpoint: "pluginManager/setBundleEnabled".to_owned(),
+            args: json!({ "name": text_field(params, "name"), "enabled": params.get("enabled").and_then(Value::as_bool).unwrap_or(false) }),
+            shape: Shape::PluginChange,
+        },
+        "connectors/restart" => Plan::Unary {
+            endpoint: "mcpManager/restart".to_owned(),
+            args: json!({ "name": text_field(params, "name") }),
+        },
+        "connectors/authorize" => Plan::Shaped {
+            endpoint: "mcpManager/startAuthorization".to_owned(),
+            args: json!({ "name": text_field(params, "name") }),
+            shape: Shape::ConnectorAuthorization,
+        },
+        "connectors/cancel-authorization" => Plan::Unary {
+            endpoint: "mcpManager/cancelAuthorization".to_owned(),
+            args: json!({ "name": text_field(params, "name"), "id": text_field(params, "id") }),
+        },
+        "connectors/sign-out" => Plan::Unary {
+            endpoint: "mcpManager/signOut".to_owned(),
+            args: json!({ "name": text_field(params, "name") }),
+        },
+        "presets/list" => Plan::Unary {
+            endpoint: "agentPresets/list".to_owned(),
+            args: json!({}),
+        },
+        "presets/select" => Plan::Shaped {
+            endpoint: "agentPresets/select".to_owned(),
+            args: json!({ "agentId": text_field(params, "sessionId"), "agentPreset": text_field(params, "agentPreset") }),
+            shape: Shape::PresetSelection,
+        },
+        "presets/read" => Plan::Unary {
+            endpoint: "agentPresets/read".to_owned(),
+            args: json!({ "agentPreset": text_field(params, "agentPreset") }),
+        },
+        "presets/composition" => Plan::Shaped {
+            endpoint: "agentPresets/composition".to_owned(),
+            args: preset_composition_args(params),
+            shape: Shape::PresetComposition,
+        },
+        "presets/set-default" => Plan::Shaped {
+            endpoint: "agentPresets/setDefault".to_owned(),
+            args: preset_set_default_args(params),
+            shape: Shape::PresetSelection,
+        },
+        "settings/describe" => Plan::Unary {
+            endpoint: "settings/describe".to_owned(),
+            args: json!({}),
+        },
+        "productAnalytics/enabled" => Plan::Shaped {
+            endpoint: "productAnalytics/enabled".to_owned(),
+            args: json!({}),
+            shape: Shape::Wrap { key: "enabled" },
+        },
+        "productAnalytics/report" => Plan::Unary {
+            endpoint: "productAnalytics/report".to_owned(),
+            args: json!({ "event": params.get("event").cloned().unwrap_or_else(|| json!({})) }),
+        },
+        "settings/mutate" => Plan::Unary {
+            endpoint: "settings/mutate".to_owned(),
+            args: params.clone(),
+        },
+        "credentials/describe" => Plan::Shaped {
+            endpoint: "credentials/describe".to_owned(),
+            args: json!({ "refs": params.get("refs").cloned().unwrap_or_else(|| json!([])) }),
+            shape: Shape::Wrap { key: "credentials" },
+        },
+        "credentials/set" => Plan::Unary {
+            endpoint: "credentials/set".to_owned(),
+            args: json!({ "ref": text_field(params, "ref"), "value": text_field(params, "value") }),
+        },
+        "credentials/unset" => Plan::Unary {
+            endpoint: "credentials/unset".to_owned(),
+            args: json!({ "ref": text_field(params, "ref") }),
+        },
+        "market/list-indexes" => Plan::Shaped {
+            endpoint: "pluginMarket/listIndexes".to_owned(),
+            args: json!({}),
+            shape: Shape::Wrap { key: "indexes" },
+        },
+        "market/set-indexes" => Plan::Unary {
+            endpoint: "pluginMarket/setIndexes".to_owned(),
+            args: json!({ "urls": params.get("urls").cloned().unwrap_or_else(|| json!([])) }),
+        },
+        "market/search" => Plan::Unary {
+            endpoint: "pluginMarket/search".to_owned(),
+            args: json!({ "url": text_field(params, "url"), "query": market_query(params) }),
+        },
+        "market/read-detail" => Plan::Unary {
+            endpoint: "pluginMarket/readEntryDetail".to_owned(),
+            args: json!({ "url": text_field(params, "url"), "name": text_field(params, "name"), "version": text_field(params, "version"), "language": text_field(params, "language") }),
+        },
+        "action-cards/act" => Plan::Unary {
+            endpoint: "actionCards/act".to_owned(),
+            args: json!({ "agentId": text_field(params, "sessionId"), "cardId": text_field(params, "cardId"), "verb": text_field(params, "verb") }),
+        },
+        "schedule/catalog" => Plan::Shaped {
+            endpoint: "schedule/catalog".to_owned(),
+            args: json!({}),
+            shape: Shape::Wrap { key: "tasks" },
+        },
+        "schedule/edit" => Plan::Unary {
+            endpoint: "schedule/edit".to_owned(),
+            args: json!({ "request": schedule_edit_request(params) }),
+        },
+        "schedule/run" => Plan::Unary {
+            endpoint: "schedule/run".to_owned(),
+            args: json!({ "request": { "id": text_field(params, "id") } }),
+        },
+        "account/state" => Plan::Unary {
+            endpoint: "account/getState".to_owned(),
+            args: json!({}),
+        },
+        "account/profile" => Plan::Shaped {
+            endpoint: "account/getProfile".to_owned(),
+            args: json!({ "client": account_client(params) }),
+            shape: Shape::AccountProfile,
+        },
+        "account/balance" => Plan::Shaped {
+            endpoint: "account/getBalance".to_owned(),
+            args: json!({ "client": account_client(params) }),
+            shape: Shape::AccountBalance,
+        },
+        "account/sign-out" => Plan::Unary {
+            endpoint: "account/signOut".to_owned(),
+            args: json!({ "client": account_client(params) }),
+        },
+        "account/sign-in" => Plan::Unary {
+            endpoint: "account/startSignIn".to_owned(),
+            args: json!({ "client": account_client(params), "callbackOrigin": origin, "loginSource": "desktop" }),
+        },
+        "account/cancel-sign-in" => Plan::Unary {
+            endpoint: "account/cancelSignIn".to_owned(),
+            args: json!({ "attemptId": text_field(params, "attemptId") }),
+        },
+        "account/notifications" => Plan::Shaped {
+            endpoint: "account/getNotifications".to_owned(),
+            args: json!({ "client": account_client(params) }),
+            shape: Shape::AccountNotifications,
+        },
+        "account/notification-event" => Plan::Unary {
+            endpoint: "account/reportNotificationEvent".to_owned(),
+            args: json!({ "id": text_field(params, "id"), "event": text_field(params, "event"), "client": account_client(params) }),
+        },
+        "commands/list" => Plan::Shaped {
+            endpoint: "commands/list".to_owned(),
+            args: json!({ "agentId": text_field(params, "sessionId") }),
+            shape: Shape::CommandList,
+        },
+        "speech/transcribe" => Plan::Unary {
+            endpoint: "speech/transcribe".to_owned(),
+            args: json!({ "request": speech_transcribe_request(params) }),
+        },
+        "speech/catalog" => Plan::Unary {
+            endpoint: "speech/catalog".to_owned(),
+            args: json!({}),
+        },
+        "speech/configure" => Plan::Unary {
+            endpoint: "speech/configure".to_owned(),
+            args: json!({ "patch": params.get("patch").cloned().unwrap_or_else(|| json!({})) }),
+        },
+        "speech/prepare" => Plan::Unary {
+            endpoint: "speech/prepare".to_owned(),
+            args: speech_prepare_args(params),
+        },
+        "speech/cancel-preparation" => Plan::Unary {
+            endpoint: "speech/cancelPreparation".to_owned(),
+            args: json!({ "providerId": text_field(params, "providerId") }),
+        },
+        "session-status/list" => Plan::WatchFirst {
+            endpoint: "sessionStatus/follow".to_owned(),
+            args: json!({}),
+            shape: Shape::SessionStatusList,
+        },
+        "session/context-pressure" => Plan::Shaped {
+            endpoint: "session/projections".to_owned(),
+            args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }),
+            shape: Shape::ContextPressure,
+        },
+        "session-status/mark" => Plan::Unary {
+            endpoint: "sessionStatus/mark".to_owned(),
+            args: json!({ "sessionId": text_field(params, "sessionId"), "action": params.get("action").cloned().unwrap_or(Value::Null) }),
+        },
+        "skills/list" | "skills/get" => {
+            match opt_str(params, "sessionId").or_else(|| active_session.map(str::to_owned)) {
+                Some(session_id) => {
+                    let mut request = json!({ "sessionId": session_id });
+                    if method == "skills/get" {
+                        request["name"] = json!(text_field(params, "name"));
+                    }
+                    Plan::Unary {
+                        endpoint: method.to_owned(),
+                        args: json!({ "request": request }),
+                    }
+                }
+                None => Plan::Unsupported,
+            }
+        }
+        "feedback/list" => Plan::Shaped {
+            endpoint: "messageFeedback/list".to_owned(),
+            args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }),
+            shape: Shape::FeedbackValue,
+        },
+        "feedback/put" => Plan::Unary {
+            endpoint: "messageFeedback/put".to_owned(),
+            args: json!({ "request": feedback_put_request(params) }),
+        },
+        "feedback/delete" => Plan::Unary {
+            endpoint: "messageFeedback/delete".to_owned(),
+            args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "messageId": text_field(params, "messageId"), "ifVersion": params.get("ifVersion").cloned().unwrap_or(Value::Null) } }),
+        },
+        "cotTranslation/limits" => Plan::Unary {
+            endpoint: "cotTranslation/limits".to_owned(),
+            args: json!({}),
+        },
+        "cotTranslation/translate" => Plan::Unary {
+            endpoint: "cotTranslation/translate".to_owned(),
+            args: cot_translation_args(params),
+        },
+        "sidechat/fork" => Plan::Unary {
+            endpoint: "sidechat/fork".to_owned(),
+            args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }),
+        },
+        "readAloud/plan" => Plan::Unary {
+            endpoint: "readAloud/plan".to_owned(),
+            args: json!({ "target": { "sessionId": text_field(params, "sessionId"), "messageId": text_field(params, "messageId") } }),
+        },
+        "readAloud/configure" => Plan::Unary {
+            endpoint: "readAloud/configure".to_owned(),
+            args: json!({ "selection": { "voice": text_field(params, "voice") } }),
+        },
+        "readAloud/synthesize" => read_aloud_synthesize_plan(params),
+        "readAloud/sample" => Plan::Stream {
+            endpoint: "readAloud/sample".to_owned(),
+            args: sample_args(params),
+            session_id: None,
+        },
+        // readAloud/cancel is intercepted in dispatch (it cancels a local
+        // stream sink, not a gateway unary); the arm documents the method.
+        "readAloud/cancel" => Plan::Unsupported,
+        // Claude Code mods band: watchBand is a live snapshot stream (Plan::Stream,
+        // same successive-Response shape as readAloud); pressBand is unary. Flat
+        // Typert args keyed by agentId (= SessionId); cancellation reuses the
+        // readAloud/cancel intercept in dispatch (no backend fork).
+        "claudeCodeMods/watchBand" => Plan::Stream {
+            endpoint: "claudeCodeMods/watchBand".to_owned(),
+            args: claude_code_mods_watch_args(params),
+            session_id: opt_str(params, "agentId").or_else(|| opt_str(params, "sessionId")),
+        },
+        "claudeCodeMods/pressBand" => Plan::Unary {
+            endpoint: "claudeCodeMods/pressBand".to_owned(),
+            args: claude_code_mods_press_args(params),
+        },
+        "environmentOption/state" => Plan::Unary {
+            endpoint: "environmentOption/state".to_owned(),
+            args: json!({ "sessionId": text_field(params, "sessionId") }),
+        },
+        "environmentOption/listDirectories" => Plan::Unary {
+            endpoint: "environmentOption/listDirectories".to_owned(),
+            args: environment_listing_args(params),
+        },
+        "environmentOption/setSelection" => Plan::Unary {
+            endpoint: "environmentOption/setSelection".to_owned(),
+            args: environment_set_selection_args(params),
+        },
+        "environmentOption/clearSelection" => Plan::Unary {
+            endpoint: "environmentOption/clearSelection".to_owned(),
+            args: json!({ "sessionId": text_field(params, "sessionId") }),
+        },
+        // IM bots: watch is a snapshot stream whose first yield is the full
+        // ImConnectorSnapshot (changed=true on open), so WatchFirst +
+        // re-dispatch on Refresh fits; check is unary with flat {id} args
+        // per the generated remote-client table.
+        "imConnector/watch" => Plan::WatchFirst {
+            endpoint: "imConnector/watch".to_owned(),
+            args: json!({}),
+            shape: Shape::Passthrough,
+        },
+        "imConnector/check" => Plan::Unary {
+            endpoint: "imConnector/check".to_owned(),
+            args: json!({ "id": text_field(params, "id") }),
+        },
+        // IM bot writes (unary): the wire args are keyed by the generated
+        // remote-client table — create nests the request, update carries
+        // {id, patch}. provision is a Plan::Stream (readAloud shape): its
+        // notice/created frames arrive as successive Event::Responses
+        // under the Bridge id, and cancellation rides the generic
+        // readAloud/cancel intercept in dispatch (no backend fork).
+        "imConnector/provision" => Plan::Stream {
+            endpoint: "imConnector/provision".to_owned(),
+            args: im_bot_provision_args(params),
+            session_id: None,
+        },
+        "imConnector/create" => Plan::Unary {
+            endpoint: "imConnector/create".to_owned(),
+            args: im_bot_create_args(params),
+        },
+        "imConnector/update" => Plan::Unary {
+            endpoint: "imConnector/update".to_owned(),
+            args: im_bot_update_args(params),
+        },
+        "imConnector/setSecret" => Plan::Unary {
+            endpoint: "imConnector/setSecret".to_owned(),
+            args: im_bot_set_secret_args(params),
+        },
+        "imConnector/removeBot" => Plan::Unary {
+            endpoint: "imConnector/removeBot".to_owned(),
+            args: im_bot_remove_args(params),
+        },
         _ => Plan::Unsupported,
     }
 }
 
-/// agentPresets/composition wire args: the preset identity only when named.
-fn preset_composition_args(params: &Value) -> Value {
-    match opt_text_field(params, "agentPreset") {
-        Some(agent_preset) => json!({ "agentPreset": agent_preset }),
-        None => json!({}),
-    }
-}
+mod plans;
 
-/// agentPresets/setDefault wire args, forwarding the revision fence when supplied.
-fn preset_set_default_args(params: &Value) -> Value {
-    let mut args = json!({ "agentPreset": text_field(params, "agentPreset") });
-    if let Some(revision) = params.get("expectedRevision") {
-        args["expectedRevision"] = revision.clone();
-    }
-    args
-}
-
-/// pluginManager/installBundle options: forward the named install controls when supplied.
-fn plugin_install_options(params: &Value) -> Value {
-    let mut options = json!({ "enabled": params.get("enabled").and_then(Value::as_bool).unwrap_or(true) });
-    if let Some(request_id) = opt_text_field(params, "requestId") {
-        options["requestId"] = json!(request_id);
-    }
-    if let Some(approved) = params.get("approvedBuilds") {
-        options["approvedBuilds"] = approved.clone();
-    }
-    if let Some(registry) = params.get("registry") {
-        options["registry"] = registry.clone();
-    }
-    if let Some(save_exact) = params.get("saveExact").and_then(Value::as_bool) {
-        options["saveExact"] = json!(save_exact);
-    }
-    options
-}
-
-/// pluginManager/inspect options: the registry asked first, only when supplied.
-fn plugin_inspect_options(params: &Value) -> Value {
-    match params.get("registry") {
-        Some(registry) => json!({ "registry": registry.clone() }),
-        None => json!({}),
-    }
-}
-
-/// speech/transcribe gateway request: canonical WAV base64 with optional selection hints.
-fn speech_transcribe_request(params: &Value) -> Value {
-    let mut request = json!({ "audioBase64": text_field(params, "audioBase64") });
-    for key in ["providerId", "language"] {
-        if let Some(value) = opt_text_field(params, key) {
-            request[key] = json!(value);
-        }
-    }
-    request
-}
-
-/// speech/prepare gateway args: provider identity plus optional preparation options.
-fn speech_prepare_args(params: &Value) -> Value {
-    let mut args = json!({ "providerId": text_field(params, "providerId") });
-    if let Some(options) = params.get("options") {
-        args["options"] = options.clone();
-    }
-    args
-}
-
-/// AccountClientMetadata from a Bridge account params object.
-fn account_client(params: &Value) -> Value {
-    json!({
-        "version": env!("CARGO_PKG_VERSION"),
-        "locale": text_field(params, "locale"),
-        "timezoneOffsetSeconds": params.get("timezoneOffsetSeconds").and_then(Value::as_i64).unwrap_or(0),
-    })
-}
-
-/// MarketQuery with the SDK server's sort choice: index order for empty
-/// text, relevance ranking otherwise (sdk server market search).
-fn market_query(params: &Value) -> Value {
-    let text = text_field(params, "text");
-    let mut query = json!({
-        "sort": if text.trim().is_empty() { json!({ "kind": "index" }) } else { json!({ "kind": "relevance" }) },
-        "offset": params.get("offset").and_then(Value::as_u64).unwrap_or(0),
-        "limit": params.get("limit").and_then(Value::as_u64).unwrap_or(20),
-    });
-    if !text.is_empty() { query["text"] = json!(text); }
-    if let Some(category) = params.get("category").and_then(Value::as_str).filter(|text| !text.is_empty()) {
-        query["category"] = json!(category);
-    }
-    query
-}
-
-/// ScheduleEditRequest: id and action always; patch only for update;
-/// expectedUpdatedAt only when the caller supplied one.
-fn schedule_edit_request(params: &Value) -> Value {
-    let mut request = json!({ "id": text_field(params, "id"), "action": text_field(params, "action") });
-    if let Some(patch) = params.get("patch") { request["patch"] = patch.clone(); }
-    if let Some(expected) = params.get("expectedUpdatedAt") { request["expectedUpdatedAt"] = expected.clone(); }
-    request
-}
-
-/// MessageFeedbackPutRequest with optional note/category preserved.
-fn feedback_put_request(params: &Value) -> Value {
-    let mut request = json!({
-        "sessionId": text_field(params, "sessionId"),
-        "messageId": text_field(params, "messageId"),
-        "rating": text_field(params, "rating"),
-        "ifVersion": params.get("ifVersion").cloned().unwrap_or(Value::Null),
-    });
-    if let Some(note) = params.get("note") { request["note"] = note.clone(); }
-    if let Some(category) = params.get("category") { request["category"] = category.clone(); }
-    request
-}
-
-fn queue_plan(params: &Value, action: Value) -> Plan {
-    Plan::Unary {
-        endpoint: "session/updateQueue".to_owned(),
-        args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "itemId": text_field(params, "itemId"), "action": action } }),
-    }
-}
-
-/// session/retry is an empty gateway prompt: the host records source kind
-/// retry for empty content (session-controller prompt).
-fn retry_plan(params: &Value) -> Plan {
-    let session_id = text_field(params, "sessionId");
-    let request_id = uuid::Uuid::new_v4().to_string();
-    Plan::Prompt {
-        session_id: session_id.clone(),
-        request_id: request_id.clone(),
-        agent_preset: None,
-        request: json!({ "requestId": request_id, "sessionId": session_id, "mode": "queue", "content": [] }),
-    }
-}
-
-/// session/query: a leading slash in the first text block routes to
-/// commands/execute (matching the Web client); everything else is a prompt
-/// with content reshaped to PromptContentPart (mimeType -> mediaType).
-fn prompt_or_command_plan(params: &Value) -> Plan {
-    let session_id = text_field(params, "sessionId");
-    let agent_preset = opt_text_field(params, "agentPreset");
-    let blocks = params.get("contentBlocks").and_then(Value::as_array).cloned().unwrap_or_default();
-    let first_text = blocks.iter().find(|block| block.get("type").and_then(Value::as_str) == Some("text"));
-    let first_text_value = first_text.and_then(|block| block.get("text")).and_then(Value::as_str).unwrap_or_default();
-    if first_text_value.trim_start().starts_with('/') {
-        let attachments: Vec<Value> = blocks
-            .iter()
-            .filter_map(|block| match block.get("type").and_then(Value::as_str) {
-                Some("image") => {
-                    let mut attachment = json!({
-                        "type": "image",
-                        "data": block.get("data").and_then(Value::as_str).unwrap_or_default(),
-                        "mediaType": block.get("mimeType").and_then(Value::as_str).unwrap_or_default(),
-                    });
-                    if let Some(name) = block.get("name").and_then(Value::as_str) {
-                        attachment["name"] = json!(name);
-                    }
-                    Some(attachment)
-                }
-                Some("file") => Some(json!({ "type": "file", "receiptId": block.get("receiptId").and_then(Value::as_str).unwrap_or_default() })),
-                _ => None,
-            })
-            .collect();
-        return Plan::Command {
-            session_id,
-            agent_preset,
-            line: first_text_value.to_owned(),
-            attachments: Value::Array(attachments),
-        };
-    }
-    let content: Vec<Value> = blocks
-        .iter()
-        .map(|block| match block.get("type").and_then(Value::as_str) {
-            Some("image") => {
-                let mut part = json!({
-                    "type": "image",
-                    "mediaType": block.get("mimeType").and_then(Value::as_str).unwrap_or_default(),
-                    "data": block.get("data").and_then(Value::as_str).unwrap_or_default(),
-                });
-                if let Some(name) = block.get("name").and_then(Value::as_str) {
-                    part["name"] = json!(name);
-                }
-                part
-            }
-            Some("file") => json!({ "type": "file", "receiptId": block.get("receiptId").and_then(Value::as_str).unwrap_or_default() }),
-            _ => json!({ "type": "text", "text": block.get("text").and_then(Value::as_str).unwrap_or_default() }),
-        })
-        .collect();
-    let request_id = uuid::Uuid::new_v4().to_string();
-    let mut request = json!({
-        "requestId": request_id,
-        "sessionId": session_id,
-        "mode": "queue",
-        "content": content,
-    });
-    if let Some(zone) = params.get("timeZone").and_then(Value::as_str) {
-        request["clientTimeZone"] = json!(zone);
-    }
-    Plan::Prompt { session_id, request_id, agent_preset, request }
-}
+use self::plans::{
+    account_client, claude_code_mods_press_args, claude_code_mods_watch_args, cot_translation_args,
+    environment_listing_args, environment_set_selection_args, feedback_put_request,
+    im_bot_create_args, im_bot_provision_args, im_bot_remove_args, im_bot_set_secret_args,
+    im_bot_update_args, market_query, plugin_inspect_options, plugin_install_options,
+    preset_composition_args, preset_set_default_args, prompt_or_command_plan, queue_plan,
+    read_aloud_synthesize_plan, retry_plan, sample_args, schedule_edit_request,
+    speech_prepare_args, speech_transcribe_request,
+};
