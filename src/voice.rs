@@ -679,6 +679,14 @@ pub struct VoiceState {
     /// Latest preview RMS amplitude read in poll (`0.0` = silent/idle);
     /// the dialog maps it to bars purely.
     pub preview_level: f32,
+    /// Latest capture RMS amplitude read in poll while recording
+    /// (`0.0` = silent/idle); the composer mic control maps it to bars
+    /// purely. Separate from `preview_level`: the voice-setup preview
+    /// and a live capture never run together (opening the setup dialog
+    /// stops preview on close, and the modal blocks the composer), but
+    /// keeping the folds distinct stops a stale preview level from
+    /// painting as live capture (or the reverse).
+    pub capture_level: f32,
     /// Opening the preview failed typed (permission/device/unsupported);
     /// the dialog shows the failure text and no meter.
     pub preview_failed: bool,
@@ -707,6 +715,7 @@ impl Default for VoiceState {
             preview_stream: None,
             preview_device_id: String::new(),
             preview_level: 0.0,
+            capture_level: 0.0,
             preview_failed: false,
             stream: None,
         }

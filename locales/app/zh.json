@@ -1518,5 +1518,8 @@
   "review.mrs_unavailable_title": "合并请求不可用",
   "review.mrs_load_body": "加载此仓库开放的 GitLab 合并请求。",
   "review.no_mrs_title": "没有开放的合并请求",
-  "review.no_mrs_body": "此仓库没有开放的合并请求。"
+  "review.no_mrs_body": "此仓库没有开放的合并请求。",
+  "notify.worktree_restored": "已恢复工作树 {{branch}}",
+  "workspaces.removed_title": "已移除的工作树",
+  "workspaces.restore_worktree": "恢复工作树"
 }

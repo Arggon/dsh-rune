@@ -5,15 +5,15 @@
 //! `Box` -> column/row container (`flexDirection`, `paddingX/Y`/`padding`,
 //! `gap` at host unit x4, `border` presence, `borderColor` palette),
 //! `Text` -> styled text run (`color` palette, `bold` weight,
-//! `dimColor` tertiary, `italic` style; `underline` has no Rune
-//! `TextStyle` field and is ignored), `Button` -> clickable chip
+//! `dimColor` tertiary, `italic` style, `underline` as solid span
+//! decoration), `Button` -> clickable chip
 //! (`label`, `[hotkey]` hint, `disabled`; a button without an `actionId`
 //! is drawn but never pressable). Unknown props/colors are ignored.
 //! Strings draw as plain text runs. The band is hidden when there is no
 //! snapshot, a null tree, or a namespace error (state in
 //! `crate::app::claude_code_mods`).
 
-use rune::{Cursor, El, col, el, row, text};
+use rune::{Cursor, El, TextDecoration, col, el, row, text};
 
 use crate::app::App;
 use crate::app::claude_code_mods::BandNode;
@@ -76,11 +76,33 @@ pub(super) fn band_view(app: &App, t: &Theme) -> El {
 }
 
 fn band_node(t: &Theme, node: &BandNode, generation: u64, pending: bool, key: &str) -> El {
+    band_node_underlined(t, node, generation, pending, key, false)
+}
+
+/// [`band_node`] with an inherited `Text` underline (CSS `text-decoration`
+/// inherits through nested spans): a plain run inherits it, a nested
+/// `Styled` ORs it with its own prop, descendants through a `Box` keep it,
+/// and a `Button` label/hotkey inherit it (the decoration also paints
+/// through a nested button, as on Web).
+fn band_node_underlined(
+    t: &Theme,
+    node: &BandNode,
+    generation: u64,
+    pending: bool,
+    key: &str,
+    inherited_underline: bool,
+) -> El {
     match node {
-        BandNode::Text(content) => text(content.clone())
-            .font(FONT_UI)
-            .color(t.text)
-            .key(key.to_string()),
+        BandNode::Text(content) => {
+            let mut run = text(content.clone())
+                .font(FONT_UI)
+                .color(t.text)
+                .key(key.to_string());
+            if let Some(decoration) = underline_decoration(content, inherited_underline) {
+                run = run.text_decoration(decoration);
+            }
+            run
+        }
         BandNode::Styled {
             color,
             bold,
@@ -89,7 +111,6 @@ fn band_node(t: &Theme, node: &BandNode, generation: u64, pending: bool, key: &s
             underline,
             children,
         } => {
-            let _ = underline; // no Rune TextStyle field; ignored (documented)
             let mut style = if *bold { FONT_UI_MED } else { FONT_UI };
             if *italic {
                 style = style.italic();
@@ -99,11 +120,17 @@ fn band_node(t: &Theme, node: &BandNode, generation: u64, pending: bool, key: &s
             } else {
                 t.text
             });
+            let underlined = inherited_underline || *underline;
+            let run_style = StyledRun {
+                style,
+                fill,
+                underlined,
+            };
             let mut run = row().key(key.to_string()).min_w(0.0);
             for (index, child) in children.iter().enumerate() {
                 let child_key = format!("{key}.{index}");
                 run = run.child(styled_node(
-                    t, child, generation, pending, &child_key, style, fill,
+                    t, child, generation, pending, &child_key, &run_style,
                 ));
             }
             run
@@ -142,7 +169,14 @@ fn band_node(t: &Theme, node: &BandNode, generation: u64, pending: bool, key: &s
             }
             for (index, child) in children.iter().enumerate() {
                 let child_key = format!("{key}.{index}");
-                container = container.child(band_node(t, child, generation, pending, &child_key));
+                container = container.child(band_node_underlined(
+                    t,
+                    child,
+                    generation,
+                    pending,
+                    &child_key,
+                    inherited_underline,
+                ));
             }
             container
         }
@@ -154,6 +188,27 @@ fn band_node(t: &Theme, node: &BandNode, generation: u64, pending: bool, key: &s
         } => {
             let pressable = action_id.is_some() && !*disabled && !pending;
             let action = action_id.clone().unwrap_or_default();
+            let mut label_el = text(label.clone())
+                .font(FONT_UI)
+                .color(t.text)
+                .single_line()
+                .truncate();
+            if let Some(decoration) = underline_decoration(label, inherited_underline) {
+                label_el = label_el.text_decoration(decoration);
+            }
+            let mut hotkey_el = None;
+            if let Some(hotkey) = hotkey {
+                let hint = crate::t!("composer.band_hotkey", hotkey = hotkey.clone());
+                let mut hint_el = text(hint.clone())
+                    .font(FONT_UI)
+                    .color(t.text_tertiary)
+                    .single_line()
+                    .truncate();
+                if let Some(decoration) = underline_decoration(&hint, inherited_underline) {
+                    hint_el = hint_el.text_decoration(decoration);
+                }
+                hotkey_el = Some(hint_el);
+            }
             let mut button = el()
                 .key(format!("{key}-button"))
                 .min_w(0.0)
@@ -172,21 +227,9 @@ fn band_node(t: &Theme, node: &BandNode, generation: u64, pending: bool, key: &s
                 .role("button")
                 .label(label.clone())
                 .focusable(pressable)
-                .child(
-                    text(label.clone())
-                        .font(FONT_UI)
-                        .color(t.text)
-                        .single_line()
-                        .truncate(),
-                );
-            if let Some(hotkey) = hotkey {
-                button = button.child(
-                    text(crate::t!("composer.band_hotkey", hotkey = hotkey.clone()))
-                        .font(FONT_UI)
-                        .color(t.text_tertiary)
-                        .single_line()
-                        .truncate(),
-                );
+                .child(label_el);
+            if let Some(hint_el) = hotkey_el {
+                button = button.child(hint_el);
             }
             if pressable {
                 let _ = generation;
@@ -202,6 +245,15 @@ fn band_node(t: &Theme, node: &BandNode, generation: u64, pending: bool, key: &s
     }
 }
 
+/// Style a `Text` element passes to its string children (nested elements
+/// keep their own styling; the underline ORs in the ancestors').
+#[derive(Clone, Copy)]
+struct StyledRun {
+    style: rune::TextStyle,
+    fill: rune::Color,
+    underlined: bool,
+}
+
 /// Render one node inside a `Text` element: string children take the
 /// element's color/weight/italic; nested elements keep their own styling
 /// (Web renders nested `Text` spans with their own attributes).
@@ -211,16 +263,29 @@ fn styled_node(
     generation: u64,
     pending: bool,
     key: &str,
-    style: rune::TextStyle,
-    fill: rune::Color,
+    run_style: &StyledRun,
 ) -> El {
     if let BandNode::Text(content) = node {
-        return text(content.clone())
-            .font(style)
-            .color(fill)
+        let mut run = text(content.clone())
+            .font(run_style.style)
+            .color(run_style.fill)
             .key(key.to_string());
+        if let Some(decoration) = underline_decoration(content, run_style.underlined) {
+            run = run.text_decoration(decoration);
+        }
+        return run;
     }
-    band_node(t, node, generation, pending, key)
+    band_node_underlined(t, node, generation, pending, key, run_style.underlined)
+}
+
+/// Solid underline over the full byte range of `content` (Web CSS
+/// `text-decoration: underline`): an empty run draws nothing. Color stays
+/// `None`, so the decoration inherits the text el's color, matching CSS.
+/// Ancestor `Text` underlines propagate through [`styled_node`] and
+/// [`band_node_underlined`] (including across `Box` boundaries), as CSS
+/// `text-decoration` does.
+fn underline_decoration(content: &str, underline: bool) -> Option<TextDecoration> {
+    (underline && !content.is_empty()).then(|| TextDecoration::underline(0..content.len()))
 }
 
 /// Map a Claude Code color name to a theme token (Web `colorOf` palette:
@@ -288,5 +353,45 @@ mod tests {
         }))
         .expect("tree");
         assert!(matches!(&tree[0], BandNode::Box { children, .. } if children.len() == 2));
+    }
+
+    #[test]
+    fn underline_decoration_covers_full_byte_range_only_when_set() {
+        let deco = underline_decoration("héllo", true).expect("solid underline");
+        assert_eq!((deco.start, deco.end), (0, "héllo".len() as u32));
+        assert_eq!(deco, TextDecoration::underline(0.."héllo".len()));
+        assert_eq!(underline_decoration("héllo", false), None);
+        assert_eq!(underline_decoration("", true), None);
+    }
+
+    #[test]
+    fn effective_underline_ors_ancestor_with_own_prop() {
+        // band_node_underlined only ORs the inherited flag into the plain
+        // decoration derivation; exercise the full inherited path (nested
+        // Styled + string child + Button label all render without panic).
+        let t = Theme::new(true);
+        let node = BandNode::Styled {
+            color: None,
+            bold: false,
+            dim: false,
+            italic: false,
+            underline: false,
+            children: vec![
+                BandNode::Text("inner".to_string()),
+                BandNode::Button {
+                    label: "Go".to_string(),
+                    hotkey: Some("g".to_string()),
+                    disabled: false,
+                    action_id: Some("a1".to_string()),
+                },
+            ],
+        };
+        let _ = band_node_underlined(&t, &node, 0, false, "k", true);
+        let _ = band_node_underlined(&t, &node, 0, false, "k", false);
+        assert_eq!(
+            underline_decoration("inner", true || false),
+            Some(TextDecoration::underline(0..5))
+        );
+        assert_eq!(underline_decoration("inner", false || false), None);
     }
 }

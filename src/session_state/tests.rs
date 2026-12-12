@@ -280,3 +280,32 @@ fn mic_device_id_defaults_to_system_default_and_roundtrips() {
     let legacy: SessionState = serde_json::from_str(r#"{}"#).expect("legacy parse");
     assert_eq!(legacy.mic_device_id, None);
 }
+
+#[test]
+fn removed_worktree_records_dedup_cap_and_forget() {
+    let mut state = SessionState::default();
+    let rec = |n: usize| RemovedWorktree {
+        path: PathBuf::from(format!("/repo/.agents/worktrees/w{n}")),
+        branch: format!("w{n}"),
+        head: format!("head{n}"),
+        repo_root: PathBuf::from("/repo"),
+    };
+    for n in 0..25 {
+        state.record_removed_worktree(rec(n));
+    }
+    assert_eq!(state.removed_worktrees.len(), MAX_REMOVED_WORKTREES);
+    assert_eq!(state.removed_worktrees[0].branch, "w5");
+    assert_eq!(state.removed_worktrees.last().unwrap().head, "head24");
+    // Dedup by path: re-recording moves it to the newest slot.
+    state.record_removed_worktree(rec(10));
+    assert_eq!(state.removed_worktrees.len(), MAX_REMOVED_WORKTREES);
+    assert_eq!(state.removed_worktrees.last().unwrap().branch, "w10");
+    state.forget_removed_worktree(&rec(10).path);
+    assert_eq!(state.removed_worktrees.len(), MAX_REMOVED_WORKTREES - 1);
+    // Legacy JSON without the field loads empty.
+    let legacy: SessionState = serde_json::from_str("{}").expect("legacy");
+    assert!(legacy.removed_worktrees.is_empty());
+    let text = serde_json::to_string(&state).expect("ser");
+    let back: SessionState = serde_json::from_str(&text).expect("de");
+    assert_eq!(back.removed_worktrees.len(), MAX_REMOVED_WORKTREES - 1);
+}

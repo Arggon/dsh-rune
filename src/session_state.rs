@@ -1,7 +1,7 @@
 //! Client-local session preferences: pins, archive, and read marks.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,26 @@ pub struct HostReadRecord {
     /// Whether a client explicitly marked the session unread.
     pub manual_unread: bool,
 }
+
+/// One locally removed worktree, recorded so it can be restored at
+/// the same directory: its branch when the branch still exists,
+/// otherwise a new branch of the same name at `head`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemovedWorktree {
+    /// Recorded checkout directory (inside the repo worktree pool).
+    pub path: PathBuf,
+    /// Branch the checkout was on at removal.
+    pub branch: String,
+    /// Commit the checkout was at (`HEAD` from `git worktree list`);
+    /// empty when unknown.
+    pub head: String,
+    /// Repository top level the checkout belonged to.
+    pub repo_root: PathBuf,
+}
+
+/// Maximum locally removed worktrees kept for restore; the newest
+/// records win.
+pub const MAX_REMOVED_WORKTREES: usize = 20;
 
 /// Persisted session preferences kept outside the Host stores.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -119,6 +139,10 @@ pub struct SessionState {
     /// lives beside `dock_by_session` but never serializes.
     #[serde(skip)]
     pub dock_history: BTreeMap<String, crate::dockkit::sequence::History>,
+    /// Locally removed worktrees kept for restore (path, branch,
+    /// head, repo root), oldest first; see `record_removed_worktree`.
+    #[serde(default)]
+    pub removed_worktrees: Vec<RemovedWorktree>,
 }
 
 /// One configurable font role: conversation text, code, or the sidebar terminal.
@@ -225,6 +249,7 @@ impl Default for SessionState {
             sidebar_width: None,
             dock_by_session: BTreeMap::new(),
             dock_history: BTreeMap::new(),
+            removed_worktrees: Vec::new(),
         }
     }
 }
@@ -456,6 +481,29 @@ impl SessionState {
         };
         self.save();
         archived
+    }
+
+    /// Record a removed worktree for later restore: dedups by path
+    /// (the newest record wins) and keeps only the last
+    /// `MAX_REMOVED_WORKTREES`. The caller persists with `save()`.
+    pub fn record_removed_worktree(&mut self, record: RemovedWorktree) {
+        self.removed_worktrees
+            .retain(|existing| existing.path != record.path);
+        self.removed_worktrees.push(record);
+        let excess = self
+            .removed_worktrees
+            .len()
+            .saturating_sub(MAX_REMOVED_WORKTREES);
+        if excess > 0 {
+            self.removed_worktrees.drain(..excess);
+        }
+    }
+
+    /// Forget a removed-worktree record by path. The caller persists
+    /// with `save()`.
+    pub fn forget_removed_worktree(&mut self, path: &Path) {
+        self.removed_worktrees
+            .retain(|existing| existing.path != path);
     }
 
     /// Toggle one model favorite and persist; returns the new state.

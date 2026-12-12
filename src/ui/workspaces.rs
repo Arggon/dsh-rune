@@ -37,7 +37,18 @@ pub fn view(app: &App, t: &Theme) -> El {
             crate::t!("workspaces.subtitle_many", count = count)
         }
     };
-    let body = if app.workspaces.is_empty() {
+    let removed_rows: Vec<crate::session_state::RemovedWorktree> = app
+        .session_state
+        .removed_worktrees
+        .iter()
+        .filter(|record| {
+            app.workspaces
+                .iter()
+                .any(|row| std::path::Path::new(&row.path).starts_with(&record.repo_root))
+        })
+        .cloned()
+        .collect();
+    let mut body = if app.workspaces.is_empty() && removed_rows.is_empty() {
         panel::empty(
             t,
             &icons::FOLDER,
@@ -57,6 +68,17 @@ pub fn view(app: &App, t: &Theme) -> El {
         }
         list
     };
+    if !removed_rows.is_empty() {
+        let mut section = col().w_full().gap(8.0).child(
+            text(crate::t!("workspaces.removed_title"))
+                .font(FONT_UI_MED)
+                .color(t.text),
+        );
+        for record in removed_rows {
+            section = section.child(removed_row(t, &record));
+        }
+        body = body.child(section);
+    }
     panel::page(
         t,
         crate::app::View::Workspaces.title(),
@@ -64,6 +86,44 @@ pub fn view(app: &App, t: &Theme) -> El {
         header_actions,
         body,
     )
+}
+
+fn removed_row(t: &Theme, record: &crate::session_state::RemovedWorktree) -> El {
+    let restore = record.clone();
+    panel::card(t)
+        .key(format!("removed-worktree-{}", record.branch))
+        .padding(12.0)
+        .hover(t.hover)
+        .child(
+            row()
+                .w_full()
+                .gap(12.0)
+                .center_y()
+                .child(rune::icon(&icons::BRANCH, 18.0).color(t.text_tertiary))
+                .child(
+                    col()
+                        .w_full()
+                        .min_w(0.0)
+                        .gap(3.0)
+                        .grow(1.0)
+                        .child(text(record.branch.clone()).font(FONT_UI_MED).color(t.text))
+                        .child(
+                            text(record.path.display().to_string())
+                                .font(FONT_CODE)
+                                .color(t.text_faint)
+                                .single_line()
+                                .truncate(),
+                        ),
+                )
+                .child(panel::action_tx(
+                    t,
+                    &icons::REFRESH,
+                    crate::t!("workspaces.restore_worktree"),
+                    move |app: &mut App, tx: &mut rune::Tx| {
+                        app.restore_worktree_path(&restore, tx);
+                    },
+                )),
+        )
 }
 
 fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usize) -> El {

@@ -1518,5 +1518,8 @@
   "review.mrs_unavailable_title": "Merge requests unavailable",
   "review.mrs_load_body": "Load open GitLab merge requests for this repository.",
   "review.no_mrs_title": "No open merge requests",
-  "review.no_mrs_body": "The repository has no open merge requests."
+  "review.no_mrs_body": "The repository has no open merge requests.",
+  "notify.worktree_restored": "Restored worktree {{branch}}",
+  "workspaces.removed_title": "Removed worktrees",
+  "workspaces.restore_worktree": "Restore worktree"
 }

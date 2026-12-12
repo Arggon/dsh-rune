@@ -1167,3 +1167,13 @@ Row 121 UI remainder landed: Settings > General voice picker (configure on selec
 ## Corrigenda addendum (2026-12-12, row 123 microphone picker)
 
 Row 123 remainder closed except capture-waveform: device enumeration via `list_audio_input_devices` with a synthetic system-default row (Web `selected.id ''` mirror), persisted `mic_device_id` in SessionState (unknown stored ids fall back to system default, never rewritten), live preview stream while the setup dialog is open (poll-synced, RMS level folded to 8 bars on the Web −60..0 dB scale), and composer capture honoring the selection via `AudioInputConfig::device_id`. No `devicechange` re-enumeration (refresh on dialog open). Catalog +6 keys per locale (now 1,520 keys per locale).
+
+
+## Corrigenda addendum (2026-12-12, row 132 underline)
+
+Mods `underline` prop now renders as a solid span decoration (`TextDecoration::underline` + `El::text_decoration`, pinned rune rev 91e2fb8) over each styled run's full byte range, inherited through nested Text/Box/Button like CSS `text-decoration`. Single (not double) matches Web; `El::double_underline` was rejected for painting double strokes. The earlier "no Rune TextStyle field" limitation is retired.
+
+
+## Corrigenda addendum (2026-12-12, round 16 remainders)
+
+Row 132 underline: solid span decoration via `TextDecoration::underline` + `El::text_decoration` (pinned rune rev), inherited through nested Text/Box/Button like CSS. Row 123 capture meter: 8-segment RMS level beside the composer mic control during capture (scrolling 80-bar Web waveform remains a documented deviation). Row 126 local restore: removed checkouts recorded locally (path/branch/HEAD/repo root, cap 20) and restored at the recorded directory with branch-kept/recreate-at-HEAD semantics, non-force, existing-dir and repo-mismatch refusals; Web's filter-disable checkout flags mirrored in env (`GIT_LFS_SKIP_SMUDGE`, hooks/fsmonitor off, env-selector clearing) except `--no-checkout`+reset-filter path and sandbox confinement. Catalog 1,523 keys per locale.

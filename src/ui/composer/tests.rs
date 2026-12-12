@@ -1,4 +1,4 @@
-use super::{ComposerTier, composer_input_disabled};
+use super::{ComposerTier, capture_meter_bars, composer_input_disabled};
 use crate::app::{App, RuntimePhase};
 
 #[test]
@@ -12,6 +12,23 @@ fn tier_thresholds_follow_main_width_boundaries() {
     assert_eq!(ComposerTier::for_main_width(488.0), ComposerTier::Narrow);
     assert_eq!(ComposerTier::for_main_width(487.0), ComposerTier::Minimal);
     assert_eq!(ComposerTier::for_main_width(200.0), ComposerTier::Minimal);
+}
+
+#[test]
+fn capture_meter_hidden_until_recording_and_lit_from_level() {
+    let mut app = App::default();
+    // Not recording: no bars regardless of any folded level.
+    app.voice.capture_level = 0.5;
+    assert_eq!(capture_meter_bars(&app), 0, "meter hidden while idle");
+    // Recording at ≈ -6 dBFS lights all eight segments.
+    app.voice.recording = true;
+    assert_eq!(capture_meter_bars(&app), 8);
+    // Silent capture lights nothing (meter still renders, empty).
+    app.voice.capture_level = 0.0;
+    assert_eq!(capture_meter_bars(&app), 0);
+    // The preview level never drives the capture meter.
+    app.voice.preview_level = 0.5;
+    assert_eq!(capture_meter_bars(&app), 0, "preview fold is not capture");
 }
 
 #[test]

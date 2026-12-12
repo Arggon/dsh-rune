@@ -174,11 +174,7 @@ pub struct WorktreeEntry {
 }
 
 impl WorktreeEntry {
-    /// Whether this entry may be removed locally: a real checkout,
-    /// neither locked nor prunable. Mirrors the DSH Web removal
-    /// eligibility (`removal.ts`): bare, locked, and prunable entries
-    /// are never removed. Excluding the main worktree is the caller's
-    /// job, not this predicate's.
+    /// Removable locally: not bare, locked, or prunable (Web `removal.ts`).
     pub fn removable(&self) -> bool {
         !self.bare && !self.locked && !self.prunable
     }
@@ -196,11 +192,13 @@ pub enum WorktreeError {
     PathExists(PathBuf),
     /// The branch to create already exists.
     BranchExists(String),
-    /// The entry is bare, locked, or prunable.
+    /// Bare, locked, or prunable.
     NotRemovable(PathBuf),
-    /// git is missing, the directory is not a repository, or git
-    /// failed; carries the bounded stderr tail (dirty tree, locked
-    /// entry, existing branch, and similar refusal reasons).
+    /// Locked registration refuses restore (Web `WORKTREE_LOCKED`).
+    Locked(PathBuf),
+    /// Recorded root no longer matches the current top level.
+    RepoMismatch { recorded: PathBuf, current: PathBuf },
+    /// Git missing/failing; carries bounded stderr tail.
     GitFailed(String),
 }
 
@@ -220,6 +218,15 @@ impl std::fmt::Display for WorktreeError {
             WorktreeError::NotRemovable(path) => {
                 write!(f, "worktree is not removable: {}", path.display())
             }
+            WorktreeError::Locked(path) => {
+                write!(f, "worktree registration is locked: {}", path.display())
+            }
+            WorktreeError::RepoMismatch { recorded, current } => write!(
+                f,
+                "recorded repository {} does not match current repository {}",
+                recorded.display(),
+                current.display()
+            ),
             WorktreeError::GitFailed(detail) => write!(f, "git worktree failed: {detail}"),
         }
     }
@@ -227,12 +234,7 @@ impl std::fmt::Display for WorktreeError {
 
 impl std::error::Error for WorktreeError {}
 
-/// Validate a caller-supplied worktree name the way the DSH Web
-/// service does (`relativePath` plus a leading-dash ban in
-/// `packages/experimental/worktree/src/index.ts`): non-empty, no
-/// backslash or colon, no empty, `.`, or `..` segment, and no leading
-/// dash. The name serves both as the branch and as the checkout
-/// directory name inside the pool, so it must be a safe relative path.
+/// Validate a worktree name like Web `relativePath` + no leading dash.
 pub fn validate_worktree_name(name: &str) -> Result<(), WorktreeError> {
     if name.is_empty()
         || name.starts_with('-')
@@ -317,11 +319,11 @@ pub fn worktree_list_argv() -> Vec<String> {
 /// `path`. Pure builder; see `add_worktree` for the runner.
 pub fn worktree_add_argv(path: &Path, branch: &str) -> Vec<String> {
     vec![
-        "worktree".to_string(),
-        "add".to_string(),
+        "worktree".into(),
+        "add".into(),
         path.to_string_lossy().into_owned(),
-        "-b".to_string(),
-        branch.to_string(),
+        "-b".into(),
+        branch.into(),
     ]
 }
 
@@ -330,10 +332,10 @@ pub fn worktree_add_argv(path: &Path, branch: &str) -> Vec<String> {
 /// Pure builder; see `add_worktree` for the runner.
 pub fn worktree_attach_argv(path: &Path, branch: &str) -> Vec<String> {
     vec![
-        "worktree".to_string(),
-        "add".to_string(),
+        "worktree".into(),
+        "add".into(),
         path.to_string_lossy().into_owned(),
-        branch.to_string(),
+        branch.into(),
     ]
 }
 
@@ -343,20 +345,43 @@ pub fn worktree_attach_argv(path: &Path, branch: &str) -> Vec<String> {
 /// kept. Pure builder; see `remove_worktree` for the runner.
 pub fn worktree_remove_argv(path: &Path) -> Vec<String> {
     vec![
-        "worktree".to_string(),
-        "remove".to_string(),
-        "--".to_string(),
+        "worktree".into(),
+        "remove".into(),
+        "--".into(),
         path.to_string_lossy().into_owned(),
     ]
 }
 
-/// Parse `git worktree list --porcelain` output into entries.
-///
-/// Records start at `worktree <path>` and carry any of `HEAD <sha>`,
-/// `branch refs/heads/<name>`, `detached`, `bare`, `locked [<reason>]`,
-/// and `prunable <reason>` lines (see `git worktree` docs), separated
-/// by blank lines. Unknown fields are ignored without breaking the
-/// parse; lines before the first `worktree` line are dropped.
+/// argv of `git worktree add <path> -b <branch> <base>`: recreate
+/// `branch` at `base`; pure builder, see `restore_worktree`.
+pub fn worktree_add_at_argv(path: &Path, branch: &str, base: &str) -> Vec<String> {
+    vec![
+        "worktree".into(),
+        "add".into(),
+        path.to_string_lossy().into_owned(),
+        "-b".into(),
+        branch.into(),
+        "--".into(),
+        base.into(),
+    ]
+}
+
+/// Env vars cleared before worktree git runs (Web `GIT_ENV`).
+pub const WORKTREE_GIT_ENV_CLEAR: &str = "GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_CEILING_DIRECTORIES GIT_PREFIX GIT_SHALLOW_FILE GIT_GRAFT_FILE GIT_REPLACE_REF_BASE GIT_ATTR_SOURCE";
+
+/// Whether `path` may be created, given an existence probe.
+pub fn restore_path_is_free(path: &Path, exists: impl Fn(&Path) -> bool) -> bool {
+    !exists(path)
+}
+
+/// Whether `path` still has a locked registration in `entries`.
+pub fn restore_target_locked(entries: &[WorktreeEntry], path: &Path) -> bool {
+    entries
+        .iter()
+        .any(|entry| entry.path == path && entry.locked)
+}
+
+/// Parse `git worktree list --porcelain` into entries (blank-separated).
 pub fn parse_worktree_list(porcelain: &str) -> Vec<WorktreeEntry> {
     let mut entries = Vec::new();
     let mut current: Option<WorktreeEntry> = None;
@@ -405,21 +430,25 @@ pub fn parse_worktree_list(porcelain: &str) -> Vec<WorktreeEntry> {
     entries
 }
 
-/// Run one git worktree mutation and map failure to a typed error
-/// carrying the bounded stderr tail, so the refusal reason (dirty
-/// tree, existing branch, missing path) reaches the caller. Stdout
-/// and stderr are both drained bounded so the child cannot block on a
-/// full pipe; the stderr tail reuses the forge surface
-/// (`crate::forge::stderr_tail`) instead of a second implementation.
+/// Run one worktree mutation; failure carries bounded `forge::stderr_tail`.
 fn run_worktree_git(root: &Path, argv: &[String]) -> Result<String, WorktreeError> {
-    let mut child = Command::new("git")
+    let mut command = Command::new("git");
+    command
+        .args("-c core.hooksPath=/dev/null -c core.fsmonitor=false".split(' '))
         .arg("-C")
         .arg(root)
         .args(argv)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_LFS_SKIP_SMUDGE", "1")
+        .env("GIT_NO_LAZY_FETCH", "1")
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    for key in WORKTREE_GIT_ENV_CLEAR.split(' ') {
+        command.env_remove(key);
+    }
+    let mut child = command
         .spawn()
         .map_err(|error| WorktreeError::GitFailed(error.to_string()))?;
     let mut stdout = child
@@ -522,17 +551,7 @@ pub fn ensure_pool_gitignore(repo_root: &Path) -> Result<(), WorktreeError> {
     }
 }
 
-/// Create a worktree of the repository at `repo_root` (expected to be
-/// its `--show-toplevel` root; see `repo_toplevel`) and return its
-/// entry. `name` is validated, mapped into the pool (see
-/// `worktree_checkout_path`), and rejected when the path exists or,
-/// for a new branch, the branch is already taken. With `new_branch`
-/// git creates the branch at HEAD; otherwise the existing branch
-/// `name` is attached. Uncommitted files stay in the source checkout.
-/// On success the fresh `worktree list` entry for the new checkout is
-/// returned; when git succeeded but the entry is missing (a racing
-/// cleanup), a synthesized entry for the bare checkout path is
-/// returned instead.
+/// Create a pool worktree at `repo_root` (expected `--show-toplevel`).
 pub fn add_worktree(
     repo_root: &Path,
     name: &str,
@@ -566,14 +585,7 @@ pub fn add_worktree(
         }))
 }
 
-/// Remove the checkout at `path` from the repository containing
-/// `repo_root`. Refuses bare, locked, or prunable entries with
-/// [`WorktreeError::NotRemovable`]; otherwise runs
-/// `git worktree remove -- <path>` without `--force`, so a dirty
-/// checkout refuses in git and surfaces as
-/// [`WorktreeError::GitFailed`]. The branch is kept. Excluding the
-/// main worktree is the caller's job: git itself refuses to remove
-/// the main worktree, which surfaces the same way.
+/// Remove `path` without `--force`; branch kept (see `WorktreeError`).
 pub fn remove_worktree(repo_root: &Path, path: &Path) -> Result<(), WorktreeError> {
     let entries = list_worktrees(repo_root);
     let blocked = entries
@@ -586,6 +598,59 @@ pub fn remove_worktree(repo_root: &Path, path: &Path) -> Result<(), WorktreeErro
     let argv = worktree_remove_argv(path);
     run_worktree_git(repo_root, &argv)?;
     Ok(())
+}
+
+/// Restore at recorded `path`: attach the branch if kept, else
+/// create it at `base` (recorded head, else HEAD; caller resolves).
+/// Refuses existing dir, outside-pool path, root mismatch, locked
+/// registration. Non-force; uncommitted changes not recovered. Repo filters apply; only runner env + `-c` prefix mirror Web.
+pub fn restore_worktree(
+    repo_root: &Path,
+    recorded_repo_root: &Path,
+    path: &Path,
+    branch: &str,
+    base: &str,
+) -> Result<WorktreeEntry, WorktreeError> {
+    if recorded_repo_root != repo_root {
+        return Err(WorktreeError::RepoMismatch {
+            recorded: recorded_repo_root.to_path_buf(),
+            current: repo_root.to_path_buf(),
+        });
+    }
+    let pool = repo_root.join(WORKTREE_POOL);
+    if !path.starts_with(&pool) || join_inside(&pool, "probe").is_err() {
+        return Err(WorktreeError::PathEscapesPool(path.to_path_buf()));
+    }
+    if !restore_path_is_free(path, Path::exists) {
+        return Err(WorktreeError::PathExists(path.to_path_buf()));
+    }
+    let entries = list_worktrees(repo_root);
+    if restore_target_locked(&entries, path) {
+        return Err(WorktreeError::Locked(path.to_path_buf()));
+    }
+    let branch_kept = branch_exists(repo_root, branch);
+    if !branch_kept {
+        validate_worktree_name(branch)?;
+    }
+    ensure_pool_gitignore(repo_root)?;
+    let argv = if branch_kept {
+        worktree_attach_argv(path, branch)
+    } else {
+        worktree_add_at_argv(path, branch, base)
+    };
+    run_worktree_git(repo_root, &argv)?;
+    Ok(list_worktrees(repo_root)
+        .into_iter()
+        .find(|entry| entry.path == path)
+        .unwrap_or(WorktreeEntry {
+            path: path.to_path_buf(),
+            head: String::new(),
+            branch: branch.to_string(),
+            bare: false,
+            detached: false,
+            locked: false,
+            prunable: false,
+        }))
 }
 
 #[cfg(test)]

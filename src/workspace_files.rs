@@ -284,8 +284,8 @@ mod preview;
 mod tree;
 
 pub use self::environment::{
-    WORKTREE_POOL, add_worktree, branch_exists, generated_worktree_name, read_environment,
-    remove_worktree, repo_toplevel,
+    WORKTREE_POOL, WorktreeError, add_worktree, branch_exists, generated_worktree_name,
+    list_worktrees, read_environment, remove_worktree, repo_toplevel, restore_worktree,
 };
 pub use self::preview::{read_image, read_preview, write_file};
 pub use self::tree::{scan, visible_entries};

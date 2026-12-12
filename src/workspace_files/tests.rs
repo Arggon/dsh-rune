@@ -454,3 +454,65 @@ fn render_source_stays_inside_the_workspace() {
     assert!(render_source(root.path(), "../escape.pdf").is_err());
     assert!(render_source(root.path(), "docs").is_err());
 }
+
+#[test]
+fn restore_argv_attach_vs_recreate_at_base() {
+    let path = Path::new("/repo/.agents/worktrees/fx");
+    assert_eq!(
+        super::environment::worktree_attach_argv(path, "fx"),
+        vec![
+            "worktree".to_string(),
+            "add".to_string(),
+            "/repo/.agents/worktrees/fx".to_string(),
+            "fx".to_string()
+        ]
+    );
+    assert_eq!(
+        super::environment::worktree_add_at_argv(path, "fx", "abc123"),
+        vec![
+            "worktree".to_string(),
+            "add".to_string(),
+            "/repo/.agents/worktrees/fx".to_string(),
+            "-b".to_string(),
+            "fx".to_string(),
+            "--".to_string(),
+            "abc123".to_string()
+        ]
+    );
+    assert!(
+        !super::environment::worktree_add_at_argv(path, "fx", "abc123")
+            .iter()
+            .any(|a| a == "--force")
+    );
+}
+
+#[test]
+fn restore_guards_path_exists_locked_and_pool() {
+    let path = Path::new("/repo/.agents/worktrees/fx");
+    assert!(!super::environment::restore_path_is_free(path, |_| true));
+    assert!(super::environment::restore_path_is_free(path, |_| false));
+    let locked = vec![super::environment::WorktreeEntry {
+        path: path.to_path_buf(),
+        head: "h".into(),
+        branch: "fx".into(),
+        bare: false,
+        detached: false,
+        locked: true,
+        prunable: false,
+    }];
+    assert!(super::environment::restore_target_locked(&locked, path));
+    assert!(!super::environment::restore_target_locked(
+        &locked,
+        Path::new("/repo/.agents/worktrees/other")
+    ));
+    // Record-on-remove capture: list parse yields head+branch for the record.
+    let entries = super::environment::parse_worktree_list(
+        "worktree /repo/.agents/worktrees/fx\nHEAD deadbeefcafe\nbranch refs/heads/fx\n",
+    );
+    assert_eq!(entries[0].head, "deadbeefcafe");
+    assert_eq!(entries[0].branch, "fx");
+    assert_eq!(entries[0].path, path);
+    // Pool containment for restore targets.
+    assert!(path.starts_with(Path::new("/repo").join(WORKTREE_POOL)));
+    assert!(!Path::new("/tmp/fx").starts_with(Path::new("/repo").join(WORKTREE_POOL)));
+}

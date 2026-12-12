@@ -4,9 +4,11 @@
 //! worktree service (`packages/experimental/worktree`): the checkout
 //! lands in the `.agents/worktrees` pool under the repository root,
 //! is named `dsh-…` by default, and the active session's working
-//! directory switches into it. Removing runs
-//! `git worktree remove` without `--force` after a native Zenity
-//! confirmation. Host-record parity (session-log records, restore,
+//! directory switches into it. Removing runs `git worktree remove`
+//! without `--force` after a native Zenity confirmation and records
+//! the checkout in the local session state so it can be restored at
+//! the same directory; restoring never moves the calling session.
+//! Host-record parity (session-log records, cross-client restore,
 //! archive reclamation) still needs the wire and is out of scope.
 
 use std::path::{Path, PathBuf};
@@ -153,11 +155,93 @@ impl App {
                 return;
             }
         }
+        // Capture the restore record before removal: the list entry
+        // carries the HEAD the checkout was at; the branch comes from
+        // the display name the confirmation used.
+        let head = crate::workspace_files::list_worktrees(&repo_root)
+            .into_iter()
+            .find(|entry| entry.path == path)
+            .map(|entry| entry.head)
+            .unwrap_or_default();
         match crate::workspace_files::remove_worktree(&repo_root, path) {
-            Ok(()) => self.notify(
-                crate::t!("notify.worktree_removed", branch = entry_branch),
+            Ok(()) => {
+                self.session_state
+                    .record_removed_worktree(crate::session_state::RemovedWorktree {
+                        path: path.to_path_buf(),
+                        branch: entry_branch.to_string(),
+                        head,
+                        repo_root: repo_root.clone(),
+                    });
+                self.session_state.save();
+                self.notify(
+                    crate::t!("notify.worktree_removed", branch = entry_branch),
+                    tx,
+                );
+            }
+            Err(error) => {
+                self.notify(crate::t!("notify.error.worktree", error = error), tx);
+            }
+        }
+    }
+
+    /// Restore a locally removed worktree at its recorded directory.
+    ///
+    /// The recorded repository root must still be the top level of
+    /// the repository the record belongs to. The branch is attached
+    /// when it still exists; when it is gone, a new branch of the
+    /// same name is created at the recorded head, or at the
+    /// repository HEAD when no head was recorded. Uncommitted
+    /// changes from before the removal are not recovered, and the
+    /// calling session's working directory does not change. On
+    /// success the record is dropped and the checkout registered;
+    /// on failure the record is kept for a retry.
+    pub fn restore_worktree_path(
+        &mut self,
+        record: &crate::session_state::RemovedWorktree,
+        tx: &mut Tx,
+    ) {
+        let Some(repo_root) = crate::workspace_files::repo_toplevel(&record.repo_root) else {
+            self.notify(
+                crate::t!("notify.error.worktree", error = "not a git repository"),
                 tx,
-            ),
+            );
+            return;
+        };
+        if repo_root != record.repo_root {
+            self.notify(
+                crate::t!(
+                    "notify.error.worktree",
+                    error = crate::workspace_files::WorktreeError::RepoMismatch {
+                        recorded: record.repo_root.clone(),
+                        current: repo_root.clone(),
+                    }
+                ),
+                tx,
+            );
+            return;
+        }
+        let base = if record.head.is_empty() {
+            "HEAD".to_string()
+        } else {
+            record.head.clone()
+        };
+        match crate::workspace_files::restore_worktree(
+            &repo_root,
+            &record.repo_root,
+            &record.path,
+            &record.branch,
+            &base,
+        ) {
+            Ok(entry) => {
+                self.session_state.forget_removed_worktree(&record.path);
+                self.session_state.save();
+                self.register_worktree_workspace(&entry.path);
+                self.notify(
+                    crate::t!("notify.worktree_restored", branch = record.branch),
+                    tx,
+                );
+                self.refresh_inspector();
+            }
             Err(error) => {
                 self.notify(crate::t!("notify.error.worktree", error = error), tx);
             }
@@ -277,5 +361,28 @@ mod tests {
         let mut app = app_with_workspace("ws-1", "/repo/.agents/worktrees/fx");
         app.register_worktree_workspace(Path::new("/repo/.agents/worktrees/fx"));
         assert_eq!(app.workspaces.len(), 1);
+    }
+
+    #[test]
+    fn restore_keeps_record_and_cwd_on_failure() {
+        let mut app = app_with_workspace("ws-1", "/repo");
+        app.session.id = "session-1".to_string();
+        let before = app.session.workspace.clone();
+        let record = crate::session_state::RemovedWorktree {
+            path: PathBuf::from("/repo/.agents/worktrees/fx"),
+            branch: "fx".to_string(),
+            head: "abc".to_string(),
+            repo_root: PathBuf::from("/repo"),
+        };
+        app.session_state.record_removed_worktree(record.clone());
+        let mut tx = Tx::default();
+        app.restore_worktree_path(&record, &mut tx);
+        assert_eq!(
+            app.session_state.removed_worktrees.len(),
+            1,
+            "record kept for retry"
+        );
+        assert!(app.pending_cwd.is_none(), "restore never moves caller cwd");
+        assert_eq!(app.session.workspace, before);
     }
 }
