@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Validate the Rune parity ledger and the counts stated in README.md.
+"""Validate the Rune parity ledger and the counts stated in the READMEs.
 
 Parses docs/parity.md, checks every data row has exactly six columns
 (#, Feature, Web, Desktop, Rune, Wave), that Web and Desktop hold
 Yes/Partial/No/n/a, that Rune holds Yes/Partial/No, and that Wave is
 non-empty. Prints the computed Yes/Partial/No counts and exits
-non-zero on any malformed row or when the counts stated in README.md
-differ from the computed counts.
+non-zero on any malformed row or when the counts stated in a README
+differ from the computed counts. By default both README.md and
+README.zh.md are validated; --readme PATH validates a single file.
 """
 
 import argparse
@@ -70,11 +71,21 @@ def main(argv=None):
     rune_dir = script_dir.parent
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--parity", type=Path, default=rune_dir / "docs" / "parity.md")
-    parser.add_argument("--readme", type=Path, default=rune_dir / "README.md")
+    parser.add_argument(
+        "--readme",
+        type=Path,
+        default=None,
+        help="validate only this README (default: README.md and README.zh.md)",
+    )
     args = parser.parse_args(argv)
+    readme_paths = (
+        [args.readme]
+        if args.readme is not None
+        else [rune_dir / "README.md", rune_dir / "README.zh.md"]
+    )
 
     errors = []
-    for path in (args.parity, args.readme):
+    for path in (args.parity, *readme_paths):
         if not path.is_file():
             print(f"error: missing file: {path}", file=sys.stderr)
             return 1
@@ -86,18 +97,22 @@ def main(argv=None):
 
     counts = Counter(status for _, status in rows)
     computed = (counts.get("Yes", 0), counts.get("Partial", 0), counts.get("No", 0))
-    stated, counts_error = readme_counts(args.readme)
-    if counts_error:
-        errors.append(counts_error)
-    elif stated != computed:
-        errors.append(
-            f"README counts {stated[0]} Yes / {stated[1]} Partial / {stated[2]} No "
-            f"differ from parity counts {computed[0]} Yes / {computed[1]} Partial / {computed[2]} No"
-        )
+    stated_by_readme = {}
+    for readme_path in readme_paths:
+        stated, counts_error = readme_counts(readme_path)
+        if counts_error:
+            errors.append(counts_error)
+            continue
+        stated_by_readme[readme_path] = stated
+        if stated != computed:
+            errors.append(
+                f"{readme_path}: README counts {stated[0]} Yes / {stated[1]} Partial / {stated[2]} No "
+                f"differ from parity counts {computed[0]} Yes / {computed[1]} Partial / {computed[2]} No"
+            )
 
     print(f"{computed[0]} Yes / {computed[1]} Partial / {computed[2]} No across {len(rows)} rows")
-    if stated is not None:
-        print(f"README counts: {stated[0]} Yes / {stated[1]} Partial / {stated[2]} No")
+    for readme_path, stated in stated_by_readme.items():
+        print(f"{readme_path.name} counts: {stated[0]} Yes / {stated[1]} Partial / {stated[2]} No")
     if errors:
         for error in errors:
             print(f"error: {error}", file=sys.stderr)
