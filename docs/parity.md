@@ -50,8 +50,8 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 33 | Token, time, and cache statistics | Yes | Yes | Yes | — |
 | 34 | Session log viewer | Yes | Yes | Yes | S1 |
 | 35 | Draft persistence across navigation | Yes | Yes | Yes | S1 |
-| 36 | Desktop and system notifications | Yes | Yes | Yes | S8 |
-| 37 | Sounds and attention settings | Yes | Yes | Yes | S8 |
+| 36 | Desktop and system notifications | No | Yes | Yes | S8 |
+| 37 | Sounds and attention settings | No | Yes | Yes | S8 |
 | 38 | UI language switching | Yes | Yes | Yes | S7 |
 | 39 | Theme: light, dark, system | Yes | Yes | Yes | — |
 | 40 | Custom palette and density | Partial | Partial | Partial | S7 |
@@ -71,7 +71,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 49 | File upload and download | Yes | Yes | Yes | W2 |
 | 50 | File drag and drop | Yes | Yes | Yes | W2 |
 | 51 | File actions and save original | Yes | Yes | Yes | W2 |
-| 52 | Native directory picker | Yes | Yes | Yes | — |
+| 52 | Native directory picker | No | Yes | Yes | — |
 | 53 | Open file or directory in app | Yes | Yes | Yes | — |
 | 54 | Sidebar terminal | Yes | Yes | Yes | W4 |
 | 55 | Multiple terminal tabs | Yes | Yes | Yes | — |
@@ -79,7 +79,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 57 | Session terminal settings | Yes | Yes | Yes | W4 |
 | 58 | Right-sidebar docking and resizing | Yes | Yes | Yes | — |
 | 59 | Floating session panel | Yes | Yes | Yes | W5 |
-| 60 | Split and dock layout customization | Yes | Yes | No | W5 |
+| 60 | Split and dock layout customization | Yes | Yes | Yes | W5 |
 | 61 | Embedded document preview sidebar | Yes | Yes | Yes | W2 |
 | 62 | Browser tabs | Yes | Yes | Yes | W6 |
 | 63 | Left-session tree grouping | Yes | Yes | Yes | S1 |
@@ -129,7 +129,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 97 | Schedule edit, pause, and delete | Yes | Yes | Yes | A3 |
 | 98 | Reminders and notifications | Yes | Yes | Yes | A3 |
 | 99 | Local change review | Yes | Yes | Yes | — |
-| 100 | Hunk apply and revert | Yes | Yes | Yes | R1 |
+| 100 | Hunk apply and revert | No | Yes | Yes | R1 |
 | 101 | GitHub pull-request review | Yes | Yes | Yes | — |
 | 102 | Forge authentication and connections | Yes | Yes | Yes | R2 |
 
@@ -159,8 +159,32 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | 117 | Accessibility and focus semantics | Yes | Yes | Yes | X2 |
 | 118 | Full keyboard navigation | Yes | Yes | Yes | X2 |
 | 119 | Session lock and multi-client coordination | Yes | Yes | Partial | X2 |
+| 120 | Sidechat | Yes | Yes | Partial | Tab-open variant: session-menu Side conversation forks via sidechat/fork and opens the child as a normal session tab; right-sidebar section and fork-record listing not ported |
+| 121 | Read-aloud replies | Yes | Yes | Partial | Remote variant: Listen chip under each committed assistant reply plans via readAloud/plan, streams readAloud/synthesize frames over the mux, and plays paced PCM16 through rune-media AudioOutput (next segment at dispatchBelowMs); Stop cancels the stream. Voice-picker/sample UI and the readAloud/follow status stream are wired but not surfaced; live-audio proof on a real host with a synthesis account/provider is still needed for Yes |
+| 122 | Reasoning (CoT) translation | Yes | Yes | Partial | Fragmented variant: Translate chip under expanded reasoning fragments paragraphs via cotTranslation/translate (blank-line separators, oversize cuts with whitespace backtrack at the Host maxTextChars UTF-16 limit, running tail left incomplete), translates complete fragments sequentially one request at a time, shows progressive translations below the always-visible original, caches per block plus by exact fragment text, and refetches limits on toggle; live streaming re-fragmentation as the turn grows and $on invalidation remain unclaimed |
+| 123 | Voice setup/preparation UX | Yes | Yes | Partial | Condensed dialog: mic-area setup opens provider rows from speech/catalog (selection, preparation phase/steps), explicit Prepare/Cancel and provider select via speech/configure; waveform metering and device picker not ported |
+| 124 | DeepSeek chat import | Yes | Yes | No | — |
+| 125 | IM bots page | Yes | Yes | Yes | Bots tab over imConnector/watch + check; credential writes (create/update/setSecret/removeBot) and the provision QR/link stream (notice + created frames over Plan::Stream, cancel via the generic stream-cancel intercept) ported |
+| 126 | Worktree creation option | Yes | Yes | Partial | Local variant: git worktree add/remove in the .agents/worktrees pool with cwd switch via session/working-directory/set; host-record parity (session-log records, restore, archive reclamation) needs the wire and stays unclaimed |
+| 127 | Forge local git writes | Yes | Yes | Partial | — |
+| 128 | Computer-use (CUA) consent | Partial | Partial | No | — |
+| 129 | Secret masking in transcript | Yes | Yes | Yes | — |
+| 130 | Message quotes in composer | Yes | Yes | Partial | — |
+| 131 | New-session execution environment picker | Yes | Yes | Partial | Browser slice: composer chip + popover over environmentOption/state+listDirectories+setSelection+clearSelection with breadcrumb/descend/up-on-error/truncated browser and typed-path sync; hero/session-panel mounts and live host proof not claimed |
+| 132 | Claude Code mods band | Yes | Yes | Partial | Band slice: live watchBand stream above the composer (Box/Text/Button tree, generation-gated press); unnamed props/styles ignored (underline, unknown palette names) |
+| 133 | PWA installability | Yes | n/a | No | — |
+| 134 | Home-whale/entry customization | Yes | Yes | No | — |
 ## Row notes
 
+- Row 120 is Partial (tab-open variant): the session menu gains a "Side conversation" item (`dialogs.session_menu.side_conversation`, en+zh) that forks the source session through the `sidechat/fork` wire (`Bridge::sidechat_fork` in `src/runtime/client/requests.rs`; endpoint/request/value pinned at `client-ui-sidechat/lib/typert.remote-client.d.ts:14,22`, host semantics in `fork.ts`: cut at the latest stored event, running turn included) and opens the returned child as a normal session tab through the existing pending-session path (`pending_session` + history scan / saved tabs, `src/app/sidechat.rs`). Gating mirrors the Web client refusals that Rune can check locally: the action is disabled (menu button `disabled`) and refuses with a typed notice unless the session exists (active, saved, or history-listed), the runtime phase is ready, and the session is not writer-held (`block_if_held`); there is no local `origin` model, so the Web subagent/side-source refusals stay Host-enforced (`gateway/bad-request`) and surface through the typed fork error. Fold outcomes mirror Web's `control.ts`: `session/fork-unavailable` maps to the no-started-turn notice, `session/workspace-attach-failed` still opens the published child, and every other failure notifies without touching the draft or session. Not ported (named remainders): the right-sidebar side-conversation section/tab (`section.tsx`/`views.tsx`), the fork-record listing (`plugin:client-ui-sidechat/forked` records and the `sideConversations` projection), and the numbered child-title rename. Remote-mode `sidechat/fork` mapping landed in the bridge core (`mapping.rs` `Plan::Unary` arm + golden test); local-mode passthrough depends on the local server registering the method. Tests: pure result parse, no-dispatch gating (no bridge, unknown/empty id, not-ready, held), dispatch+fold with a recording fake backend (single in-flight fork, child pending, draft untouched), and error folds (fork-unavailable, workspace-attach, foreign-id passthrough).
+
+- Row 127 is Partial (local CLI writes slice): Rune runs local forge writes through the recorded subprocess path (no Remote bridge, no wire). Pure argv builders in `src/forge.rs` (`git add -- <path>`, `git restore --staged -- <path>`, `git restore -- <path>`, `gh pr create` / `glab mr create`, `gh pr comment <n> --body` / `glab mr note create <n> --message`) are unit-tested with pinned argv; `gh` shapes were verified against `gh pr create --help` / `gh pr comment --help` (gh 2.107), `glab` shapes are documentation-pinned (glab absent in the build environment, builder tests pin the shape). Create-output URL/number extraction (`parse_created_url`, `number_from_created_url`) is golden-tested. App wiring in `src/app/forge.rs` runs each write synchronously with stdin nulled (a CLI prompt fails fast instead of hanging), surfaces typed toast errors, never touches draft/session, and refreshes the PR list after a successful create. UI in `src/ui/review.rs`: Stage/Unstage per reviewed file in the diff-pane header, a two-step discard (first tap arms with `review.discard_confirm` + danger styling, second tap runs `git restore`), a two-step Create PR/MR button in the Pull-requests tab, and a plain comment composer per PR row (two-step Post). The changes-tab stage/unstage buttons run immediately (non-destructive); discard, create, and comment need the second tap. Confirmation uses the permission-dropdown two-step precedent (inline arm in `app.expanded`, label change + primary/danger styling, disarm on proceed/cancel) because the `confirm_dialog` modal path needs an `Overlay` variant in out-of-scope files; Remote review threads, submit-review, and GitLab MR listing remain the named remainders (rows 101/102 scope).
+
+- Row 131 is Partial (wiring slice): the composer gains an execution-environment chip beside the permission chip, hidden entirely when the Host reports no hosts and no committed selection (Web parity), opening a popover modeled on `dialogs/permission.rs` with the host list (`displayName`), a typed absolute-cwd field, and the directory browser below, plus a "Use this machine (local)" clear entry when a selection exists. The browser renders the listing's crumbs (the `EnvironmentDirectory` ancestry from the root to the listed level, inclusive) as click-to-navigate breadcrumb buttons, descends on directory rows, shows the current-path label with a "Use this directory" action committing that path through the existing `setSelection` flow, and stays synced with the typed-path field (which keeps its Apply confirm). A truncated listing shows the host-worded hint (`dialogs.environment.truncated`, en+zh). Browsing resets on dialog open to the committed selection cwd for the shown host, else `startDirectory` (Web `EnvironmentOption.tsx` starts at `startDirectory`); every navigation refetches with no client cache, mirroring Web's refetch-on-navigate. Wire pinned from source: `environmentOption/state|listDirectories|setSelection|clearSelection` (generated tables `lib/typert.remote-client.d.ts:28-33`, types `src/types.ts:8-56`); flat wire args (no `request` wrapper), passthrough results. Remote mapping is four unary arms in `src/runtime/remote/mapping.rs` (builders in `mapping/plans.rs`); Bridge shims `environment_state/list_directories/set_selection/clear_selection` in `src/runtime/client/requests.rs` mirror `speech_*`/`cot_*`. App state in new `src/app/environment_selection.rs`: pure parsers for state/listing/selection, refresh-based state reads (session open + chip open, no polling), and a deferred apply queue. Spike decision: the host `session` Typert lookup configured in `session-controller/src/agent.ts` resumes a stored session (live or persisted observation) or fails `session/not-found` for unknown ids, and `toolEnvironments.set()` (`tool-environment/src/service.ts`) + `selection.ts` append `workspace-root/change` on that resolved Session — so `setSelection` cannot materialize a locally minted Rune session id before the first prompt creates the host record. Apply-point: queue `{handle,cwd}` while state is unresolved and dispatch `setSelection` right after the first successful prompt response, fire-and-forget (typed dropdown error on failure, send never blocked); once state is `Ready` the selection dispatches immediately. Up-on-error: a `not-a-directory` list failure keeps its host `parent` (`string|null`, null at the environment root) from the error details; the popover then offers an Up button navigating to that parent, disabled when the parent is null. Not claimed: the new-session hero mount and the session-panel environment row (`client/mount.ts` registers `conversation.hero.options` and `conversation.session.panel.environment.row`; Rune mounts only the composer chip), live host proof against a registered second environment (documented as an ignored fixture test in `environment_selection.rs`), and local-mode availability (depends on the local server registering `environmentOption/*`). Tests: parse fixtures, hide-when-empty gating, pending-apply fold with a recording fake backend, mapping goldens, and browser navigation (crumb/descend targets, up incl. root-null, truncated propagation, use-this-directory args, open-reset).
+
+- Row 132 is Partial (live band slice): the composer dock gains a mods band above the card rendering the Host's current `SurfaceSnapshot` tree (`claudeCodeMods/watchBand` stream; `pressBand` unary with the snapshot generation). Transport is the existing `Plan::Stream` (readAloud precedent): stream items fold as successive `Event::Response`s under the watch id and cancellation rides the generic `readAloud/cancel` intercept — no backend fork. Wire pinned from `claude-code-mods/lib/typert.remote-client.d.ts` (`agentId` is the `SessionId`) and `src/types.ts:115-135`; app state in `src/app/claude_code_mods.rs` (pure parse: null tree hidden, nested Box/Text/Button, unknown node types degrade to children, unknown props ignored; stale generations drop and stale presses are refused client-side); rendering in `src/ui/composer/band.rs` mirrors Web `Band.tsx` (Box row/column + padding/gap x4 + border color, Text palette/bold/dim/italic, Button label + `[hotkey]` hint, pressable only with an `actionId`). The watch opens on runtime-ready/resume and cancels on session switch/new session; a namespace error (the host ships `claudeCodeMods` only via a source-overlay patch, in no shipped profile) hides the band with no retry. Not claimed: `underline` styling (no Rune `TextStyle` field), unknown palette names, and live-host proof against a profile mounting the mods namespace.
+
+- Row 129 is Yes: sent user messages draw recognized credentials masked in the timeline user bubble, including its file-reference text segments and the queued-message bubble, through the hand-rolled scanner in `src/secret_mask.rs` (no regex dependency) ported from Web's `ui-secret-mask`: the 25 prefixed formats and JWT shape in `credential-formats.ts` (model-service `sk-` with a digit in the first 256 run characters, Google AIza exactly 35, GitHub/GitLab/npm/Hugging Face tokens, AWS/Alibaba/Tencent key IDs with their word-boundary and length bounds, Slack, Stripe, webhook secret), private-key blocks (BEGIN/END lines and line breaks kept, body masked, one-line blocks masked whole), and address passwords (scheme ≤16 chars, user name ≤256, password masked fully). Prefixed credentials keep their first 8 characters and draw one `*` per remaining character; passwords draw one `*` per character; overlapping candidates join the earliest candidate under its mask. Masking is display-only (the stored message and any copy keep the original), matching Web; the model fold layer is untouched, so the host and model still see the original text. Not masked, matching Web's UserText-only surface: assistant prose and reasoning, tool cards (a credential in tool output still draws as written — `src/ui/tool_card.rs` is the would-be point), session titles, previews, and the unsent composer. Web's per-value reveal eye control (`SecretText` with a localized Show/Hide label) is not ported: Rune has no reveal affordance and no localized masked label, so masked credentials cannot be unmasked in place. Free-form passwords and `name=value` assignments stay plain, as in Web. Tests: 12 golden tests in `secret_mask.rs` port the `secret-rule.client.spec.ts` and e2e cases (formats, negatives, address/password semantics, key blocks incl. CRLF/truncated/one-line/>4000-char bodies, overlap joins, identity on credential-free text).
 - Row 83 is Yes: Extensions > Connectors lists the official connector catalog (connectors/catalog over the embedded official-bundles catalog: localized title and description per entry) below configured servers; Install runs plugins/install and installed entries show Installed, after which the normal connector rows and Authorize path apply. The catalog is generated at build time, so its freshness follows the serving build (recorded drift risk in the SDK method doc).
 - Row 81 is Yes: plugin-recommendation cards render from action-cards/describe catalog text (cached per card; available/installable/refused), installable connectors offer Connect through plugins/install, installed connectors link to Extensions, and failed builds list their pending install scripts with Approve. Personalized-page cards (row 82) send create/cancel/undo/restore with the {slot, customLocation} payload through action-cards/act. Row 82 stays Partial under this definition: Rune can trigger personalized pages, which render in the Host UI browser pane, but native in-Rune rendering of plugin-built page slots is impossible for a headless native surface and is the named remainder.
 - Row 98 is Yes: the Host `schedule/changed` event forwards as the empty `schedule.changed` SDK notification (protocol, server, TypeScript and Python clients), Rune refetches the automation catalog on it (re-requesting when a catalog request is already in flight), and schedule-sourced user-message deliveries refresh the catalog and post a desktop notification only while the window is unfocused. Recorded choice: delivery notifications follow the informational pattern (unfocused only), like turn completion.
@@ -224,7 +248,8 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
   and per-role font size and family, but custom palette editing and density
   settings beyond fonts remain; the row is closed-for-parity at Partial.
 - Row 112 is Yes: the Electron DevTools equivalent is the headless tooling set (--trace/--tree/--scene/--snap) plus Settings > Runtime diagnostics (phase, Rune version, SDK profile path, harness home, browser-engine status, redacted stderr with Copy stderr and Copy report); a fatal runtime failure writes one bounded redacted report file under rune/diagnostics on the transition, and the Activity session-log viewer serves as the session-log scene.
-- Row 111 stays Partial: the composer mic control maps permission (typed denied copy, no audio captured), captures through the framework AudioInputStream to a 16 kHz mono PCM WAV (golden-tested encodeWave port), and now transcribes through the SDK `speech/transcribe` wire (protocol, server, TypeScript and Python clients; catalog, configure, prepare, and cancel-preparation ride the same slice), inserting the transcript into the composer draft only. The sdk-rune patch mounts the speech provider registry, the credential-free local SenseVoice recognizer (model downloads on first prepare), the DeepSeek cloud recognizer, and the speech Remote controller; the wire is proven end to end in tests with stub providers at the controller boundary and typed errors (intake limits 4 MiB / 120 s, provider failures) pass through without touching the draft. The row stays Partial because no live provider path is exercised yet: SenseVoice's first-use model download and a DeepSeek credential (owner DeepSeek account sign-in or API key in the Rune profile home) are the two live options, and neither was run here. Owner action to close: prepare SenseVoice once (or provision the DeepSeek credential) in a Rune home and complete one mic-to-draft transcription. Platform honesty: Linux grants capture on open (PipeWire/PulseAudio, no fake prompt); macOS permission comes from the framework Recorder TCC state; the pinned Recorder file backend has no Linux or Windows port.
+- Row 111 stays Partial: the composer mic control maps permission (typed denied copy, no audio captured), captures through the framework AudioInputStream to a 16 kHz mono PCM WAV (golden-tested encodeWave port), and now transcribes through the SDK `speech/transcribe` wire (protocol, server, TypeScript and Python clients; catalog, configure, prepare, and cancel-preparation ride the same slice), inserting the transcript into the composer draft only. The sdk-rune patch mounts the speech provider registry, the credential-free local SenseVoice recognizer (model downloads on first prepare), the DeepSeek cloud recognizer, and the speech Remote controller; the wire is proven end to end in tests with stub providers at the controller boundary and typed errors (intake limits 4 MiB / 120 s, provider failures) pass through without touching the draft. The row stays Partial because no live provider path is exercised yet: SenseVoice's first-use model download and a DeepSeek credential (owner DeepSeek account sign-in or API key in the Rune profile home) are the two live options, and neither was run here. Rune's client now also carries the full speech wire (`speech/catalog`, `speech/configure`, `speech/prepare`, `speech/cancel-preparation` shims with a golden-tested catalog parser): opening the mic fetches the catalog once, and when the resolved provider still reports `unprepared` the client dispatches `speech/prepare` for it before any capture round, folds the prepare ack into one catalog refetch (the wire emits no preparation progress event; the catalog is the state source), and cancels the preparation when capture stops mid-flight — failures surface on the existing typed mic paths and never touch the draft; an already-prepared provider takes the unchanged capture-then-transcribe path. The remaining gap is exactly the live proof (one real mic-to-draft transcription after the prepare trigger fires). Owner action to close: prepare SenseVoice once (or provision the DeepSeek credential) in a Rune home and complete one mic-to-draft transcription. Platform honesty: Linux grants capture on open (PipeWire/PulseAudio, no fake prompt); macOS permission comes from the framework Recorder TCC state; the pinned Recorder file backend has no Linux or Windows port.
+- Row 123 stays No: Rune carries the prepare-trigger slice only (mic-open catalog fetch, `speech/prepare` dispatch for an unprepared resolved provider, ack refetch, and cancel on toggle-off above, all parser- and flow-tested). The Web voice-setup surface — provider/language selection UI, explicit configure, and capture-waveform setup — is not ported, and the prepare state itself is not rendered beyond the existing mic chip and typed error lines, so no setup UX is claimed here.
 - Row 107 stays Partial at the owner wall: the single-binary update client is complete (static JSON feed per channel, scheduled poll with backoff and jitter, verified download, atomic replace, restart with the active session) but no production feed origin, hosting, or publish credentials exist yet, so the row is not configured by default and polling stays silent. Runbook: (1) choose the channel layout and origin (COS bucket or GitHub Releases) and set DSH_RUNE_UPDATE_URL in the environment Rune runs in (it is read at startup); (2) pick a test release id and bump the feed version last; (3) provision publish credentials in the owner dotenv, never in the repo; (4) build the binary, upload binary first, then the per-channel feed JSON last; (5) purge the CDN cache for the feed path; (6) verify on a clean machine that check, install, and restart land; (7) bump the feed version to release. Signing-key custody decides whether signed updates are required before any origin goes live. Multi-window stale-process limitation: each Rune process replaces only its own executable file; other running windows keep their in-memory image until restarted (row 114 covers the window model).
 - Row 115 is Yes: 9 of 25 ProductEventMap events are wired at Rune action points through the policy gate (launch, send, model switch, thinking switch, branch, sidebar, plugin toggle, install result, preset switch) and 16 are excluded with equivalence rationale in analytics_events (no in-app auth/onboarding/upgrade pages, Host-only context compression, no more-menu or code-work toggle surface).
 - Row 116 is Yes. Resolved in closure pack 2: `connectors/authorize`,
@@ -240,15 +265,57 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
   Rune caller today, so the mapping is completeness only). The live
   `speech/follow` / `sessionStatus/follow` streams have recorded
   snapshot-equivalence rationale, not silent degradation: Rune's mic flow is
-  capture-then-transcribe over the unary wire and never reads the catalog or
-  follows preparation, so no shipped feature waits on `speech/follow`; reading
+  capture-then-transcribe over the unary wire, reads the catalog once per mic-open (plus one refetch per prepare/configure/cancel ack) to run its prepare trigger, and never follows a preparation stream, so no shipped feature waits on `speech/follow`; reading
   dots sync refresh-based over the mapped `session-status/list` snapshot (the
   recorded row 8 divergence). Private-CA hosts remain unsupported (webpki roots
   only) and pairing dies on host restart (manual re-pair), as before.
-- Row 60 stays No: split and dock layout customization is an open fork between
-  porting a dock framework (`dockkit`-style) and keeping the fixed layout with
-  more presets; no toggle is faked in the meantime.
-- Row 38 is Yes: the catalog carries 1,291 keys per locale with identical en/zh key sets
+- Row 60 is Yes (dockkit shell wiring complete): the `ui-dockkit` engine
+  (types/tree/operations/planner/geometry/constraints/sequence/spring/initial)
+  drives the Rune inspector surface. `SessionState` persists
+  `dock_by_session: BTreeMap<String, LayoutState>` (serde-defaulted, additive)
+  plus `sidebar_width: Option<f32>` (default = theme `SIDEBAR_W` 256, clamped
+  200-420 on use). Restore validates references mirroring
+  `ui-sidebar-right/persistence.ts:validateReferences` (root reachable, split
+  sizes sum to 1 with child-count sizes, every pane tab exists exactly once,
+  active-tab consistency, floats are rect-carrying single-tab float panes,
+  `activePaneId` is a pane, nothing unvisited); invalid entries are dropped
+  per session, never panicking the load. Sessions without an entry seed from
+  the current inspector tabs (one docked pane, Files/Environment/Terminal
+  tabs, `kind="inspector"`, `contentId="inspector:<kind>"`, active = the
+  session's current `inspector_tab`), preserving the single-inspector look.
+  Rendering walks the layout from `rootId`: `SplitAxis` row/column with
+  fractional grow weights, panes with a minimal tab strip over the existing
+  inspector bodies, dividers that drag through `plan_resize_split` +
+  `clamp_sizes` (span fed by `on_layout`, min fraction 0.12; live preview,
+  one recorded `Resize` at release), floats that drag by their tab strip
+  (`MoveFloat` via `moved_rect`/`legal_float_rect`) and resize by their
+  bottom-right corner (`ResizeFloat` via `resized_rect`, engine minimum
+  220x140), with the same preview-then-record release discipline and an
+  unfloat button (`plan_unfloat_pane` to the active dock pane). Undo/redo
+  history is per-session runtime state in `SessionState::dock_history`
+  (`#[serde(skip)]`, never serialized — Web persists only the layout and
+  restores with `EMPTY_HISTORY` in `persistence.ts`); every dock mutation
+  (split, float, unfloat, tab focus/close, divider/float drags) records one
+  intent through `sequence::record`, drags recording one net op at release
+  against the drag-start base, focus runs collapsing into one step. Undo
+  (Ctrl+Z, `dock-undo`) and redo (Ctrl+Shift+Z, `dock-redo`) are catalog
+  commands in `keymap.rs` (primary modifier; text fields keep their own
+  Ctrl+Z because the runtime routes a focused field's keys first), with
+  undo/redo buttons in the dock chrome when the stack is non-empty; empty
+  stacks leave the keys unhandled. Wired ops: split-right (new pane seeded
+  with Files, split capped at 4 dock panes), tab focus (syncs
+  `app.inspector_tab`), tab close+settle+neighbour focus as one recorded
+  intent, float, unfloat, float move/resize, divider resize, undo/redo.
+  The docked outer drag still resizes the whole inspector when the layout
+  is a single pane; with multiple panes the inner dividers own resizing
+  and the outer handle hides. Sidebar width drags on its right edge
+  (docked only) and persists `sidebar_width`. Scene `dock-split` added.
+  Preset check: no `BoardLayout`/preset concept exists in Web
+  `ui-sidebar-right` or `ui-dockkit` beyond `LayoutState` itself (grep
+  zero hits), so there is no preset UI to mirror; Rune validates the full
+  engine tree rather than Web's two-child row-root restriction.
+  Counts move 114 Yes / 17 Partial / 4 No -> 115 Yes / 16 Partial / 4 No.
+- Row 38 is Yes: the catalog carries 1,325 keys per locale with identical en/zh key sets
   (asserted by the catalog parity test), `scripts/check_i18n.py` passes with an empty
   allowlist, and Settings > General > Language persists the choice and switches
   immediately (scenes `settings-zh` and `chat-zh`). The Simplified Chinese strings are
@@ -257,6 +324,9 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
   runtime error strings) stays untranslated data, as do the eight automation
   recommendation prefill prompts and the ask-for-a-review draft, which are instruction
   templates inserted as editable drafts while their displayed labels are localized.
+  Baseline breadth note: Web carries 8 locales {de, en, es, fr, ja, pt, ru, zh}
+  (`packages/client/locale/src/locales/`); Rune ships en + zh only, so this row is
+  Yes for the shipped en/zh surface, not for Web's full locale set.
 - Rows 117 and 118 are Yes: `scripts/check_a11y.py` passes with zero violations, zero
   exceptions, and zero tab warnings. Tab groups (Settings, Extensions, inspector,
   session Chat/Activity, open-session tabs, terminal tabs, connector transport) and the
