@@ -70,6 +70,8 @@ impl App {
     /// Open a fresh session, keeping the current one when it has content.
     pub fn new_session(&mut self) {
         self.track_sidebar_click("new_session");
+        let mut band_tx = Tx::default();
+        self.close_band_watch(&mut band_tx);
         if !self.session.turns.is_empty() {
             let previous = std::mem::take(&mut self.session);
             self.saved.insert(0, previous);
@@ -96,6 +98,7 @@ impl App {
         self.pending_cwd = None;
         self.pending_prompt = None;
         self.pending_attachments = Vec::new();
+        self.reset_environment_for_session(&self.session.id.clone());
         self.session_tab = SessionTab::Chat;
         self.set_activity_drill_down(ActivityDrillDown::Overview);
     }
@@ -105,8 +108,12 @@ impl App {
         if index >= self.saved.len() {
             return;
         }
+        let mut band_tx = Tx::default();
+        self.close_band_watch(&mut band_tx);
         let mut next = self.saved.remove(index);
         std::mem::swap(&mut self.session, &mut next);
+        let opened_id = self.session.id.clone();
+        self.reset_environment_for_session(&opened_id);
         if !next.turns.is_empty() {
             self.saved.insert(0, next);
         }
@@ -140,10 +147,15 @@ impl App {
             self.enter_failed_phase_silent("No UI waker was installed".into());
             return;
         };
-        self.remote_env_override = std::env::var_os("DSH_RUNE_REMOTE_URL").is_some_and(|value| !value.is_empty());
+        self.remote_env_override =
+            std::env::var_os("DSH_RUNE_REMOTE_URL").is_some_and(|value| !value.is_empty());
         let env_url = std::env::var("DSH_RUNE_REMOTE_URL").ok();
         let env_token = std::env::var("DSH_RUNE_REMOTE_TOKEN").ok();
-        match crate::remote_profile::select_launch(env_url.as_deref(), env_token.as_deref(), &self.remote_doc) {
+        match crate::remote_profile::select_launch(
+            env_url.as_deref(),
+            env_token.as_deref(),
+            &self.remote_doc,
+        ) {
             Err(error) => {
                 self.enter_failed_phase_silent(error.to_string());
                 return;
@@ -175,14 +187,17 @@ impl App {
         }
     }
 
-
     /// Attach through a gateway remote plan (env exchange or stored profile).
     ///
     /// The env-token exchange runs here on the setup path with the connect
     /// timeout bounding any stall; stored profiles skip straight to spawn.
     fn start_remote(&mut self, plan: crate::remote_profile::LaunchPlan, wake: Waker) {
         let (origin, cookie_pair, profile_id) = match plan {
-            crate::remote_profile::LaunchPlan::Stored { profile_id, origin, cookie_pair } => (origin, cookie_pair, Some(profile_id)),
+            crate::remote_profile::LaunchPlan::Stored {
+                profile_id,
+                origin,
+                cookie_pair,
+            } => (origin, cookie_pair, Some(profile_id)),
             crate::remote_profile::LaunchPlan::Exchange { origin, token } => {
                 match crate::runtime::remote_connect(&origin, &token) {
                     Ok(cookie_pair) => (origin, cookie_pair, self.remote_doc.active_id.clone()),
@@ -315,6 +330,8 @@ impl App {
         self.push_session_status_ack(&summary.id);
         if self.remote_origin.is_some() {
             let summary = summary.clone();
+            let mut band_tx = Tx::default();
+            self.close_band_watch(&mut band_tx);
             let mut session = Session::new(summary.id.clone(), summary.workspace.clone());
             session.title = summary.title.clone();
             session.status = RunStatus::Idle;
@@ -401,12 +418,6 @@ impl App {
         }
     }
 
-    /// Copy the persisted session log into the export directory.
-    pub fn export_session_archive(&mut self, tx: &mut Tx) {
-        let id = self.session.id.clone();
-        self.export_session_archive_by_id(&id, tx);
-    }
-
     /// Export the persisted log for any session by id.
     pub fn export_session_archive_by_id(&mut self, id: &str, tx: &mut Tx) {
         if id.is_empty() {
@@ -414,7 +425,10 @@ impl App {
             return;
         }
         match crate::export::archive(id) {
-            Ok(path) => self.notify(crate::t!("notify.archive_exported_to", path = path.display()), tx),
+            Ok(path) => self.notify(
+                crate::t!("notify.archive_exported_to", path = path.display()),
+                tx,
+            ),
             Err(error) => self.notify(crate::t!("notify.error.archive_export", error = error), tx),
         }
     }
@@ -551,13 +565,14 @@ impl App {
 
     /// Fork the active session and prepare to open its persisted prefix.
     pub fn fork_session(&mut self, tx: &mut Tx) {
-        if self.needs_resume && !self.session.id.is_empty() {
-            if let Some(bridge) = &self.bridge {
-                self.fork_after_resume = true;
-                self.resume_request = Some(bridge.resume(&self.session.id.clone()));
-                self.notify(crate::t!("notify.forking_session"), tx);
-                return;
-            }
+        if self.needs_resume
+            && !self.session.id.is_empty()
+            && let Some(bridge) = &self.bridge
+        {
+            self.fork_after_resume = true;
+            self.resume_request = Some(bridge.resume(&self.session.id.clone()));
+            self.notify(crate::t!("notify.forking_session"), tx);
+            return;
         }
         let id = self.session.id.clone();
         self.fork_session_by_id(&id, tx);
@@ -569,13 +584,14 @@ impl App {
             self.notify(crate::t!("notify.start_before_fork"), tx);
             return;
         }
-        if id == self.session.id && self.needs_resume {
-            if let Some(bridge) = &self.bridge {
-                self.fork_after_resume = true;
-                self.resume_request = Some(bridge.resume(id));
-                self.notify(crate::t!("notify.forking_session"), tx);
-                return;
-            }
+        if id == self.session.id
+            && self.needs_resume
+            && let Some(bridge) = &self.bridge
+        {
+            self.fork_after_resume = true;
+            self.resume_request = Some(bridge.resume(id));
+            self.notify(crate::t!("notify.forking_session"), tx);
+            return;
         }
         self.track_branch_click(id);
         if let Some(bridge) = &self.bridge {
@@ -728,101 +744,6 @@ impl App {
         if let Some(bridge) = &self.bridge {
             self.queued_request = Some(bridge.queued_steer(&self.session.id, &item));
             self.notify(crate::t!("notify.steering_turn"), tx);
-        }
-    }
-
-    /// Refresh account status, then profile and balances when a grant is stored.
-    pub fn request_account(&mut self) {
-        if !self.phase.is_ready() || self.account_state_request.is_some() {
-            return;
-        }
-        if let Some(bridge) = &self.bridge {
-            self.account_state_request = Some(bridge.account_state());
-            self.account_busy = true;
-            self.account_error = None;
-        }
-    }
-
-    pub(super) fn request_account_details(&mut self) {
-        let Some(bridge) = &self.bridge else {
-            return;
-        };
-        if self.account_profile_request.is_none() {
-            self.account_profile_request = Some(bridge.account_profile("en", 0));
-        }
-        if self.account_balance_request.is_none() {
-            self.account_balance_request = Some(bridge.account_balance("en", 0));
-        }
-        if self.account_notifications_request.is_none() {
-            self.account_notifications_request = Some(bridge.account_notifications("en", 0));
-        }
-    }
-
-    /// Remove the local account grant.
-    pub fn sign_out_account(&mut self) {
-        if let Some(bridge) = &self.bridge {
-            self.account_signout_request = Some(bridge.account_sign_out("en", 0));
-            self.account_busy = true;
-        }
-    }
-
-    /// Start browser sign-in for the DeepSeek account.
-    pub fn sign_in_account(&mut self) {
-        if let Some(bridge) = &self.bridge {
-            self.account_signin_request = Some(bridge.account_sign_in("en", 0));
-            self.account_busy = true;
-            self.account_error = None;
-        }
-    }
-
-    /// Cancel the pending sign-in attempt.
-    pub fn cancel_account_signin(&mut self) {
-        let Some(attempt) = self
-            .account_state
-            .as_ref()
-            .and_then(|state| state.attempt_id.as_deref())
-        else {
-            return;
-        };
-        let attempt = attempt.to_string();
-        if let Some(bridge) = &self.bridge {
-            self.account_cancel_request = Some(bridge.account_cancel_sign_in(&attempt));
-            self.account_busy = true;
-        }
-    }
-
-    /// Dismiss one account notification and report it.
-    pub fn dismiss_account_notification(&mut self, id: &str) {
-        if let Some(bridge) = &self.bridge {
-            let _ = bridge.account_notification_event(id, "dismissed", "en", 0);
-        }
-        self.account_notifications
-            .retain(|notification| notification.id != id);
-    }
-
-    /// Report one notification action and consume it locally.
-    pub fn act_account_notification(&mut self, id: &str, target: &str, tx: &mut Tx) {
-        if let Some(bridge) = &self.bridge {
-            let event = if target == "dismiss" {
-                "dismissed"
-            } else {
-                "cta_clicked"
-            };
-            let _ = bridge.account_notification_event(id, event, "en", 0);
-        }
-        self.account_notifications
-            .retain(|notification| notification.id != id);
-        if target == "account" {
-            self.open_settings(SettingsTab::Account);
-            self.notify(crate::t!("notify.opened_account_settings"), tx);
-        }
-    }
-
-    /// Open an external URL in the desktop browser.
-    pub fn open_url(&mut self, url: &str, tx: &mut Tx) {
-        match std::process::Command::new("xdg-open").arg(url).spawn() {
-            Ok(_) => self.notify(crate::t!("notify.opened_browser"), tx),
-            Err(error) => self.notify(crate::t!("notify.error.could_not_open_the_browser", error = error), tx),
         }
     }
 }

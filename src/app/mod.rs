@@ -6,47 +6,55 @@ mod analytics_events;
 mod analytics_track;
 mod bridge;
 mod bridge_host;
-pub(crate) mod bundles;
+mod bridge_host_cards;
+mod bridge_host_handle;
 mod bridge_session;
+pub(crate) mod bundles;
+pub(crate) mod claude_code_mods;
+pub(crate) mod cot_translation;
 mod delete_workspace;
 mod diagnostics;
 mod draft_sync;
-mod runtime_presentation;
+pub(crate) mod environment_selection;
 mod failure;
 mod forge;
 mod helpers;
 mod hunk;
+pub(crate) mod im_bots;
 mod jobs;
 mod lifecycle;
+mod lifecycle_account;
 mod model_picker;
 mod panels;
-mod prefs;
-mod poll;
-mod remote;
+mod panels_pr;
 pub(crate) mod plugin_change;
+mod poll;
+mod prefs;
 mod prompt;
+mod prompt_browser;
 mod provider_forms;
-
-pub(crate) use provider_forms::is_shipped_provider;
-pub(crate) use provider_forms::ZEN_PROXY_TEMPLATE;
+pub(crate) mod read_aloud;
+mod remote;
+mod runtime_presentation;
+mod sidechat;
+pub(crate) use provider_forms::{ZEN_PROXY_TEMPLATE, is_shipped_provider};
 pub(crate) use types::ModelDetectionState;
-mod update_binary;
-mod voice;
 mod state;
 mod state_default;
 mod types;
+mod update_binary;
+mod voice;
 mod workspace;
-
-pub use state::App;
+mod workspace_feedback;
+mod workspace_worktree;
 pub(crate) use prompt::current_goal;
 pub use runtime_presentation::runtime_presentation;
-#[allow(unused_imports)]
-pub use types::RuntimeConfig;
+pub use state::App;
 pub use types::{
     ActivityDrillDown, ApprovalRequest, ConnectorAuth, ConnectorTransport, ExtensionsTab,
-    FileAttachment, FilePreview, FilePreviewError, ImageAttachment, InspectorTab, Overlay, Question, QuestionOption,
-    StagedAttachment,
-    QuestionRequest, ReviewTab, RuntimePhase, SessionTab, SettingsTab, View,
+    FileAttachment, FilePreview, FilePreviewError, ImageAttachment, InspectorTab, Overlay,
+    Question, QuestionOption, QuestionRequest, ReviewTab, RuntimePhase, SessionTab, SettingsTab,
+    StagedAttachment, View,
 };
 
 #[cfg(test)]
@@ -140,7 +148,16 @@ mod tests {
     #[test]
     fn edit_current_goal_prefills_the_goal_edit_command() {
         let mut app = App::default();
-        app.session.trajectory.goals.push(crate::trajectory::GoalRecord { id: "g1".into(), objective: "Ship it".into(), phase: "paused".into(), revision: 1, blocked_reason: None });
+        app.session
+            .trajectory
+            .goals
+            .push(crate::trajectory::GoalRecord {
+                id: "g1".into(),
+                objective: "Ship it".into(),
+                phase: "paused".into(),
+                revision: 1,
+                blocked_reason: None,
+            });
         app.edit_current_goal();
         assert_eq!(app.draft.text, "/goal edit Ship it");
         app.session.trajectory.goals[0].phase = "complete".into();
@@ -151,7 +168,8 @@ mod tests {
 
     #[test]
     fn submitted_plan_requires_a_heading_title() {
-        let (title, markdown) = crate::model::submitted_plan(r##"{"plan":"# Ship it\n\nSteps"}"##).expect("plan");
+        let (title, markdown) =
+            crate::model::submitted_plan(r##"{"plan":"# Ship it\n\nSteps"}"##).expect("plan");
         assert_eq!(title, "Ship it");
         assert!(markdown.contains("Steps"));
         assert!(crate::model::submitted_plan(r##"{"plan":"no heading"}"##).is_none());
@@ -162,14 +180,30 @@ mod tests {
     fn bare_at_lists_recent_reference_paths_first() {
         let mut app = App {
             files: vec![
-                crate::workspace_files::FileEntry { name: "a.rs".into(), relative: "src/a.rs".into(), dir: false, depth: 0, bytes: 1 },
-                crate::workspace_files::FileEntry { name: "b.rs".into(), relative: "src/b.rs".into(), dir: false, depth: 0, bytes: 1 },
+                crate::workspace_files::FileEntry {
+                    name: "a.rs".into(),
+                    relative: "src/a.rs".into(),
+                    dir: false,
+                    depth: 0,
+                    bytes: 1,
+                },
+                crate::workspace_files::FileEntry {
+                    name: "b.rs".into(),
+                    relative: "src/b.rs".into(),
+                    dir: false,
+                    depth: 0,
+                    bytes: 1,
+                },
             ],
             ..App::default()
         };
         app.session.turn_mut(1, 100).changed_files = vec!["src/b.rs".into()];
         app.draft = rune::TextEdit::new("@");
-        let paths: Vec<&str> = app.matching_files().iter().map(|file| file.relative.as_str()).collect();
+        let paths: Vec<&str> = app
+            .matching_files()
+            .iter()
+            .map(|file| file.relative.as_str())
+            .collect();
         assert_eq!(paths, ["src/b.rs", "src/a.rs"]);
     }
 
@@ -321,9 +355,15 @@ mod tests {
         app.edit_settings_field("ui-settings:mode", "two");
         app.close_plugin_detail();
         assert!(app.extensions_detail.is_none());
-        assert_eq!(app.settings_edits["ui-settings:mode"].text, "two", "closing keeps drafts");
+        assert_eq!(
+            app.settings_edits["ui-settings:mode"].text, "two",
+            "closing keeps drafts"
+        );
         app.open_plugin_detail("ui-settings", "ui-settings", vec!["ui-settings".into()]);
-        assert_eq!(app.settings_edits["ui-settings:mode"].text, "one", "reopening re-seeds from describe");
+        assert_eq!(
+            app.settings_edits["ui-settings:mode"].text, "one",
+            "reopening re-seeds from describe"
+        );
     }
 
     #[test]
@@ -377,7 +417,10 @@ mod tests {
         assert!(app.settings_resets.is_empty());
         assert_eq!(app.settings_edits["ui-settings:mode"].text, "one");
         app.toggle_settings_reset("ui-settings:apiKey");
-        assert!(app.settings_resets.is_empty(), "secret fields never stage a reset");
+        assert!(
+            app.settings_resets.is_empty(),
+            "secret fields never stage a reset"
+        );
     }
 
     #[test]
@@ -388,10 +431,16 @@ mod tests {
         };
         let mut tx = rune::Tx::default();
         app.select_permission_default("danger-full-access", &mut tx);
-        assert!(app.permission_confirm_danger, "first click only arms confirmation");
+        assert!(
+            app.permission_confirm_danger,
+            "first click only arms confirmation"
+        );
         assert!(app.settings_save_request.is_none(), "nothing written yet");
         app.select_permission_default("read-only", &mut tx);
-        assert!(!app.permission_confirm_danger, "other preset disarms and proceeds");
+        assert!(
+            !app.permission_confirm_danger,
+            "other preset disarms and proceeds"
+        );
     }
     #[test]
     fn permission_menu_current_selection_runs_slash_command_and_closes() {
@@ -402,7 +451,10 @@ mod tests {
         app.session.permission = Some("workspace-write".into());
         let mut tx = rune::Tx::default();
         app.select_current_permission_preset("read-only", &mut tx);
-        assert!(matches!(app.overlay, Overlay::None), "menu closes on select");
+        assert!(
+            matches!(app.overlay, Overlay::None),
+            "menu closes on select"
+        );
         assert_eq!(app.draft.text, "/permission read-only");
         assert_eq!(
             app.session.permission.as_deref(),
@@ -421,9 +473,15 @@ mod tests {
         app.session.permission = Some("workspace-write".into());
         let mut tx = rune::Tx::default();
         app.select_permission_default_from_menu("read-only", &mut tx);
-        assert!(matches!(app.overlay, Overlay::None), "menu closes once the write proceeds");
+        assert!(
+            matches!(app.overlay, Overlay::None),
+            "menu closes once the write proceeds"
+        );
         assert_eq!(app.session.permission.as_deref(), Some("workspace-write"));
-        assert!(app.toast.is_some(), "the durable write entered the mutate path");
+        assert!(
+            app.toast.is_some(),
+            "the durable write entered the mutate path"
+        );
     }
 
     #[test]
@@ -436,11 +494,17 @@ mod tests {
         app.session.permission = Some("workspace-write".into());
         let mut tx = rune::Tx::default();
         app.select_permission_default_from_menu("danger-full-access", &mut tx);
-        assert!(matches!(app.overlay, Overlay::PermissionMenu), "first click only arms confirmation");
+        assert!(
+            matches!(app.overlay, Overlay::PermissionMenu),
+            "first click only arms confirmation"
+        );
         assert!(app.permission_confirm_danger);
         assert_eq!(app.session.permission.as_deref(), Some("workspace-write"));
         app.select_permission_default_from_menu("danger-full-access", &mut tx);
-        assert!(matches!(app.overlay, Overlay::None), "confirmed write closes the menu");
+        assert!(
+            matches!(app.overlay, Overlay::None),
+            "confirmed write closes the menu"
+        );
         assert!(!app.permission_confirm_danger);
         assert_eq!(app.session.permission.as_deref(), Some("workspace-write"));
     }
@@ -488,7 +552,10 @@ mod tests {
         );
         let mut tx = rune::Tx::default();
         app.retry_plugin_change(crate::dsh_state::PluginAction::Add, &mut tx);
-        assert!(app.plugin_failure.is_none(), "retry submit clears the detail");
+        assert!(
+            app.plugin_failure.is_none(),
+            "retry submit clears the detail"
+        );
     }
 
     #[test]
@@ -502,7 +569,10 @@ mod tests {
         assert!(app.plugin_confirm_remove, "first remove submit only arms");
         assert!(app.plugin_busy.is_none(), "nothing submitted yet");
         app.submit_plugin_dialog(crate::dsh_state::PluginAction::Remove, &mut tx);
-        assert!(!app.plugin_confirm_remove, "second submit proceeds and disarms");
+        assert!(
+            !app.plugin_confirm_remove,
+            "second submit proceeds and disarms"
+        );
     }
     #[test]
     fn base64_matches_the_standard_alphabet_and_padding() {

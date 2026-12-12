@@ -64,7 +64,11 @@ impl ProfileDocument {
 
     /// Insert or replace one profile by origin (one cookie jar per host).
     pub fn upsert(&mut self, profile: RemoteProfile) {
-        if let Some(existing) = self.profiles.iter_mut().find(|existing| existing.origin == profile.origin) {
+        if let Some(existing) = self
+            .profiles
+            .iter_mut()
+            .find(|existing| existing.origin == profile.origin)
+        {
             let id = existing.id.clone();
             *existing = profile;
             existing.id = id;
@@ -97,7 +101,10 @@ impl std::fmt::Display for OriginError {
         match self {
             OriginError::BadOrigin(reason) => write!(formatter, "invalid remote origin: {reason}"),
             OriginError::PlaintextNonLoopback => {
-                write!(formatter, "plain HTTP to a non-loopback host is refused; use an HTTPS host URL")
+                write!(
+                    formatter,
+                    "plain HTTP to a non-loopback host is refused; use an HTTPS host URL"
+                )
             }
         }
     }
@@ -118,27 +125,41 @@ pub fn validate_origin(raw: &str) -> Result<String, OriginError> {
         .ok_or_else(|| OriginError::BadOrigin("missing scheme".to_owned()))?;
     let scheme = scheme.to_ascii_lowercase();
     if !matches!(scheme.as_str(), "http" | "https" | "ws" | "wss") {
-        return Err(OriginError::BadOrigin(format!("unsupported scheme {scheme}")));
+        return Err(OriginError::BadOrigin(format!(
+            "unsupported scheme {scheme}"
+        )));
     }
     if rest.contains('#') {
-        return Err(OriginError::BadOrigin("fragment is not allowed in an origin".to_owned()));
+        return Err(OriginError::BadOrigin(
+            "fragment is not allowed in an origin".to_owned(),
+        ));
     }
     if rest.contains('?') {
-        return Err(OriginError::BadOrigin("query is not allowed in an origin".to_owned()));
+        return Err(OriginError::BadOrigin(
+            "query is not allowed in an origin".to_owned(),
+        ));
     }
     let (authority, path) = match rest.split_once('/') {
         Some((authority, path)) => (authority, format!("/{path}")),
         None => (rest, String::new()),
     };
     if !path.is_empty() && path != "/" {
-        return Err(OriginError::BadOrigin("an origin carries no path".to_owned()));
+        return Err(OriginError::BadOrigin(
+            "an origin carries no path".to_owned(),
+        ));
     }
     if authority.contains('@') {
-        return Err(OriginError::BadOrigin("userinfo is not allowed in an origin".to_owned()));
+        return Err(OriginError::BadOrigin(
+            "userinfo is not allowed in an origin".to_owned(),
+        ));
     }
     let (host, port) = split_authority(authority)?;
     if let Some(ref port) = port {
-        let valid = !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()) && port.parse::<u32>().is_ok_and(|value| (1..=65535).contains(&value));
+        let valid = !port.is_empty()
+            && port.bytes().all(|byte| byte.is_ascii_digit())
+            && port
+                .parse::<u32>()
+                .is_ok_and(|value| (1..=65535).contains(&value));
         if !valid {
             return Err(OriginError::BadOrigin("invalid port".to_owned()));
         }
@@ -170,22 +191,33 @@ fn split_authority(authority: &str) -> Result<(String, Option<String>), OriginEr
         return Ok(match tail.strip_prefix(':') {
             Some(port) => (format!("[{address}]"), Some(port.to_owned())),
             None if tail.is_empty() => (format!("[{address}]"), None),
-            None => return Err(OriginError::BadOrigin("unexpected text after IPv6 host".to_owned())),
+            None => {
+                return Err(OriginError::BadOrigin(
+                    "unexpected text after IPv6 host".to_owned(),
+                ));
+            }
         });
     }
     Ok(match authority.split_once(':') {
-        Some((host, port)) if !authority[host.len() + 1..].contains(':') => (host.to_owned(), Some(port.to_owned())),
+        Some((host, port)) if !authority[host.len() + 1..].contains(':') => {
+            (host.to_owned(), Some(port.to_owned()))
+        }
         Some(_) => return Err(OriginError::BadOrigin("invalid authority".to_owned())),
         None => (authority.to_owned(), None),
     })
 }
 
 fn is_loopback_host(host: &str) -> bool {
-    let unbracketed = host.strip_prefix('[').and_then(|text| text.strip_suffix(']')).unwrap_or(host);
+    let unbracketed = host
+        .strip_prefix('[')
+        .and_then(|text| text.strip_suffix(']'))
+        .unwrap_or(host);
     if unbracketed.eq_ignore_ascii_case("localhost") {
         return true;
     }
-    unbracketed.parse::<IpAddr>().is_ok_and(|address| address.is_loopback())
+    unbracketed
+        .parse::<IpAddr>()
+        .is_ok_and(|address| address.is_loopback())
 }
 
 /// Parse an operator-pasted host URL: the validated origin plus the launch
@@ -194,9 +226,16 @@ fn is_loopback_host(host: &str) -> bool {
 pub fn parse_pasted_url(raw: &str) -> Result<(String, Option<String>), OriginError> {
     let raw = raw.trim();
     let token = raw.split('?').nth(1).and_then(|query| {
-        query.split('&').filter_map(|pair| pair.split_once('=')).find_map(|(key, value)| {
-            if key == "token" && !value.is_empty() { Some(percent_decode(value)) } else { None }
-        })
+        query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find_map(|(key, value)| {
+                if key == "token" && !value.is_empty() {
+                    Some(percent_decode(value))
+                } else {
+                    None
+                }
+            })
     });
     let origin_part = raw.split(['?', '#']).next().unwrap_or(raw);
     Ok((validate_origin(origin_part)?, token))
@@ -256,7 +295,10 @@ impl std::fmt::Display for SelectionError {
         match self {
             SelectionError::Origin(error) => write!(formatter, "{error}"),
             SelectionError::MissingToken => {
-                write!(formatter, "remote origin named without a pairing token or stored cookie; pair it in Settings > Runtime")
+                write!(
+                    formatter,
+                    "remote origin named without a pairing token or stored cookie; pair it in Settings > Runtime"
+                )
             }
         }
     }
@@ -276,9 +318,14 @@ pub fn select_launch(
     if let Some(url) = env_url.filter(|url| !url.trim().is_empty()) {
         let origin = validate_origin(url).map_err(SelectionError::Origin)?;
         if let Some(token) = env_token.filter(|token| !token.is_empty()) {
-            return Ok(Some(LaunchPlan::Exchange { origin, token: token.to_owned() }));
+            return Ok(Some(LaunchPlan::Exchange {
+                origin,
+                token: token.to_owned(),
+            }));
         }
-        if let Some(profile) = active.filter(|profile| profile.origin == origin && !profile.cookie_pair.is_empty()) {
+        if let Some(profile) =
+            active.filter(|profile| profile.origin == origin && !profile.cookie_pair.is_empty())
+        {
             return Ok(Some(LaunchPlan::Stored {
                 profile_id: profile.id.clone(),
                 origin: profile.origin.clone(),
@@ -287,8 +334,13 @@ pub fn select_launch(
         }
         return Err(SelectionError::MissingToken);
     }
-    if let Some(token) = env_token.filter(|token| !token.is_empty()) && let Some(profile) = active {
-        return Ok(Some(LaunchPlan::Exchange { origin: profile.origin.clone(), token: token.to_owned() }));
+    if let Some(token) = env_token.filter(|token| !token.is_empty())
+        && let Some(profile) = active
+    {
+        return Ok(Some(LaunchPlan::Exchange {
+            origin: profile.origin.clone(),
+            token: token.to_owned(),
+        }));
     }
     Ok(active.and_then(|profile| {
         if profile.cookie_pair.is_empty() {
@@ -324,11 +376,25 @@ pub enum ProfileError {
 /// error leaves an empty version-1 document. Startup never fails on this.
 pub fn load_local() -> (ProfileDocument, Option<String>) {
     let Some(store) = ProfileStore::from_local_home() else {
-        return (ProfileDocument { version: 1, profiles: Vec::new(), active_id: None }, None);
+        return (
+            ProfileDocument {
+                version: 1,
+                profiles: Vec::new(),
+                active_id: None,
+            },
+            None,
+        );
     };
     match store.load() {
         Ok(document) => (document, None),
-        Err(error) => (ProfileDocument { version: 1, profiles: Vec::new(), active_id: None }, Some(error.to_string())),
+        Err(error) => (
+            ProfileDocument {
+                version: 1,
+                profiles: Vec::new(),
+                active_id: None,
+            },
+            Some(error.to_string()),
+        ),
     }
 }
 
@@ -341,14 +407,15 @@ pub struct ProfileStore {
 impl ProfileStore {
     /// Store rooted at a harness home directory.
     pub fn new(home: &Path) -> Self {
-        Self { path: home.join("rune").join("remote-profiles.json") }
+        Self {
+            path: home.join("rune").join("remote-profiles.json"),
+        }
     }
 
     /// Store at the resolved local home, when one exists.
     pub fn from_local_home() -> Option<Self> {
         crate::history::home().map(|home| Self::new(&home))
     }
-
 
     /// Load the document; a missing file is an empty document. On unix a
     /// file with group/other bits is refused. The shared rune/ parent is
@@ -363,14 +430,18 @@ impl ProfileStore {
         match std::fs::read(&self.path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes).into_owned();
-                let mut document: ProfileDocument =
-                    serde_json::from_str(&text).map_err(|error| ProfileError::Corrupt(error.to_string()))?;
+                let mut document: ProfileDocument = serde_json::from_str(&text)
+                    .map_err(|error| ProfileError::Corrupt(error.to_string()))?;
                 if document.version == 0 {
                     document.version = 1;
                 }
                 Ok(document)
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(ProfileDocument { version: 1, profiles: Vec::new(), active_id: None }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(ProfileDocument {
+                version: 1,
+                profiles: Vec::new(),
+                active_id: None,
+            }),
             Err(error) => Err(ProfileError::Io(error.to_string())),
         }
     }
@@ -380,10 +451,14 @@ impl ProfileStore {
     /// # Errors
     /// ProfileError when the directory or file cannot be created or written.
     pub fn save(&self, document: &ProfileDocument) -> Result<(), ProfileError> {
-        let parent = self.path.parent().ok_or_else(|| ProfileError::Io("profile store has no parent directory".to_owned()))?;
+        let parent = self
+            .path
+            .parent()
+            .ok_or_else(|| ProfileError::Io("profile store has no parent directory".to_owned()))?;
         std::fs::create_dir_all(parent).map_err(|error| ProfileError::Io(error.to_string()))?;
         set_permissions(parent, 0o700)?;
-        let text = serde_json::to_string_pretty(document).map_err(|error| ProfileError::Corrupt(error.to_string()))?;
+        let text = serde_json::to_string_pretty(document)
+            .map_err(|error| ProfileError::Corrupt(error.to_string()))?;
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create(true).truncate(true);
         #[cfg(unix)]
@@ -391,10 +466,14 @@ impl ProfileStore {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        let mut file = options.open(&self.path).map_err(|error| ProfileError::Io(error.to_string()))?;
+        let mut file = options
+            .open(&self.path)
+            .map_err(|error| ProfileError::Io(error.to_string()))?;
         use std::io::Write;
-        file.write_all(text.as_bytes()).map_err(|error| ProfileError::Io(error.to_string()))?;
-        file.write_all(b"\n").map_err(|error| ProfileError::Io(error.to_string()))?;
+        file.write_all(text.as_bytes())
+            .map_err(|error| ProfileError::Io(error.to_string()))?;
+        file.write_all(b"\n")
+            .map_err(|error| ProfileError::Io(error.to_string()))?;
         drop(file);
         set_permissions(&self.path, 0o600)?;
         Ok(())
@@ -407,7 +486,9 @@ fn check_permissions(path: &Path) -> Result<(), ProfileError> {
     match std::fs::metadata(path) {
         Ok(metadata) => {
             if metadata.permissions().mode() & 0o077 != 0 {
-                Err(ProfileError::LoosePermissions { path: path.to_path_buf() })
+                Err(ProfileError::LoosePermissions {
+                    path: path.to_path_buf(),
+                })
             } else {
                 Ok(())
             }
@@ -425,7 +506,8 @@ fn check_permissions(_path: &Path) -> Result<(), ProfileError> {
 #[cfg(unix)]
 fn set_permissions(path: &Path, mode: u32) -> Result<(), ProfileError> {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).map_err(|error| ProfileError::Io(error.to_string()))
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+        .map_err(|error| ProfileError::Io(error.to_string()))
 }
 
 #[cfg(not(unix))]
@@ -436,41 +518,84 @@ fn set_permissions(_path: &Path, _mode: u32) -> Result<(), ProfileError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn temp_home(tag: &str) -> PathBuf {
-        let home = std::env::temp_dir().join(format!("dsh-rune-profiles-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(&home).unwrap();
-        home
-    }
+    use crate::workspace_files::test_support::TempDir;
 
     #[test]
     fn validates_loopback_and_secure_origins() {
-        assert_eq!(validate_origin("http://127.0.0.1:8787").unwrap(), "http://127.0.0.1:8787");
-        assert_eq!(validate_origin("http://127.0.0.2:8787/").unwrap(), "http://127.0.0.2:8787");
-        assert_eq!(validate_origin("http://localhost:8787").unwrap(), "http://localhost:8787");
-        assert_eq!(validate_origin("http://[::1]:8787").unwrap(), "http://[::1]:8787");
-        assert_eq!(validate_origin("ws://127.0.0.1:8787").unwrap(), "http://127.0.0.1:8787");
-        assert_eq!(validate_origin("https://HOST.example:8443").unwrap(), "https://host.example:8443");
-        assert_eq!(validate_origin("wss://host.example").unwrap(), "https://host.example");
+        assert_eq!(
+            validate_origin("http://127.0.0.1:8787").unwrap(),
+            "http://127.0.0.1:8787"
+        );
+        assert_eq!(
+            validate_origin("http://127.0.0.2:8787/").unwrap(),
+            "http://127.0.0.2:8787"
+        );
+        assert_eq!(
+            validate_origin("http://localhost:8787").unwrap(),
+            "http://localhost:8787"
+        );
+        assert_eq!(
+            validate_origin("http://[::1]:8787").unwrap(),
+            "http://[::1]:8787"
+        );
+        assert_eq!(
+            validate_origin("ws://127.0.0.1:8787").unwrap(),
+            "http://127.0.0.1:8787"
+        );
+        assert_eq!(
+            validate_origin("https://HOST.example:8443").unwrap(),
+            "https://host.example:8443"
+        );
+        assert_eq!(
+            validate_origin("wss://host.example").unwrap(),
+            "https://host.example"
+        );
     }
 
     #[test]
     fn rejects_plaintext_nonloopback_and_malformed_origins() {
-        assert_eq!(validate_origin("http://192.168.1.20:8787"), Err(OriginError::PlaintextNonLoopback));
-        assert_eq!(validate_origin("ws://example.com"), Err(OriginError::PlaintextNonLoopback));
-        assert!(matches!(validate_origin("http://user@127.0.0.1:8"), Err(OriginError::BadOrigin(_))));
-        assert!(matches!(validate_origin("http://127.0.0.1:8/#frag"), Err(OriginError::BadOrigin(_))));
-        assert!(matches!(validate_origin("http://127.0.0.1:8/?token=x"), Err(OriginError::BadOrigin(_))));
-        assert!(matches!(validate_origin("http://127.0.0.1:8/app"), Err(OriginError::BadOrigin(_))));
-        assert!(matches!(validate_origin("http://127.0.0.1:99999"), Err(OriginError::BadOrigin(_))));
-        assert!(matches!(validate_origin("127.0.0.1:8787"), Err(OriginError::BadOrigin(_))));
-        assert!(matches!(validate_origin("ftp://127.0.0.1"), Err(OriginError::BadOrigin(_))));
+        assert_eq!(
+            validate_origin("http://192.168.1.20:8787"),
+            Err(OriginError::PlaintextNonLoopback)
+        );
+        assert_eq!(
+            validate_origin("ws://example.com"),
+            Err(OriginError::PlaintextNonLoopback)
+        );
+        assert!(matches!(
+            validate_origin("http://user@127.0.0.1:8"),
+            Err(OriginError::BadOrigin(_))
+        ));
+        assert!(matches!(
+            validate_origin("http://127.0.0.1:8/#frag"),
+            Err(OriginError::BadOrigin(_))
+        ));
+        assert!(matches!(
+            validate_origin("http://127.0.0.1:8/?token=x"),
+            Err(OriginError::BadOrigin(_))
+        ));
+        assert!(matches!(
+            validate_origin("http://127.0.0.1:8/app"),
+            Err(OriginError::BadOrigin(_))
+        ));
+        assert!(matches!(
+            validate_origin("http://127.0.0.1:99999"),
+            Err(OriginError::BadOrigin(_))
+        ));
+        assert!(matches!(
+            validate_origin("127.0.0.1:8787"),
+            Err(OriginError::BadOrigin(_))
+        ));
+        assert!(matches!(
+            validate_origin("ftp://127.0.0.1"),
+            Err(OriginError::BadOrigin(_))
+        ));
     }
 
     #[test]
     fn pasted_printed_url_yields_origin_and_token() {
-        let (origin, token) = parse_pasted_url("http://127.0.0.1:37671/?token=abc-DEF_123").unwrap();
+        let (origin, token) =
+            parse_pasted_url("http://127.0.0.1:37671/?token=abc-DEF_123").unwrap();
         assert_eq!(origin, "http://127.0.0.1:37671");
         assert_eq!(token.as_deref(), Some("abc-DEF_123"));
         let (origin, token) = parse_pasted_url("https://host.example").unwrap();
@@ -480,7 +605,12 @@ mod tests {
 
     #[test]
     fn debug_output_redacts_cookie() {
-        let profile = RemoteProfile { id: "1".into(), name: "h".into(), origin: "http://127.0.0.1:9".into(), cookie_pair: "dsh-auth-x=v2.secretvalue".into() };
+        let profile = RemoteProfile {
+            id: "1".into(),
+            name: "h".into(),
+            origin: "http://127.0.0.1:9".into(),
+            cookie_pair: "dsh-auth-x=v2.secretvalue".into(),
+        };
         let rendered = format!("{profile:?}");
         assert!(!rendered.contains("secretvalue"), "{rendered}");
         assert!(rendered.contains("<redacted>"));
@@ -492,10 +622,19 @@ mod tests {
 
     #[test]
     fn store_roundtrips_with_strict_modes() {
-        let home = temp_home("roundtrip");
-        let store = ProfileStore::new(&home);
-        let mut document = ProfileDocument { version: 1, profiles: Vec::new(), active_id: None };
-        document.upsert(RemoteProfile { id: "p1".into(), name: "local".into(), origin: "http://127.0.0.1:8787".into(), cookie_pair: "dsh-auth-x=v2.a.b".into() });
+        let home = TempDir::new("roundtrip");
+        let store = ProfileStore::new(home.path());
+        let mut document = ProfileDocument {
+            version: 1,
+            profiles: Vec::new(),
+            active_id: None,
+        };
+        document.upsert(RemoteProfile {
+            id: "p1".into(),
+            name: "local".into(),
+            origin: "http://127.0.0.1:8787".into(),
+            cookie_pair: "dsh-auth-x=v2.a.b".into(),
+        });
         document.active_id = Some("p1".into());
         store.save(&document).unwrap();
         let loaded = store.load().unwrap();
@@ -503,55 +642,92 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let file_mode = std::fs::metadata(store_path(&home)).unwrap().permissions().mode() & 0o777;
+            let file_mode = std::fs::metadata(store_path(home.path()))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
             assert_eq!(file_mode, 0o600, "profile file mode");
-            let dir_mode = std::fs::metadata(store_path(&home).parent().unwrap()).unwrap().permissions().mode() & 0o777;
+            let dir_mode = std::fs::metadata(store_path(home.path()).parent().unwrap())
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
             assert_eq!(dir_mode, 0o700, "profile dir mode");
         }
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[cfg(unix)]
     #[test]
     fn load_refuses_loose_permissions() {
         use std::os::unix::fs::PermissionsExt;
-        let home = temp_home("loose");
-        let store = ProfileStore::new(&home);
-        let document = ProfileDocument { version: 1, profiles: Vec::new(), active_id: None };
+        let home = TempDir::new("loose");
+        let store = ProfileStore::new(home.path());
+        let document = ProfileDocument {
+            version: 1,
+            profiles: Vec::new(),
+            active_id: None,
+        };
         store.save(&document).unwrap();
-        std::fs::set_permissions(store_path(&home), std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::set_permissions(
+            store_path(home.path()),
+            std::fs::Permissions::from_mode(0o644),
+        )
+        .unwrap();
         match store.load() {
             Err(ProfileError::LoosePermissions { .. }) => {}
             other => panic!("expected loose-permissions refusal, got {other:?}"),
         }
-        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
     fn missing_file_loads_as_empty_document() {
-        let home = temp_home("missing");
-        let store = ProfileStore::new(&home);
-        assert_eq!(store.load().unwrap(), ProfileDocument { version: 1, profiles: Vec::new(), active_id: None });
-        let _ = std::fs::remove_dir_all(&home);
+        let home = TempDir::new("missing");
+        let store = ProfileStore::new(home.path());
+        assert_eq!(
+            store.load().unwrap(),
+            ProfileDocument {
+                version: 1,
+                profiles: Vec::new(),
+                active_id: None
+            }
+        );
     }
 
     fn stored_document() -> ProfileDocument {
         ProfileDocument {
             version: 1,
-            profiles: vec![RemoteProfile { id: "p1".into(), name: "h".into(), origin: "http://127.0.0.1:8787".into(), cookie_pair: "dsh-auth-x=v2.a.b".into() }],
+            profiles: vec![RemoteProfile {
+                id: "p1".into(),
+                name: "h".into(),
+                origin: "http://127.0.0.1:8787".into(),
+                cookie_pair: "dsh-auth-x=v2.a.b".into(),
+            }],
             active_id: Some("p1".into()),
         }
     }
 
     #[test]
     fn env_url_and_token_win_over_stored() {
-        let planned = select_launch(Some("https://other.example"), Some("tok"), &stored_document()).unwrap();
-        assert_eq!(planned, Some(LaunchPlan::Exchange { origin: "https://other.example".into(), token: "tok".into() }));
+        let planned = select_launch(
+            Some("https://other.example"),
+            Some("tok"),
+            &stored_document(),
+        )
+        .unwrap();
+        assert_eq!(
+            planned,
+            Some(LaunchPlan::Exchange {
+                origin: "https://other.example".into(),
+                token: "tok".into()
+            })
+        );
     }
 
     #[test]
     fn env_url_reuses_matching_stored_cookie_without_token() {
-        let planned = select_launch(Some("http://127.0.0.1:8787"), None, &stored_document()).unwrap();
+        let planned =
+            select_launch(Some("http://127.0.0.1:8787"), None, &stored_document()).unwrap();
         assert!(matches!(planned, Some(LaunchPlan::Stored { .. })));
     }
 
@@ -565,7 +741,11 @@ mod tests {
     fn stored_active_is_the_default_and_none_means_local() {
         let planned = select_launch(None, None, &stored_document()).unwrap();
         assert!(matches!(planned, Some(LaunchPlan::Stored { .. })));
-        let empty = ProfileDocument { version: 1, profiles: Vec::new(), active_id: None };
+        let empty = ProfileDocument {
+            version: 1,
+            profiles: Vec::new(),
+            active_id: None,
+        };
         assert_eq!(select_launch(None, None, &empty).unwrap(), None);
         assert_eq!(select_launch(None, Some("tok"), &empty).unwrap(), None);
     }
@@ -573,6 +753,12 @@ mod tests {
     #[test]
     fn env_token_alone_exchanges_against_active_origin() {
         let planned = select_launch(None, Some("tok"), &stored_document()).unwrap();
-        assert_eq!(planned, Some(LaunchPlan::Exchange { origin: "http://127.0.0.1:8787".into(), token: "tok".into() }));
+        assert_eq!(
+            planned,
+            Some(LaunchPlan::Exchange {
+                origin: "http://127.0.0.1:8787".into(),
+                token: "tok".into()
+            })
+        );
     }
 }

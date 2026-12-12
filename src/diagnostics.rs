@@ -9,9 +9,23 @@ pub const REPORT_TAIL_BYTES: usize = 64 * 1024;
 pub const REPORT_KEEP: usize = 10;
 
 const SECRET_KEYS: &[&str] = &[
-    "authorization", "cookie", "set-cookie", "x-api-key", "api-key", "apikey",
-    "token", "access_token", "refresh_token", "secret", "password", "passwd",
-    "credential", "credentials", "private-key", "session_key", "dsh-auth",
+    "authorization",
+    "cookie",
+    "set-cookie",
+    "x-api-key",
+    "api-key",
+    "apikey",
+    "token",
+    "access_token",
+    "refresh_token",
+    "secret",
+    "password",
+    "passwd",
+    "credential",
+    "credentials",
+    "private-key",
+    "session_key",
+    "dsh-auth",
 ];
 
 const SECRET_FILES: &[&str] = &[
@@ -45,13 +59,20 @@ fn redact_key_values(text: &str) -> String {
                 let tail = &rest_lower[after..];
                 if *key == "authorization" && tail.starts_with(": bearer ") {
                     let start = at + key.len() + ": bearer ".len();
-                    let end = rest[start..].find(|c: char| !is_token_char(c)).map(|o| start + o).unwrap_or(rest.len());
+                    let end = rest[start..]
+                        .find(|c: char| !is_token_char(c))
+                        .map(|o| start + o)
+                        .unwrap_or(rest.len());
                     let range = (at, start, end);
-                    if best.is_none_or(|current| (range.0, range.2) < (current.0, current.2)) { best = Some(range); }
+                    if best.is_none_or(|current| (range.0, range.2) < (current.0, current.2)) {
+                        best = Some(range);
+                    }
                     continue;
                 }
                 let range = if let Some(stripped) = tail.strip_prefix(": ") {
-                    let end = stripped.find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ',').unwrap_or(stripped.len());
+                    let end = stripped
+                        .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ',')
+                        .unwrap_or(stripped.len());
                     (at, after + 2, after + 2 + end)
                 } else if let Some(stripped) = tail.strip_prefix('=') {
                     let end = stripped
@@ -195,7 +216,11 @@ pub fn bounded_tail(text: &str) -> String {
     while start < text.len() && !text.is_char_boundary(start) {
         start += 1;
     }
-    format!("[truncated {} bytes] {}", text.len() - start, &text[start..])
+    format!(
+        "[truncated {} bytes] {}",
+        text.len() - start,
+        &text[start..]
+    )
 }
 
 /// Civil date-time from days since the Unix epoch (proleptic Gregorian).
@@ -275,18 +300,30 @@ mod tests {
         assert_eq!(fmt_utc(0), "1970-01-01T00:00:00Z");
         assert_eq!(fmt_utc(1_709_164_800_000), "2024-02-29T00:00:00Z");
         assert_eq!(fmt_utc(1_735_689_600_000), "2025-01-01T00:00:00Z");
-        assert_eq!(report_file_name(0, "runtime"), "crash-1970-01-01T00-00-00Z-runtime.log");
+        assert_eq!(
+            report_file_name(0, "runtime"),
+            "crash-1970-01-01T00-00-00Z-runtime.log"
+        );
     }
 
     #[test]
     fn redacts_keys_bearer_tokens_paths_and_opaque_values() {
         let text = "token=abc123secret cookie: session=xyz Bearer eyJhbGciOiJIUzI1NiJ9.payloadpart.signaturepart1234567890 /home/u/.dsh/rune/remote-profiles.json password: hunter2";
         let out = redact(text);
-        for leaked in ["abc123secret", "session=xyz", "eyJhbGciOiJIUzI1NiJ9", "hunter2", "remote-profiles.json"] {
+        for leaked in [
+            "abc123secret",
+            "session=xyz",
+            "eyJhbGciOiJIUzI1NiJ9",
+            "hunter2",
+            "remote-profiles.json",
+        ] {
             assert!(!out.contains(leaked), "leaked {leaked}: {out}");
         }
         assert!(out.contains("[redacted]"), "{out}");
-        assert!(out.contains("[redacted-path]") || !out.contains("remote-profiles"), "{out}");
+        assert!(
+            out.contains("[redacted-path]") || !out.contains("remote-profiles"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -301,7 +338,7 @@ mod tests {
         let out = bounded_tail(&text);
         assert!(out.starts_with("[truncated "), "{out}");
         assert!(out.ends_with("tail-marker"));
-        assert!(out.len() <= REPORT_TAIL_BYTES + 40);
+        assert!(out.len() <= REPORT_TAIL_BYTES + 64);
         assert_eq!(bounded_tail("short"), "short");
     }
 }

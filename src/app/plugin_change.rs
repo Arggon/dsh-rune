@@ -11,8 +11,8 @@ use std::sync::mpsc;
 use rune::Tx;
 use serde_json::Value;
 
-use super::types::*;
 use super::App;
+use super::types::*;
 
 /// What the plugin manager's spec check answered for one package field value.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,14 +65,21 @@ pub struct PluginInstallUi {
 impl PluginInstallUi {
     /// Whether an accepted inspection covers this exact spec text.
     pub fn accepted_for(&self, spec: &str) -> bool {
-        self.inspection.as_ref().is_some_and(|inspection| inspection.accepted && inspection.spec == spec)
+        self.inspection
+            .as_ref()
+            .is_some_and(|inspection| inspection.accepted && inspection.spec == spec)
     }
 }
 
 /// Parse one `plugins/inspect` result value for the submitted spec.
 pub fn parse_plugin_inspection(spec: &str, value: &Value) -> PluginInspection {
     let inspection = value.get("inspection").unwrap_or(value);
-    let text = |field: &str| inspection.get(field).and_then(Value::as_str).map(str::to_string);
+    let text = |field: &str| {
+        inspection
+            .get(field)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
     PluginInspection {
         spec: spec.to_string(),
         accepted: inspection.get("status").and_then(Value::as_str) == Some("accepted"),
@@ -89,7 +96,13 @@ pub fn pending_builds_of(value: &Value) -> Vec<String> {
     value
         .get("pendingBuilds")
         .and_then(Value::as_array)
-        .map(|builds| builds.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .map(|builds| {
+            builds
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -121,7 +134,13 @@ impl App {
         attempt_index: Option<u64>,
         attempt_total: Option<u64>,
     ) -> bool {
-        record_install_progress(&mut self.plugin_install_ui, request_id, phase, attempt_index, attempt_total)
+        record_install_progress(
+            &mut self.plugin_install_ui,
+            request_id,
+            phase,
+            attempt_index,
+            attempt_total,
+        )
     }
 
     pub fn change_plugin(
@@ -149,7 +168,12 @@ impl App {
                 self.plugin_install_ui.active_request_id = Some(request_id.clone());
                 self.plugin_install_ui.progress_phase = None;
                 self.plugin_install_ui.progress_attempt = None;
-                bridge.install_plugin(&package, self.plugin_enabled_choice, Some(&request_id), &approved)
+                bridge.install_plugin(
+                    &package,
+                    self.plugin_enabled_choice,
+                    Some(&request_id),
+                    &approved,
+                )
             } else {
                 bridge.remove_plugin(&package)
             };
@@ -203,7 +227,12 @@ impl App {
         result: Result<Value, crate::runtime::RpcError>,
         tx: &mut Tx,
     ) -> bool {
-        if let Some(position) = self.plugin_install_ui.dropped_requests.iter().position(|dropped| *dropped == id) {
+        if let Some(position) = self
+            .plugin_install_ui
+            .dropped_requests
+            .iter()
+            .position(|dropped| *dropped == id)
+        {
             self.plugin_install_ui.dropped_requests.remove(position);
             return true;
         }
@@ -244,9 +273,16 @@ impl App {
             self.plugin_install_request = None;
             self.plugin_busy = None;
             self.panel_busy = false;
-            let fallback = self.plugin_install_ui.wait_fallback_error.take().unwrap_or_default();
+            let fallback = self
+                .plugin_install_ui
+                .wait_fallback_error
+                .take()
+                .unwrap_or_default();
             let recovered = match result {
-                Ok(value) => value.get("result").filter(|result| !result.is_null()).cloned(),
+                Ok(value) => value
+                    .get("result")
+                    .filter(|result| !result.is_null())
+                    .cloned(),
                 Err(_) => None,
             };
             match recovered {
@@ -279,7 +315,8 @@ impl App {
                         && let Some(request_id) = self.plugin_install_ui.active_request_id.clone()
                         && let Some(bridge) = &self.bridge
                     {
-                        self.plugin_install_ui.wait_request = Some(bridge.wait_for_install(&request_id));
+                        self.plugin_install_ui.wait_request =
+                            Some(bridge.wait_for_install(&request_id));
                         self.plugin_install_ui.wait_fallback_error = Some(error.to_string());
                         self.plugin_busy = package;
                         self.panel_busy = true;
@@ -372,10 +409,17 @@ impl App {
         self.plugin_failure = None;
         self.plugin_confirm_remove = false;
         self.overlay = Overlay::None;
-        let bundle = value.get("bundle").and_then(Value::as_str).unwrap_or_default();
+        let bundle = value
+            .get("bundle")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         self.notify(
             if installed {
-                crate::t!("notify.bundle_installed", bundle = bundle, application = application.as_str())
+                crate::t!(
+                    "notify.bundle_installed",
+                    bundle = bundle,
+                    application = application.as_str()
+                )
             } else {
                 crate::t!("notify.bundle_removed", application = application.as_str())
             },
@@ -408,12 +452,18 @@ mod tests {
         );
         assert!(!refused.accepted);
         assert_eq!(refused.problem.as_deref(), Some("not-a-bundle"));
-        assert_eq!(refused.reason.as_deref(), Some("pkg-b declares no dsh.bundle"));
+        assert_eq!(
+            refused.reason.as_deref(),
+            Some("pkg-b declares no dsh.bundle")
+        );
     }
 
     #[test]
     fn pending_builds_are_read_from_the_result() {
-        assert_eq!(pending_builds_of(&json!({"pendingBuilds": ["esbuild", "sharp"]})), vec!["esbuild".to_string(), "sharp".to_string()]);
+        assert_eq!(
+            pending_builds_of(&json!({"pendingBuilds": ["esbuild", "sharp"]})),
+            vec!["esbuild".to_string(), "sharp".to_string()]
+        );
         assert!(pending_builds_of(&json!({"application": "applied"})).is_empty());
     }
 
@@ -433,7 +483,10 @@ mod tests {
             &json!({"changed": false, "application": "failed", "error": {"code": "operation-error", "message": "ignored builds"}, "pendingBuilds": ["esbuild@0.25.12"]}),
             &mut tx,
         );
-        assert_eq!(app.plugin_install_ui.pending_builds, vec!["esbuild@0.25.12".to_string()]);
+        assert_eq!(
+            app.plugin_install_ui.pending_builds,
+            vec!["esbuild@0.25.12".to_string()]
+        );
         assert_eq!(app.plugin_failure, None);
         assert!(matches!(app.overlay, Overlay::InstallPlugin { .. }));
         assert_eq!(app.plugin_busy, None);
@@ -459,19 +512,27 @@ mod tests {
             &mut tx,
         );
         let failure = app.plugin_failure.clone().unwrap_or_default();
-        assert!(failure.contains("stop"), "guidance names the stop step: {failure}");
-        assert!(failure.contains("dsh plugin --profile sdk remove @deepseek-ai/dsh-linear"), "guidance carries the exact command: {failure}");
+        assert!(
+            failure.contains("stop"),
+            "guidance names the stop step: {failure}"
+        );
+        assert!(
+            failure.contains("dsh plugin --profile sdk remove @deepseek-ai/dsh-linear"),
+            "guidance carries the exact command: {failure}"
+        );
         assert!(matches!(app.overlay, Overlay::InstallPlugin { .. }));
         crate::i18n::set_locale("");
     }
 
     #[test]
     fn failed_outcome_keeps_failure_in_the_dialog_without_restarting() {
-        let mut app = App::default();
-        app.overlay = Overlay::InstallPlugin {
-            action: crate::dsh_state::PluginAction::Add,
+        let mut app = App {
+            overlay: Overlay::InstallPlugin {
+                action: crate::dsh_state::PluginAction::Add,
+            },
+            plugin_busy: Some("@deepseek-ai/dsh-feishu".to_string()),
+            ..App::default()
         };
-        app.plugin_busy = Some("@deepseek-ai/dsh-feishu".to_string());
         let mut tx = Tx::default();
         app.plugin_installed_outcome(
             true,
@@ -490,7 +551,10 @@ mod tests {
         let mut app = App {
             plugin_busy: Some("@deepseek-ai/dsh-linear".to_string()),
             panel_busy: true,
-            plugin_install_ui: PluginInstallUi { inspect_request: Some(41), ..Default::default() },
+            plugin_install_ui: PluginInstallUi {
+                inspect_request: Some(41),
+                ..Default::default()
+            },
             ..App::default()
         };
         app.cancel_plugin_inspection();
@@ -514,11 +578,26 @@ mod tests {
 
     #[test]
     fn progress_only_records_for_the_active_install() {
-        let mut ui = PluginInstallUi { active_request_id: Some("req-1".to_string()), ..Default::default() };
-        assert!(record_install_progress(&mut ui, "req-1", "installing", Some(1), Some(2)));
+        let mut ui = PluginInstallUi {
+            active_request_id: Some("req-1".to_string()),
+            ..Default::default()
+        };
+        assert!(record_install_progress(
+            &mut ui,
+            "req-1",
+            "installing",
+            Some(1),
+            Some(2)
+        ));
         assert_eq!(ui.progress_phase.as_deref(), Some("installing"));
         assert_eq!(ui.progress_attempt, Some((1, 2)));
-        assert!(!record_install_progress(&mut ui, "req-other", "applying", None, None));
+        assert!(!record_install_progress(
+            &mut ui,
+            "req-other",
+            "applying",
+            None,
+            None
+        ));
         assert_eq!(ui.progress_phase.as_deref(), Some("installing"));
     }
 }

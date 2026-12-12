@@ -16,10 +16,7 @@ pub fn overridden(namespace: &SettingsNamespace, path: &[String]) -> bool {
     for key in path {
         let next = match current {
             Value::Object(map) => map.get(key),
-            Value::Array(items) => key
-                .parse::<usize>()
-                .ok()
-                .and_then(|index| items.get(index)),
+            Value::Array(items) => key.parse::<usize>().ok().and_then(|index| items.get(index)),
             _ => None,
         };
         match next {
@@ -62,9 +59,10 @@ pub fn save_ops(
     let mut ops = Vec::new();
     for field in &fields {
         if resets.contains(&field.key)
-            && let Some(op) = unset_op(field) {
-                ops.push(op);
-            }
+            && let Some(op) = unset_op(field)
+        {
+            ops.push(op);
+        }
     }
     for field in &fields {
         if resets.contains(&field.key) && !field.secret {

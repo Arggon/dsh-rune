@@ -31,7 +31,11 @@ impl App {
         let effort = crate::model_picker::sanitize_effort(supported.as_deref(), effort.as_deref());
         self.sanitize_stored_reasoning();
         let from_model = self.config.model.clone();
-        let from_effort = self.config.effort.clone().unwrap_or_else(|| "off".to_string());
+        let from_effort = self
+            .config
+            .effort
+            .clone()
+            .unwrap_or_else(|| "off".to_string());
         self.config.provider = provider;
         self.config.model = model;
         self.track_model_switch(&from_model, &self.config.model.clone());
@@ -63,11 +67,7 @@ impl App {
     ///
     /// The first Remove submit only arms `plugin_confirm_remove`; the
     /// second performs the removal.
-    pub fn submit_plugin_dialog(
-        &mut self,
-        action: crate::dsh_state::PluginAction,
-        tx: &mut Tx,
-    ) {
+    pub fn submit_plugin_dialog(&mut self, action: crate::dsh_state::PluginAction, tx: &mut Tx) {
         if action == crate::dsh_state::PluginAction::Remove && !self.plugin_confirm_remove {
             self.plugin_confirm_remove = true;
             return;
@@ -78,11 +78,7 @@ impl App {
     }
 
     /// Retry the failed plugin change shown in the dialog.
-    pub fn retry_plugin_change(
-        &mut self,
-        action: crate::dsh_state::PluginAction,
-        tx: &mut Tx,
-    ) {
+    pub fn retry_plugin_change(&mut self, action: crate::dsh_state::PluginAction, tx: &mut Tx) {
         let package = self.plugin_field.text.trim().to_string();
         self.change_plugin(action, package, tx);
     }
@@ -233,10 +229,7 @@ impl App {
         };
         match self.connector_edit_id.clone() {
             Some(edit_id) => {
-                let original_server = edit_id
-                    .strip_prefix("mcp-")
-                    .unwrap_or(&edit_id)
-                    .to_string();
+                let original_server = edit_id.strip_prefix("mcp-").unwrap_or(&edit_id).to_string();
                 self.spawn_profile_job(ProfileJob::ConnectorEdit {
                     original_server,
                     spec,
@@ -277,12 +270,7 @@ impl App {
                     };
                     if let Some((id, package, enabled)) = override_request {
                         return crate::profile_config::apply_plugin_toggle(
-                            &repo_root,
-                            &home,
-                            "sdk",
-                            &id,
-                            &package,
-                            enabled,
+                            &repo_root, &home, "sdk", &id, &package, enabled,
                         );
                     }
                     let patch = crate::profile_config::read_patch(&home, "sdk")?;
@@ -301,15 +289,24 @@ impl App {
                         ProfileJob::Connector(spec) => {
                             crate::profile_config::append_connector(&patch.text, &spec)?
                         }
-                        ProfileJob::ConnectorEdit { original_server, spec } => crate::profile_config::replace_connector(
-                            &patch.text, &original_server, &spec,
+                        ProfileJob::ConnectorEdit {
+                            original_server,
+                            spec,
+                        } => crate::profile_config::replace_connector(
+                            &patch.text,
+                            &original_server,
+                            &spec,
                         )?,
                         ProfileJob::ConnectorRemove { server } => {
                             crate::profile_config::remove_connector(&patch.text, &server)?
                         }
-                        ProfileJob::ConnectorEnabled { server, enabled } => crate::profile_config::set_connector_enabled(
-                            &patch.text, &server, enabled,
-                        )?,
+                        ProfileJob::ConnectorEnabled { server, enabled } => {
+                            crate::profile_config::set_connector_enabled(
+                                &patch.text,
+                                &server,
+                                enabled,
+                            )?
+                        }
                         ProfileJob::Preset { id, plugins } => {
                             crate::profile_config::preset_override(&patch.text, &id, &plugins)?
                         }
@@ -326,7 +323,10 @@ impl App {
         if !self.session.turns.is_empty() {
             return;
         }
-        let from = self.staged_preset.clone().or_else(|| self.session.preset.clone());
+        let from = self
+            .staged_preset
+            .clone()
+            .or_else(|| self.session.preset.clone());
         self.track_preset_switch(from.as_deref(), &preset);
         self.staged_preset = Some(preset.clone());
         self.overlay = Overlay::None;
@@ -337,7 +337,6 @@ impl App {
             self.preset_select_request = Some(bridge.presets_select(&self.session.id, &preset));
         }
     }
-
 
     /// Open the composition editor for one preset in Extensions > Profile and load its declaration.
     pub fn open_preset_editor(&mut self, preset: String, _tx: &mut Tx) {
@@ -428,6 +427,7 @@ impl App {
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
             self.draft.clear();
+            self.draft_quotes.clear();
             tx.scroll_to_bottom("transcript");
             return;
         }
@@ -440,6 +440,7 @@ impl App {
             self.session.status = RunStatus::Running;
             self.awaiting_turn = true;
             self.draft.clear();
+            self.draft_quotes.clear();
             tx.scroll_to_bottom("transcript");
             return;
         }
@@ -452,6 +453,7 @@ impl App {
             }
         }
         self.draft.clear();
+        self.draft_quotes.clear();
         tx.focus("composer", true);
         tx.scroll_to_bottom("transcript");
     }
@@ -488,6 +490,97 @@ impl App {
         if let Some(goal) = current_goal(&self.session) {
             self.draft = TextEdit::new(format!("/goal edit {}", goal.objective));
         }
+    }
+
+    /// Insert one turn's prompt into the current session's draft as a
+    /// Markdown blockquote (Web message quotes: the formatted text is
+    /// ordinary prompt text on the wire), register its atomic span
+    /// (UTF-16 `DraftQuote` sidecar, restored with the draft), and
+    /// focus the composer. The draft is per-session state, so only the
+    /// open session's draft is touched. The span covers exactly the
+    /// inserted block; `sync_draft` maintains or drops it as the draft
+    /// is edited.
+    pub fn quote_turn_at(&mut self, position: usize, tx: &mut Tx) {
+        let Some(prompt) = self
+            .session
+            .turns
+            .get(position)
+            .and_then(|turn| turn.prompt.clone())
+        else {
+            self.notify(crate::t!("notify.no_editable_prompt"), tx);
+            return;
+        };
+        let quoted = crate::model::format_quote_text(&prompt);
+        let (anchor, _focus) = self.draft.range();
+        let byte_at = anchor;
+        let offset = crate::model::utf16_len(&self.draft.text[..byte_at.min(self.draft.text.len())]);
+        self.draft.insert(&quoted);
+        let length = crate::model::utf16_len(&quoted);
+        self.draft_quotes.push(crate::model::DraftQuote {
+            offset,
+            length,
+            text: prompt,
+            summary: None,
+        });
+        self.draft_quotes.sort_by_key(|quote| quote.offset);
+        tx.focus("composer", true);
+    }
+
+    /// Remove the quote pill at `index`: delete its whole formatted
+    /// span from the draft (Web `REMOVE_QUOTE_COMMAND` whole-node
+    /// removal), drop the span, and shift later spans. A span that no
+    /// longer matches the draft text leaves the text untouched.
+    pub fn remove_draft_quote(&mut self, index: usize, tx: &mut Tx) {
+        let Some(quote) = self.draft_quotes.get(index).cloned() else {
+            return;
+        };
+        if quote.matches(&self.draft.text)
+            && let (Some(start), Some(end)) = (
+                crate::model::byte_at_unit(&self.draft.text, quote.offset),
+                crate::model::byte_at_unit(&self.draft.text, quote.end()),
+            )
+        {
+            let mut text = self.draft.text.clone();
+            text.replace_range(start..end, "");
+            self.draft = TextEdit::new(text);
+        }
+        self.draft_quotes.remove(index);
+        let len = i64::from(quote.length);
+        for later in self.draft_quotes.iter_mut().skip(index) {
+            if later.offset >= quote.offset {
+                later.offset = (i64::from(later.offset) - len).max(0) as u32;
+            }
+        }
+        self.persist_draft_quotes();
+        tx.focus("composer", true);
+    }
+
+    /// Validated quote spans of the live draft, in draft order. Spans
+    /// whose formatted text no longer matches are silently dropped
+    /// (the draft text is never rewritten here).
+    pub fn live_draft_quotes(&self) -> Vec<crate::model::DraftQuote> {
+        crate::model::valid_quotes(&self.draft.text, &self.draft_quotes)
+    }
+
+    /// Mirror the live spans into the persisted sidecar for the draft
+    /// owner (or the open session when no draft is owned yet).
+    pub(super) fn persist_draft_quotes(&mut self) {
+        let key = if self.draft_owner.is_empty() {
+            self.session.id.clone()
+        } else {
+            self.draft_owner.clone()
+        };
+        if key.is_empty() {
+            return;
+        }
+        if self.draft_quotes.is_empty() {
+            self.session_state.draft_quotes.remove(&key);
+        } else {
+            self.session_state
+                .draft_quotes
+                .insert(key, self.draft_quotes.clone());
+        }
+        self.session_state.save();
     }
 
     /// Open the full text of one submitted plan.
@@ -528,23 +621,37 @@ impl App {
             return;
         }
         if let Some(bridge) = &self.bridge {
-            let images: Vec<(&str, &str, &str)> = attachments.iter().filter_map(|staged| match staged { StagedAttachment::Image(image) => Some((image.mime.as_str(), image.data.as_str(), image.name.as_str())), StagedAttachment::File(_) => None }).collect();
-            let receipts: Vec<&str> = attachments.iter().filter_map(|staged| match staged { StagedAttachment::File(file) => Some(file.receipt_id.as_str()), StagedAttachment::Image(_) => None }).collect();
+            let images: Vec<(&str, &str, &str)> = attachments
+                .iter()
+                .filter_map(|staged| match staged {
+                    StagedAttachment::Image(image) => Some((
+                        image.mime.as_str(),
+                        image.data.as_str(),
+                        image.name.as_str(),
+                    )),
+                    StagedAttachment::File(_) => None,
+                })
+                .collect();
+            let receipts: Vec<&str> = attachments
+                .iter()
+                .filter_map(|staged| match staged {
+                    StagedAttachment::File(file) => Some(file.receipt_id.as_str()),
+                    StagedAttachment::Image(_) => None,
+                })
+                .collect();
             let preset = if self.session.turns.is_empty() {
                 self.staged_preset.clone()
             } else {
                 None
             };
-            self.prompt_request = Some(
-                bridge.prompt_blocks(
-                    &self.session.id,
-                    &text,
-                    &images,
-                    &receipts,
-                    None,
-                    preset.as_deref(),
-                ),
-            );
+            self.prompt_request = Some(bridge.prompt_blocks(
+                &self.session.id,
+                &text,
+                &images,
+                &receipts,
+                None,
+                preset.as_deref(),
+            ));
             if let Some(preset) = preset {
                 self.session.preset = Some(preset);
                 self.staged_preset = None;
@@ -586,6 +693,8 @@ impl App {
         self.bundles_request = None;
         self.presets_request = None;
         self.schedule_catalog_request = None;
+        self.im_bots.watch_request = None;
+        self.im_bots.status = super::im_bots::ImBotsStatus::Idle;
         self.phase = RuntimePhase::Starting;
         self.start_runtime();
         self.notify(crate::t!("notify.runtime_restarted"), tx);
@@ -594,119 +703,6 @@ impl App {
     /// Open a transient toast.
     pub fn notify(&mut self, message: impl Into<String>, tx: &mut Tx) {
         self.toast = Some((message.into(), self.now + 4.0));
-        tx.instant();
-    }
-
-    /// Open the embedded browser, creating its host on first use.
-    pub fn open_browser(&mut self, tx: &mut Tx) {
-        self.ensure_browser();
-        self.view = View::Browser;
-        if self.browser_tab.is_none() {
-            self.new_browser_tab(tx);
-        }
-        tx.instant();
-    }
-
-    pub(super) fn ensure_browser(&mut self) {
-        if self.browser.is_some() {
-            return;
-        }
-        let mut host = browser_pane::BrowserHost::new();
-        if let Some(wake) = &self.wake {
-            host.set_waker(wake.clone());
-        }
-        host.fetch_in_background();
-        self.browser = Some(host);
-    }
-
-    /// Open a URL in the embedded browser.
-    pub fn open_browser_url(&mut self, url: &str, tx: &mut Tx) {
-        self.open_browser_at(url);
-        tx.focus("browser-url", true);
-        tx.instant();
-    }
-
-    /// Navigate the browser without touching focus or the frame clock.
-    pub fn open_browser_at(&mut self, url: &str) {
-        self.ensure_browser();
-        let Some(host) = self.browser.as_mut() else {
-            return;
-        };
-        let tab = match self.browser_tab.filter(|id| host.tab(*id).is_some()) {
-            Some(tab) => {
-                host.navigate(tab, url);
-                tab
-            }
-            None => {
-                let tab = host.open_tab(url);
-                self.browser_tab = Some(tab);
-                tab
-            }
-        };
-        host.set_visible_tabs(&[tab]);
-        self.browser_url = TextEdit::new(url);
-        self.view = View::Browser;
-    }
-
-    /// Open a local file in a fresh browser tab rooted at `roots`.
-    pub fn open_browser_file(&mut self, path: &std::path::Path, roots: Vec<String>) {
-        self.ensure_browser();
-        let Some(host) = self.browser.as_mut() else { return };
-        let url = crate::workspace_files::file_url(path);
-        let tab = host.open_tab_with_roots(&url, roots, false);
-        self.browser_tab = Some(tab);
-        self.browser_url = TextEdit::new(url);
-        self.view = View::Browser;
-        host.set_visible_tabs(&[tab]);
-    }
-
-    /// Open a fresh browser tab.
-    pub fn new_browser_tab(&mut self, tx: &mut Tx) {
-        self.ensure_browser();
-        let Some(host) = self.browser.as_mut() else {
-            return;
-        };
-        let tab = host.open_tab("about:blank");
-        self.browser_tab = Some(tab);
-        self.browser_url = TextEdit::new("");
-        self.view = View::Browser;
-        host.set_visible_tabs(&[tab]);
-        tx.focus("browser-url", true);
-        tx.instant();
-    }
-
-    /// Navigate the active tab from the address field.
-    pub fn navigate_browser(&mut self, tx: &mut Tx) {
-        let url = self.browser_url.text.trim().to_string();
-        if url.is_empty() {
-            return;
-        }
-        self.open_browser_url(&url, tx);
-    }
-
-    /// Select one browser tab.
-    pub fn select_browser_tab(&mut self, id: u64, tx: &mut Tx) {
-        if let Some(host) = self.browser.as_mut()
-            && let Some(tab) = host.tab(id)
-        {
-            self.browser_url = TextEdit::new(tab.url.clone());
-            self.browser_tab = Some(id);
-            host.set_visible_tabs(&[id]);
-            tx.instant();
-        }
-    }
-
-    /// Close one browser tab.
-    pub fn close_browser_tab(&mut self, id: u64, tx: &mut Tx) {
-        let Some(host) = self.browser.as_mut() else {
-            return;
-        };
-        host.close_tab(id);
-        let next = host.tabs().last().map(|tab| tab.id);
-        self.browser_tab = next;
-        if let Some(tab) = next.and_then(|id| host.tab(id)) {
-            self.browser_url = TextEdit::new(tab.url.clone());
-        }
         tx.instant();
     }
 
@@ -724,18 +720,20 @@ impl App {
     /// Answer the open approval and show the next queued one.
     pub fn resolve_approval(&mut self, outcome: &str) {
         if let Overlay::Approval(request) = std::mem::take(&mut self.overlay)
-            && let Some(bridge) = &self.bridge {
-                bridge.respond(request.rpc.clone(), json!({ "outcome": outcome }));
-            }
+            && let Some(bridge) = &self.bridge
+        {
+            bridge.respond(request.rpc.clone(), json!({ "outcome": outcome }));
+        }
         self.open_next_approval();
     }
 
     /// Show the next queued approval when no overlay is open.
     pub fn open_next_approval(&mut self) {
         if matches!(self.overlay, Overlay::None)
-            && let Some(next) = self.approval_queue.pop() {
-                self.overlay = Overlay::Approval(next);
-            }
+            && let Some(next) = self.approval_queue.pop()
+        {
+            self.overlay = Overlay::Approval(next);
+        }
     }
 
     /// Submit the open question batch, one answer per question.
@@ -764,9 +762,10 @@ impl App {
     /// Cancel the open question batch.
     pub fn cancel_questions(&mut self) {
         if let Overlay::Question(request) = std::mem::take(&mut self.overlay)
-            && let Some(bridge) = &self.bridge {
-                bridge.respond(request.rpc, json!({ "cancelled": true }));
-            }
+            && let Some(bridge) = &self.bridge
+        {
+            bridge.respond(request.rpc, json!({ "cancelled": true }));
+        }
     }
 
     /// Toggle a disclosure row.
@@ -780,20 +779,37 @@ impl App {
     pub(super) fn sync_draft(&mut self) -> bool {
         let key = self.session.id.clone();
         if self.adopt_unowned_preset_draft(&key) {
+            // Adopted draft: no persisted spans can belong to it yet.
+            self.draft_quotes.clear();
             return false;
         }
         let mut changed = false;
         if self.draft_owner != key {
             if !self.draft_owner.is_empty() && self.draft.text != self.draft_seen {
+                self.persist_draft_quotes();
                 if self.draft.text.is_empty() {
                     self.session_state.drafts.remove(&self.draft_owner);
                 } else {
-                    self.session_state.drafts.insert(self.draft_owner.clone(), self.draft.text.clone());
+                    self.session_state
+                        .drafts
+                        .insert(self.draft_owner.clone(), self.draft.text.clone());
                 }
                 self.session_state.save();
             }
             self.draft_owner = key.clone();
-            let restored = self.session_state.drafts.get(&key).cloned().unwrap_or_default();
+            let restored = self
+                .session_state
+                .drafts
+                .get(&key)
+                .cloned()
+                .unwrap_or_default();
+            let spans = self
+                .session_state
+                .draft_quotes
+                .get(&key)
+                .cloned()
+                .unwrap_or_default();
+            self.draft_quotes = crate::model::valid_quotes(&restored, &spans);
             if self.draft.text != restored {
                 self.draft = TextEdit::new(restored.clone());
                 changed = true;
@@ -802,22 +818,77 @@ impl App {
             return changed;
         }
         if self.draft.text != self.draft_seen {
+            self.maintain_draft_quotes(&self.draft_seen.clone(), &self.draft.text.clone());
             self.draft_seen = self.draft.text.clone();
             if self.draft_seen.is_empty() {
                 self.session_state.drafts.remove(&key);
+                self.session_state.draft_quotes.remove(&key);
             } else {
-                self.session_state.drafts.insert(key, self.draft_seen.clone());
+                self.session_state
+                    .drafts
+                    .insert(key, self.draft_seen.clone());
+                self.persist_draft_quotes();
             }
             self.session_state.save();
             changed = true;
         }
         changed
     }
+
+    /// Conservatively maintain live quote spans across one draft edit:
+    /// shift spans after the differing span, drop spans the edit
+    /// overlaps, then drop anything whose bytes no longer match. The
+    /// differing span is the common prefix/suffix diff between the
+    /// previously synced text and the current text — the single
+    /// choke point every draft change flows through on each poll.
+    /// Limitation: multi-caret edits and edits whose diff is ambiguous
+    /// degrade to drops, never to corrupted spans.
+    fn maintain_draft_quotes(&mut self, old: &str, new: &str) {
+        if self.draft_quotes.is_empty() || old == new {
+            return;
+        }
+        // Common prefix (bytes), then common suffix of the remainders:
+        // the differing span in `old` is `prefix..old_mid_end`, replaced
+        // in `new` by `prefix..new.len() - suffix`. All bounds land on
+        // char boundaries by construction.
+        let prefix = old
+            .char_indices()
+            .zip(new.char_indices())
+            .take_while(|((ob, oc), (nb, nc))| ob == nb && oc == nc)
+            .map(|((ob, oc), _)| ob + oc.len_utf8())
+            .last()
+            .unwrap_or(0);
+        let suffix = old[prefix..]
+            .char_indices()
+            .rev()
+            .zip(new[prefix..].char_indices().rev())
+            .take_while(|((_, oc), (_, nc))| oc == nc)
+            .map(|(old_pair, _)| old.len() - old_pair.0)
+            .last()
+            .unwrap_or(0);
+        let old_mid_end = old.len() - suffix;
+        let new_mid_end = new.len() - suffix;
+        let units = |s: &str| s.encode_utf16().count() as u32;
+        let edit_start = units(&old[..prefix]);
+        let edit_end = units(&old[..old_mid_end]);
+        let delta = units(&new[prefix..new_mid_end]) as i64 - units(&old[prefix..old_mid_end]) as i64;
+        crate::model::shift_quotes(&mut self.draft_quotes, edit_start, edit_end, delta);
+        self.draft_quotes = crate::model::valid_quotes(new, &self.draft_quotes);
+        self.persist_draft_quotes();
+    }
 }
 
 /// The current non-complete goal, when the trajectory holds one.
-pub(crate) fn current_goal(session: &crate::model::Session) -> Option<&crate::trajectory::GoalRecord> {
-    session.trajectory.goals.iter().rev().find(|goal| goal.phase != "complete")
+pub(crate) fn current_goal(
+    session: &crate::model::Session,
+) -> Option<&crate::trajectory::GoalRecord> {
+    session
+        .trajectory
+        .goals
+        .iter()
+        .rev()
+        .find(|goal| goal.phase != "complete")
 }
 
-#[cfg(test)] mod tests;
+#[cfg(test)]
+mod tests;

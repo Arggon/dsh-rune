@@ -7,73 +7,34 @@
 //! [`Event`]s for the UI. Nothing here blocks the UI thread: frames go through
 //! worker threads and approvals are answered later with [`Bridge::respond`].
 //!
-//! ```no_run
-//! use dsh_rune::runtime::{Bridge, Event, Options};
-//! use std::path::PathBuf;
-//!
-//! let options = Options {
-//!     repo_root: PathBuf::from("/path/to/deepseek-harness"),
-//!     provider: "deepseek-official".into(),
-//!     model: "deepseek-flash".into(),
-//!     cwd: std::env::current_dir()?,
-//!     reasoning_effort: None,
-//!     dsh_home: None,
-//! };
-//! let bridge = Bridge::spawn(options, Box::new(|| {}))?;
-//! let _handshake = bridge.initialize(true, true);
-//! while let Some(event) = bridge.try_recv() {
-//!     if let Event::Ready { .. } = event {
-//!         break;
-//!     }
-//! }
-//! # Ok::<(), Box<dyn std::error::Error>>(())
-//! ```
-
-// This surface is consumed by the app shell in a separate change, so nothing in
-// the current `main.rs` exercises it and the compiler reports it as dead code.
-#[allow(dead_code)]
 mod assistant_stream;
-#[allow(dead_code)]
 pub(crate) mod backend;
-#[allow(dead_code)]
 mod client;
-#[allow(dead_code)]
 pub(crate) mod launch;
-#[allow(dead_code)]
 mod protocol;
-#[allow(dead_code)]
 mod remote;
-#[allow(dead_code)]
 mod transport;
 
-// The re-exports below are this module's public surface. Nothing inside the
-// binary uses them yet (the UI crate is wired by another change), so the
-// compiler would otherwise report them as unused imports.
-#[allow(unused_imports)]
-pub use client::{Bridge, INITIALIZE_TIMEOUT, STDERR_RING_LINES, StartError};
-#[allow(unused_imports)]
-pub use launch::{
-    CLI_ENTRY, Environment, LaunchError, LaunchSpec, ProcessEnvironment, SOURCE_PATCH, TSCONFIG,
-    is_checkout, missing_checkout_part, resolve as resolve_launch, runtime_args, runtime_env,
+pub use client::Bridge;
+pub use protocol::{
+    RpcError, RpcId, bool_or, opt_str, req_str, rows_req, str_or, u64_field, u64_or,
 };
-#[allow(unused_imports)]
-pub use protocol::{Frame, FrameError, LineRead, MAX_FRAME_BYTES, RpcError, RpcId, classify};
 
 /// Exchange one launch token for the signed cookie pair (pairing UI path).
 /// The error text never carries the token or the cookie.
 pub(crate) fn remote_connect(origin: &str, token: &str) -> Result<String, String> {
-    remote::connect::exchange(origin, token, remote::connect::Interactions::Answer).map_err(|error| error.to_string())
+    remote::connect::exchange(origin, token, remote::connect::Interactions::Answer)
+        .map_err(|error| error.to_string())
 }
 
 /// Everything the bridge needs to launch and address one runtime.
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct Options {
     /// Checkout root that contains `apps/cli/src/bin.ts` and `node_modules`.
     ///
     /// The caller's hint is used when it is a complete checkout; otherwise the
     /// bridge falls back to `DSH_RUNE_REPO`, `DSH_INSTALL_DIR`, and an ancestor
-    /// walk from [`Options::cwd`]. See [`LaunchError`] for the failure details.
+    /// walk from [`Options::cwd`].
     pub repo_root: std::path::PathBuf,
     /// Provider route recorded for every session this runtime creates.
     ///

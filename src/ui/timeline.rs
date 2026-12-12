@@ -1,15 +1,25 @@
 //! Transcript: turns on a hairline spine, with prose, reasoning, and tool cards.
 
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, text};
+use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 use rune_kit::Markdown;
 use rune_theme_opencode::icons;
 
 use crate::app::App;
-use crate::model::{Item, NoticeLevel, Session, Turn, TurnStatus};
+use crate::model::{Item, NoticeLevel, Turn, TurnStatus};
 use crate::theme::{
-    BUBBLE_MAX_W, CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_THOUGHT,
-    FONT_UI, PIPELINE_GUTTER, RADIUS_MD, RADIUS_XL, RHYTHM_L, RHYTHM_M, Theme,
+    BUBBLE_MAX_W, CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_UI, PIPELINE_GUTTER, RADIUS_MD,
+    RADIUS_XL, RHYTHM_L, RHYTHM_M, Theme,
 };
+
+mod cot;
+mod duration;
+mod feedback;
+mod read_aloud;
+
+use self::cot::cot_thought_block;
+use self::duration::duration;
+use self::feedback::feedback_row;
+use self::read_aloud::read_aloud_button;
 
 /// The scrollable transcript column.
 pub fn view(app: &App, t: &Theme) -> El {
@@ -44,12 +54,18 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         items = items.child(item_row(app, t, turn, item));
     }
     for item in &turn.items {
-        if let Item::Tool { name, arguments, .. } = item && name == "exit_plan_mode"
-            && let Some((title, markdown)) = crate::model::submitted_plan(arguments) {
-                items = items.child(plan_card(t, &title, markdown));
-            }
+        if let Item::Tool {
+            name, arguments, ..
+        } = item
+            && name == "exit_plan_mode"
+            && let Some((title, markdown)) = crate::model::submitted_plan(arguments)
+        {
+            items = items.child(plan_card(t, &title, markdown));
+        }
     }
-    if !turn.is_running() && let Some(card) = crate::ui::deliverables::view(app, t, turn) {
+    if !turn.is_running()
+        && let Some(card) = crate::ui::deliverables::view(app, t, turn)
+    {
         items = items.child(card);
     }
     if turn.is_running() {
@@ -77,7 +93,11 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
                     .focusable(true)
                     .press_on_return()
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.retry_turn(tx))
-                    .child(text(crate::t!("extensions.common.retry")).font(FONT_CAPTION).color(t.text_secondary)),
+                    .child(
+                        text(crate::t!("extensions.common.retry"))
+                            .font(FONT_CAPTION)
+                            .color(t.text_secondary),
+                    ),
             ),
         );
     }
@@ -99,7 +119,11 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
                 .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     app.edit_prompt_at(position, tx);
                 })
-                .child(text(crate::t!("timeline.edit_prompt")).font(FONT_CAPTION).color(t.text_secondary)),
+                .child(
+                    text(crate::t!("timeline.edit_prompt"))
+                        .font(FONT_CAPTION)
+                        .color(t.text_secondary),
+                ),
         );
         actions = actions.child(
             rune::el()
@@ -118,7 +142,34 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
                 .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     app.regenerate_turn_at(position, tx);
                 })
-                .child(text(crate::t!("timeline.regenerate")).font(FONT_CAPTION).color(t.text_secondary)),
+                .child(
+                    text(crate::t!("timeline.regenerate"))
+                        .font(FONT_CAPTION)
+                        .color(t.text_secondary),
+                ),
+        );
+        actions = actions.child(
+            rune::el()
+                .h(24.0)
+                .px(8.0)
+                .center()
+                .radius(5.0)
+                .border(1.0, t.hairline_weak)
+                .fill(t.raised)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(crate::t!("timeline.quote_prompt_label"))
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.quote_turn_at(position, tx);
+                })
+                .child(
+                    text(crate::t!("timeline.quote_prompt"))
+                        .font(FONT_CAPTION)
+                        .color(t.text_secondary),
+                ),
         );
         items = items.child(actions);
     }
@@ -132,7 +183,10 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         .padding(0.0)
         .pl(24.0)
         .border_sides([0.0, 0.0, 0.0, 1.0], spine);
-    let mut block = row().w_full().pt(if first { 0.0 } else { RHYTHM_L }).child(body.grow(1.0));
+    let mut block = row()
+        .w_full()
+        .pt(if first { 0.0 } else { RHYTHM_L })
+        .child(body.grow(1.0));
     if let Some(dot) = spine_dot(turn, t) {
         block = block.child(dot);
     }
@@ -146,8 +200,7 @@ fn spine_dot(turn: &Turn, t: &Theme) -> Option<El> {
         _ => None,
     }?;
     Some(
-        el()
-            .absolute(20.5, 6.0)
+        el().absolute(20.5, 6.0)
             .size(7.0, 7.0)
             .radius(3.5)
             .fill(color),
@@ -173,15 +226,42 @@ fn plan_card(t: &Theme, title: &str, markdown: String) -> El {
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App| app.open_plan_preview(title_owned.clone(), markdown.clone()))
-        .child(text(crate::t!("timeline.plan")).font(FONT_CAPTION).color(t.accent_text))
-        .child(text(title.to_string()).font(FONT_SMALL).color(t.text).single_line().truncate().grow(1.0))
-        .child(text(crate::t!("composer.preview")).font(FONT_CAPTION).color(t.text_faint))
+        .child(
+            text(crate::t!("timeline.plan"))
+                .font(FONT_CAPTION)
+                .color(t.accent_text),
+        )
+        .child(
+            text(title.to_string())
+                .font(FONT_SMALL)
+                .color(t.text)
+                .single_line()
+                .truncate()
+                .grow(1.0),
+        )
+        .child(
+            text(crate::t!("composer.preview"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        )
 }
 
-fn compaction_card(app: &App, t: &Theme, compaction_id: &str, status: &str, summary: Option<&str>, shadowed_messages: usize, shadowed_tokens: u64) -> El {
+fn compaction_card(
+    app: &App,
+    t: &Theme,
+    compaction_id: &str,
+    status: &str,
+    summary: Option<&str>,
+    shadowed_messages: usize,
+    shadowed_tokens: u64,
+) -> El {
     let toggle = format!("compaction-{compaction_id}");
     let open = app.expanded.contains(&toggle);
-    let color = match status { "failed" => t.danger, "running" => t.accent_text, _ => t.success };
+    let color = match status {
+        "failed" => t.danger,
+        "running" => t.accent_text,
+        _ => t.success,
+    };
     let mut card = col()
         .key(format!("compaction-{compaction_id}"))
         .w_full()
@@ -201,14 +281,51 @@ fn compaction_card(app: &App, t: &Theme, compaction_id: &str, status: &str, summ
                 .label(crate::t!("timeline.compaction_label", status = status))
                 .focusable(true)
                 .press_on_return()
-                .on_press(move |app: &mut App, tx: &mut rune::Tx| { app.toggle(toggle.clone()); tx.instant(); })
-                .child(text(crate::t!("timeline.compaction")).font(FONT_CAPTION).color(color))
-                .child(text(status.to_string()).font(FONT_CAPTION).color(t.text_faint))
-                .child(text(crate::t!("timeline.shadowed_counts", messages = shadowed_messages, tokens = shadowed_tokens)).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().grow(1.0))
-                .child(rune::icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(t.text_faint)),
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.toggle(toggle.clone());
+                    tx.instant();
+                })
+                .child(
+                    text(crate::t!("timeline.compaction"))
+                        .font(FONT_CAPTION)
+                        .color(color),
+                )
+                .child(
+                    text(status.to_string())
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                )
+                .child(
+                    text(crate::t!(
+                        "timeline.shadowed_counts",
+                        messages = shadowed_messages,
+                        tokens = shadowed_tokens
+                    ))
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint)
+                    .single_line()
+                    .truncate()
+                    .grow(1.0),
+                )
+                .child(
+                    rune::icon(
+                        if open {
+                            &icons::CHEVRON_DOWN
+                        } else {
+                            &icons::CHEVRON_RIGHT
+                        },
+                        12.0,
+                    )
+                    .color(t.text_faint),
+                ),
         );
     if open && let Some(summary) = summary {
-        card = card.child(text(summary.to_string()).font(FONT_SMALL).color(t.text_secondary).wrap());
+        card = card.child(
+            text(summary.to_string())
+                .font(FONT_SMALL)
+                .color(t.text_secondary)
+                .wrap(),
+        );
     }
     card
 }
@@ -224,7 +341,16 @@ fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
             interrupted,
         } => {
             let key = format!("assistant-{}-{at_ms}", turn.index);
-            assistant_block(app, t, &key, id, turn, prose, reasoning.as_deref(), *interrupted)
+            assistant_block(
+                app,
+                t,
+                &key,
+                id,
+                turn,
+                prose,
+                reasoning.as_deref(),
+                *interrupted,
+            )
         }
         Item::Tool {
             call_id,
@@ -250,7 +376,21 @@ fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
             sub_calls,
         ),
         Item::WorkflowRun { run } => crate::ui::workflow_card::view(t, run),
-        Item::Compaction { compaction_id, status, summary, shadowed_messages, shadowed_tokens } => compaction_card(app, t, compaction_id, status, summary.as_deref(), *shadowed_messages, *shadowed_tokens),
+        Item::Compaction {
+            compaction_id,
+            status,
+            summary,
+            shadowed_messages,
+            shadowed_tokens,
+        } => compaction_card(
+            app,
+            t,
+            compaction_id,
+            status,
+            summary.as_deref(),
+            *shadowed_messages,
+            *shadowed_tokens,
+        ),
         Item::Notice { level, text: line } => notice(t, *level, line),
         Item::Attempt { text: line } => row()
             .w_full()
@@ -268,21 +408,40 @@ fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str) -> El {
         }
     }
     let segments = crate::model::references::reference_segments(prompt, &known);
-    let bubble = col().max_w(BUBBLE_MAX_W).fill(t.bubble).radius(RADIUS_XL).padding(12.0);
+    let bubble = col()
+        .max_w(BUBBLE_MAX_W)
+        .fill(t.bubble)
+        .radius(RADIUS_XL)
+        .padding(12.0);
     if segments.len() == 1 {
-        return row().key(format!("user-{id}")).w_full().justify_end().child(bubble.child(text(prompt.to_string()).font(t.text_font).color(t.text).wrap()));
+        return row()
+            .key(format!("user-{id}"))
+            .w_full()
+            .justify_end()
+            .child(
+                bubble.child(
+                    text(crate::secret_mask::mask_secrets(prompt))
+                        .font(t.text_font)
+                        .color(t.text)
+                        .wrap(),
+                ),
+            );
     }
     let mut body = bubble;
     for segment in &segments {
         match segment {
             crate::model::references::Segment::Text(body_text) => {
-                body = body.child(text(body_text.clone()).font(t.text_font).color(t.text).wrap());
+                body = body.child(
+                    text(crate::secret_mask::mask_secrets(body_text))
+                        .font(t.text_font)
+                        .color(t.text)
+                        .wrap(),
+                );
             }
             crate::model::references::Segment::Reference(path) => {
                 let owned = path.clone();
                 body = body.child(
-                    el()
-                        .key(format!("user-reference-{path}"))
+                    el().key(format!("user-reference-{path}"))
                         .h(24.0)
                         .px(7.0)
                         .center()
@@ -298,12 +457,20 @@ fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str) -> El {
                             app.inspector_open = true;
                             app.open_file(&owned);
                         })
-                        .child(text(crate::t!("timeline.reference_chip", path = path)).font(FONT_SMALL).color(t.accent_text)),
+                        .child(
+                            text(crate::t!("timeline.reference_chip", path = path))
+                                .font(FONT_SMALL)
+                                .color(t.accent_text),
+                        ),
                 );
             }
         }
     }
-    row().key(format!("user-{id}")).w_full().justify_end().child(body)
+    row()
+        .key(format!("user-{id}"))
+        .w_full()
+        .justify_end()
+        .child(body)
 }
 #[allow(clippy::too_many_arguments)]
 fn assistant_block(
@@ -323,68 +490,39 @@ fn assistant_block(
         let open = transcript_view == "verbose" || app.expanded.contains(&format!("{key}-thought"));
         block = block.child(thought_row(t, key, turn, open));
         if open {
-            block = block.child(
-                text(reasoning.to_string())
-                    .font(FONT_THOUGHT)
-                    .color(t.text_tertiary)
-                    .wrap()
-                    .pl(22.0)
-                    .border_sides([0.0, 0.0, 0.0, 2.0], t.hairline),
-            );
+            block = block.child(cot_thought_block(app, t, turn, reasoning));
         }
     }
     if !display_prose.trim().is_empty() {
         block = block.child(
-            el()
-                .key(format!("{key}-md"))
+            el().key(format!("{key}-md"))
                 .w_full()
                 .child(code_copy_frames(display_prose.clone(), t)),
         );
         let copy = display_prose.clone();
-        block = block.child(
-            row()
-                .w_full()
-                .justify_end()
-                .gap(4.0)
-                .child(feedback_button(app, t, key, message_id, "positive"))
-                .child(feedback_button(app, t, key, message_id, "negative"))
-                .child(
-                    rune::el()
-                        .key(format!("{key}-copy"))
-                        .h(22.0)
-                        .px(7.0)
-                        .center()
-                        .radius(4.0)
-                        .hover(t.hover)
-                        .cursor(Cursor::Pointer)
-                        .role("button")
-                        .label(crate::t!("timeline.copy_reply_label"))
-                        .focusable(true)
-                        .press_on_return()
-                        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-                            tx.copy(copy.clone());
-                            app.notify(crate::t!("timeline.copied_reply"), tx);
-                        })
-                        .child(text(crate::t!("inspector.terminal.copy")).font(FONT_CAPTION).color(t.text_faint)),
-                ),
-        );
+        block = block.child(feedback_row(app, t, key, message_id, copy));
+        block = block.child(read_aloud_button(app, t, key, &app.session.id, message_id));
     }
     for card in cards {
         let decision = app.session.card_decisions.get(message_id);
-        block = block.child(crate::ui::action_card::render(app, t, &card, message_id, decision));
+        block = block.child(crate::ui::action_card::render(
+            app, t, &card, message_id, decision,
+        ));
     }
     if interrupted {
         block = block.child(
             row()
                 .gap(6.0)
                 .child(rune::icon(&icons::CIRCLE_EXCLAMATION, 14.0).color(t.warning))
-                .child(text(crate::t!("timeline.reply_stopped")).font(FONT_CAPTION).color(t.warning)),
+                .child(
+                    text(crate::t!("timeline.reply_stopped"))
+                        .font(FONT_CAPTION)
+                        .color(t.warning),
+                ),
         );
     }
     block
 }
-
-
 
 /// Markdown with a Copy action above every fenced code block.
 fn code_copy_frames(prose: String, t: &Theme) -> El {
@@ -399,66 +537,32 @@ fn code_copy_frames(prose: String, t: &Theme) -> El {
             col()
                 .w_full()
                 .child(
-                    row()
-                        .w_full()
-                        .justify_end()
-                        .child(
-                            el()
-                                .key(format!("copy-code-{}", frame.index))
-                                .h(20.0)
-                                .px(6.0)
-                                .center()
-                                .radius(4.0)
-                                .hover(hover)
-                                .cursor(Cursor::Pointer)
-                                .role("button")
-                                .label(crate::t!("timeline.copy_code"))
-                                .focusable(true)
-                                .press_on_return()
-                                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-                                    tx.copy(source.clone());
-                                    app.notify(crate::t!("timeline.copied_code"), tx);
-                                })
-                                .child(text(crate::t!("timeline.copy_code")).font(FONT_CAPTION).color(faint)),
-                        ),
+                    row().w_full().justify_end().child(
+                        el().key(format!("copy-code-{}", frame.index))
+                            .h(20.0)
+                            .px(6.0)
+                            .center()
+                            .radius(4.0)
+                            .hover(hover)
+                            .cursor(Cursor::Pointer)
+                            .role("button")
+                            .label(crate::t!("timeline.copy_code"))
+                            .focusable(true)
+                            .press_on_return()
+                            .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                                tx.copy(source.clone());
+                                app.notify(crate::t!("timeline.copied_code"), tx);
+                            })
+                            .child(
+                                text(crate::t!("timeline.copy_code"))
+                                    .font(FONT_CAPTION)
+                                    .color(faint),
+                            ),
+                    ),
                 )
                 .child(card)
         })
         .build(t.kit())
-}
-
-fn feedback_button(app: &App, t: &Theme, key: &str, message_id: &str, rating: &str) -> El {
-    let active = app
-        .feedback
-        .get(message_id)
-        .is_some_and(|item| item.rating == rating);
-    let label = if rating == "positive" {
-        crate::t!("timeline.helpful")
-    } else {
-        crate::t!("timeline.not_helpful")
-    };
-    let id = message_id.to_string();
-    let rating = rating.to_string();
-    rune::el()
-        .key(format!("{key}-feedback-{rating}"))
-        .h(22.0)
-        .px(7.0)
-        .center()
-        .radius(4.0)
-        .fill(if active { t.selected } else { t.hover })
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .press_on_return()
-        .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-            app.rate_message(&id, &rating, tx);
-        })
-        .child(
-            text(label)
-                .font(FONT_CAPTION)
-                .color(if active { t.text } else { t.text_faint }),
-        )
 }
 
 fn thought_row(t: &Theme, key: &str, turn: &Turn, open: bool) -> El {
@@ -475,8 +579,13 @@ fn thought_row(t: &Theme, key: &str, turn: &Turn, open: bool) -> El {
         .radius(RADIUS_MD)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label(if open { crate::t!("timeline.hide_reasoning") } else { crate::t!("timeline.show_reasoning") })
-        .focusable(true).press_on_return()
+        .label(if open {
+            crate::t!("timeline.hide_reasoning")
+        } else {
+            crate::t!("timeline.show_reasoning")
+        })
+        .focusable(true)
+        .press_on_return()
         .on_press(move |app: &mut App, tx: &mut rune::Tx| {
             app.toggle(toggle.clone());
             tx.instant();
@@ -485,7 +594,11 @@ fn thought_row(t: &Theme, key: &str, turn: &Turn, open: bool) -> El {
         .child(text(label).font(FONT_UI).color(t.text_tertiary))
         .child(
             rune::icon(
-                if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT },
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON_RIGHT
+                },
                 12.0,
             )
             .color(t.text_faint),
@@ -506,7 +619,14 @@ fn notice(t: &Theme, level: NoticeLevel, line: &str) -> El {
         .fill(fill)
         .border(1.0, color.alpha(0.25))
         .child(rune::icon(icon, 14.0).color(color))
-        .child(text(line.to_string()).font(FONT_SMALL).color(color).grow(1.0).min_w(0.0).wrap())
+        .child(
+            text(line.to_string())
+                .font(FONT_SMALL)
+                .color(color)
+                .grow(1.0)
+                .min_w(0.0)
+                .wrap(),
+        )
 }
 
 fn working_row(t: &Theme) -> El {
@@ -516,15 +636,19 @@ fn working_row(t: &Theme) -> El {
         .gap(8.0)
         .center_y()
         .child(el().size(6.0, 6.0).radius(3.0).fill(t.accent))
-        .child(text(crate::t!("timeline.working")).font(FONT_UI).color(t.text_tertiary))
+        .child(
+            text(crate::t!("timeline.working"))
+                .font(FONT_UI)
+                .color(t.text_tertiary),
+        )
 }
 
 fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
-    let mut footer = row()
-        .w_full()
-        .justify_end()
-        .gap(6.0)
-        .child(text(crate::t!("timeline.queued")).font(FONT_CAPTION).color(t.text_faint));
+    let mut footer = row().w_full().justify_end().gap(6.0).child(
+        text(crate::t!("timeline.queued"))
+            .font(FONT_CAPTION)
+            .color(t.text_faint),
+    );
     if app.queued_id.is_some() {
         footer = footer
             .child(
@@ -540,7 +664,11 @@ fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     .focusable(true)
                     .press_on_return()
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.open_edit_queued(tx))
-                    .child(text(crate::t!("extensions.common.edit")).font(FONT_CAPTION).color(t.text_faint)),
+                    .child(
+                        text(crate::t!("extensions.common.edit"))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
             )
             .child(
                 rune::el()
@@ -555,7 +683,11 @@ fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     .focusable(true)
                     .press_on_return()
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.steer_queued(tx))
-                    .child(text(crate::t!("timeline.steer")).font(FONT_CAPTION).color(t.text_faint)),
+                    .child(
+                        text(crate::t!("timeline.steer"))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
             )
             .child(
                 rune::el()
@@ -570,7 +702,11 @@ fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     .focusable(true)
                     .press_on_return()
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.remove_queued(tx))
-                    .child(text(crate::t!("extensions.common.remove")).font(FONT_CAPTION).color(t.text_faint)),
+                    .child(
+                        text(crate::t!("extensions.common.remove"))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
             );
     }
     col()
@@ -584,29 +720,13 @@ fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     .radius(RADIUS_XL)
                     .padding(12.0)
                     .opacity(0.6)
-                    .child(text(prompt.to_string()).font(t.text_font).color(t.text).wrap()),
+                    .child(
+                        text(crate::secret_mask::mask_secrets(prompt))
+                            .font(t.text_font)
+                            .color(t.text)
+                            .wrap(),
+                    ),
             ),
         )
         .child(footer)
-}
-
-fn duration(secs: f64) -> String {
-    if secs < 60.0 {
-        crate::t!("timeline.duration_s", secs = secs.round() as u64)
-    } else {
-        crate::t!("timeline.duration_m_s", mins = (secs / 60.0) as u64, secs = (secs % 60.0).round() as u64)
-    }
-}
-
-/// Approximate elapsed label for the working row.
-#[allow(dead_code)]
-fn elapsed(session: &Session) -> Option<String> {
-    let turn = session.turns.last()?;
-    let ended = turn.ended_at?;
-    Some(duration((ended - turn.started_at) as f64 / 1000.0))
-}
-
-#[allow(dead_code)]
-fn tint(color: Color, alpha: f32) -> Color {
-    color.alpha(alpha)
 }

@@ -68,20 +68,36 @@ impl ComposerTier {
 /// Whether the composer input is disabled. Only the offline phase
 /// disables it: Idle is the preview phase and Starting is transient,
 /// so both keep the input enabled.
+mod band;
+mod menus;
+
+use self::band::band_view;
+use self::menus::{attachment_chip, command_menu, reference_menu};
+
 fn composer_input_disabled(phase: &RuntimePhase) -> bool {
     matches!(phase, RuntimePhase::Failed { .. })
 }
 
 /// The bottom dock. It stays a sibling below the transcript so it never covers rows.
 pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
-    let mut dock = col().w_full().px(12.0).pt(6.0).pb(10.0).gap(8.0).items_center();
-    if let Some((message, _)) = &app.toast && !message.trim().is_empty() {
+    let mut dock = col()
+        .w_full()
+        .px(12.0)
+        .pt(6.0)
+        .pb(10.0)
+        .gap(8.0)
+        .items_center();
+    if let Some((message, _)) = &app.toast
+        && !message.trim().is_empty()
+    {
         dock = dock.child(toast(t, message));
     }
     if let RuntimePhase::Failed { message } = &app.phase {
         dock = dock.child(failure_banner(t, message));
     }
-    if let Some(line) = mic_error_line(app, t) { dock = dock.child(line); }
+    if let Some(line) = mic_error_line(app, t) {
+        dock = dock.child(line);
+    }
     let offline = composer_input_disabled(&app.phase);
     let editor = rune::text_input(&app.draft, crate::theme::FONT_PROMPT)
         .key("composer")
@@ -102,9 +118,11 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .w_full()
         .on_edit(|app: &mut App| &mut app.draft)
         .on_input_change(|app: &mut App, _tx: &mut Tx| app.on_composer_changed())
-        .on_input_paste(|app: &mut App, content: &rune::ClipboardContent, tx: &mut Tx| {
-            app.accept_pasted_content(content, tx)
-        })
+        .on_input_paste(
+            |app: &mut App, content: &rune::ClipboardContent, tx: &mut Tx| {
+                app.accept_pasted_content(content, tx)
+            },
+        )
         .on_submit(|app: &mut App, tx: &mut Tx| app.send(tx));
     let field = rune::auto_grow(editor, 1, 7).max_h(COMPOSER_MAX_H - 48.0);
     let preset_present = app
@@ -120,29 +138,38 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .child(model_chip(app, t, tier))
         .child(preset_chip(app, t, tier))
         .child(permission_chip(app, t, tier))
+        .child(environment_chip(app, t, tier))
         .child(plan_chip(app, t, tier))
         .child(compact_chip(app, t, tier))
         .child(mic_control(app, t, tier))
-        .child(if tier == ComposerTier::Full && !preset_present { spacer_hint(t) } else { el() })
+        .child(mic_setup_chip(app, t, tier))
+        .child(if tier == ComposerTier::Full && !preset_present {
+            spacer_hint(t)
+        } else {
+            el()
+        })
         .child(el().grow(1.0).min_w(0.0))
         .child(context_meter(app, t, tier, !preset_present))
         .child(send_or_stop(app, t));
     let commands = command_menu(app, t).or_else(|| reference_menu(app, t));
     let mut card = col()
-            .key("composer-card")
-            .w_full()
-            .max_w(DOCK_W)
-            .padding(12.0)
-            .pb(8.0)
-            .gap(6.0)
-            .fill(t.raised)
-            .radius(RADIUS_XL)
-            .border(1.0, t.hairline_weak)
-            .on_drop_files(|app: &mut App, paths: &[std::path::PathBuf], tx: &mut Tx| {
-                app.accept_dropped_paths(paths, tx)
-            });
+        .key("composer-card")
+        .w_full()
+        .max_w(DOCK_W)
+        .padding(12.0)
+        .pb(8.0)
+        .gap(6.0)
+        .fill(t.raised)
+        .radius(RADIUS_XL)
+        .border(1.0, t.hairline_weak)
+        .on_drop_files(|app: &mut App, paths: &[std::path::PathBuf], tx: &mut Tx| {
+            app.accept_dropped_paths(paths, tx)
+        });
     if let Some(menu) = commands {
         card = card.child(menu.key("composer-menu"));
+    }
+    if app.band.visible() {
+        dock = dock.child(band_view(app, t));
     }
     dock.child(
         card.child(el().key("composer-field").w_full().child(field))
@@ -151,176 +178,12 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
     )
 }
 
-fn command_menu(app: &App, t: &Theme) -> Option<El> {
-    let matches = app.matching_commands();
-    if matches.is_empty() {
-        return None;
-    }
-    let mut menu = col().w_full().gap(1.0);
-    for command in matches {
-        let name = command.name.clone();
-        let hint = command
-            .hint
-            .clone()
-            .map(|hint| format!(" {hint}"))
-            .unwrap_or_default();
-        menu = menu.child(
-            row()
-                .key(format!("command-{}", command.name))
-                .w_full()
-                .min_h(30.0)
-                .px(8.0)
-                .gap(8.0)
-                .radius(5.0)
-                .hover(t.hover)
-                .cursor(Cursor::Pointer)
-                .role("option")
-                .label(format!("/{}{}", command.name, hint))
-                .focusable(true)
-                .press_on_return()
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    app.complete_command(&name, tx);
-                })
-                .child(
-                    text(format!("/{}", command.name))
-                        .font(FONT_UI_MED)
-                        .color(t.text)
-                        .min_w(0.0)
-                        .single_line()
-                        .truncate(),
-                )
-                .child(
-                    text(hint)
-                        .font(FONT_CAPTION)
-                        .color(t.text_faint)
-                        .single_line()
-                        .truncate(),
-                ),
-        );
-    }
-    Some(
-        col()
-            .w_full()
-            .padding(4.0)
-            .radius(RADIUS_MD)
-            .fill(t.code_bg)
-            .border(1.0, t.hairline_weak)
-            .child(menu),
-    )
-}
-
-fn reference_menu(app: &App, t: &Theme) -> Option<El> {
-    let matches = app.matching_files();
-    if matches.is_empty() {
-        return None;
-    }
-    let mut menu = col().w_full().gap(1.0);
-    for file in matches {
-        let relative = file.relative.clone();
-        let preview_path = file.relative.clone();
-        let label = format!("@{}", file.relative);
-        menu = menu.child(
-            row()
-                .key(format!("reference-{}", file.relative))
-                .w_full()
-                .min_h(30.0)
-                .px(8.0)
-                .gap(8.0)
-                .radius(5.0)
-                .hover(t.hover)
-                .cursor(Cursor::Pointer)
-                .role("option")
-                .label(label.clone())
-                .focusable(true)
-                .press_on_return()
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    app.complete_reference(&relative, tx);
-                })
-                .child(text(label).font(FONT_UI_MED).color(t.text).min_w(0.0).single_line().truncate())
-                .child(
-                    text(crate::t!("composer.size_b", bytes = file.bytes))
-                        .font(FONT_CAPTION)
-                        .color(t.text_faint),
-                )
-                .child(el().grow(1.0))
-                .child(
-                    el()
-                        .key(format!("reference-preview-{}", file.relative))
-                        .h(22.0)
-                        .px(7.0)
-                        .center()
-                        .radius(4.0)
-                        .hover(t.hover)
-                        .cursor(Cursor::Pointer)
-                        .role("button")
-                        .label(crate::t!("composer.preview_label", path = file.relative))
-                        .focusable(true)
-                        .press_on_return()
-                        .on_press(move |app: &mut App| {
-                            app.inspector_open = true;
-                            app.open_file(&preview_path);
-                        })
-                        .child(text(crate::t!("composer.preview")).font(FONT_CAPTION).color(t.accent_text)),
-                ),
-        );
-    }
-    Some(
-        col()
-            .w_full()
-            .padding(4.0)
-            .radius(RADIUS_MD)
-            .fill(t.code_bg)
-            .border(1.0, t.hairline_weak)
-            .child(menu),
-    )
-}
-
-fn attachment_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
-    if app.attachments.is_empty() {
-        return el().key("composer-attachments");
-    }
-    let mut bar = row().key("composer-attachments").w_full().gap(4.0).center_y().flex_wrap();
-    for (index, staged) in app.attachments.iter().enumerate() {
-        let (name, bytes) = match staged {
-            crate::app::StagedAttachment::Image(image) => (image.name.clone(), None),
-            crate::app::StagedAttachment::File(file) => (file.name.clone(), Some(file.bytes)),
-        };
-        bar = bar.child(
-            row()
-                .key(format!("composer-attachment-{index}"))
-                .h(24.0)
-                .px(6.0)
-                .gap(4.0)
-                .center_y()
-                .radius(6.0)
-                .border(1.0, t.hairline_weak)
-                .fill(t.panel)
-                .child(rune::icon(&icons::CLOUD_UPLOAD, 12.0).color(t.accent))
-                .child(text(name).font(FONT_CAPTION).color(t.text_secondary).min_w(0.0).max_w(match tier { ComposerTier::Full => 140.0, ComposerTier::Reduced => 110.0, ComposerTier::Narrow => 80.0, ComposerTier::Minimal => 56.0 }).single_line().truncate())
-                .child(text(bytes.map(|bytes| format!(" · {}", size_label(bytes))).unwrap_or_default()).font(FONT_CAPTION).color(t.text_faint))
-                .child(
-                    el()
-                        .key(format!("composer-attachment-remove-{index}"))
-                        .size(16.0, 16.0)
-                        .center()
-                        .radius(3.0)
-                        .hover(t.hover)
-                        .cursor(Cursor::Pointer)
-                        .role("button")
-                        .label(crate::t!("composer.remove_attachment_label"))
-                        .focusable(true)
-                        .press_on_return()
-                        .on_press(move |app: &mut App, tx: &mut Tx| app.remove_attachment(index, tx))
-                        .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
-                ),
-        );
-    }
-    bar
-}
-
 fn size_label(bytes: u64) -> String {
     if bytes >= 1024 * 1024 {
-        crate::t!("composer.size_mib", value = format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)))
+        crate::t!(
+            "composer.size_mib",
+            value = format!("{:.1}", bytes as f64 / (1024.0 * 1024.0))
+        )
     } else if bytes >= 1024 {
         crate::t!("composer.size_kib", kib = bytes / 1024)
     } else {
@@ -329,8 +192,7 @@ fn size_label(bytes: u64) -> String {
 }
 
 fn add_button(t: &Theme) -> El {
-    el()
-        .key("composer-attach")
+    el().key("composer-attach")
         .size(24.0, 24.0)
         .shrink_by(0.0)
         .center()
@@ -388,7 +250,10 @@ fn preset_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .or_else(|| app.session.preset.clone())
         .or_else(|| {
             if blank {
-                presets.iter().find(|preset| preset.is_default).map(|preset| preset.id.clone())
+                presets
+                    .iter()
+                    .find(|preset| preset.is_default)
+                    .map(|preset| preset.id.clone())
             } else {
                 None
             }
@@ -396,7 +261,13 @@ fn preset_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
     let label = effective
         .as_deref()
         .map(crate::host_state::preset_label)
-        .unwrap_or_else(|| if blank { crate::t!("composer.preset_fallback").to_string() } else { crate::t!("composer.host_plane").to_string() });
+        .unwrap_or_else(|| {
+            if blank {
+                crate::t!("composer.preset_fallback").to_string()
+            } else {
+                crate::t!("composer.host_plane").to_string()
+            }
+        });
     if blank {
         let mut chip_el = chip(t, crate::t!("composer.choose_preset"))
             .key("composer-preset")
@@ -404,7 +275,15 @@ fn preset_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
             .child(rune::icon(&icons::BRAIN, 14.0).color(t.text_faint));
         if !tier.secondary_icon_only() {
             chip_el = chip_el
-                .child(text(label).font(FONT_UI).color(t.text_secondary).min_w(0.0).max_w(170.0).single_line().truncate())
+                .child(
+                    text(label)
+                        .font(FONT_UI)
+                        .color(t.text_secondary)
+                        .min_w(0.0)
+                        .max_w(170.0)
+                        .single_line()
+                        .truncate(),
+                )
                 .child(rune::icon(&icons::CHEVRON_DOWN, 11.0).color(t.text_faint));
         }
         chip_el
@@ -419,12 +298,23 @@ fn preset_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
             .gap(6.0)
             .radius(RADIUS_MD)
             .border(1.0, t.hairline_weak)
-            .label(crate::t!("composer.agent_preset_label", preset = label.clone()));
+            .label(crate::t!(
+                "composer.agent_preset_label",
+                preset = label.clone()
+            ));
         let row_el = row_el.child(rune::icon(&icons::BRAIN, 14.0).color(t.text_faint));
         if tier.secondary_icon_only() {
             row_el
         } else {
-            row_el.child(text(label).font(FONT_UI).color(t.text_secondary).min_w(0.0).max_w(170.0).single_line().truncate())
+            row_el.child(
+                text(label)
+                    .font(FONT_UI)
+                    .color(t.text_secondary)
+                    .min_w(0.0)
+                    .max_w(170.0)
+                    .single_line()
+                    .truncate(),
+            )
         }
     }
 }
@@ -503,12 +393,15 @@ fn context_meter(app: &App, t: &Theme, tier: ComposerTier, show_detail: bool) ->
             window = crate::ui::activity::compact(window)
         ))
         .child(
-            text(crate::t!("composer.context_meter_percent", percent = percent))
-                .font(FONT_UI)
-                .color(color)
-                .min_w(0.0)
-                .single_line()
-                .truncate(),
+            text(crate::t!(
+                "composer.context_meter_percent",
+                percent = percent
+            ))
+            .font(FONT_UI)
+            .color(color)
+            .min_w(0.0)
+            .single_line()
+            .truncate(),
         );
     if tier == ComposerTier::Full && show_detail {
         meter = meter.child(
@@ -567,6 +460,42 @@ fn permission_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
         )
 }
 
+fn environment_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
+    if !app.environment_chip_visible() {
+        return el();
+    }
+    let label = app.environment_chip_label();
+    let mut chip_el = chip(t, crate::t!("composer.environment_label"))
+        .key("composer-environment")
+        .expanded(matches!(app.overlay, Overlay::EnvironmentMenu))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if matches!(app.overlay, Overlay::EnvironmentMenu) {
+                app.close_environment_menu();
+            } else {
+                app.open_environment_menu(tx);
+                tx.focus("environment-cwd", true);
+            }
+        })
+        .child(rune::icon(&icons::TERMINAL, 14.0).color(t.text_faint));
+    if !tier.secondary_icon_only() {
+        chip_el = chip_el.child(
+            text(label)
+                .font(FONT_UI)
+                .color(t.text_secondary)
+                .min_w(0.0)
+                .max_w(match tier {
+                    ComposerTier::Full => 150.0,
+                    ComposerTier::Reduced => 130.0,
+                    ComposerTier::Narrow => 110.0,
+                    ComposerTier::Minimal => 75.0,
+                })
+                .single_line()
+                .truncate(),
+        );
+    }
+    chip_el
+}
+
 fn chip(t: &Theme, label: &str) -> El {
     row()
         .min_w(0.0)
@@ -580,7 +509,8 @@ fn chip(t: &Theme, label: &str) -> El {
         .cursor(Cursor::Pointer)
         .role("button")
         .label(label.to_string())
-        .focusable(true).press_on_return()
+        .focusable(true)
+        .press_on_return()
 }
 
 fn spacer_hint(t: &Theme) -> El {
@@ -606,30 +536,36 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
             .cursor(Cursor::Pointer)
             .role("button")
             .label(crate::t!("composer.stop_label"))
-            .focusable(true).press_on_return()
+            .focusable(true)
+            .press_on_return()
             .on_press(|app: &mut App, tx: &mut Tx| app.stop(tx))
             .child(rune::icon(&icons::STOP, 12.0).color(t.on_accent));
     }
     let empty = app.draft.text.trim().is_empty();
     let ready = app.phase.is_ready() && !empty;
-    el()
-        .key("send")
+    el().key("send")
         .size(28.0, 28.0)
         .shrink_by(0.0)
         .center()
         .radius(6.0)
         .fill(if ready { t.accent } else { t.selected })
         .hover(if ready { t.accent_hover } else { t.selected })
-        .cursor(if ready { Cursor::Pointer } else { Cursor::Default })
+        .cursor(if ready {
+            Cursor::Pointer
+        } else {
+            Cursor::Default
+        })
         .role("button")
         .label(crate::t!("composer.send_label"))
-        .focusable(true).press_on_return()
+        .focusable(true)
+        .press_on_return()
         .disabled(!ready)
         .on_press(|app: &mut App, tx: &mut Tx| app.send(tx))
-        .child(
-            rune::icon(&icons::ARROW_UP, 16.0)
-                .color(if ready { t.on_accent } else { t.text_faint }),
-        )
+        .child(rune::icon(&icons::ARROW_UP, 16.0).color(if ready {
+            t.on_accent
+        } else {
+            t.text_faint
+        }))
 }
 
 pub(super) fn toast(t: &Theme, message: &str) -> El {
@@ -641,7 +577,13 @@ pub(super) fn toast(t: &Theme, message: &str) -> El {
         .radius(RADIUS_MD)
         .fill(t.selected)
         .border(1.0, t.hairline_weak)
-        .child(text(message.to_string()).font(FONT_SMALL).color(t.text_secondary).single_line().truncate())
+        .child(
+            text(message.to_string())
+                .font(FONT_SMALL)
+                .color(t.text_secondary)
+                .single_line()
+                .truncate(),
+        )
 }
 
 fn failure_banner(t: &Theme, message: &str) -> El {
@@ -666,8 +608,7 @@ fn failure_banner(t: &Theme, message: &str) -> El {
                 .truncate(),
         )
         .child(
-            el()
-                .h(24.0)
+            el().h(24.0)
                 .px(8.0)
                 .center()
                 .radius(6.0)
@@ -675,109 +616,143 @@ fn failure_banner(t: &Theme, message: &str) -> El {
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label(crate::t!("composer.reconnect"))
-                .focusable(true).press_on_return()
+                .focusable(true)
+                .press_on_return()
                 .on_press(|app: &mut App, tx: &mut Tx| app.restart_runtime(tx))
-                .child(text(crate::t!("composer.reconnect")).font(FONT_UI_MED).color(t.danger)),
+                .child(
+                    text(crate::t!("composer.reconnect"))
+                        .font(FONT_UI_MED)
+                        .color(t.danger),
+                ),
         )
 }
 fn mic_control(app: &App, t: &Theme, tier: ComposerTier) -> El {
     let recording = app.voice.recording;
     let has_finished = app.voice.finished.is_some();
-    let label = if recording { crate::t!("composer.mic_recording").to_string() } else if has_finished { format!("{} · {}", crate::t!("composer.mic_transcribe"), app.voice.finished.as_ref().map(|f| f.wav.len()).unwrap_or(0)) } else { crate::t!("composer.mic_label").to_string() };
+    let label = if recording {
+        crate::t!("composer.mic_recording").to_string()
+    } else if has_finished {
+        format!(
+            "{} · {}",
+            crate::t!("composer.mic_transcribe"),
+            app.voice
+                .finished
+                .as_ref()
+                .map(|f| f.wav.len())
+                .unwrap_or(0)
+        )
+    } else {
+        crate::t!("composer.mic_label").to_string()
+    };
     let mut control = chip(t, &label)
         .key("composer-mic")
         .on_press(|app: &mut App, tx: &mut Tx| {
             if app.voice.recording || app.voice.finished.is_some() {
-                if app.voice.recording { app.finish_recording(tx); } else { app.transcribe_finished(tx); }
+                if app.voice.recording {
+                    app.finish_recording(tx);
+                } else {
+                    app.transcribe_finished(tx);
+                }
             } else {
                 app.toggle_mic(tx);
             }
         })
         .child(if tier.secondary_icon_only() {
-            rune::icon(&icons::WAVEFORM, 14.0).color(if recording { t.danger } else if has_finished { t.accent_text } else { t.text_secondary })
+            rune::icon(&icons::WAVEFORM, 14.0).color(if recording {
+                t.danger
+            } else if has_finished {
+                t.accent_text
+            } else {
+                t.text_secondary
+            })
         } else {
             text(label)
                 .font(FONT_UI)
-                .color(if recording { t.danger } else { t.text_secondary })
+                .color(if recording {
+                    t.danger
+                } else {
+                    t.text_secondary
+                })
                 .min_w(0.0)
                 .single_line()
                 .truncate()
         });
     if recording {
-        control = control.child(text(format!("{:.1}", app.voice.capture.samples.len() as f64 / crate::voice::SAMPLE_RATE as f64)).font(FONT_CAPTION).color(t.text_faint));
+        control = control.child(
+            text(format!(
+                "{:.1}",
+                app.voice.capture.samples.len() as f64 / crate::voice::SAMPLE_RATE as f64
+            ))
+            .font(FONT_CAPTION)
+            .color(t.text_faint),
+        );
     }
     control
 }
 
+/// Voice-setup entry beside the mic chip: opens the provider /
+/// preparation dialog. Always rendered with the mic control so the
+/// manual setup path is reachable before the first dictation.
+fn mic_setup_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
+    let needs_prepare = app
+        .voice
+        .speech_catalog
+        .as_ref()
+        .and_then(|catalog| catalog.auto_provider_needs_prepare())
+        .is_some();
+    let chip_el = chip(t, crate::t!("composer.mic_setup_label"))
+        .key("composer-mic-setup")
+        .expanded(matches!(app.overlay, Overlay::VoiceSetup))
+        .on_press(|app: &mut App, tx: &mut Tx| app.open_voice_setup(tx))
+        .child(
+            rune::icon(&icons::SETTINGS_GEAR, 14.0).color(if needs_prepare {
+                t.warning
+            } else {
+                t.text_faint
+            }),
+        );
+    if tier.secondary_icon_only() {
+        chip_el
+    } else {
+        chip_el.child(
+            text(crate::t!("composer.mic_setup_chip"))
+                .font(FONT_UI)
+                .color(t.text_secondary)
+                .min_w(0.0)
+                .single_line()
+                .truncate(),
+        )
+    }
+}
+
 fn mic_error_line(app: &App, t: &Theme) -> Option<El> {
-    let denied = matches!(app.voice.permission, rune_media::MicPermission::Denied | rune_media::MicPermission::Restricted);
+    let denied = matches!(
+        app.voice.permission,
+        rune_media::MicPermission::Denied | rune_media::MicPermission::Restricted
+    );
     let kind = app.voice.error?;
     let message = match kind {
         crate::voice::RecordingError::Permission => crate::t!("composer.mic_denied").to_string(),
-        crate::voice::RecordingError::DeviceMissing => crate::t!("composer.mic_device_missing").to_string(),
+        crate::voice::RecordingError::DeviceMissing => {
+            crate::t!("composer.mic_device_missing").to_string()
+        }
         crate::voice::RecordingError::Empty => crate::t!("composer.mic_empty").to_string(),
-        crate::voice::RecordingError::Unavailable => crate::t!("composer.mic_unavailable").to_string(),
-        crate::voice::RecordingError::Cancelled | crate::voice::RecordingError::Interrupted => crate::t!("composer.mic_no_audio").to_string(),
+        crate::voice::RecordingError::Unavailable => {
+            crate::t!("composer.mic_unavailable").to_string()
+        }
+        crate::voice::RecordingError::Cancelled | crate::voice::RecordingError::Interrupted => {
+            crate::t!("composer.mic_no_audio").to_string()
+        }
     };
     let _ = denied;
-    Some(text(message).font(FONT_CAPTION).color(t.danger).wrap().key("composer-mic-error"))
+    Some(
+        text(message)
+            .font(FONT_CAPTION)
+            .color(t.danger)
+            .wrap()
+            .key("composer-mic-error"),
+    )
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{ComposerTier, composer_input_disabled};
-    use crate::app::{App, RuntimePhase};
-
-    #[test]
-    fn tier_thresholds_follow_main_width_boundaries() {
-        // Inner width is min(main, DOCK_W) - 48: main 648 is the Full floor.
-        assert_eq!(ComposerTier::for_main_width(2_000.0), ComposerTier::Full);
-        assert_eq!(ComposerTier::for_main_width(648.0), ComposerTier::Full);
-        assert_eq!(ComposerTier::for_main_width(647.0), ComposerTier::Reduced);
-        assert_eq!(ComposerTier::for_main_width(608.0), ComposerTier::Reduced);
-        assert_eq!(ComposerTier::for_main_width(607.0), ComposerTier::Narrow);
-        assert_eq!(ComposerTier::for_main_width(488.0), ComposerTier::Narrow);
-        assert_eq!(ComposerTier::for_main_width(487.0), ComposerTier::Minimal);
-        assert_eq!(ComposerTier::for_main_width(200.0), ComposerTier::Minimal);
-    }
-
-    #[test]
-    fn composer_input_disabled_only_when_runtime_offline() {
-        assert!(!composer_input_disabled(&RuntimePhase::Ready));
-        assert!(!composer_input_disabled(&RuntimePhase::Idle));
-        assert!(!composer_input_disabled(&RuntimePhase::Starting));
-        assert!(composer_input_disabled(&RuntimePhase::Failed {
-            message: "boom".into()
-        }));
-    }
-
-    #[test]
-    fn draft_survives_offline_until_reconnect() {
-        let mut app = App::default();
-        app.draft = rune::TextEdit::new("draft typed before the drop");
-        app.phase = RuntimePhase::Failed {
-            message: "boom".into(),
-        };
-        assert!(composer_input_disabled(&app.phase));
-        assert_eq!(app.draft.text, "draft typed before the drop");
-        app.phase = RuntimePhase::Ready;
-        assert!(!composer_input_disabled(&app.phase));
-        assert_eq!(app.draft.text, "draft typed before the drop");
-    }
-
-    #[test]
-    fn secondary_chips_degrade_icon_only_below_full() {
-        assert!(!ComposerTier::Full.secondary_icon_only());
-        assert!(ComposerTier::Reduced.secondary_icon_only());
-        assert!(ComposerTier::Narrow.secondary_icon_only());
-        assert!(ComposerTier::Minimal.secondary_icon_only());
-    }
-
-    #[test]
-    fn plan_label_truncates_instead_of_hiding_at_narrow_tiers() {
-        assert!(ComposerTier::Full.plan_max_w() > ComposerTier::Reduced.plan_max_w());
-        assert!(ComposerTier::Reduced.plan_max_w() > ComposerTier::Narrow.plan_max_w());
-        assert!(ComposerTier::Narrow.plan_max_w() > ComposerTier::Minimal.plan_max_w());
-        assert!(ComposerTier::Minimal.plan_max_w() > 0.0);
-    }
-}
+mod tests;

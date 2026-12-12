@@ -40,11 +40,14 @@ pub fn now_ms() -> u64 {
 
 /// Build the once-per-runtime-ready launch event; attributes are empty.
 pub fn desktop_app_launch(timestamp: u64) -> ProductEvent {
-    ProductEvent { event_name: "desktop_app_launch", attributes: json!({}), timestamp }
+    ProductEvent {
+        event_name: "desktop_app_launch",
+        attributes: json!({}),
+        timestamp,
+    }
 }
 
 /// Selected fields for a send-button event.
-#[allow(dead_code)]
 pub struct SendButtonClick<'a> {
     /// Owning Session id, when known.
     pub session_id: Option<&'a str>,
@@ -63,7 +66,6 @@ pub struct SendButtonClick<'a> {
 }
 
 /// Build a send-button event. Wired at submit sites in a later slice.
-#[allow(dead_code)]
 pub fn send_button_click(timestamp: u64, fields: SendButtonClick<'_>) -> ProductEvent {
     let mut attributes = json!({
         "run_mode": fields.run_mode,
@@ -82,17 +84,29 @@ pub fn send_button_click(timestamp: u64, fields: SendButtonClick<'_>) -> Product
     if let Some(agent_preset) = fields.agent_preset {
         attributes["agent_preset"] = json!(agent_preset);
     }
-    ProductEvent { event_name: "send_button_click", attributes, timestamp }
+    ProductEvent {
+        event_name: "send_button_click",
+        attributes,
+        timestamp,
+    }
 }
 
 /// Build a model-switch event. Wired at model-switch sites in a later slice.
-#[allow(dead_code)]
-pub fn model_switch(timestamp: u64, session_id: Option<&str>, switch_from: &str, switch_to: &str) -> ProductEvent {
+pub fn model_switch(
+    timestamp: u64,
+    session_id: Option<&str>,
+    switch_from: &str,
+    switch_to: &str,
+) -> ProductEvent {
     let mut attributes = json!({ "switch_from": switch_from, "switch_to": switch_to });
     if let Some(session_id) = session_id {
         attributes["session_id"] = json!(session_id);
     }
-    ProductEvent { event_name: "model_switch", attributes, timestamp }
+    ProductEvent {
+        event_name: "model_switch",
+        attributes,
+        timestamp,
+    }
 }
 
 /// Counting fake sender for tests across modules.
@@ -169,7 +183,10 @@ impl App {
 
     /// Fold the policy snapshot response; an error or malformed result
     /// leaves the gate unreadable so every later event drops.
-    pub(super) fn fold_analytics_policy(&mut self, result: &Result<Value, crate::runtime::RpcError>) {
+    pub(super) fn fold_analytics_policy(
+        &mut self,
+        result: &Result<Value, crate::runtime::RpcError>,
+    ) {
         if let Ok(value) = result
             && let Some(enabled) = value.get("enabled").and_then(Value::as_bool)
         {
@@ -181,7 +198,6 @@ impl App {
     }
 
     /// Report one event when the policy snapshot allows it; otherwise drop.
-    #[allow(dead_code)]
     pub(super) fn track_product_event(&mut self, event: &ProductEvent) {
         if self.analytics.enabled != Some(true) {
             return;
@@ -205,50 +221,77 @@ impl App {
 mod tests {
     use super::*;
 
-    #[derive(Default)]
-    struct FakeSender {
-        events: Vec<ProductEvent>,
-    }
-
-    impl AnalyticsSender for FakeSender {
-        fn report(&mut self, event: &ProductEvent) {
-            self.events.push(event.clone());
-        }
-    }
-
-    fn exercise_triggers(gate: &mut AnalyticsGate, sender: &mut FakeSender) {
+    fn exercise_triggers(gate: &mut AnalyticsGate, sender: &mut FakeSenderForTest) {
         gate.track_launch(sender, 100);
-        gate.track(sender, &send_button_click(101, SendButtonClick { session_id: Some("s1"), model_name: Some("m1"), thinking_effort: Some("high"), run_mode: "default", msg_type: "default", is_new_session: true, agent_preset: None }));
+        gate.track(
+            sender,
+            &send_button_click(
+                101,
+                SendButtonClick {
+                    session_id: Some("s1"),
+                    model_name: Some("m1"),
+                    thinking_effort: Some("high"),
+                    run_mode: "default",
+                    msg_type: "default",
+                    is_new_session: true,
+                    agent_preset: None,
+                },
+            ),
+        );
         gate.track(sender, &model_switch(102, Some("s1"), "m1", "m2"));
     }
 
     #[test]
     fn unreadable_or_disabled_policy_sends_nothing_across_triggers() {
         for enabled in [None, Some(false)] {
-            let mut gate = AnalyticsGate { enabled, launch_sent: false };
-            let mut sender = FakeSender::default();
+            let mut gate = AnalyticsGate {
+                enabled,
+                launch_sent: false,
+            };
+            let mut sender = FakeSenderForTest::default();
             exercise_triggers(&mut gate, &mut sender);
-            assert!(sender.events.is_empty(), "enabled={enabled:?} sent {:?}", sender.events);
+            assert!(
+                sender.events.is_empty(),
+                "enabled={enabled:?} sent {:?}",
+                sender.events
+            );
             assert!(!gate.launch_sent);
         }
     }
 
     #[test]
     fn enabled_policy_sends_launch_exactly_once_with_empty_attributes() {
-        let mut gate = AnalyticsGate { enabled: Some(true), launch_sent: false };
-        let mut sender = FakeSender::default();
+        let mut gate = AnalyticsGate {
+            enabled: Some(true),
+            launch_sent: false,
+        };
+        let mut sender = FakeSenderForTest::default();
         assert!(gate.track_launch(&mut sender, 100));
         assert!(!gate.track_launch(&mut sender, 200));
         assert_eq!(sender.events.len(), 1);
         let event = &sender.events[0];
         assert_eq!(event.event_name, "desktop_app_launch");
         assert_eq!(event.attributes, json!({}));
-        assert_eq!(event.wire(), json!({ "eventName": "desktop_app_launch", "attributes": {}, "timestamp": 100 }));
+        assert_eq!(
+            event.wire(),
+            json!({ "eventName": "desktop_app_launch", "attributes": {}, "timestamp": 100 })
+        );
     }
 
     #[test]
     fn builders_carry_only_their_selected_fields() {
-        let send = send_button_click(1, SendButtonClick { session_id: Some("s1"), model_name: Some("m1"), thinking_effort: None, run_mode: "plan", msg_type: "queue", is_new_session: false, agent_preset: Some("ptc") });
+        let send = send_button_click(
+            1,
+            SendButtonClick {
+                session_id: Some("s1"),
+                model_name: Some("m1"),
+                thinking_effort: None,
+                run_mode: "plan",
+                msg_type: "queue",
+                is_new_session: false,
+                agent_preset: Some("ptc"),
+            },
+        );
         assert_eq!(send.event_name, "send_button_click");
         assert_eq!(send.attributes["session_id"], json!("s1"));
         assert_eq!(send.attributes["run_mode"], json!("plan"));
@@ -257,9 +300,16 @@ mod tests {
         assert_eq!(send.attributes["agent_preset"], json!("ptc"));
         assert!(send.attributes.get("thinking_effort").is_none());
         let switching = model_switch(2, None, "m1", "m2");
-        assert_eq!(switching.attributes, json!({ "switch_from": "m1", "switch_to": "m2" }));
+        assert_eq!(
+            switching.attributes,
+            json!({ "switch_from": "m1", "switch_to": "m2" })
+        );
         // The Host auto-reports context_compression; no builder may exist.
-        for name in [desktop_app_launch(0).event_name, send.event_name, switching.event_name] {
+        for name in [
+            desktop_app_launch(0).event_name,
+            send.event_name,
+            switching.event_name,
+        ] {
             assert_ne!(name, "context_compression");
         }
     }
@@ -269,12 +319,21 @@ mod tests {
         let mut app = App::default();
         let mut tx = rune::Tx::default();
         app.analytics_enabled_request = Some(7);
-        assert!(app.handle_response_host(7, Ok(json!({ "enabled": true })), &mut tx).is_ok_and(|handled| handled));
+        assert!(
+            app.handle_response_host(7, Ok(json!({ "enabled": true })), &mut tx)
+                .is_ok_and(|handled| handled)
+        );
         assert_eq!(app.analytics.enabled, Some(true));
         assert_eq!(app.analytics_enabled_request, None);
 
-        let mut app = App { analytics_enabled_request: Some(8), ..App::default() };
-        assert!(app.handle_response_host(8, Err(crate::runtime::RpcError::local("absent")), &mut tx).is_ok_and(|handled| handled));
+        let mut app = App {
+            analytics_enabled_request: Some(8),
+            ..App::default()
+        };
+        assert!(
+            app.handle_response_host(8, Err(crate::runtime::RpcError::local("absent")), &mut tx)
+                .is_ok_and(|handled| handled)
+        );
         assert_eq!(app.analytics.enabled, None);
     }
 }

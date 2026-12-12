@@ -30,7 +30,10 @@ pub const LINK_OPENINGS: [&str; 2] = ["sidebar", "new-tab"];
 pub const BUSY_ENTERS: [&str; 2] = ["queue", "steer"];
 
 /// The named namespace in a described set, when the runtime serves it.
-pub fn general_namespace<'a>(namespaces: &'a [SettingsNamespace], ns: &str) -> Option<&'a SettingsNamespace> {
+pub fn general_namespace<'a>(
+    namespaces: &'a [SettingsNamespace],
+    ns: &str,
+) -> Option<&'a SettingsNamespace> {
     namespaces.iter().find(|row| row.ns == ns)
 }
 
@@ -51,7 +54,12 @@ pub fn bool_pref(namespace: Option<&SettingsNamespace>, field: &str, default: bo
 }
 
 /// Enum preference: the hosted value when it is one of `allowed`, else the default.
-pub fn enum_pref(namespace: Option<&SettingsNamespace>, field: &str, allowed: &[&str], default: &str) -> String {
+pub fn enum_pref(
+    namespace: Option<&SettingsNamespace>,
+    field: &str,
+    allowed: &[&str],
+    default: &str,
+) -> String {
     let hosted = namespace
         .and_then(|row| field_value(row, field))
         .and_then(Value::as_str);
@@ -112,23 +120,49 @@ mod tests {
     #[test]
     fn absent_namespace_uses_shipped_defaults() {
         assert!(bool_pref(None, "enabled", true));
-        assert_eq!(enum_pref(None, "linkOpening", &LINK_OPENINGS, "sidebar"), "sidebar");
+        assert_eq!(
+            enum_pref(None, "linkOpening", &LINK_OPENINGS, "sidebar"),
+            "sidebar"
+        );
         assert_eq!(transcript_view(None), "detailed");
         assert_eq!(enum_pref(None, "busyEnter", &BUSY_ENTERS, "queue"), "queue");
     }
 
     #[test]
     fn user_layer_wins_over_resolved_value() {
-        let row = ns("ui-chat", json!({"linkOpening": "sidebar"}), Some(json!({"linkOpening": "new-tab"})));
-        assert_eq!(enum_pref(Some(&row), "linkOpening", &LINK_OPENINGS, "sidebar"), "new-tab");
-        let dev = ns("ui-settings", json!({"enabled": true}), Some(json!({"enabled": false})));
+        let row = ns(
+            "ui-chat",
+            json!({"linkOpening": "sidebar"}),
+            Some(json!({"linkOpening": "new-tab"})),
+        );
+        assert_eq!(
+            enum_pref(Some(&row), "linkOpening", &LINK_OPENINGS, "sidebar"),
+            "new-tab"
+        );
+        let dev = ns(
+            "ui-settings",
+            json!({"enabled": true}),
+            Some(json!({"enabled": false})),
+        );
         assert!(!bool_pref(Some(&dev), "enabled", true));
     }
 
     #[test]
     fn invalid_hosted_values_fall_back() {
-        let row = ns("ui-chat", json!({"performanceUsage": "loud", "transcriptView": 7}), None);
-        assert_eq!(enum_pref(Some(&row), "performanceUsage", &PERFORMANCE_USAGES, "detailed"), "detailed");
+        let row = ns(
+            "ui-chat",
+            json!({"performanceUsage": "loud", "transcriptView": 7}),
+            None,
+        );
+        assert_eq!(
+            enum_pref(
+                Some(&row),
+                "performanceUsage",
+                &PERFORMANCE_USAGES,
+                "detailed"
+            ),
+            "detailed"
+        );
         assert_eq!(transcript_view(Some(&row)), "detailed");
     }
 
@@ -147,6 +181,9 @@ mod tests {
         assert_eq!(next_choice("queue", &BUSY_ENTERS), "steer");
         assert_eq!(next_choice("steer", &BUSY_ENTERS), "queue");
         assert_eq!(next_choice("bogus", &LINK_OPENINGS), "sidebar");
-        assert_eq!(pref_set_op("enabled", json!(false)), json!({"op": "set", "path": ["enabled"], "value": false}));
+        assert_eq!(
+            pref_set_op("enabled", json!(false)),
+            json!({"op": "set", "path": ["enabled"], "value": false})
+        );
     }
 }

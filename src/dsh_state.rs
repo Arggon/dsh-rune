@@ -123,7 +123,12 @@ impl ProviderRoute {
             .iter()
             .map(|model| (model.clone(), effort_values.clone()))
             .collect();
-        Self { provider, label, models, model_efforts }
+        Self {
+            provider,
+            label,
+            models,
+            model_efforts,
+        }
     }
 }
 
@@ -153,7 +158,8 @@ pub enum PluginAction {
 
 /// Replace one store file after serializing it.
 fn write_state_file(path: &Path, value: &Value) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|_| "cannot encode workspace store".to_string())?;
+    let text = serde_json::to_string_pretty(value)
+        .map_err(|_| "cannot encode workspace store".to_string())?;
     let temp = path.with_extension("json.tmp");
     fs::write(&temp, text).map_err(|_| "cannot write workspace store".to_string())?;
     fs::rename(&temp, path).map_err(|_| "cannot replace workspace store".to_string())
@@ -197,40 +203,21 @@ mod profile;
 mod workspaces;
 
 pub use self::automation::read_automation;
-pub use self::profile::{change_plugin, read_plugin_versions, read_profile};
-pub use self::workspaces::*;
 #[cfg(test)]
 use self::profile::*;
+pub use self::profile::{change_plugin, read_plugin_versions, read_profile};
+pub use self::workspaces::*;
 
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use serde_json::json;
 
     use super::*;
+    use crate::workspace_files::test_support::TempDir;
 
-    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
-
-    /// Create a unique temporary DSH home with a `storages` directory.
-    fn temp_home(tag: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0);
-        let counter = NEXT_TEMP.fetch_add(1, AtomicOrdering::Relaxed);
-        let home = std::env::temp_dir().join(format!(
-            "dsh-rune-state-{tag}-{}-{nanos}-{counter}",
-            std::process::id()
-        ));
-        fs::create_dir_all(home.join("storages")).expect("create temp home");
-        home
-    }
-
-    /// Write one storage file and remove the whole temporary home afterwards.
+    /// Write one storage file under the temp home.
     fn store(home: &Path, name: &str, document: &Value) {
         fs::write(home.join("storages").join(name), document.to_string())
             .expect("write storage file");
@@ -238,9 +225,10 @@ mod tests {
 
     #[test]
     fn workspaces_follow_global_order_and_mark_default() {
-        let home = temp_home("workspaces");
+        let home = TempDir::new("workspaces");
+        home.dir("storages");
         store(
-            &home,
+            home.path(),
             "workspace.json",
             &json!({
                 "unit": {"name": "workspace", "version": 2},
@@ -251,9 +239,12 @@ mod tests {
                 }}
             }),
         );
-        let workspaces = read_workspaces(&home);
+        let workspaces = read_workspaces(home.path());
         assert_eq!(
-            workspaces.iter().map(|workspace| workspace.id.as_str()).collect::<Vec<_>>(),
+            workspaces
+                .iter()
+                .map(|workspace| workspace.id.as_str())
+                .collect::<Vec<_>>(),
             ["first", "second"]
         );
         assert_eq!(workspaces[0].title, "Alpha");
@@ -261,15 +252,14 @@ mod tests {
         assert!(!workspaces[0].is_default);
         assert_eq!(workspaces[1].title, "beta");
         assert!(workspaces[1].is_default);
-        fs::remove_dir_all(&home).expect("remove temp home");
     }
 
     #[test]
     fn create_workspace_appends_and_preserves_the_store() {
-        let home = temp_home("workspaces-create");
-        fs::create_dir_all(home.join("storages")).expect("storages");
+        let home = TempDir::new("workspaces-create");
+        home.dir("storages");
         store(
-            &home,
+            home.path(),
             "workspace.json",
             &json!({
                 "unit": {"name": "workspace", "version": 2},
@@ -279,22 +269,21 @@ mod tests {
                 }}
             }),
         );
-        let added = create_workspace(&home, &home, "Beta").expect("create");
-        let workspaces = read_workspaces(&home);
+        let added = create_workspace(home.path(), home.path(), "Beta").expect("create");
+        let workspaces = read_workspaces(home.path());
         assert_eq!(workspaces.len(), 2);
         assert_eq!(workspaces[1].id, added.id);
         assert_eq!(workspaces[1].title, "Beta");
         assert!(workspaces[0].is_default);
         assert_eq!(workspaces[0].session_ids, ["s1"]);
-        fs::remove_dir_all(&home).expect("remove temp home");
     }
 
     #[test]
     fn rename_and_delete_workspace_update_order_and_default() {
-        let home = temp_home("workspaces-edit");
-        fs::create_dir_all(home.join("storages")).expect("storages");
+        let home = TempDir::new("workspaces-edit");
+        home.dir("storages");
         store(
-            &home,
+            home.path(),
             "workspace.json",
             &json!({
                 "unit": {"name": "workspace", "version": 2},
@@ -305,34 +294,34 @@ mod tests {
                 }}
             }),
         );
-        rename_workspace(&home, "first", "Renamed").expect("rename");
-        assert_eq!(read_workspaces(&home)[0].title, "Renamed");
-        delete_workspace(&home, "second").expect("delete");
-        let workspaces = read_workspaces(&home);
+        rename_workspace(home.path(), "first", "Renamed").expect("rename");
+        assert_eq!(read_workspaces(home.path())[0].title, "Renamed");
+        delete_workspace(home.path(), "second").expect("delete");
+        let workspaces = read_workspaces(home.path());
         assert_eq!(workspaces.len(), 1);
         assert_eq!(workspaces[0].id, "first");
         assert!(!workspaces[0].is_default);
-        fs::remove_dir_all(&home).expect("remove temp home");
     }
 
     #[test]
     fn workspaces_ignore_missing_and_wrong_unit_files() {
-        let home = temp_home("workspaces-missing");
-        assert!(read_workspaces(&home).is_empty());
+        let home = TempDir::new("workspaces-missing");
+        home.dir("storages");
+        assert!(read_workspaces(home.path()).is_empty());
         store(
-            &home,
+            home.path(),
             "workspace.json",
             &json!({"unit": {"name": "schedule", "version": 2}, "tables": {}}),
         );
-        assert!(read_workspaces(&home).is_empty());
-        fs::remove_dir_all(&home).expect("remove temp home");
+        assert!(read_workspaces(home.path()).is_empty());
     }
 
     #[test]
     fn automation_maps_status_targets_and_order() {
-        let home = temp_home("automation");
+        let home = TempDir::new("automation");
+        home.dir("storages");
         store(
-            &home,
+            home.path(),
             "schedule.json",
             &json!({
                 "unit": {"name": "schedule", "version": 2},
@@ -375,10 +364,20 @@ mod tests {
                 }}
             }),
         );
-        let tasks = read_automation(&home);
+        let tasks = read_automation(home.path());
         assert_eq!(
-            tasks.iter().map(|task| task.id.as_str()).collect::<Vec<_>>(),
-            ["active-early", "active-late", "active-no-instant", "paused", "inactive", "ended"]
+            tasks
+                .iter()
+                .map(|task| task.id.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "active-early",
+                "active-late",
+                "active-no-instant",
+                "paused",
+                "inactive",
+                "ended"
+            ]
         );
         assert_eq!(tasks[0].target, "New session once");
         assert_eq!(tasks[1].target, "Session s9");
@@ -387,17 +386,20 @@ mod tests {
         assert_eq!(tasks[4].target, "New session once");
         assert_eq!(tasks[5].target, "New session each run");
         assert_eq!(tasks[5].status, "ended");
-        assert_eq!(tasks[5].updated_at.as_deref(), Some("2026-03-02T00:00:00.000Z"));
+        assert_eq!(
+            tasks[5].updated_at.as_deref(),
+            Some("2026-03-02T00:00:00.000Z")
+        );
         assert_eq!(tasks[2].scheduled_at, None);
-        fs::remove_dir_all(&home).expect("remove temp home");
     }
 
     #[test]
     fn automation_reads_version_one_rows_and_missing_files() {
-        let home = temp_home("automation-v1");
-        assert!(read_automation(&home).is_empty());
+        let home = TempDir::new("automation-v1");
+        home.dir("storages");
+        assert!(read_automation(home.path()).is_empty());
         store(
-            &home,
+            home.path(),
             "schedule.json",
             &json!({
                 "unit": {"name": "schedule", "version": 1},
@@ -411,10 +413,9 @@ mod tests {
                 }}
             }),
         );
-        let tasks = read_automation(&home);
+        let tasks = read_automation(home.path());
         assert_eq!(tasks.len(), 1);
         assert_eq!(tasks[0].target, "Session s7");
-        fs::remove_dir_all(&home).expect("remove temp home");
     }
 
     const DUMP: &str = r#"# == @deepseek-ai/dsh-base, patched by @deepseek-ai/dsh-sdk-app
@@ -475,7 +476,12 @@ mod tests {
     fn profile_dump_parses_sections_plugins_routes_and_defaults() {
         let profile = parse_profile_dump(DUMP).expect("parse dump");
         assert_eq!(profile.sections, ["base", "sdk-app"]);
-        assert!(profile.plugins.iter().all(|plugin| plugin.id != "not-an-entry"));
+        assert!(
+            profile
+                .plugins
+                .iter()
+                .all(|plugin| plugin.id != "not-an-entry")
+        );
         let state = |id: &str| {
             profile
                 .plugins
@@ -498,11 +504,22 @@ mod tests {
         };
         assert_eq!(section("tool-plugin-manager"), Some("base"));
         assert_eq!(section("after-nameless"), Some("sdk-app"));
-        assert_eq!(profile.default_provider.as_deref(), Some("deepseek-official"));
+        assert_eq!(
+            profile.default_provider.as_deref(),
+            Some("deepseek-official")
+        );
         assert_eq!(profile.default_model.as_deref(), Some("deepseek-flash"));
         assert_eq!(
-            profile.routes[0].model_efforts.get("deepseek-flash").cloned(),
-            Some(vec!["off".to_string(), "low".to_string(), "high".to_string(), "max".to_string()]),
+            profile.routes[0]
+                .model_efforts
+                .get("deepseek-flash")
+                .cloned(),
+            Some(vec![
+                "off".to_string(),
+                "low".to_string(),
+                "high".to_string(),
+                "max".to_string()
+            ]),
             "deepseek route models carry their supported efforts"
         );
         assert!(
@@ -520,8 +537,14 @@ mod tests {
         assert_eq!(profile.routes[0].label, "DeepSeek API");
         assert_eq!(profile.routes[1].label, "DeepSeek account");
         assert_eq!(profile.routes[2].label, "opencode-go");
-        assert_eq!(profile.routes[2].models, ["beam-contributor", "deepseek-v4.1-flash"]);
-        assert_eq!(profile.routes[0].models, ["deepseek-flash", "deepseek-v4-pro"]);
+        assert_eq!(
+            profile.routes[2].models,
+            ["beam-contributor", "deepseek-v4.1-flash"]
+        );
+        assert_eq!(
+            profile.routes[0].models,
+            ["deepseek-flash", "deepseek-v4-pro"]
+        );
     }
 
     #[test]
@@ -597,7 +620,12 @@ mod tests {
         assert_eq!(route.provider, "custom");
         assert_eq!(
             route.models,
-            ["reasoning-model", "plain-model", "inline-model", "disabled-model"]
+            [
+                "reasoning-model",
+                "plain-model",
+                "inline-model",
+                "disabled-model"
+            ]
         );
         assert_eq!(
             route.model_efforts.get("reasoning-model").cloned(),
@@ -609,8 +637,14 @@ mod tests {
             Some(vec!["high".to_string()]),
             "inline reasoningEfforts are captured per model"
         );
-        assert!(!route.model_efforts.contains_key("plain-model"), "id-only model declares no efforts");
-        assert!(!route.model_efforts.contains_key("disabled-model"), "reasoningEfforts false declares no efforts");
+        assert!(
+            !route.model_efforts.contains_key("plain-model"),
+            "id-only model declares no efforts"
+        );
+        assert!(
+            !route.model_efforts.contains_key("disabled-model"),
+            "reasoningEfforts false declares no efforts"
+        );
     }
     #[test]
     fn profile_dump_dormant_pi_ai_providers_emit_no_route() {
@@ -645,16 +679,28 @@ mod tests {
   name: '@deepseek-ai/dsh-host-webserver'
 ";
         let profile = parse_profile_dump(dump).expect("parse dump");
-        let zen: Vec<_> = profile.plugins.iter().filter(|plugin| plugin.id == "llm-zen-proxy").collect();
+        let zen: Vec<_> = profile
+            .plugins
+            .iter()
+            .filter(|plugin| plugin.id == "llm-zen-proxy")
+            .collect();
         assert_eq!(zen.len(), 1);
         assert_eq!(zen[0].state, PluginState::Disabled);
         assert!(zen[0].rune_patch);
         assert_eq!(zen[0].section, "sdk-rune");
-        let registry: Vec<_> = profile.plugins.iter().filter(|plugin| plugin.id == "agent-preset-registry").collect();
+        let registry: Vec<_> = profile
+            .plugins
+            .iter()
+            .filter(|plugin| plugin.id == "agent-preset-registry")
+            .collect();
         assert_eq!(registry.len(), 1);
         assert_eq!(registry[0].state, PluginState::Enabled);
         assert!(!registry[0].rune_patch);
-        let webserver = profile.plugins.iter().find(|plugin| plugin.id == "rune-webserver").expect("webserver row");
+        let webserver = profile
+            .plugins
+            .iter()
+            .find(|plugin| plugin.id == "rune-webserver")
+            .expect("webserver row");
         assert_eq!(webserver.state, PluginState::Enabled);
         assert!(webserver.rune_patch);
     }

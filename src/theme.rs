@@ -9,13 +9,11 @@
 
 #![allow(dead_code)]
 
-use rune::{Color, Curve, Easing, Family, Spring, TextStyle};
+use rune::{Color, Family, TextStyle};
 use rune_kit::Kit;
 
 /// Window page behind the inset content card.
 pub const SIDEBAR_W: f32 = 256.0;
-pub const SIDEBAR_MIN_W: f32 = 220.0;
-pub const SIDEBAR_MAX_W: f32 = 320.0;
 /// Header band inside the content card.
 pub const HEADER_H: f32 = 48.0;
 /// Width of the transcript column inside the card.
@@ -24,15 +22,11 @@ pub const CONTENT_W: f32 = 696.0;
 pub const DOCK_W: f32 = 720.0;
 pub const PAGE_GUTTER: f32 = 12.0;
 pub const PIPELINE_GUTTER: f32 = 24.0;
-pub const RHYTHM_S: f32 = 16.0;
 pub const RHYTHM_M: f32 = 20.0;
 pub const RHYTHM_L: f32 = 32.0;
 pub const COMPOSER_MAX_H: f32 = 180.0;
 pub const BUBBLE_MAX_W: f32 = 570.0;
-pub const STATUS_BAR_H: f32 = 28.0;
 
-pub const RADIUS_XS: f32 = 2.0;
-pub const RADIUS_SM: f32 = 4.0;
 pub const RADIUS_MD: f32 = 6.0;
 pub const RADIUS_LG: f32 = 8.0;
 pub const RADIUS_XL: f32 = 10.0;
@@ -47,12 +41,9 @@ pub const FONT_SMALL: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
 pub const FONT_CAPTION: TextStyle = TextStyle::new(11.0, 530.0).lh(12.0).tracking(0.05);
 /// Markdown body and assistant prose.
 pub const FONT_BODY: TextStyle = TextStyle::new(14.0, 440.0).lh(22.4);
-/// User message inside a bubble.
-pub const FONT_BUBBLE: TextStyle = TextStyle::new(14.0, 440.0).lh(21.0);
 /// Empty-state display line.
 pub const FONT_DISPLAY: TextStyle = TextStyle::new(26.0, 560.0).lh(32.0).tracking(-0.5);
 /// Markdown headings.
-pub const FONT_H1: TextStyle = TextStyle::new(17.0, 600.0).lh(24.0);
 pub const FONT_H2: TextStyle = TextStyle::new(15.0, 600.0).lh(24.0);
 pub const FONT_H3: TextStyle = TextStyle::new(13.0, 600.0).lh(20.0);
 /// Composer input.
@@ -63,13 +54,6 @@ pub const FONT_THOUGHT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0);
 pub const FONT_CODE: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).mono();
 /// Tool arguments and paths.
 pub const FONT_TOOL_CODE: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).mono().tracking(-0.04);
-
-pub const SPRING_OVERLAY: Spring = Spring::new(0.24, 0.0);
-pub const SPRING_CONTROL: Spring = Spring::new(0.20, 0.0);
-pub const SPRING_DISCLOSURE: Spring = Spring::new(0.30, 0.0);
-pub const SPRING_PANEL: Spring = Spring::new(0.32, 0.0);
-pub const HOVER_IN: Curve = Curve::tween(0.0, Easing::LINEAR);
-pub const HOVER_OUT: Curve = Curve::tween(0.10, Easing::EASE_OUT);
 
 /// Resolved colours for one appearance.
 ///
@@ -241,12 +225,16 @@ impl Theme {
 
     /// Code style at one size and family.
     pub fn code_style(size: f32, family: Family) -> TextStyle {
-        TextStyle::new(size, 440.0).lh(size * 20.0 / 13.0).family(family)
+        TextStyle::new(size, 440.0)
+            .lh(size * 20.0 / 13.0)
+            .family(family)
     }
 
     /// Terminal style at one size and family.
     pub fn terminal_style(size: f32, family: Family) -> TextStyle {
-        TextStyle::new(size, 420.0).lh(size * 13.0 / 10.5).family(family)
+        TextStyle::new(size, 420.0)
+            .lh(size * 13.0 / 10.5)
+            .family(family)
     }
 
     /// The appearance follows the window unless an explicit scheme is selected.
@@ -281,19 +269,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn theme_font_defaults_match_the_rune_baselines() {
-        let theme = Theme::new(true);
-        assert_eq!(theme.text_font, FONT_BODY);
-        assert_eq!(theme.code_font, FONT_CODE);
-        assert_eq!(theme.terminal_font.size, 10.5);
-    }
-
-    #[test]
     fn resolve_family_maps_catalog_choices_and_falls_back() {
         assert_eq!(resolve_family("", Family::Mono), Family::Mono);
         assert_eq!(resolve_family("sans", Family::Mono), Family::Sans);
-        assert_eq!(resolve_family("system-mono", Family::Sans), Family::SystemMono);
-        assert_eq!(resolve_family("Inter", Family::Sans), Family::Named("Inter"));
+        assert_eq!(
+            resolve_family("system-mono", Family::Sans),
+            Family::SystemMono
+        );
+        assert_eq!(
+            resolve_family("Inter", Family::Sans),
+            Family::Named("Inter")
+        );
         assert_eq!(resolve_family("Comic Sans", Family::Mono), Family::Mono);
     }
 

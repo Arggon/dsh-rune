@@ -1,4 +1,3 @@
-
 /// Per-turn aggregates consumed by the Activity overview.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TurnStats {

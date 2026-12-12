@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::*;
 
@@ -71,18 +71,15 @@ fn completed_turn() -> Trajectory {
         }),
     );
     trajectory.push("step/end", 1_800, &json!({"turn": 1, "step": 2}));
-    trajectory.push("turn/end", 2_000, &json!({"turn": 1, "reason": {"kind": "completed"}}));
+    trajectory.push(
+        "turn/end",
+        2_000,
+        &json!({"turn": 1, "reason": {"kind": "completed"}}),
+    );
     trajectory
 }
 
-fn report(
-    id: &str,
-    level: u64,
-    start: u64,
-    end: u64,
-    tools: u64,
-    progress: &[&str],
-) -> Value {
+fn report(id: &str, level: u64, start: u64, end: u64, tools: u64, progress: &[&str]) -> Value {
     json!({
         "version": 1,
         "sessionId": "session-x",
@@ -292,7 +289,11 @@ fn tool_events_fall_back_to_newest_running_step_and_ignore_unmatched_results() {
     assert!(!correlated.ok);
     assert_eq!(trajectory.turns[0].steps[0].tools[1].finished_ms, None);
 
-    trajectory.push("turn/end", 70, &json!({"turn": 1, "reason": {"kind": "completed"}}));
+    trajectory.push(
+        "turn/end",
+        70,
+        &json!({"turn": 1, "reason": {"kind": "completed"}}),
+    );
     trajectory.push(
         "tool/call",
         80,
@@ -369,7 +370,11 @@ fn timeline_goal_subagent_task_and_job_upserts() {
         6,
         &report("report-a", 2, 100, 950, 4, &["second"]),
     );
-    trajectory.push("plugin:timeline/report", 7, &report("report-b", 0, 10, 20, 1, &[]));
+    trajectory.push(
+        "plugin:timeline/report",
+        7,
+        &report("report-b", 0, 10, 20, 1, &[]),
+    );
     assert_eq!(trajectory.timeline.len(), 2);
     assert_eq!(trajectory.timeline[0].id, "report-a");
     assert_eq!(trajectory.timeline[0].level, 2);
@@ -414,7 +419,15 @@ fn timeline_goal_subagent_task_and_job_upserts() {
         13,
         &json!({"operation": "create", "goal": {"id": "g3", "objective": "blocked one", "phase": "blocked", "revision": 3, "blockedReason": {"code": "missing-credential", "message": "No route credential"}}}),
     );
-    assert_eq!(trajectory.goals.last().expect("blocked goal").blocked_reason.as_deref(), Some("missing-credential: No route credential"));
+    assert_eq!(
+        trajectory
+            .goals
+            .last()
+            .expect("blocked goal")
+            .blocked_reason
+            .as_deref(),
+        Some("missing-credential: No route credential")
+    );
     assert_eq!(trajectory.goals.last().expect("blocked goal").revision, 3);
     trajectory.push(
         "goal/change",
@@ -485,14 +498,21 @@ fn timeline_goal_subagent_task_and_job_upserts() {
         &json!({"version": 2, "teamId": "team", "task": {"id": "task-2", "revision": 1, "subject": "Third", "status": "pending", "ownerId": "session-1", "ownerName": "rune-scout"}}),
     );
     assert_eq!(trajectory.tasks[1].owner.as_deref(), Some("rune-scout"));
-    assert_eq!(trajectory.tasks[1].owner_name.as_deref(), Some("rune-scout"));
+    assert_eq!(
+        trajectory.tasks[1].owner_name.as_deref(),
+        Some("rune-scout")
+    );
     assert!(trajectory.tasks[1].ready);
     trajectory.push(
         "team/task",
         34,
         &json!({"version": 2, "teamId": "team", "task": {"id": "task-3", "revision": 1, "subject": "Blocked", "description": "wait for first", "status": "pending", "blockedBy": ["task-1"]}}),
     );
-    let blocked = trajectory.tasks.iter().find(|task| task.id == "task-3").expect("blocked task");
+    let blocked = trajectory
+        .tasks
+        .iter()
+        .find(|task| task.id == "task-3")
+        .expect("blocked task");
     assert_eq!(blocked.description, "wait for first");
     assert!(!blocked.ready);
     assert_eq!(blocked.blocked_by, ["task-1".to_string()]);
@@ -553,7 +573,11 @@ fn malformed_payloads_and_unknown_kinds_are_ignored() {
         1,
         &json!({"turn": 1, "step": 1, "usage": "bad"}),
     );
-    trajectory.push("tool/call", 1, &json!({"turn": 1, "step": 1, "name": "bash"}));
+    trajectory.push(
+        "tool/call",
+        1,
+        &json!({"turn": 1, "step": 1, "name": "bash"}),
+    );
     trajectory.push("tool/result", 1, &json!({"turn": 1, "step": 1}));
     trajectory.push("job/registered", 1, &json!({"kind": "bash"}));
     trajectory.push("job/settled", 1, &json!({"status": "completed"}));
@@ -569,20 +593,26 @@ fn malformed_payloads_and_unknown_kinds_are_ignored() {
         1,
         &json!({"report": {"level": 1}}),
     );
-    trajectory.push(
-        "plugin:timeline/tree",
-        1,
-        &json!({"report": {"id": "x"}}),
-    );
+    trajectory.push("plugin:timeline/tree", 1, &json!({"report": {"id": "x"}}));
     trajectory.push("unknown/kind", 1, &json!({"turn": 1}));
     trajectory.push("turn/start", 1, &Value::Null);
-    assert!(trajectory.is_empty());
+    assert!(trajectory.turns.is_empty());
+    assert!(trajectory.timeline.is_empty());
+    assert!(trajectory.goals.is_empty());
+    assert!(trajectory.subagents.is_empty());
+    assert!(trajectory.tasks.is_empty());
+    assert!(trajectory.jobs.is_empty());
 }
 
 #[test]
-fn empty_trajectory_is_empty_with_default_statistics() {
+fn empty_trajectory_has_no_records_and_default_statistics() {
     let trajectory = Trajectory::default();
-    assert!(trajectory.is_empty());
+    assert!(trajectory.turns.is_empty());
+    assert!(trajectory.timeline.is_empty());
+    assert!(trajectory.goals.is_empty());
+    assert!(trajectory.subagents.is_empty());
+    assert!(trajectory.tasks.is_empty());
+    assert!(trajectory.jobs.is_empty());
     assert_eq!(trajectory.statistics(), Statistics::default());
 }
 

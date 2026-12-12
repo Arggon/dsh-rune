@@ -15,7 +15,6 @@ pub enum ColorScheme {
     Dark,
 }
 
-
 /// Whole-agent activity for one session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RunStatus {
@@ -434,13 +433,23 @@ impl CardDecision {
                 .map(str::to_string)
         };
         Self {
-            phase: data.get("phase").and_then(serde_json::Value::as_str).unwrap_or_default().to_string(),
+            phase: data
+                .get("phase")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
             error: field("errorCode"),
             pending_builds: data
                 .get("data")
                 .and_then(|data| data.get("pendingBuilds"))
                 .and_then(serde_json::Value::as_array)
-                .map(|builds| builds.iter().filter_map(serde_json::Value::as_str).map(str::to_string).collect())
+                .map(|builds| {
+                    builds
+                        .iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
                 .unwrap_or_default(),
             slot: field("slot"),
             custom_location: field("customLocation"),
@@ -471,7 +480,6 @@ impl Session {
 
 impl Session {
     /// Create an empty live session with a durable id and workspace.
-    #[allow(dead_code)]
     pub fn new(id: impl Into<String>, workspace: impl Into<String>) -> Self {
         Self {
             id: id.into(),
@@ -506,30 +514,42 @@ impl Session {
         if !self.title.trim().is_empty() {
             return;
         }
-        let text = self.turns.iter().flat_map(|turn| &turn.items).find_map(|item| match item {
-            Item::User { text, .. } => Some(text.as_str()),
-            _ => None,
-        });
+        let text = self
+            .turns
+            .iter()
+            .flat_map(|turn| &turn.items)
+            .find_map(|item| match item {
+                Item::User { text, .. } => Some(text.as_str()),
+                _ => None,
+            });
         if let Some(text) = text {
-            let line = text.lines().find(|line| !line.trim().is_empty()).unwrap_or(text);
+            let line = text
+                .lines()
+                .find(|line| !line.trim().is_empty())
+                .unwrap_or(text);
             self.title = clip(line.trim(), 56);
         }
     }
 
     /// Human-readable workspace label: the last two path components.
     pub fn workspace_label(&self) -> String {
-        let parts: Vec<&str> = self
-            .workspace
-            .trim_end_matches('/')
-            .rsplit('/')
-            .filter(|part| !part.is_empty())
-            .take(2)
-            .collect();
-        match parts.as_slice() {
-            [a, b] => format!("{b}/{a}"),
-            [a] => (*a).to_string(),
-            _ => "No workspace".to_string(),
-        }
+        workspace_label(&self.workspace, "No workspace")
+    }
+}
+
+/// Human-readable workspace label for `path`: its last two components,
+/// or `fallback` when the path has none.
+pub fn workspace_label(path: &str, fallback: &str) -> String {
+    let parts: Vec<&str> = path
+        .trim_end_matches('/')
+        .rsplit('/')
+        .filter(|part| !part.is_empty())
+        .take(2)
+        .collect();
+    match parts.as_slice() {
+        [a, b] => format!("{b}/{a}"),
+        [a] => (*a).to_string(),
+        _ => fallback.to_string(),
     }
 }
 
@@ -541,8 +561,15 @@ impl Session {
 pub fn submitted_plan(arguments: &str) -> Option<(String, String)> {
     let value: serde_json::Value = serde_json::from_str(arguments).ok()?;
     let markdown = value.get("plan")?.as_str()?;
-    let title = markdown.trim().lines().find(|line| line.starts_with("# "))?.trim_start_matches("# ").trim();
-    if title.is_empty() { return None; }
+    let title = markdown
+        .trim()
+        .lines()
+        .find(|line| line.starts_with("# "))?
+        .trim_start_matches("# ")
+        .trim();
+    if title.is_empty() {
+        return None;
+    }
     Some((title.to_string(), markdown.to_string()))
 }
 
@@ -559,6 +586,32 @@ pub fn clip(text: &str, max: usize) -> String {
     out
 }
 
+/// Project visible text as an ordinary Markdown blockquote, mirroring
+/// Web `formatQuoteText` (`quote-text.ts`): normalize CRLF/CR to LF,
+/// then prefix every line — including empty lines and lines already
+/// starting with `>` — with `> `. A trailing newline yields a final
+/// bare `> ` line, and the empty string yields `> `.
+pub fn format_quote_text(text: &str) -> String {
+    let mut normalized = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\r' => {
+                normalized.push('\n');
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+            }
+            _ => normalized.push(ch),
+        }
+    }
+    normalized
+        .split('\n')
+        .map(|line| format!("> {line}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 impl fmt::Display for RunStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let label = match self {
@@ -568,5 +621,278 @@ impl fmt::Display for RunStatus {
             Self::Failed => "offline",
         };
         f.write_str(label)
+    }
+}
+
+/// One atomic quote annotation over the draft text, mirroring Web
+/// `DraftQuote` (`draft-editor.ts`) in UTF-16 code-unit coordinates
+/// (clipboard-text projection): `text` is the selected text before
+/// Markdown quote prefixes, `offset`/`length` point at the formatted
+/// blockquote inside the draft, and `summary` is display-only (Rune
+/// leaves it `None`; the first line drives the pill preview).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct DraftQuote {
+    /// UTF-16 offset of the formatted quote block in the draft.
+    pub offset: u32,
+    /// UTF-16 length of the formatted quote block.
+    pub length: u32,
+    /// Selected text before Markdown quote prefixes.
+    pub text: String,
+    /// Display-only summary; `None` previews the first line of `text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+}
+
+impl DraftQuote {
+    /// Inclusive UTF-16 end offset.
+    pub fn end(&self) -> u32 {
+        self.offset.saturating_add(self.length)
+    }
+
+    /// The formatted block exactly as it sits in the draft.
+    pub fn formatted(&self) -> String {
+        format_quote_text(&self.text)
+    }
+
+    /// Whether the draft slice at this span still equals the formatted
+    /// text. Spans failing this check are stale (edited or restored
+    /// against different text) and are dropped silently.
+    pub fn matches(&self, draft: &str) -> bool {
+        draft_slice(draft, self.offset, self.end()) == Some(self.formatted().as_str())
+    }
+
+    /// One-line pill preview: the first non-empty line of `text`,
+    /// clipped. Display-only; the draft text carries the full block.
+    pub fn preview(&self) -> String {
+        let line = self
+            .text
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("");
+        clip(line.trim(), 48)
+    }
+}
+
+/// Length of `text` in UTF-16 code units (the Web clipboard-text unit).
+pub fn utf16_len(text: &str) -> u32 {
+    text.encode_utf16().count() as u32
+}
+
+/// The `&str` slice at UTF-16 `[start, end)`, or `None` when either
+/// bound falls inside a surrogate pair or past the text.
+pub fn draft_slice(draft: &str, start: u32, end: u32) -> Option<&str> {
+    if end < start {
+        return None;
+    }
+    let (mut units, mut start_byte) = (0u32, None);
+    for (byte, ch) in draft.char_indices() {
+        if units == start {
+            start_byte = Some(byte);
+        }
+        if units == end {
+            return start_byte.map(|s| &draft[s..byte]);
+        }
+        units += ch.len_utf16() as u32;
+    }
+    if units == start {
+        start_byte = Some(draft.len());
+    }
+    if units == end {
+        start_byte.map(|s| &draft[s..])
+    } else {
+        None
+    }
+}
+
+/// Byte offset of UTF-16 `units` in `text`, or `None` when it lands
+/// inside a surrogate pair or past the text.
+pub fn byte_at_unit(text: &str, units: u32) -> Option<usize> {
+    let mut seen = 0u32;
+    for (byte, ch) in text.char_indices() {
+        if seen == units {
+            return Some(byte);
+        }
+        if seen > units {
+            return None;
+        }
+        seen += ch.len_utf16() as u32;
+    }
+    (seen == units).then_some(text.len())
+}
+
+/// Conservative span maintenance after one text change. Keeps the
+/// spans the Web Lexical editor keeps atomically, without tracking
+/// every edit kind: a span wholly after the change shifts by
+/// `delta_units`; a span the edit begins inside is dropped (its bytes
+/// no longer form the formatted block); a span wholly before the
+/// change, or one the edit ends exactly at its end, is kept. The
+/// result is re-validated against `new_text` by the caller.
+pub fn shift_quotes(
+    quotes: &mut Vec<DraftQuote>,
+    edit_start: u32,
+    edit_end: u32,
+    delta_units: i64,
+) {
+    quotes.retain_mut(|quote| {
+        if quote.offset >= edit_end {
+            quote.offset = (i64::from(quote.offset) + delta_units).max(0) as u32;
+            return true;
+        }
+        if quote.end() <= edit_start {
+            return true;
+        }
+        false
+    });
+}
+
+/// Drop spans whose formatted text no longer matches the draft slice
+/// at their offset (edited, restored, or hand-corrupted drafts).
+/// Sent text is never affected: it is the draft text regardless.
+pub fn valid_quotes(draft: &str, quotes: &[DraftQuote]) -> Vec<DraftQuote> {
+    quotes.iter().filter(|q| q.matches(draft)).cloned().collect()
+}
+
+#[cfg(test)]
+mod quote_tests {
+    use super::*;
+
+    fn draft_quote(offset: u32, text: &str) -> DraftQuote {
+        DraftQuote {
+            offset,
+            length: utf16_len(&format_quote_text(text)),
+            text: text.to_string(),
+            summary: None,
+        }
+    }
+
+    #[test]
+    fn single_line() {
+        assert_eq!(format_quote_text("hello"), "> hello");
+    }
+
+    #[test]
+    fn multi_line_prefixes_every_line() {
+        assert_eq!(format_quote_text("a\nb\nc"), "> a\n> b\n> c");
+    }
+
+    #[test]
+    fn trailing_newline_yields_a_final_bare_prefix() {
+        assert_eq!(format_quote_text("a\n"), "> a\n> ");
+    }
+
+    #[test]
+    fn empty_lines_inside_get_a_bare_prefix() {
+        assert_eq!(format_quote_text("a\n\nb"), "> a\n> \n> b");
+    }
+
+    #[test]
+    fn empty_string_is_one_bare_prefix() {
+        assert_eq!(format_quote_text(""), "> ");
+    }
+
+    #[test]
+    fn lines_already_starting_with_gt_are_double_prefixed() {
+        assert_eq!(format_quote_text("> quoted"), "> > quoted");
+        assert_eq!(format_quote_text(">a\n>>b"), "> >a\n> >>b");
+    }
+
+    #[test]
+    fn crlf_and_cr_normalize_to_lf() {
+        assert_eq!(format_quote_text("a\r\nb\rc"), "> a\n> b\n> c");
+        assert_eq!(format_quote_text("a\r\n"), "> a\n> ");
+    }
+
+    #[test]
+    fn utf16_len_counts_astral_chars_as_two_units() {
+        assert_eq!(utf16_len(""), 0);
+        assert_eq!(utf16_len("abc"), 3);
+        assert_eq!(utf16_len("é"), 1);
+        assert_eq!(utf16_len("😀"), 2);
+        assert_eq!(utf16_len("a😀b"), 4);
+    }
+
+    #[test]
+    fn draft_slice_resolves_utf16_ranges_including_astral() {
+        let draft = "a😀> hi";
+        assert_eq!(draft_slice(draft, 0, 1), Some("a"));
+        assert_eq!(draft_slice(draft, 1, 3), Some("😀"));
+        assert_eq!(draft_slice(draft, 3, 8), Some("> hi"));
+        assert_eq!(draft_slice(draft, 8, 8), Some(""));
+        assert_eq!(draft_slice(draft, 2, 3), None, "inside a surrogate pair");
+        assert_eq!(draft_slice(draft, 0, 99), None, "past the text");
+        assert_eq!(draft_slice(draft, 5, 4), None, "inverted range");
+    }
+
+    #[test]
+    fn byte_at_unit_maps_utf16_offsets_to_bytes() {
+        let draft = "a😀b";
+        assert_eq!(byte_at_unit(draft, 0), Some(0));
+        assert_eq!(byte_at_unit(draft, 1), Some(1));
+        assert_eq!(byte_at_unit(draft, 2), None, "inside a surrogate pair");
+        assert_eq!(byte_at_unit(draft, 3), Some(5));
+        assert_eq!(byte_at_unit(draft, 4), Some(6));
+        assert_eq!(byte_at_unit(draft, 5), None);
+    }
+
+    #[test]
+    fn quote_matches_only_its_exact_slice() {
+        let draft = "hi > one\n> two tail";
+        let quote = draft_quote(3, "one\ntwo");
+        assert!(quote.matches(draft));
+        let shifted = DraftQuote { offset: 4, ..quote.clone() };
+        assert!(!shifted.matches(draft), "off-by-one span is stale");
+        let edited = "hi > one\n> TWO tail";
+        assert!(!quote.matches(edited), "edited bytes invalidate the span");
+    }
+
+    #[test]
+    fn quote_preview_is_the_clipped_first_nonempty_line() {
+        assert_eq!(draft_quote(0, "hello\nworld").preview(), "hello");
+        assert_eq!(draft_quote(0, "\n\n  spaced  \nrest").preview(), "spaced");
+        assert_eq!(
+            draft_quote(0, &"x".repeat(80)).preview(),
+            format!("{}…", "x".repeat(48))
+        );
+        assert_eq!(draft_quote(0, "").preview(), "");
+    }
+
+    #[test]
+    fn shift_quotes_shifts_after_and_drops_overlapping() {
+        // Draft: "> a" (0..3) then " mid " then "> b" (8..11).
+        let mut quotes = vec![draft_quote(0, "a"), draft_quote(8, "b")];
+        // Insert two chars at offset 3 (right after the first quote):
+        // the first span ends exactly at the edit start and survives;
+        // the second shifts by +2.
+        shift_quotes(&mut quotes, 3, 3, 2);
+        assert_eq!(quotes.len(), 2);
+        assert_eq!(quotes[0].offset, 0);
+        assert_eq!(quotes[1].offset, 10);
+        // Deleting inside the first span drops it; the second shifts -1.
+        shift_quotes(&mut quotes, 1, 2, -1);
+        let remaining: Vec<u32> = quotes.iter().map(|q| q.offset).collect();
+        assert_eq!(remaining, [9], "overlap dropped, later span shifted");
+        // An edit covering a span wholesale drops it too.
+        shift_quotes(&mut quotes, 0, 20, -20);
+        assert!(quotes.is_empty());
+    }
+
+    #[test]
+    fn valid_quotes_drops_mismatched_spans() {
+        let good = draft_quote(0, "a");
+        let bad = draft_quote(0, "b");
+        let valid = valid_quotes("> a", &[good.clone(), bad]);
+        assert_eq!(valid, vec![good]);
+    }
+
+    #[test]
+    fn draft_quote_serde_round_trips_and_summary_is_optional() {
+        let quote = draft_quote(4, "one\ntwo");
+        let text = serde_json::to_string(&quote).expect("serialize");
+        let loaded: DraftQuote = serde_json::from_str(&text).expect("round trip");
+        assert_eq!(loaded, quote);
+        assert!(!text.contains("summary"), "absent summary stays out of the wire");
+        let bare: DraftQuote =
+            serde_json::from_str(r#"{"offset":1,"length":2,"text":"x"}"#).expect("legacy");
+        assert_eq!(bare.summary, None);
     }
 }

@@ -7,8 +7,9 @@ dot-calls chained directly on it. Calls nested inside an argument belong
 to their own root chain and are checked there. Rules:
 
 - (a) a chain with .on_press( needs .focusable(true) on the same chain,
-  unless the root is a helper (button(...) in ui/dialogs/mod.rs, chip(...)
-  in ui/composer.rs, action_button(...) in ui/automation.rs) whose own
+  unless the root is a helper (button(...) and button_danger(...) in
+  ui/dialogs/mod.rs, chip(...) in ui/composer.rs, action_button(...) in
+  ui/automation.rs) whose own
   definition chains role, label, focusable, and press-on-return, so call
   sites inherit those semantics and only add on_press. Rule (c) also stays
   silent in a file that uses the framework focus_group roving mechanism.
@@ -32,7 +33,7 @@ from pathlib import Path
 
 ROOT = re.compile(r"(?<![A-Za-z0-9_:.])([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\(")
 SKIP_ROOTS = {"format", "vec", "json", "some", "ok", "err", "if", "match", "while", "for", "return"}
-HELPER_ROOTS = {"button", "chip", "action_button"}
+HELPER_ROOTS = {"button", "button_danger", "chip", "action_button"}
 
 
 def consume_parens(text, i):

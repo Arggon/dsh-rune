@@ -4,8 +4,8 @@
 //! Kept apart from the template and catalog tables it reads.
 
 use super::{
-    already_configured, catalog_model_api, catalog_model_base_url, is_catalog_template,
-    ProviderTemplate,
+    ProviderTemplate, already_configured, catalog_model_api, catalog_model_base_url,
+    is_catalog_template,
 };
 use crate::dsh_state::ProviderRoute;
 
@@ -67,30 +67,31 @@ pub fn submit_refused_as_configured(routes: &[ProviderRoute], template: &Provide
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::provider_templates::route;
     use crate::provider_templates::{catalog_model_ids, template_by_id};
-
-    fn route(provider: &str) -> ProviderRoute {
-        ProviderRoute {
-            provider: provider.to_string(),
-            label: provider.to_string(),
-            models: vec!["m".to_string()],
-            model_efforts: std::collections::BTreeMap::new(),
-        }
-    }
 
     #[test]
     fn live_model_route_prefers_the_catalog_then_derives_the_go_endpoint() {
         assert_eq!(
             live_model_route("opencode-go", "claude-haiku-5-5"),
-            Some(("anthropic-messages", "https://opencode.ai/inference/go/anthropic"))
+            Some((
+                "anthropic-messages",
+                "https://opencode.ai/inference/go/anthropic"
+            ))
         );
         assert_eq!(
             live_model_route("opencode-go", "jev-1.14"),
-            Some(("typesafe-system-one", "https://opencode.ai/inference/go/systemone/v1"))
+            Some((
+                "typesafe-system-one",
+                "https://opencode.ai/inference/go/systemone/v1"
+            ))
         );
         assert_eq!(
             live_model_route("opencode-go", "muse-ember-1.1-free"),
-            Some(("openai-completions", "https://opencode.ai/inference/go/openai/v1"))
+            Some((
+                "openai-completions",
+                "https://opencode.ai/inference/go/openai/v1"
+            ))
         );
         assert_eq!(live_model_route("moonshotai", "kimi-new"), None);
     }
@@ -110,14 +111,26 @@ mod tests {
         assert_eq!(merged.len(), current.len() + 1);
         assert!(merged.contains(&"muse-ember-1.1-free".to_string()));
         assert_eq!(merged[..current.len()], current[..]);
-        assert_eq!(merged.last().map(String::as_str), Some("muse-ember-1.1-free"));
+        assert_eq!(
+            merged.last().map(String::as_str),
+            Some("muse-ember-1.1-free")
+        );
     }
 
     #[test]
     fn go_submit_merges_where_a_hand_declared_route_refuses() {
         let routes = vec![route("opencode-go"), route("moonshotai")];
-        assert!(already_configured(&routes, template_by_id("opencode-go").expect("go template")));
-        assert!(!submit_refused_as_configured(&routes, template_by_id("opencode-go").expect("go template")));
-        assert!(submit_refused_as_configured(&routes, template_by_id("moonshotai").expect("moonshot template")));
+        assert!(already_configured(
+            &routes,
+            template_by_id("opencode-go").expect("go template")
+        ));
+        assert!(!submit_refused_as_configured(
+            &routes,
+            template_by_id("opencode-go").expect("go template")
+        ));
+        assert!(submit_refused_as_configured(
+            &routes,
+            template_by_id("moonshotai").expect("moonshot template")
+        ));
     }
 }

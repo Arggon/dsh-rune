@@ -23,17 +23,6 @@ impl Trajectory {
         }
     }
 
-    /// Whether no turn, timeline report, goal, subagent, Team task, or job was recorded.
-    #[allow(dead_code)] // Public model API; no call site yet.
-    pub fn is_empty(&self) -> bool {
-        self.turns.is_empty()
-            && self.timeline.is_empty()
-            && self.goals.is_empty()
-            && self.subagents.is_empty()
-            && self.tasks.is_empty()
-            && self.jobs.is_empty()
-    }
-
     /// Aggregate the recorded turns into per-turn and session-wide statistics.
     ///
     /// Wall time uses `finished_ms - started_ms` when both ends exist, otherwise zero. Tool
@@ -215,9 +204,10 @@ impl Trajectory {
     fn resolve_step(&self, data: &Value) -> Option<(usize, usize)> {
         if let (Some(turn), Some(step)) = (number(data, "turn"), number(data, "step"))
             && let Some(turn_pos) = self.turn_pos(turn)
-                && let Some(step_pos) = self.turns[turn_pos].step_pos(step) {
-                    return Some((turn_pos, step_pos));
-                }
+            && let Some(step_pos) = self.turns[turn_pos].step_pos(step)
+        {
+            return Some((turn_pos, step_pos));
+        }
         for (turn_pos, turn) in self.turns.iter().enumerate().rev() {
             if turn.status != StepStatus::Running {
                 continue;
@@ -316,7 +306,11 @@ impl Trajectory {
             finished_ms,
             ok,
             detail: detail.to_string(),
-            status: if finished_ms.is_some() { text(data, "status").to_string() } else { String::new() },
+            status: if finished_ms.is_some() {
+                text(data, "status").to_string()
+            } else {
+                String::new()
+            },
             exit_code: data.get("exitCode").and_then(Value::as_i64),
             progress: String::new(),
             output_total: 0,
@@ -401,11 +395,18 @@ impl Trajectory {
 
     /// Recompute ready flags: pending tasks whose blockers are all completed.
     fn refresh_task_ready(&mut self) {
-        let statuses: Vec<(String, String)> = self.tasks.iter().map(|task| (task.id.clone(), task.status.clone())).collect();
+        let statuses: Vec<(String, String)> = self
+            .tasks
+            .iter()
+            .map(|task| (task.id.clone(), task.status.clone()))
+            .collect();
         for task in &mut self.tasks {
-            task.ready = task.status == "pending" && task.blocked_by.iter().all(|blocker| {
-                statuses.iter().any(|(id, status)| id == blocker && status == "completed")
-            });
+            task.ready = task.status == "pending"
+                && task.blocked_by.iter().all(|blocker| {
+                    statuses
+                        .iter()
+                        .any(|(id, status)| id == blocker && status == "completed")
+                });
         }
     }
 
@@ -413,7 +414,10 @@ impl Trajectory {
         let operation = text(data, "operation");
         if operation == "delete" || operation == "clear" {
             let target = data.get("goal").or_else(|| data.get("cleared"));
-            if let Some(id) = target.and_then(|value| value.get("id")).and_then(Value::as_str) {
+            if let Some(id) = target
+                .and_then(|value| value.get("id"))
+                .and_then(Value::as_str)
+            {
                 self.goals.retain(|goal| goal.id != id);
             }
             return;

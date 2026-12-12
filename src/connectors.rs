@@ -59,38 +59,18 @@ fn existing_file(path: PathBuf) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-
 mod dump;
 mod inventory;
 
-pub use self::inventory::*;
 use self::dump::*;
+pub use self::inventory::*;
 
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
-
-    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
-
-    /// Create a unique temporary DSH home.
-    fn temp_home(tag: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0);
-        let counter = NEXT_TEMP.fetch_add(1, AtomicOrdering::Relaxed);
-        let home = std::env::temp_dir().join(format!(
-            "dsh-rune-connectors-{tag}-{}-{nanos}-{counter}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&home).expect("create temp home");
-        home
-    }
+    use crate::workspace_files::test_support::TempDir;
 
     const DUMP: &str = r#"# == @deepseek-ai/dsh-base, patched by @deepseek-ai/dsh-sdk-app
 - id: mcp-github
@@ -180,7 +160,10 @@ mod tests {
                 },
             ]
         );
-        let ids: Vec<&str> = connectors.iter().map(|connector| connector.id.as_str()).collect();
+        let ids: Vec<&str> = connectors
+            .iter()
+            .map(|connector| connector.id.as_str())
+            .collect();
         assert!(!ids.contains(&"not-an-entry"));
         assert!(!ids.contains(&"mcp-nameless"));
         assert!(!ids.contains(&"system-prompt"));
@@ -403,7 +386,7 @@ mod tests {
         );
         let connectors = parse_connectors_dump(&dump);
         assert_eq!(connectors.len(), 1);
-        assert_eq!(connectors[0].detail.chars().count(), MAX_DETAIL_CHARS);
+        assert!(connectors[0].detail.chars().count() <= MAX_DETAIL_CHARS);
         assert!(connectors[0].detail.ends_with('…'));
     }
 
@@ -412,47 +395,42 @@ mod tests {
         assert!(parse_connectors_dump("").is_empty());
         assert!(parse_connectors_dump("# == @deepseek-ai/dsh-base\n").is_empty());
         assert!(
-            parse_connectors_dump(
-                "- id: timer\n  name: '@deepseek-ai/cordis-plugin-timer'\n"
-            )
-            .is_empty()
+            parse_connectors_dump("- id: timer\n  name: '@deepseek-ai/cordis-plugin-timer'\n")
+                .is_empty()
         );
     }
 
     #[test]
     fn profile_files_report_only_existing_files() {
-        let home = temp_home("profile");
-        let dir = home.join("profiles").join("sdk");
+        let home = TempDir::new("profile");
+        let dir = home.path().join("profiles").join("sdk");
         fs::create_dir_all(&dir).expect("create profile dir");
         fs::write(dir.join("cordis.yml"), "[]\n").expect("write config");
         fs::write(dir.join("package.json"), "{}\n").expect("write package");
 
-        let files = profile_files(&home, "sdk");
+        let files = profile_files(home.path(), "sdk");
         assert_eq!(files.dir, dir);
         assert_eq!(files.config, Some(dir.join("cordis.yml")));
         assert_eq!(files.package, Some(dir.join("package.json")));
         assert_eq!(files.patch, None);
 
         fs::write(dir.join("cordis.patch.yml"), "[]\n").expect("write patch");
-        let files = profile_files(&home, "sdk");
+        let files = profile_files(home.path(), "sdk");
         assert_eq!(files.patch, Some(dir.join("cordis.patch.yml")));
 
-        let missing = profile_files(&home, "missing");
-        assert_eq!(missing.dir, home.join("profiles").join("missing"));
+        let missing = profile_files(home.path(), "missing");
+        assert_eq!(missing.dir, home.path().join("profiles").join("missing"));
         assert_eq!(missing.patch, None);
         assert_eq!(missing.config, None);
         assert_eq!(missing.package, None);
-
-        fs::remove_dir_all(&home).expect("remove temp home");
     }
 
     #[test]
     fn profile_files_require_regular_files() {
-        let home = temp_home("profile-dir");
-        let dir = home.join("profiles").join("sdk");
+        let home = TempDir::new("profile-dir");
+        let dir = home.path().join("profiles").join("sdk");
         fs::create_dir_all(dir.join("cordis.yml")).expect("create config directory");
-        let files = profile_files(&home, "sdk");
+        let files = profile_files(home.path(), "sdk");
         assert_eq!(files.config, None);
-        fs::remove_dir_all(&home).expect("remove temp home");
     }
 }

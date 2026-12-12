@@ -6,7 +6,7 @@
 use serde_json::Value;
 
 use super::session::{
-    clip, Item, LogEntry, NoticeLevel, Route, RunStatus, Session, ToolStatus, TurnStatus, Usage,
+    Item, LogEntry, NoticeLevel, Route, RunStatus, Session, ToolStatus, TurnStatus, Usage, clip,
 };
 
 pub(super) const MAX_RESULT_CHARS: usize = 64_000;
@@ -16,9 +16,15 @@ pub(super) const MAX_ARGUMENT_CHARS: usize = 8_000;
 ///
 /// Returns whether visible state changed.
 pub fn apply_event(session: &mut Session, event: &Value) -> bool {
-    let kind = event.get("type").and_then(Value::as_str).unwrap_or_default();
+    let kind = event
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let data = event.get("data").unwrap_or(&Value::Null);
-    let seq = event.get("seq").and_then(Value::as_u64).unwrap_or(session.seq);
+    let seq = event
+        .get("seq")
+        .and_then(Value::as_u64)
+        .unwrap_or(session.seq);
     let at = event.get("time").and_then(Value::as_u64).unwrap_or(0);
     if seq > session.seq {
         session.seq = seq;
@@ -33,7 +39,10 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
 
     match kind {
         "agent-preset/selected" => {
-            let preset = data.get("agentPreset").and_then(Value::as_str).unwrap_or_default();
+            let preset = data
+                .get("agentPreset")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             if !preset.is_empty() && session.preset.as_deref() != Some(preset) {
                 session.preset = Some(preset.to_string());
                 return true;
@@ -41,7 +50,10 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             false
         }
         "session/title" => {
-            let title = data.get("title").and_then(Value::as_str).unwrap_or_default();
+            let title = data
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             if !title.trim().is_empty() && title != session.title {
                 session.title = title.to_string();
                 return true;
@@ -83,7 +95,10 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             let Some(card_id) = data.get("cardId").and_then(Value::as_str) else {
                 return false;
             };
-            session.card_decisions.insert(card_id.to_string(), super::session::CardDecision::from_event(data));
+            session.card_decisions.insert(
+                card_id.to_string(),
+                super::session::CardDecision::from_event(data),
+            );
             true
         }
         "workspace-root/change" | "working-directory/change" => {
@@ -114,18 +129,28 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             entry.status = status.clone();
             match &status {
                 TurnStatus::Error(message) if !message.is_empty() => {
-                    entry.items.push(notice(NoticeLevel::Error, message.clone()));
+                    entry
+                        .items
+                        .push(notice(NoticeLevel::Error, message.clone()));
                 }
                 TurnStatus::Aborted(reason) if !reason.is_empty() => {
-                    entry.items.push(notice(NoticeLevel::Info, format!("Stopped · {reason}")));
+                    entry
+                        .items
+                        .push(notice(NoticeLevel::Info, format!("Stopped · {reason}")));
                 }
                 TurnStatus::Blocked(reason) if !reason.is_empty() => {
-                    entry.items.push(notice(NoticeLevel::Warning, reason.clone()));
+                    entry
+                        .items
+                        .push(notice(NoticeLevel::Warning, reason.clone()));
                 }
                 _ => {}
             }
             if !session.has_running_turn()
-                && session.turns.iter().all(|entry| entry.running_commands == 0) {
+                && session
+                    .turns
+                    .iter()
+                    .all(|entry| entry.running_commands == 0)
+            {
                 session.status = RunStatus::Idle;
             }
             if session.queued.is_some() && !status.is_running() {
@@ -160,7 +185,11 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 session.queued = None;
             }
             let turn = current_turn(session, at);
-            let id = data.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+            let id = data
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
             let entry = session.turn_mut(turn, at);
             if entry.prompt.is_none() {
                 entry.prompt = Some(text.clone());
@@ -179,7 +208,10 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 session.usage.output += usage.output;
                 session.usage.total = Some(session.usage.input + session.usage.output);
             }
-            let interrupted = data.get("interrupted").and_then(Value::as_bool).unwrap_or(false);
+            let interrupted = data
+                .get("interrupted")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let id = message
                 .get("id")
                 .and_then(Value::as_str)
@@ -199,20 +231,29 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
         "assistant/attempt" => {
             let turn = turn_index(data);
             let step = data.get("step").and_then(Value::as_u64).unwrap_or(0) as u32;
-            session
-                .turn_mut(turn, at)
-                .items
-                .push(Item::Attempt { text: "An attempt ended without a reply".to_string() });
+            session.turn_mut(turn, at).items.push(Item::Attempt {
+                text: "An attempt ended without a reply".to_string(),
+            });
             session.provisional.settle_step(turn, step);
             true
         }
         "tool/call" => {
             let turn = turn_index(data);
-            let call_id = data.get("callId").and_then(Value::as_str).unwrap_or_default();
+            let call_id = data
+                .get("callId")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let name = data.get("name").and_then(Value::as_str).unwrap_or("tool");
-            let arguments = data.get("arguments").and_then(Value::as_str).unwrap_or("{}");
+            let arguments = data
+                .get("arguments")
+                .and_then(Value::as_str)
+                .unwrap_or("{}");
             let entry = session.turn_mut(turn, at);
-            if entry.items.iter().any(|item| matches!(item, Item::Tool { call_id: id, .. } if id == call_id)) {
+            if entry
+                .items
+                .iter()
+                .any(|item| matches!(item, Item::Tool { call_id: id, .. } if id == call_id))
+            {
                 return false;
             }
             entry.items.push(Item::Tool {
@@ -238,7 +279,10 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 .or_else(|| data.get("callId").and_then(Value::as_str))
                 .unwrap_or_default();
             let result = text_blocks(message.get("content"));
-            let is_error = message.get("isError").and_then(Value::as_bool).unwrap_or(false);
+            let is_error = message
+                .get("isError")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let error = data
                 .get("error")
                 .and_then(|error| error.get("reason").or_else(|| error.get("message")))
@@ -248,7 +292,9 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             let mut meta_paths: Vec<String> = Vec::new();
             if let Some(meta) = data.get("meta") {
                 let (added, paths) = session.review.add_meta_paths(meta);
-                if added { changed = true; }
+                if added {
+                    changed = true;
+                }
                 meta_paths = paths;
             }
             let result_turn = turn_index(data);
@@ -263,14 +309,19 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                         finished_ms,
                         ..
                     } = item
-                        && id == call_id {
-                            *status = if is_error { ToolStatus::Error } else { ToolStatus::Ok };
-                            *stored = (!result.is_empty()).then(|| clip(&result, MAX_RESULT_CHARS));
-                            *stored_error = error.clone();
-                            *finished_ms = (at > 0).then_some(at);
-                            matched_turn = Some(turn.index);
-                            changed = true;
-                        }
+                        && id == call_id
+                    {
+                        *status = if is_error {
+                            ToolStatus::Error
+                        } else {
+                            ToolStatus::Ok
+                        };
+                        *stored = (!result.is_empty()).then(|| clip(&result, MAX_RESULT_CHARS));
+                        *stored_error = error.clone();
+                        *finished_ms = (at > 0).then_some(at);
+                        matched_turn = Some(turn.index);
+                        changed = true;
+                    }
                 }
             }
             if !meta_paths.is_empty() {
@@ -281,8 +332,14 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
         }
         "deliverables/presented" => super::deliverables::apply_presented(session, data, at),
         "model/selection" => {
-            let provider = data.get("provider").and_then(Value::as_str).unwrap_or_default();
-            let model = data.get("model").and_then(Value::as_str).unwrap_or_default();
+            let provider = data
+                .get("provider")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let model = data
+                .get("model")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             if provider.is_empty() || model.is_empty() {
                 return false;
             }
@@ -301,7 +358,10 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             true
         }
         "permission/preset" => {
-            let preset = data.get("preset").and_then(Value::as_str).unwrap_or_default();
+            let preset = data
+                .get("preset")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             if preset.is_empty() || session.permission.as_deref() == Some(preset) {
                 return false;
             }
@@ -327,17 +387,20 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
         "llm/retry-started" => {
             let turn = current_turn(session, at);
             let retry = data.get("retry").and_then(Value::as_u64).unwrap_or(1);
-            session
-                .turn_mut(turn, at)
-                .items
-                .push(notice(NoticeLevel::Warning, format!("Retrying · attempt {retry}")));
+            session.turn_mut(turn, at).items.push(notice(
+                NoticeLevel::Warning,
+                format!("Retrying · attempt {retry}"),
+            ));
             true
         }
         "compaction/start" | "compaction/summary" | "compaction/end" => {
             super::compaction::apply_compaction(session, kind, data, current_turn(session, at), at)
         }
         "command/run" => {
-            let name = data.get("name").and_then(Value::as_str).unwrap_or("command");
+            let name = data
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("command");
             let turn = current_turn(session, at);
             session.turn_mut(turn, at).running_commands += 1;
             if session.turns.iter().all(|entry| !entry.is_running()) {
@@ -370,7 +433,10 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                 .push(notice(NoticeLevel::Info, clip(text.trim(), 400)));
             true
         }
-        "tool-workflow/run-start" | "tool-workflow/agent-start" | "tool-workflow/agent-end" | "tool-workflow/run-end" => {
+        "tool-workflow/run-start"
+        | "tool-workflow/agent-start"
+        | "tool-workflow/agent-end"
+        | "tool-workflow/run-end" => {
             super::workflow::apply_workflow(session, kind, data, current_turn(session, at), at)
         }
         "approval/policy" => false,
@@ -415,7 +481,10 @@ fn turn_index(data: &Value) -> u32 {
 }
 
 fn turn_status(reason: &Value) -> TurnStatus {
-    let kind = reason.get("kind").and_then(Value::as_str).unwrap_or("completed");
+    let kind = reason
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or("completed");
     match kind {
         "completed" => TurnStatus::Completed,
         "max-tokens" => TurnStatus::MaxTokens,
@@ -423,7 +492,12 @@ fn turn_status(reason: &Value) -> TurnStatus {
         "aborted" => {
             let why = reason
                 .get("reason")
-                .and_then(|reason| reason.get("kind").and_then(Value::as_str).or_else(|| reason.as_str()))
+                .and_then(|reason| {
+                    reason
+                        .get("kind")
+                        .and_then(Value::as_str)
+                        .or_else(|| reason.as_str())
+                })
                 .unwrap_or("interrupted");
             TurnStatus::Aborted(why.to_string())
         }
@@ -450,10 +524,20 @@ fn turn_status(reason: &Value) -> TurnStatus {
 
 fn parse_usage(value: Option<&Value>) -> Option<Usage> {
     let usage = value?;
-    let input = usage.get("inputTokens").and_then(Value::as_u64).unwrap_or(0);
-    let output = usage.get("outputTokens").and_then(Value::as_u64).unwrap_or(0);
+    let input = usage
+        .get("inputTokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let output = usage
+        .get("outputTokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
     let total = usage.get("totalTokens").and_then(Value::as_u64);
-    Some(Usage { input, output, total })
+    Some(Usage {
+        input,
+        output,
+        total,
+    })
 }
 
 fn friendly_failure(message: &str) -> String {
@@ -514,7 +598,10 @@ fn assistant_blocks(content: Option<&Value>) -> (String, Option<String>) {
     let mut text = String::new();
     let mut reasoning = String::new();
     for block in blocks {
-        let chunk = block.get("text").and_then(Value::as_str).unwrap_or_default();
+        let chunk = block
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         match block.get("type").and_then(Value::as_str) {
             Some("text") => text.push_str(chunk),
             Some("reasoning") => reasoning.push_str(chunk),
@@ -533,7 +620,10 @@ fn event_summary(kind: &str, data: &Value) -> String {
             .unwrap_or_default(),
         "tool/call" => {
             let name = data.get("name").and_then(Value::as_str).unwrap_or("tool");
-            let arguments = data.get("arguments").and_then(Value::as_str).unwrap_or_default();
+            let arguments = data
+                .get("arguments")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let summary = clip(arguments, 80).replace('\n', " ");
             format!("{name} · {summary}")
         }
@@ -592,231 +682,4 @@ fn message_text(message: Option<&Value>) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn event(kind: &str, data: Value) -> Value {
-        json!({"type": kind, "seq": 1, "time": 1_000, "data": data})
-    }
-
-    #[test]
-    fn a_preset_selection_event_records_the_session_preset() {
-        let mut session = Session::new("s", "/work");
-        assert!(apply_event(
-            &mut session,
-            &event("agent-preset/selected", json!({"agentPreset": "minimal"}))
-        ));
-        assert_eq!(session.preset.as_deref(), Some("minimal"));
-        assert!(!apply_event(
-            &mut session,
-            &event("agent-preset/selected", json!({"agentPreset": "minimal"}))
-        ));
-        assert!(apply_event(
-            &mut session,
-            &event("agent-preset/selected", json!({"agentPreset": "standard"}))
-        ));
-        assert_eq!(session.preset.as_deref(), Some("standard"));
-    }
-
-    #[test]
-    fn workflow_events_fold_into_one_run_card() {
-        let mut session = Session::new("s", "/work");
-        assert!(apply_event(&mut session, &event("turn/start", json!({"turn": 1}))));
-        assert!(apply_event(&mut session, &event("tool-workflow/run-start", json!({"runId": "run-1", "name": "audit"}))));
-        assert!(apply_event(&mut session, &event("tool-workflow/agent-start", json!({"runId": "run-1", "seq": 1, "label": "worker", "phase": "build", "childId": "child-1"}))));
-        assert!(apply_event(&mut session, &event("tool-workflow/agent-start", json!({"runId": "run-1", "seq": 2, "label": "reviewer", "childId": "child-2"}))));
-        assert!(!apply_event(&mut session, &event("tool-workflow/agent-start", json!({"runId": "run-1", "seq": 1, "label": "worker", "childId": "child-1"}))));
-        assert!(apply_event(&mut session, &event("tool-workflow/agent-end", json!({"runId": "run-1", "seq": 1, "outcome": "completed"}))));
-        assert!(apply_event(&mut session, &event("tool-workflow/agent-end", json!({"runId": "run-1", "seq": 2, "outcome": "failed"}))));
-        assert!(apply_event(&mut session, &event("tool-workflow/run-end", json!({"runId": "run-1", "stopReason": "error"}))));
-        let runs: Vec<_> = session.turns.iter().flat_map(|turn| &turn.items).filter_map(|item| match item { Item::WorkflowRun { run } => Some(run), _ => None }).collect();
-        assert_eq!(runs.len(), 1);
-        assert_eq!(runs[0].name, "audit");
-        assert_eq!(runs[0].status, super::super::session::WorkflowRunStatus::Failed);
-        assert_eq!(runs[0].members.len(), 2);
-        assert_eq!(runs[0].members[0].phase.as_deref(), Some("build"));
-        assert_eq!(runs[0].members[1].phase, None);
-    }
-
-    #[test]
-    fn interrupted_turn_marks_open_workflow_interrupted() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let mut session = Session::new("s", "/work");
-        apply_event(&mut session, &event("turn/start", json!({"turn": 1})));
-        apply_event(&mut session, &event("tool-workflow/run-start", json!({"runId": "run-9", "name": "audit"})));
-        apply_event(&mut session, &event("tool-workflow/agent-start", json!({"runId": "run-9", "seq": 1, "label": "worker", "childId": "child-1"})));
-        apply_event(&mut session, &event("turn/end", json!({"turn": 1, "reason": {"kind": "interrupted"}})));
-        let run = session.turns[0].items.iter().find_map(|item| match item { Item::WorkflowRun { run } => Some(run), _ => None }).expect("workflow run");
-        assert_eq!(run.status.label(), "interrupted");
-        assert_eq!(run.members[0].status.label(), "interrupted");
-        crate::i18n::set_locale("");
-    }
-
-    #[test]
-    fn a_turn_builds_user_assistant_and_tool_rows() {
-        let mut session = Session::new("s", "/work");
-        assert!(apply_event(&mut session, &event("turn/start", json!({"turn": 1}))));
-        assert!(apply_event(
-            &mut session,
-            &event(
-                "user/message",
-                json!({"turn": 1, "id": "m1", "source": {"kind": "user"},
-                       "content": [{"type": "text", "text": "Fix the stream"}]})
-            )
-        ));
-        assert!(apply_event(
-            &mut session,
-            &event(
-                "tool/call",
-                json!({"turn": 1, "step": 1, "callId": "c1", "name": "read",
-                       "arguments": "{\"path\":\"a.rs\"}"})
-            )
-        ));
-        assert!(apply_event(
-            &mut session,
-            &event(
-                "tool/result",
-                json!({"turn": 1, "step": 1,
-                       "message": {"role": "tool", "toolCallId": "c1",
-                                   "content": [{"type": "text", "text": "fn main() {}"}]}})
-            )
-        ));
-        assert!(apply_event(
-            &mut session,
-            &event(
-                "assistant/message",
-                json!({"turn": 1, "step": 1,
-                       "message": {"role": "assistant",
-                                   "content": [{"type": "reasoning", "text": "Hm"},
-                                               {"type": "text", "text": "Found it."}]},
-                       "usage": {"inputTokens": 10, "outputTokens": 4}})
-            )
-        ));
-        assert!(apply_event(
-            &mut session,
-            &event("turn/end", json!({"turn": 1, "reason": {"kind": "completed"}}))
-        ));
-
-        assert_eq!(session.title, "Fix the stream");
-        assert_eq!(session.turns.len(), 1);
-        let turn = &session.turns[0];
-        assert_eq!(turn.status, TurnStatus::Completed);
-        assert!(matches!(&turn.items[0], Item::User { text, .. } if text == "Fix the stream"));
-        assert!(matches!(&turn.items[1], Item::Tool { status: ToolStatus::Ok, .. }));
-        assert!(matches!(&turn.items[2], Item::Assistant { text, .. } if text == "Found it."));
-        assert_eq!(session.status, RunStatus::Idle);
-        assert_eq!(session.usage.input + session.usage.output, 14);
-    }
-
-    #[test]
-    fn a_failed_turn_surfaces_its_message() {
-        let mut session = Session::new("s", "/work");
-        apply_event(&mut session, &event("turn/start", json!({"turn": 1})));
-        apply_event(
-            &mut session,
-            &event(
-                "turn/end",
-                json!({"turn": 1,
-                       "reason": {"kind": "error",
-                                  "error": {"code": "UNKNOWN", "message": "directory does not exist"}}}),
-            ),
-        );
-        let turn = &session.turns[0];
-        assert!(matches!(&turn.status, TurnStatus::Error(message) if message == "directory does not exist"));
-        assert!(matches!(&turn.items[0], Item::Notice { level: NoticeLevel::Error, .. }));
-    }
-
-    #[test]
-    fn a_command_after_turn_end_keeps_running_until_done() {
-        let mut session = Session::new("s", "/work");
-        apply_event(&mut session, &event("turn/start", json!({"turn": 1})));
-        apply_event(
-            &mut session,
-            &event(
-                "turn/end",
-                json!({"turn": 1,
-                       "reason": {"kind": "error",
-                                  "error": {"code": "UNKNOWN", "message": "directory does not exist"}}}),
-            ),
-        );
-        assert_eq!(session.status, RunStatus::Idle);
-        assert!(apply_event(
-            &mut session,
-            &event("command/run", json!({"name": "goal", "args": " pause"}))
-        ));
-        assert_eq!(session.status, RunStatus::Running);
-        assert_eq!(session.turns[0].running_commands, 1);
-        assert!(apply_event(
-            &mut session,
-            &event(
-                "command/done",
-                json!({"kind": "success", "text": "Goal paused"})
-            )
-        ));
-        assert_eq!(session.status, RunStatus::Idle);
-        assert_eq!(session.turns[0].running_commands, 0);
-    }
-
-    #[test]
-    fn synthetic_user_context_is_not_chat() {
-        let mut session = Session::new("s", "/work");
-        apply_event(&mut session, &event("turn/start", json!({"turn": 1})));
-        apply_event(
-            &mut session,
-            &event(
-                "user/message",
-                json!({"turn": 1, "id": "m1", "source": {"kind": "system-prompt"},
-                       "content": [{"type": "text", "text": "AGENTS.md"}]}),
-            ),
-        );
-        assert!(session.turns[0].items.is_empty());
-        assert!(session.title.is_empty());
-    }
-
-    #[test]
-    fn todo_writes_replace_the_whole_list() {
-        let mut session = Session::new("s", "/work");
-        assert!(apply_event(
-            &mut session,
-            &event(
-                "todo/write",
-                json!({"todos": [
-                    {"content": "Read the code", "status": "completed"},
-                    {"content": "Fix the stream", "status": "in_progress"},
-                    {"content": "Run tests", "status": "pending"}
-                ]})
-            )
-        ));
-        assert_eq!(session.todos.len(), 3);
-        assert_eq!(session.todos[1].status, super::super::session::TodoStatus::InProgress);
-        assert!(apply_event(
-            &mut session,
-            &event("todo/write", json!({"todos": []}))
-        ));
-        assert!(session.todos.is_empty());
-    }
-
-    #[test]
-    fn action_card_decisions_are_recorded_by_card_id() {
-        let mut session = Session::new("s", "/work");
-        assert!(apply_event(
-            &mut session,
-            &event(
-                "action-cards/decision",
-                json!({"cardId": "m1", "action": "enable_official_plugin", "phase": "enabled"})
-            )
-        ));
-        assert_eq!(session.card_decisions["m1"].phase, "enabled");
-        assert!(apply_event(
-            &mut session,
-            &event(
-                "action-cards/decision",
-                json!({"cardId": "m2", "action": "enable_official_plugin", "phase": "failed",
-                       "data": {"errorCode": "install-failed"}})
-            )
-        ));
-        assert_eq!(session.card_decisions["m2"].error.as_deref(), Some("install-failed"));
-    }
-}
+mod tests;

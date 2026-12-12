@@ -113,7 +113,10 @@ pub fn home() -> Option<PathBuf> {
 
 /// Pure [`home`] resolution, separated so it is testable without touching the
 /// process environment.
-fn home_from(dsh_home: Option<std::ffi::OsString>, user_home: Option<std::ffi::OsString>) -> Option<PathBuf> {
+fn home_from(
+    dsh_home: Option<std::ffi::OsString>,
+    user_home: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
     let non_empty = |value: Option<std::ffi::OsString>| {
         value.filter(|text| !text.is_empty()).map(PathBuf::from)
     };
@@ -205,37 +208,8 @@ use self::decode::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace_files::test_support::TempDir;
     use std::io::Cursor;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    /// Temporary Harness home removed on drop.
-    struct TempHome {
-        root: PathBuf,
-    }
-
-    impl TempHome {
-        fn new() -> TempHome {
-            let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let root = std::env::temp_dir().join(format!(
-                "dsh-rune-history-{}-{unique}",
-                std::process::id()
-            ));
-            std::fs::create_dir_all(root.join("sessions")).expect("create fixture home");
-            TempHome { root }
-        }
-
-        fn home(&self) -> &Path {
-            &self.root
-        }
-    }
-
-    impl Drop for TempHome {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.root);
-        }
-    }
 
     fn header(id: &str, created_at: u64, cwd: &str) -> String {
         format!(
@@ -292,19 +266,26 @@ mod tests {
     fn home_prefers_dsh_home_then_user_home() {
         use std::ffi::OsString;
         assert_eq!(
-            home_from(Some(OsString::from("/custom/dsh")), Some(OsString::from("/home/u"))),
+            home_from(
+                Some(OsString::from("/custom/dsh")),
+                Some(OsString::from("/home/u"))
+            ),
             Some(PathBuf::from("/custom/dsh"))
         );
         assert_eq!(
             home_from(None, Some(OsString::from("/home/u"))),
             Some(PathBuf::from("/home/u/.dsh"))
         );
-        assert_eq!(home_from(Some(OsString::new()), Some(OsString::new())), None);
+        assert_eq!(
+            home_from(Some(OsString::new()), Some(OsString::new())),
+            None
+        );
     }
 
     #[test]
     fn scan_orders_newest_first_and_falls_back_to_the_prompt() {
-        let home = TempHome::new();
+        let home = TempDir::new("history");
+        home.dir("sessions");
         let older = vec![
             header("session-old", 1_000, "/work/old"),
             user_event(1, 1, "the older question\\nsecond line"),
@@ -314,10 +295,10 @@ mod tests {
             r#"{"type":"session/title","seq":0,"time":1,"data":{"title":"Named session","messageSeqs":[]}}"#.to_owned(),
             user_event(1, 1, "a prompt that should lose to the title"),
         ];
-        write_log(home.home(), "old", "session-old", LOG_NAME_PLAIN, &older);
-        write_log(home.home(), "new", "session-new", LOG_NAME_PLAIN, &newer);
+        write_log(home.path(), "old", "session-old", LOG_NAME_PLAIN, &older);
+        write_log(home.path(), "new", "session-new", LOG_NAME_PLAIN, &newer);
 
-        let found = scan(home.home());
+        let found = scan(home.path());
         assert_eq!(found.len(), 2, "both sessions must be discovered");
         assert_eq!(found[0].id, "session-new");
         assert_eq!(found[0].title, "Named session");
@@ -330,25 +311,27 @@ mod tests {
 
     #[test]
     fn scan_takes_the_latest_title_after_a_rename() {
-        let home = TempHome::new();
+        let home = TempDir::new("history");
+        home.dir("sessions");
         let lines = vec![
             header("session-r", 1_000, "/work/r"),
             r#"{"type":"session/title","seq":0,"time":1,"data":{"title":"First title","messageSeqs":[]}}"#.to_owned(),
             r#"{"type":"session/title","seq":1,"time":2,"data":{"title":"Renamed title","messageSeqs":[]}}"#.to_owned(),
             user_event(1, 1, "a prompt that should lose to the latest title"),
         ];
-        write_log(home.home(), "r", "session-r", LOG_NAME_PLAIN, &lines);
+        write_log(home.path(), "r", "session-r", LOG_NAME_PLAIN, &lines);
 
-        let found = scan(home.home());
+        let found = scan(home.path());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].title, "Renamed title");
     }
 
     #[test]
     fn scan_reads_the_compressed_log() {
-        let home = TempHome::new();
-        write_zstd_log(home.home(), "slug", "session-z", &two_turn_lines());
-        let found = scan(home.home());
+        let home = TempDir::new("history");
+        home.dir("sessions");
+        write_zstd_log(home.path(), "slug", "session-z", &two_turn_lines());
+        let found = scan(home.path());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id, "session-a");
         assert_eq!(found[0].title, "first prompt about widgets");
@@ -356,32 +339,54 @@ mod tests {
 
     #[test]
     fn scan_skips_unsupported_versions_and_corrupt_files() {
-        let home = TempHome::new();
+        let home = TempDir::new("history");
+        home.dir("sessions");
         let unsupported = vec![
-            r#"{"type":"session","version":3,"id":"session-v3","createdAt":1,"cwd":"/work"}"#.to_owned(),
+            r#"{"type":"session","version":3,"id":"session-v3","createdAt":1,"cwd":"/work"}"#
+                .to_owned(),
             user_event(1, 1, "ignored"),
         ];
-        write_log(home.home(), "v3", "session-v3", LOG_NAME_PLAIN, &unsupported);
-        let bad_dir = home.home().join("sessions").join("bad").join("session-bad");
+        write_log(
+            home.path(),
+            "v3",
+            "session-v3",
+            LOG_NAME_PLAIN,
+            &unsupported,
+        );
+        let bad_dir = home.path().join("sessions").join("bad").join("session-bad");
         std::fs::create_dir_all(&bad_dir).expect("create corrupt session dir");
-        std::fs::write(bad_dir.join(LOG_NAME_ZSTD), b"not a zstd frame").expect("write corrupt log");
+        std::fs::write(bad_dir.join(LOG_NAME_ZSTD), b"not a zstd frame")
+            .expect("write corrupt log");
 
-        assert!(scan(home.home()).is_empty(), "nothing loadable was written");
+        assert!(scan(home.path()).is_empty(), "nothing loadable was written");
     }
 
     #[test]
     fn load_rebuilds_a_two_turn_transcript() {
-        let home = TempHome::new();
-        let path = write_log(home.home(), "slug", "session-a", LOG_NAME_PLAIN, &two_turn_lines());
+        let home = TempDir::new("history");
+        home.dir("sessions");
+        let path = write_log(
+            home.path(),
+            "slug",
+            "session-a",
+            LOG_NAME_PLAIN,
+            &two_turn_lines(),
+        );
         let session = load(&path).expect("load session");
         assert_eq!(session.id, "session-a");
         assert_eq!(session.workspace, "/work/alpha");
         assert_eq!(session.status, RunStatus::Idle);
         assert_eq!(session.turns.len(), 2);
         assert_eq!(session.title, "first prompt about widgets");
-        assert!(matches!(&session.turns[0].items[0], crate::model::Item::User { text, .. } if text == "first prompt about widgets"));
-        assert!(matches!(&session.turns[0].items[1], crate::model::Item::Assistant { text, .. } if text == "Here is the answer."));
-        assert!(matches!(&session.turns[1].items[0], crate::model::Item::User { text, .. } if text == "second prompt"));
+        assert!(
+            matches!(&session.turns[0].items[0], crate::model::Item::User { text, .. } if text == "first prompt about widgets")
+        );
+        assert!(
+            matches!(&session.turns[0].items[1], crate::model::Item::Assistant { text, .. } if text == "Here is the answer.")
+        );
+        assert!(
+            matches!(&session.turns[1].items[0], crate::model::Item::User { text, .. } if text == "second prompt")
+        );
         assert!(session.turns.iter().all(|turn| !turn.is_running()));
         assert_eq!(session.turns[0].end_seq, Some(3));
         assert_eq!(session.turns[1].end_seq, Some(7));
@@ -390,8 +395,9 @@ mod tests {
 
     #[test]
     fn load_reads_a_compressed_log() {
-        let home = TempHome::new();
-        let path = write_zstd_log(home.home(), "slug", "session-a", &two_turn_lines());
+        let home = TempDir::new("history");
+        home.dir("sessions");
+        let path = write_zstd_log(home.path(), "slug", "session-a", &two_turn_lines());
         let session = load(&path).expect("load compressed session");
         assert_eq!(session.id, "session-a");
         assert_eq!(session.turns.len(), 2);
@@ -399,10 +405,11 @@ mod tests {
 
     #[test]
     fn load_tolerates_corrupt_and_truncated_lines() {
-        let home = TempHome::new();
+        let home = TempDir::new("history");
+        home.dir("sessions");
         let mut lines = two_turn_lines();
         lines.insert(2, "{not json at all".to_owned());
-        let dir = home.home().join("sessions").join("slug").join("session-a");
+        let dir = home.path().join("sessions").join("slug").join("session-a");
         std::fs::create_dir_all(&dir).expect("create session dir");
         let path = dir.join(LOG_NAME_PLAIN);
         // A crash mid-write leaves a final line without its newline: that tail
@@ -414,19 +421,24 @@ mod tests {
         let session = load(&path).expect("corrupt tail must not fail the load");
         assert_eq!(session.id, "session-a");
         assert_eq!(session.turns.len(), 2);
-        assert!(session.unsupported <= 2, "only the injected lines are skipped");
+        assert!(
+            session.unsupported <= 2,
+            "only the injected lines are skipped"
+        );
     }
 
     #[test]
     fn load_ignores_unknown_event_types() {
-        let home = TempHome::new();
+        let home = TempDir::new("history");
+        home.dir("sessions");
         let lines = vec![
             header("session-u", 1, "/work"),
             r#"{"type":"team/mode","seq":0,"time":1,"data":{"enabled":true}}"#.to_owned(),
-            r#"{"type":"plugin:someone/record","seq":1,"time":2,"data":{},"ignorable":true}"#.to_owned(),
+            r#"{"type":"plugin:someone/record","seq":1,"time":2,"data":{},"ignorable":true}"#
+                .to_owned(),
             user_event(2, 1, "still works"),
         ];
-        let path = write_log(home.home(), "slug", "session-u", LOG_NAME_PLAIN, &lines);
+        let path = write_log(home.path(), "slug", "session-u", LOG_NAME_PLAIN, &lines);
         let session = load(&path).expect("unknown events must not fail");
         assert_eq!(session.turns.len(), 1);
         assert_eq!(session.unsupported, 2);
@@ -434,32 +446,39 @@ mod tests {
 
     #[test]
     fn load_reports_missing_header() {
-        let home = TempHome::new();
-        let path = write_log(home.home(), "slug", "empty", LOG_NAME_PLAIN, &[]);
+        let home = TempDir::new("history");
+        home.dir("sessions");
+        let path = write_log(home.path(), "slug", "empty", LOG_NAME_PLAIN, &[]);
         assert!(matches!(load(&path), Err(HistoryError::MissingHeader(_))));
 
         let wrong = vec!["{\"type\":\"turn/start\",\"seq\":0,\"data\":{}}".to_owned()];
-        let path = write_log(home.home(), "slug", "wrong", LOG_NAME_PLAIN, &wrong);
+        let path = write_log(home.path(), "slug", "wrong", LOG_NAME_PLAIN, &wrong);
         assert!(matches!(load(&path), Err(HistoryError::MissingHeader(_))));
     }
 
     #[test]
     fn load_reports_unsupported_version_and_missing_file() {
-        let home = TempHome::new();
+        let home = TempDir::new("history");
+        home.dir("sessions");
         let lines = vec![r#"{"type":"session","version":3,"id":"s","cwd":"/w"}"#.to_owned()];
-        let path = write_log(home.home(), "slug", "v3", LOG_NAME_PLAIN, &lines);
+        let path = write_log(home.path(), "slug", "v3", LOG_NAME_PLAIN, &lines);
         match load(&path) {
             Err(HistoryError::UnsupportedVersion { version, .. }) => assert_eq!(version, 3),
             other => panic!("expected UnsupportedVersion, got {other:?}"),
         }
-        let missing = home.home().join("sessions").join("nope").join("session.v4.jsonl");
+        let missing = home
+            .path()
+            .join("sessions")
+            .join("nope")
+            .join("session.v4.jsonl");
         assert!(matches!(load(&missing), Err(HistoryError::NotFound(_))));
     }
 
     #[test]
     fn load_reports_corrupt_container() {
-        let home = TempHome::new();
-        let dir = home.home().join("sessions").join("slug").join("session-c");
+        let home = TempDir::new("history");
+        home.dir("sessions");
+        let dir = home.path().join("sessions").join("slug").join("session-c");
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join(LOG_NAME_ZSTD);
         std::fs::write(&path, b"definitely not zstd").expect("write corrupt log");
@@ -468,7 +487,8 @@ mod tests {
 
     #[test]
     fn scan_stops_at_the_line_budget() {
-        let home = TempHome::new();
+        let home = TempDir::new("history");
+        home.dir("sessions");
         let mut lines = vec![header("session-long", 5, "/work")];
         for index in 0..(SCAN_LINE_BUDGET + 50) {
             lines.push(format!(
@@ -476,8 +496,8 @@ mod tests {
             ));
         }
         lines.push(user_event(1, 1, "too late to become the title"));
-        let path = write_log(home.home(), "slug", "session-long", LOG_NAME_PLAIN, &lines);
-        let found = scan(home.home());
+        let path = write_log(home.path(), "slug", "session-long", LOG_NAME_PLAIN, &lines);
+        let found = scan(home.path());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].title, "", "the prompt sits beyond the scan budget");
         let session = load(&path).expect("load ignores the scan budget");
@@ -488,7 +508,8 @@ mod tests {
     fn load_reads_a_multi_frame_log() {
         // The runtime appends one Zstandard frame per flush, so the header is
         // its own frame and every batch of events follows as more frames.
-        let home = TempHome::new();
+        let home = TempDir::new("history");
+        home.dir("sessions");
         let lines = two_turn_lines();
         let mut frames: Vec<u8> = Vec::new();
         for line in &lines {
@@ -499,7 +520,11 @@ mod tests {
                 ruzstd::encoding::CompressionLevel::Fastest,
             ));
         }
-        let dir = home.home().join("sessions").join("slug").join("session-multi");
+        let dir = home
+            .path()
+            .join("sessions")
+            .join("slug")
+            .join("session-multi");
         std::fs::create_dir_all(&dir).expect("create session dir");
         let path = dir.join(LOG_NAME_ZSTD);
         std::fs::write(&path, frames).expect("write multi-frame log");
@@ -507,9 +532,11 @@ mod tests {
         let session = load(&path).expect("multi-frame log must load");
         assert_eq!(session.id, "session-a");
         assert_eq!(session.turns.len(), 2, "every frame must be decoded");
-        assert!(matches!(&session.turns[1].items[0], crate::model::Item::User { text, .. } if text == "second prompt"));
+        assert!(
+            matches!(&session.turns[1].items[0], crate::model::Item::User { text, .. } if text == "second prompt")
+        );
 
-        let found = scan(home.home());
+        let found = scan(home.path());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].title, "first prompt about widgets");
     }
@@ -536,13 +563,18 @@ mod tests {
 
     #[test]
     fn load_skips_an_oversized_line_without_buffering_it() {
-        let home = TempHome::new();
+        let home = TempDir::new("history");
+        home.dir("sessions");
         let huge = format!(
             r#"{{"type":"user/message","seq":1,"data":{{"source":{{"kind":"user"}},"content":[{{"type":"text","text":"{}"}}]}}}}"#,
             "x".repeat(MAX_LINE_BYTES + 1024)
         );
-        let lines = vec![header("session-h", 1, "/work"), huge, user_event(2, 2, "after the giant line")];
-        let path = write_log(home.home(), "slug", "session-h", LOG_NAME_PLAIN, &lines);
+        let lines = vec![
+            header("session-h", 1, "/work"),
+            huge,
+            user_event(2, 2, "after the giant line"),
+        ];
+        let path = write_log(home.path(), "slug", "session-h", LOG_NAME_PLAIN, &lines);
         let session = load(&path).expect("oversized line is skipped");
         let texts: Vec<String> = session
             .turns
@@ -553,6 +585,15 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(texts, vec!["after the giant line".to_owned()], "turns={:?}", session.turns.iter().map(|turn| turn.index).collect::<Vec<_>>());
+        assert_eq!(
+            texts,
+            vec!["after the giant line".to_owned()],
+            "turns={:?}",
+            session
+                .turns
+                .iter()
+                .map(|turn| turn.index)
+                .collect::<Vec<_>>()
+        );
     }
 }

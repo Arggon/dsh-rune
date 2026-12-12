@@ -63,8 +63,18 @@ pub fn read_preview(root: &Path, relative: &str, max_bytes: usize) -> Result<Pre
     }
     if matches!(
         extension.as_str(),
-        "doc" | "docx" | "odt" | "rtf" | "xls" | "xlsx" | "ods" | "ppt" | "pptx" | "odp"
-            | "html" | "htm"
+        "doc"
+            | "docx"
+            | "odt"
+            | "rtf"
+            | "xls"
+            | "xlsx"
+            | "ods"
+            | "ppt"
+            | "pptx"
+            | "odp"
+            | "html"
+            | "htm"
     ) {
         return office_preview(&canonical_target, metadata.len(), max_bytes);
     }
@@ -89,7 +99,6 @@ pub fn read_preview(root: &Path, relative: &str, max_bytes: usize) -> Result<Pre
         truncated,
     })
 }
-
 
 /// Extract a bounded text preview from a PDF with `pdftotext`.
 pub(super) fn pdf_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<Preview, String> {
@@ -125,7 +134,6 @@ fn clean_preview_text(text: &str) -> String {
         .collect()
 }
 
-
 /// Convert an Office or HTML document to text with LibreOffice for a bounded preview.
 pub(super) fn office_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<Preview, String> {
     let dir = std::env::temp_dir().join(format!(
@@ -158,10 +166,7 @@ pub(super) fn office_preview(path: &Path, bytes: u64, max_bytes: usize) -> Resul
         let truncated = text.len() > max_bytes;
         text.truncate(max_bytes);
         Ok(Preview {
-            text: clean_preview_text(
-                String::from_utf8_lossy(&text)
-                    .trim_start_matches('\u{feff}'),
-            ),
+            text: clean_preview_text(String::from_utf8_lossy(&text).trim_start_matches('\u{feff}')),
             bytes,
             truncated,
         })

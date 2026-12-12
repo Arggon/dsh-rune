@@ -41,14 +41,6 @@ pub struct Review {
 }
 
 impl Review {
-    /// An empty review with no files.
-    // The session starts from `Review::default()`, and the pane controls that reset a
-    // review land in a separate change.
-    #[allow(dead_code)]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// Parse a tool-result `meta` value and merge its file hunks into this review.
     ///
     /// Accepts the filesystem tools' `{"diffs": [...]}` payload and ignores anything
@@ -104,12 +96,6 @@ impl Review {
     pub fn hunk_count(&self) -> usize {
         self.files.iter().map(|file| file.hunks.len()).sum()
     }
-
-    /// Drop every reviewed file and hunk.
-    #[allow(dead_code)]
-    pub fn clear(&mut self) {
-        self.files.clear();
-    }
 }
 
 /// The role of one line in a unified diff.
@@ -157,14 +143,6 @@ pub fn hunk_lines(hunk: &Hunk) -> Vec<DiffLine> {
         .collect()
 }
 
-/// Concatenate [`hunk_lines`] for every hunk of a file, preserving hunk order.
-///
-/// There are no hunk headers; the review pane inserts its own spacing between hunks.
-#[allow(dead_code)]
-pub fn file_lines(file: &ReviewFile) -> Vec<DiffLine> {
-    file.hunks.iter().flat_map(hunk_lines).collect()
-}
-
 /// Narrow one opaque diff entry to its path and hunk, or `None` when malformed.
 fn parse_diff(entry: &Value) -> Option<(&str, Hunk)> {
     let path = entry.get("path")?.as_str()?;
@@ -177,7 +155,14 @@ fn parse_diff(entry: &Value) -> Option<(&str, Hunk)> {
         _ => return None,
     };
     let new = entry.get("newText")?.as_str()?.to_owned();
-    Some((path, Hunk { old, new, state: crate::hunk::HunkState::Pending }))
+    Some((
+        path,
+        Hunk {
+            old,
+            new,
+            state: crate::hunk::HunkState::Pending,
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -199,7 +184,7 @@ mod tests {
 
     #[test]
     fn add_meta_collects_files_and_merges_repeated_paths() {
-        let mut review = Review::new();
+        let mut review = Review::default();
         assert!(review.is_empty());
         let added = review.add_meta(&meta(json!([
             { "path": "src/a.rs", "oldText": null, "newText": "one\n" },
@@ -215,13 +200,13 @@ mod tests {
             review.files[0].hunks,
             vec![
                 Hunk {
-
-                    state: crate::hunk::HunkState::Pending,old: None,
+                    state: crate::hunk::HunkState::Pending,
+                    old: None,
                     new: "one\n".to_owned(),
                 },
                 Hunk {
-
-                    state: crate::hunk::HunkState::Pending,old: Some("one\n".to_owned()),
+                    state: crate::hunk::HunkState::Pending,
+                    old: Some("one\n".to_owned()),
                     new: "two\n".to_owned(),
                 },
             ]
@@ -239,7 +224,7 @@ mod tests {
 
     #[test]
     fn add_meta_ignores_malformed_payloads_and_entries() {
-        let mut review = Review::new();
+        let mut review = Review::default();
         assert!(!review.add_meta(&json!(null)));
         assert!(!review.add_meta(&json!({})));
         assert!(!review.add_meta(&json!({ "diffs": "nope" })));
@@ -266,7 +251,7 @@ mod tests {
 
     #[test]
     fn identical_hunks_are_kept_as_context() {
-        let mut review = Review::new();
+        let mut review = Review::default();
         assert!(review.add_meta(&meta(json!([
             { "path": "same.rs", "oldText": "a\nb\n", "newText": "a\nb\n" },
         ]))));
@@ -280,8 +265,8 @@ mod tests {
     #[test]
     fn hunk_lines_renders_insertion_deletion_and_replacement() {
         let insertion = Hunk {
-
-            state: crate::hunk::HunkState::Pending,old: None,
+            state: crate::hunk::HunkState::Pending,
+            old: None,
             new: "alpha\nbeta\n".to_owned(),
         };
         assert_eq!(
@@ -293,8 +278,8 @@ mod tests {
         );
 
         let deletion = Hunk {
-
-            state: crate::hunk::HunkState::Pending,old: Some("alpha\nbeta\n".to_owned()),
+            state: crate::hunk::HunkState::Pending,
+            old: Some("alpha\nbeta\n".to_owned()),
             new: String::new(),
         };
         assert_eq!(
@@ -306,8 +291,8 @@ mod tests {
         );
 
         let replacement = Hunk {
-
-            state: crate::hunk::HunkState::Pending,old: Some("one\ntwo\nthree\n".to_owned()),
+            state: crate::hunk::HunkState::Pending,
+            old: Some("one\ntwo\nthree\n".to_owned()),
             new: "one\n2\nthree\n".to_owned(),
         };
         assert_eq!(
@@ -324,15 +309,18 @@ mod tests {
     #[test]
     fn hunk_lines_has_no_phantom_line_for_trailing_newline() {
         let with_newline = Hunk {
-
-            state: crate::hunk::HunkState::Pending,old: None,
+            state: crate::hunk::HunkState::Pending,
+            old: None,
             new: "only\n".to_owned(),
         };
-        assert_eq!(hunk_lines(&with_newline), vec![line(LineKind::Added, "only")]);
+        assert_eq!(
+            hunk_lines(&with_newline),
+            vec![line(LineKind::Added, "only")]
+        );
 
         let without_newline = Hunk {
-
-            state: crate::hunk::HunkState::Pending,old: None,
+            state: crate::hunk::HunkState::Pending,
+            old: None,
             new: "only".to_owned(),
         };
         assert_eq!(
@@ -341,21 +329,21 @@ mod tests {
         );
 
         let empty = Hunk {
-
-            state: crate::hunk::HunkState::Pending,old: None,
+            state: crate::hunk::HunkState::Pending,
+            old: None,
             new: String::new(),
         };
         assert!(hunk_lines(&empty).is_empty());
         let empty_old_deletion = Hunk {
-
-            state: crate::hunk::HunkState::Pending,old: Some(String::new()),
+            state: crate::hunk::HunkState::Pending,
+            old: Some(String::new()),
             new: String::new(),
         };
         assert!(hunk_lines(&empty_old_deletion).is_empty());
 
         let carriage_return = Hunk {
-
-            state: crate::hunk::HunkState::Pending,old: None,
+            state: crate::hunk::HunkState::Pending,
+            old: None,
             new: "crlf\r\n".to_owned(),
         };
         assert_eq!(
@@ -365,24 +353,25 @@ mod tests {
     }
 
     #[test]
-    fn file_lines_concatenates_hunks_in_order() {
+    fn hunks_concatenate_lines_in_order() {
         let file = ReviewFile {
             path: "src/a.rs".to_owned(),
             hunks: vec![
                 Hunk {
-
-                    state: crate::hunk::HunkState::Pending,old: None,
+                    state: crate::hunk::HunkState::Pending,
+                    old: None,
                     new: "first\n".to_owned(),
                 },
                 Hunk {
-
-                    state: crate::hunk::HunkState::Pending,old: Some("x\n".to_owned()),
+                    state: crate::hunk::HunkState::Pending,
+                    old: Some("x\n".to_owned()),
                     new: "y\n".to_owned(),
                 },
             ],
         };
+        let lines: Vec<DiffLine> = file.hunks.iter().flat_map(hunk_lines).collect();
         assert_eq!(
-            file_lines(&file),
+            lines,
             vec![
                 line(LineKind::Added, "first"),
                 line(LineKind::Removed, "x"),
@@ -392,8 +381,8 @@ mod tests {
     }
 
     #[test]
-    fn clear_and_counts_track_review_state() {
-        let mut review = Review::new();
+    fn counts_track_review_state() {
+        let mut review = Review::default();
         assert!(review.is_empty());
         assert_eq!(review.file_count(), 0);
         assert_eq!(review.hunk_count(), 0);
@@ -405,10 +394,6 @@ mod tests {
         assert!(!review.is_empty());
         assert_eq!(review.file_count(), 2);
         assert_eq!(review.hunk_count(), 3);
-        review.clear();
-        assert!(review.is_empty());
-        assert_eq!(review.file_count(), 0);
-        assert_eq!(review.hunk_count(), 0);
     }
 }
 
@@ -456,10 +441,7 @@ pub fn parse_pull_requests(value: &Value) -> Vec<PullRequest> {
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_string(),
-                        draft: row
-                            .get("isDraft")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
+                        draft: row.get("isDraft").and_then(Value::as_bool).unwrap_or(false),
                         review: row
                             .get("reviewDecision")
                             .and_then(Value::as_str)
@@ -585,7 +567,9 @@ pub fn pull_diff_lines(diff: &str) -> Vec<PullDiffLine> {
 
 /// Parse the new-file start line from an `@@ -a,b +c,d @@` header.
 fn hunk_start(header: &str) -> Option<u64> {
-    let plus = header.split_whitespace().find(|part| part.starts_with('+'))?;
+    let plus = header
+        .split_whitespace()
+        .find(|part| part.starts_with('+'))?;
     let start = plus.trim_start_matches('+').split(',').next()?;
     start.parse().ok()
 }
@@ -598,11 +582,17 @@ mod diff_tests {
     fn tracks_added_line_numbers() {
         let diff = "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -10,3 +10,3 @@\n context\n-old\n+new\n";
         let lines = pull_diff_lines(diff);
-        let added = lines.iter().find(|line| line.kind == PullLineKind::Added).unwrap();
+        let added = lines
+            .iter()
+            .find(|line| line.kind == PullLineKind::Added)
+            .unwrap();
         assert_eq!(added.text, "new");
         assert_eq!(added.line, Some(11));
         assert_eq!(added.path.as_deref(), Some("src/a.ts"));
-        let removed = lines.iter().find(|line| line.kind == PullLineKind::Removed).unwrap();
+        let removed = lines
+            .iter()
+            .find(|line| line.kind == PullLineKind::Removed)
+            .unwrap();
         assert_eq!(removed.line, None);
     }
 }

@@ -106,7 +106,10 @@ pub struct VisibleEntry<'a> {
 /// # Returns
 ///
 /// Visible rows with their expansion state, in display order.
-pub fn visible_entries<'a>(entries: &'a [FileEntry], expanded: &BTreeSet<String>) -> Vec<VisibleEntry<'a>> {
+pub fn visible_entries<'a>(
+    entries: &'a [FileEntry],
+    expanded: &BTreeSet<String>,
+) -> Vec<VisibleEntry<'a>> {
     entries
         .iter()
         .filter(|entry| ancestors_expanded(&entry.relative, expanded))

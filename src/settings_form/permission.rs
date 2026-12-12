@@ -28,10 +28,7 @@ pub fn permission_current(namespace: &SettingsNamespace) -> String {
         .as_ref()
         .and_then(|user| user.get("defaultPreset"))
         .and_then(Value::as_str);
-    let from_value = namespace
-        .value
-        .get("defaultPreset")
-        .and_then(Value::as_str);
+    let from_value = namespace.value.get("defaultPreset").and_then(Value::as_str);
     from_user
         .or(from_value)
         .unwrap_or("workspace-write")
@@ -150,7 +147,10 @@ mod tests {
         let options = permission_options(&namespace);
         assert!(options.contains(&"alpha".to_string()));
         assert!(options.contains(&"beta".to_string()));
-        assert!(options.contains(&"ops-only".to_string()), "current always included");
+        assert!(
+            options.contains(&"ops-only".to_string()),
+            "current always included"
+        );
         assert_eq!(permission_current(&namespace), "ops-only");
         assert!(permission_is_overridden(&namespace));
         assert_eq!(permission_base(&namespace), "alpha");
@@ -189,5 +189,4 @@ mod tests {
             json!({"op": "unset", "path": ["defaultPreset"]})
         );
     }
-
 }

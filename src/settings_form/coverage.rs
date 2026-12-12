@@ -47,7 +47,9 @@ fn owner_names(owner: &PluginOwner) -> Vec<String> {
 
 /// The index of the first owner whose names include the namespace name, when any.
 pub fn owner_for_namespace(ns: &str, owners: &[PluginOwner]) -> Option<usize> {
-    owners.iter().position(|owner| owner_names(owner).iter().any(|name| name == ns))
+    owners
+        .iter()
+        .position(|owner| owner_names(owner).iter().any(|name| name == ns))
 }
 
 /// Group namespaces by owning plugin row.
@@ -98,9 +100,18 @@ mod tests {
 
     fn owners() -> Vec<PluginOwner> {
         vec![
-            PluginOwner { id: "office-kit".into(), package: "@deepseek-ai/dsh-office-kit".into() },
-            PluginOwner { id: "include:agent".into(), package: "@deepseek-ai/dsh-agent".into() },
-            PluginOwner { id: "llm-deepseek".into(), package: "@deepseek-ai/dsh-llm-deepseek-api-key".into() },
+            PluginOwner {
+                id: "office-kit".into(),
+                package: "@deepseek-ai/dsh-office-kit".into(),
+            },
+            PluginOwner {
+                id: "include:agent".into(),
+                package: "@deepseek-ai/dsh-agent".into(),
+            },
+            PluginOwner {
+                id: "llm-deepseek".into(),
+                package: "@deepseek-ai/dsh-llm-deepseek-api-key".into(),
+            },
         ]
     }
 
@@ -108,7 +119,10 @@ mod tests {
     fn matches_entry_id_package_short_and_include_suffix() {
         let owners = owners();
         assert_eq!(owner_for_namespace("office-kit", &owners), Some(0));
-        assert_eq!(owner_for_namespace("@deepseek-ai/dsh-office-kit", &owners), Some(0));
+        assert_eq!(
+            owner_for_namespace("@deepseek-ai/dsh-office-kit", &owners),
+            Some(0)
+        );
         assert_eq!(owner_for_namespace("dsh-office-kit", &owners), Some(0));
         assert_eq!(owner_for_namespace("agent", &owners), Some(1));
         assert_eq!(owner_for_namespace("include:agent", &owners), Some(1));
@@ -117,7 +131,16 @@ mod tests {
 
     #[test]
     fn every_namespace_is_grouped_or_advanced_exactly_once() {
-        let rows: Vec<_> = ["agent", "ui-settings", "office-kit", "agent-extra", "llm-deepseek"].iter().map(|name| ns(name)).collect();
+        let rows: Vec<_> = [
+            "agent",
+            "ui-settings",
+            "office-kit",
+            "agent-extra",
+            "llm-deepseek",
+        ]
+        .iter()
+        .map(|name| ns(name))
+        .collect();
         let (groups, advanced) = group_namespaces(&rows, &owners());
         assert_eq!(groups.len(), 3);
         assert_eq!(groups[0].owner.id, "include:agent");
@@ -125,7 +148,11 @@ mod tests {
         assert_eq!(groups[1].owner.id, "office-kit");
         assert_eq!(groups[2].owner.id, "llm-deepseek");
         assert_eq!(advanced, ["ui-settings", "agent-extra"]);
-        let mut listed: Vec<String> = groups.iter().flat_map(|group| group.namespaces.clone()).chain(advanced).collect();
+        let mut listed: Vec<String> = groups
+            .iter()
+            .flat_map(|group| group.namespaces.clone())
+            .chain(advanced)
+            .collect();
         listed.sort();
         let mut described: Vec<String> = rows.iter().map(|row| row.ns.clone()).collect();
         described.sort();
@@ -134,11 +161,18 @@ mod tests {
 
     #[test]
     fn multiple_namespaces_share_one_owner_group_in_describe_order() {
-        let rows = vec![ns("llm-deepseek"), ns("agent"), ns("dsh-llm-deepseek-api-key")];
+        let rows = vec![
+            ns("llm-deepseek"),
+            ns("agent"),
+            ns("dsh-llm-deepseek-api-key"),
+        ];
         let (groups, advanced) = group_namespaces(&rows, &owners());
         assert!(advanced.is_empty());
         assert_eq!(groups.len(), 2);
-        assert_eq!(groups[0].namespaces, ["llm-deepseek", "dsh-llm-deepseek-api-key"]);
+        assert_eq!(
+            groups[0].namespaces,
+            ["llm-deepseek", "dsh-llm-deepseek-api-key"]
+        );
         assert_eq!(groups[1].namespaces, ["agent"]);
     }
 }

@@ -79,7 +79,10 @@ impl App {
         let path = root.join(relative);
         match std::process::Command::new("xdg-open").arg(&path).spawn() {
             Ok(_) => {}
-            Err(error) => self.notify(crate::t!("notify.error.could_not_open_the_file", error = error), tx),
+            Err(error) => self.notify(
+                crate::t!("notify.error.could_not_open_the_file", error = error),
+                tx,
+            ),
         }
     }
 
@@ -108,7 +111,10 @@ impl App {
             }
             Ok(_) => return,
             Err(error) => {
-                self.notify(crate::t!("notify.error.could_not_open_the_save_dialog", error = error), tx);
+                self.notify(
+                    crate::t!("notify.error.could_not_open_the_save_dialog", error = error),
+                    tx,
+                );
                 return;
             }
         };
@@ -117,7 +123,10 @@ impl App {
         }
         match std::fs::copy(root.join(relative), &target) {
             Ok(_) => self.notify(crate::t!("notify.saved_copy"), tx),
-            Err(error) => self.notify(crate::t!("notify.error.could_not_save_the_file", error = error), tx),
+            Err(error) => self.notify(
+                crate::t!("notify.error.could_not_save_the_file", error = error),
+                tx,
+            ),
         }
     }
 
@@ -128,17 +137,33 @@ impl App {
             return;
         }
         let output = std::process::Command::new("zenity")
-            .args(["--file-selection", "--multiple", "--title=Upload to workspace"])
+            .args([
+                "--file-selection",
+                "--multiple",
+                "--title=Upload to workspace",
+            ])
             .output();
         let text = match output {
-            Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout).into_owned(),
+            Ok(output) if output.status.success() => {
+                String::from_utf8_lossy(&output.stdout).into_owned()
+            }
             Ok(_) => return,
             Err(error) => {
-                self.notify(crate::t!("notify.error.could_not_open_the_file_chooser", error = error), tx);
+                self.notify(
+                    crate::t!(
+                        "notify.error.could_not_open_the_file_chooser",
+                        error = error
+                    ),
+                    tx,
+                );
                 return;
             }
         };
-        let sources: Vec<PathBuf> = text.lines().filter(|line| !line.trim().is_empty()).map(PathBuf::from).collect();
+        let sources: Vec<PathBuf> = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(PathBuf::from)
+            .collect();
         self.start_workspace_upload(sources, tx);
     }
 
@@ -237,7 +262,8 @@ impl App {
                     self.inspector_tx = Some(tx_channel);
                     self.inspector_rx = Some(rx);
                 }
-                let (Some(convert_tx), Some(wake)) = (self.inspector_tx.clone(), self.wake.clone()) else {
+                let (Some(convert_tx), Some(wake)) = (self.inspector_tx.clone(), self.wake.clone())
+                else {
                     self.notify(crate::t!("notify.panel_channel_not_ready"), tx);
                     return;
                 };
@@ -257,7 +283,10 @@ impl App {
         let path = self.config.workspace.display().to_string();
         match std::process::Command::new("xdg-open").arg(&path).spawn() {
             Ok(_) => self.notify(crate::t!("notify.opened_workspace"), tx),
-            Err(error) => self.notify(crate::t!("notify.error.could_not_open_the_workspace", error = error), tx),
+            Err(error) => self.notify(
+                crate::t!("notify.error.could_not_open_the_workspace", error = error),
+                tx,
+            ),
         }
     }
 
@@ -314,7 +343,13 @@ impl App {
             }
             Ok(_) => return,
             Err(error) => {
-                self.notify(crate::t!("notify.error.could_not_open_the_file_chooser", error = error), tx);
+                self.notify(
+                    crate::t!(
+                        "notify.error.could_not_open_the_file_chooser",
+                        error = error
+                    ),
+                    tx,
+                );
                 return;
             }
         };
@@ -328,7 +363,10 @@ impl App {
         match crate::dsh_state::create_workspace(&home, std::path::Path::new(&path), "") {
             Ok(workspace) => {
                 self.workspaces = crate::dsh_state::read_workspaces(&home);
-                self.notify(crate::t!("notify.workspace_added", title = workspace.title), tx);
+                self.notify(
+                    crate::t!("notify.workspace_added", title = workspace.title),
+                    tx,
+                );
             }
             Err(error) => self.notify(crate::t!("notify.error.workspace", error = error), tx),
         }
@@ -457,7 +495,13 @@ impl App {
 
     /// Open the Review view at one changed file.
     pub fn open_review_file(&mut self, path: &str) {
-        if let Some(index) = self.session.review.files.iter().position(|file| file.path == path) {
+        if let Some(index) = self
+            .session
+            .review
+            .files
+            .iter()
+            .position(|file| file.path == path)
+        {
             self.review_file = index;
         }
         self.review_tab = ReviewTab::Changes;
@@ -470,7 +514,11 @@ impl App {
     /// that contains the selected file moves selection to the folder row
     /// and clears any preview through open_file.
     pub fn toggle_file_folder(&mut self, relative: &str) {
-        if !self.files.iter().any(|file| file.dir && file.relative == relative) {
+        if !self
+            .files
+            .iter()
+            .any(|file| file.dir && file.relative == relative)
+        {
             return;
         }
         if !self.file_tree_expanded.remove(relative) {
@@ -491,7 +539,11 @@ impl App {
         self.selected_file = Some(relative.to_string());
         self.file_preview = None;
         self.file_image = None;
-        if self.files.iter().any(|file| file.dir && file.relative == relative) {
+        if self
+            .files
+            .iter()
+            .any(|file| file.dir && file.relative == relative)
+        {
             return;
         }
         let Some(root) = self.inspector_root.clone() else {
@@ -657,7 +709,12 @@ impl App {
             return Vec::new();
         };
         let recent = self.recent_reference_paths();
-        let rank = |relative: &str| recent.iter().position(|path| path == relative).unwrap_or(usize::MAX);
+        let rank = |relative: &str| {
+            recent
+                .iter()
+                .position(|path| path == relative)
+                .unwrap_or(usize::MAX)
+        };
         let lowered = prefix.to_lowercase();
         let mut matches: Vec<&crate::workspace_files::FileEntry> = self
             .files
@@ -669,7 +726,12 @@ impl App {
                     || file.name.to_lowercase().starts_with(&lowered)
             })
             .collect();
-        matches.sort_by_key(|file| (rank(&file.relative), !file.name.to_lowercase().starts_with(&lowered)));
+        matches.sort_by_key(|file| {
+            (
+                rank(&file.relative),
+                !file.name.to_lowercase().starts_with(&lowered),
+            )
+        });
         matches.truncate(8);
         matches
     }
@@ -683,13 +745,15 @@ impl App {
             .map(str::to_string)
             .collect();
         if let Some(last) = parts.last_mut()
-            && last.starts_with('@') {
-                *last = format!("@{relative}");
-            }
+            && last.starts_with('@')
+        {
+            *last = format!("@{relative}");
+        }
         self.draft = TextEdit::new(format!("{} ", parts.join(" ")));
         let token = format!("@{relative}");
         if let Some(start) = self.draft.text.rfind(&token) {
-            self.draft.replace_with_pill(start..start + token.len(), relative.to_string(), &token);
+            self.draft
+                .replace_with_pill(start..start + token.len(), relative.to_string(), &token);
         }
         tx.focus("composer", true);
     }
@@ -708,94 +772,5 @@ impl App {
             .filter(|command| command.name.starts_with(prefix))
             .take(6)
             .collect()
-    }
-
-    /// Refresh feedback for the current session.
-    pub fn request_feedback(&mut self) {
-        if self.feedback_list_request.is_some() {
-            return;
-        }
-        if let Some(bridge) = &self.bridge {
-            self.feedback_list_request = Some(bridge.feedback_list(&self.session.id));
-        }
-    }
-
-    /// Load the Host skill inventory for the active workspace.
-    pub fn request_skills(&mut self) {
-        if self.skills_request.is_some() || self.skills.is_some() {
-            return;
-        }
-        let cwd = if self.session.workspace.is_empty() {
-            self.config.workspace.display().to_string()
-        } else {
-            self.session.workspace.clone()
-        };
-        if let Some(bridge) = &self.bridge {
-            self.skills_request = Some(bridge.skills_list(&cwd));
-        }
-    }
-
-    /// Drop the cached skill inventory and fetch it again.
-    pub fn refresh_skills(&mut self) {
-        self.skills = None;
-        self.skills_request = None;
-        self.request_skills();
-    }
-
-    /// Rate one assistant message, or remove the rating when it is already active.
-    pub fn rate_message(&mut self, message_id: &str, rating: &str, tx: &mut Tx) {
-        if self.bridge.is_none() {
-            self.notify(crate::t!("notify.feedback_needs_runtime"), tx);
-            return;
-        }
-        let existing = self.feedback.get(message_id);
-        if existing.is_some_and(|item| item.rating == rating) {
-            let version = existing.unwrap().version.clone();
-            if let Some(bridge) = &self.bridge {
-                self.feedback_action_request =
-                    Some(bridge.feedback_delete(&self.session.id, message_id, &version));
-            }
-            return;
-        }
-        self.feedback_target = Some((message_id.to_string(), rating.to_string()));
-        self.feedback_note = TextEdit::new("");
-        self.feedback_category = None;
-        self.overlay = Overlay::Feedback {
-            rating: rating.to_string(),
-        };
-        tx.focus("feedback-note", true);
-    }
-
-    /// Save the pending rating, optionally with a note and category.
-    pub fn submit_feedback(&mut self, details: bool) {
-        let Some((message_id, rating)) = self.feedback_target.clone() else {
-            return;
-        };
-        let note = if details {
-            let note = self.feedback_note.text.trim().to_string();
-            (!note.is_empty()).then_some(note)
-        } else {
-            None
-        };
-        let category = if details {
-            self.feedback_category.clone()
-        } else {
-            None
-        };
-        let version = self
-            .feedback
-            .get(&message_id)
-            .map(|item| item.version.clone());
-        if let Some(bridge) = &self.bridge {
-            self.feedback_action_request = Some(bridge.feedback_put(
-                &self.session.id,
-                &message_id,
-                &rating,
-                version.as_deref(),
-                note.as_deref(),
-                category.as_deref(),
-            ));
-        }
-        self.overlay = Overlay::None;
     }
 }

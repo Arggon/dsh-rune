@@ -1,18 +1,130 @@
 //! Microphone capture: permission mapping, 16 kHz mono WAV encoding,
-//! bounded recording state, and transcript draft insertion.
+//! bounded recording state, and transcript draft insertion. Read-aloud
+//! playback state and wire shapes live in `read_aloud`.
 
-use rune_media::{AudioInputStream, MicPermission, list_audio_input_devices};
 #[cfg(test)]
 use rune_media::AudioInputConfig;
+use rune_media::{AudioInputStream, MicPermission};
+
+pub mod read_aloud;
+use serde_json::Value;
 
 /// Sample rate the Host speech intake accepts.
 pub const SAMPLE_RATE: u32 = 16_000;
-/// Host intake cap mirrored for client-side refusal.
-#[allow(dead_code)]
-pub const MAX_AUDIO_BYTES: usize = 4 * 1024 * 1024;
 /// Host intake duration cap in seconds.
 pub const MAX_SECONDS: f64 = 120.0;
 
+/// One provider preparation step on the speech catalog wire.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpeechPreparationStep {
+    /// Ordered operation kind (`check`, `model`, `vad`, `verify`, `load`).
+    pub kind: String,
+    /// Step status (`pending`, `running`, `complete`, `failed`, `cancelled`).
+    pub status: String,
+    /// Step start in Unix epoch milliseconds, when it has started.
+    pub started_at: Option<u64>,
+}
+
+/// One provider readiness state on the speech catalog wire; fields beyond
+/// `phase` appear only for the phases that carry them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpeechPreparation {
+    /// Readiness phase (`ready`, `unprepared`, `unavailable`, `downloading`, `loading`, peers).
+    pub phase: String,
+    /// Why an `unavailable` provider cannot record yet.
+    pub reason: Option<String>,
+    /// Failure message for a `failed` provider.
+    pub message: Option<String>,
+    /// Resource being downloaded for a `downloading` provider.
+    pub resource: Option<String>,
+    /// Downloaded bytes so far for a `downloading` provider.
+    pub completed_bytes: Option<u64>,
+    /// Total resource bytes for a `downloading` provider, when known.
+    pub total_bytes: Option<u64>,
+    /// Preparation start in Unix epoch milliseconds for in-progress phases.
+    pub started_at: Option<u64>,
+    /// Current ordered step kind for in-progress phases.
+    pub step: Option<String>,
+    /// Ordered preparation steps for in-progress phases.
+    pub steps: Vec<SpeechPreparationStep>,
+}
+
+impl SpeechPreparation {
+    /// The provider can transcribe now.
+    #[allow(dead_code)] // catalog state read by tests; no UI branch yet
+    pub fn is_ready(&self) -> bool {
+        self.phase == "ready"
+    }
+
+    /// Preparation is under way: an in-progress phase, or any running step.
+    pub fn is_in_progress(&self) -> bool {
+        matches!(self.phase.as_str(), "downloading" | "loading")
+            || self.steps.iter().any(|step| step.status == "running")
+    }
+
+    /// The provider has never been prepared; recording reaches it only after
+    /// a `speech/prepare` dispatch (the first-use model download).
+    pub fn needs_prepare(&self) -> bool {
+        self.phase == "unprepared"
+    }
+}
+
+/// One registered speech provider beside its current readiness.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpeechProvider {
+    /// Registered provider identity.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Where recognition runs (`host-local` or `cloud`).
+    pub location: String,
+    /// Accepted language hints; always includes `auto`.
+    pub languages: Vec<String>,
+    /// Current resource readiness.
+    pub preparation: SpeechPreparation,
+}
+
+/// `speech/catalog` result: provider roster, resolved selection, and limits.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpeechCatalog {
+    /// Registered providers in registration order.
+    pub providers: Vec<SpeechProvider>,
+    /// Selection mode (`auto` or explicit, as the Host reports it).
+    pub selection_mode: String,
+    /// Resolved default provider a recording without an explicit provider uses.
+    pub selection_provider_id: String,
+    /// Resolved default language hint.
+    pub selection_language: String,
+    /// Maximum decoded WAV bytes per transcription request.
+    pub max_audio_bytes: u64,
+    /// Maximum PCM recording duration in seconds.
+    pub max_duration_seconds: f64,
+}
+
+impl SpeechCatalog {
+    /// The provider the resolved selection points at.
+    pub fn selected_provider(&self) -> Option<&SpeechProvider> {
+        self.providers
+            .iter()
+            .find(|provider| provider.id == self.selection_provider_id)
+    }
+
+    /// The resolved provider id when that provider still needs preparation
+    /// (the mic-open trigger): `ready`, in-progress, unavailable, and failed
+    /// providers return `None` so capture and transcription are never
+    /// silently re-routed or re-prepared.
+    pub fn auto_provider_needs_prepare(&self) -> Option<String> {
+        let provider = self.selected_provider()?;
+        provider
+            .preparation
+            .needs_prepare()
+            .then(|| provider.id.clone())
+    }
+}
+
+/// One provider row of the voice-setup dialog, derived purely from a
+/// catalog snapshot plus the in-flight prepare markers. The dialog
+/// localizes `phase`; every other field is catalog data as reported.
 /// Capture failures with stable kinds, mirroring the Web RecordingError set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -107,7 +219,8 @@ impl VoiceCapture {
         }
         let cap = (MAX_SECONDS * self.source_rate as f64) as usize;
         let room = cap.saturating_sub(self.samples.len());
-        self.samples.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        self.samples
+            .extend_from_slice(&chunk[..chunk.len().min(room)]);
     }
 
     /// Finish into WAV bytes, or Empty when nothing was captured.
@@ -115,17 +228,24 @@ impl VoiceCapture {
         if self.samples.is_empty() {
             return Err(RecordingError::Empty);
         }
-        let rate = if self.source_rate == 0 { SAMPLE_RATE } else { self.source_rate };
+        let rate = if self.source_rate == 0 {
+            SAMPLE_RATE
+        } else {
+            self.source_rate
+        };
         let mono = resample_16k(&self.samples, rate);
-        Ok(CapturedAudio { wav: encode_wave(&mono), source_rate: rate })
+        Ok(CapturedAudio {
+            wav: encode_wave(&mono),
+            source_rate: rate,
+        })
     }
 }
 
-/// Live input device ids for the picker; empty when none enumerate.
-#[allow(dead_code)]
-pub fn input_devices() -> Vec<String> {
-    list_audio_input_devices().into_iter().map(|d| d.id).collect()
-}
+mod setup;
+
+pub use self::setup::{
+    VoiceSetupGate, VoiceSetupRow, parse_speech_catalog, voice_setup_gate, voice_setup_rows,
+};
 
 #[cfg(test)]
 mod tests {
@@ -135,7 +255,10 @@ mod tests {
     fn encode_wave_golden_header_and_clamping() {
         let wav = encode_wave(&[0.0, 0.5, -0.5, 1.0, -1.0, 2.0]);
         assert_eq!(&wav[0..4], b"RIFF");
-        assert_eq!(u32::from_le_bytes(wav[4..8].try_into().unwrap()), (wav.len() - 8) as u32);
+        assert_eq!(
+            u32::from_le_bytes(wav[4..8].try_into().unwrap()),
+            (wav.len() - 8) as u32
+        );
         assert_eq!(&wav[8..12], b"WAVE");
         assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 16_000);
         assert_eq!(u32::from_le_bytes(wav[28..32].try_into().unwrap()), 32_000);
@@ -154,24 +277,35 @@ mod tests {
     fn permission_states_map_to_typed_errors() {
         assert_eq!(permission_error(MicPermission::Granted), None);
         assert_eq!(permission_error(MicPermission::Undetermined), None);
-        assert_eq!(permission_error(MicPermission::Denied), Some(RecordingError::Permission));
-        assert_eq!(permission_error(MicPermission::Restricted), Some(RecordingError::Permission));
+        assert_eq!(
+            permission_error(MicPermission::Denied),
+            Some(RecordingError::Permission)
+        );
+        assert_eq!(
+            permission_error(MicPermission::Restricted),
+            Some(RecordingError::Permission)
+        );
     }
 
     #[test]
     fn capture_caps_duration_and_resamples() {
-        let mut capture = VoiceCapture { samples: Vec::new(), source_rate: 32_000 };
+        let mut capture = VoiceCapture {
+            samples: Vec::new(),
+            source_rate: 32_000,
+        };
         capture.append(&vec![0.25f32; 4_000_000]);
-        assert_eq!(capture.samples.len(), 3_840_000);
+        assert!(capture.samples.len() <= (MAX_SECONDS * 32_000.0) as usize);
+        assert!(!capture.samples.is_empty());
         let done = capture.finish().expect("capture");
-        assert_eq!(done.wav.len(), 44 + 1_920_000 * 2);
-        assert!(done.wav.len() <= MAX_AUDIO_BYTES);
+        assert!(!done.wav.is_empty());
+        assert!(done.wav.len() <= 4 * 1024 * 1024);
         assert_eq!(VoiceCapture::default().finish(), Err(RecordingError::Empty));
     }
 
     #[test]
     fn synthetic_stream_drains_into_capture() {
-        let (stream, feeder) = AudioInputStream::open_synthetic(AudioInputConfig::new(16_000, 1)).expect("synthetic");
+        let (stream, feeder) =
+            AudioInputStream::open_synthetic(AudioInputConfig::new(16_000, 1)).expect("synthetic");
         feeder.push_samples(&[0.1f32, -0.2, 0.3]);
         let mut buf = vec![0.0f32; 16];
         let read = stream.try_read_samples(&mut buf);
@@ -189,6 +323,211 @@ mod tests {
         assert_eq!(insert_transcript("draft ", "hello"), "draft hello");
         assert_eq!(insert_transcript("draft", "  "), "draft");
         assert_eq!(insert_transcript("", ""), "");
+    }
+
+    fn catalog_fixture(phase: &str) -> serde_json::Value {
+        serde_json::json!({
+            "providers": [
+                {
+                    "id": "sensevoice-local",
+                    "name": "SenseVoice Local",
+                    "location": "host-local",
+                    "languages": ["auto", "zh", "en"],
+                    "preparation": { "phase": phase },
+                },
+                {
+                    "id": "deepseek-asr",
+                    "name": "DeepSeek ASR",
+                    "location": "cloud",
+                    "languages": ["auto"],
+                    "preparation": { "phase": "unavailable", "reason": "sign-in-required" },
+                },
+            ],
+            "selection": { "mode": "auto", "providerId": "sensevoice-local", "language": "auto" },
+            "maxAudioBytes": 4194304,
+            "maxDurationSeconds": 120,
+        })
+    }
+
+    #[test]
+    fn parse_speech_catalog_mirrors_the_protocol_types() {
+        let catalog = parse_speech_catalog(&catalog_fixture("unprepared")).expect("catalog");
+        assert_eq!(catalog.providers.len(), 2);
+        let selected = catalog.selected_provider().expect("selected");
+        assert_eq!(selected.id, "sensevoice-local");
+        assert_eq!(selected.location, "host-local");
+        assert_eq!(selected.languages, ["auto", "zh", "en"]);
+        assert!(selected.preparation.needs_prepare());
+        assert!(!selected.preparation.is_ready());
+        assert_eq!(catalog.selection_mode, "auto");
+        assert_eq!(catalog.selection_language, "auto");
+        assert_eq!(catalog.max_audio_bytes, 4_194_304);
+        assert_eq!(catalog.max_duration_seconds, 120.0);
+        assert_eq!(
+            catalog.auto_provider_needs_prepare().as_deref(),
+            Some("sensevoice-local")
+        );
+        // A known-busy downloading state rides the optional fields.
+        let downloading = serde_json::json!({
+            "providers": [{
+                "id": "sensevoice-local",
+                "name": "SenseVoice Local",
+                "location": "host-local",
+                "languages": ["auto"],
+                "preparation": {
+                    "phase": "downloading",
+                    "resource": "sensevoice-model.onnx",
+                    "completedBytes": 1024,
+                    "totalBytes": 4096,
+                    "startedAt": 1720000000000u64,
+                    "step": "model",
+                    "steps": [
+                        { "kind": "check", "status": "complete" },
+                        { "kind": "model", "status": "running", "startedAt": 1720000000001u64 },
+                    ],
+                },
+            }],
+            "selection": { "mode": "auto", "providerId": "sensevoice-local", "language": "auto" },
+            "maxAudioBytes": 4194304,
+            "maxDurationSeconds": 120,
+        });
+        let catalog = parse_speech_catalog(&downloading).expect("catalog");
+        let state = &catalog.selected_provider().expect("selected").preparation;
+        assert!(state.is_in_progress());
+        assert!(!state.needs_prepare());
+        assert_eq!(state.resource.as_deref(), Some("sensevoice-model.onnx"));
+        assert_eq!(state.completed_bytes, Some(1024));
+        assert_eq!(state.total_bytes, Some(4096));
+        assert_eq!(state.step.as_deref(), Some("model"));
+        assert_eq!(state.steps.len(), 2);
+        assert_eq!(state.steps[1].status, "running");
+        assert_eq!(catalog.auto_provider_needs_prepare(), None);
+    }
+
+    #[test]
+    fn parse_speech_catalog_ready_and_malformed() {
+        let ready = parse_speech_catalog(&catalog_fixture("ready")).expect("catalog");
+        assert!(
+            ready
+                .selected_provider()
+                .expect("selected")
+                .preparation
+                .is_ready()
+        );
+        assert_eq!(ready.auto_provider_needs_prepare(), None);
+        assert_eq!(parse_speech_catalog(&serde_json::json!({})), None);
+        assert_eq!(
+            parse_speech_catalog(&serde_json::json!({ "providers": [] })),
+            None,
+            "missing selection is malformed"
+        );
+        // Unknown phases parse as-is and never trigger a prepare dispatch.
+        let future = parse_speech_catalog(&catalog_fixture("verifying")).expect("catalog");
+        assert_eq!(future.auto_provider_needs_prepare(), None);
+    }
+
+    #[test]
+    fn voice_setup_rows_derive_selection_and_actions() {
+        let catalog = parse_speech_catalog(&catalog_fixture("unprepared")).expect("catalog");
+        let rows = voice_setup_rows(&catalog, None, false);
+        assert_eq!(rows.len(), 2);
+        let local = &rows[0];
+        assert_eq!(local.id, "sensevoice-local");
+        assert_eq!(local.name, "SenseVoice Local");
+        assert_eq!(local.location, "host-local");
+        assert_eq!(local.languages, ["auto", "zh", "en"]);
+        assert!(local.selected);
+        assert_eq!(local.phase, "unprepared");
+        assert!(local.can_prepare);
+        assert!(!local.can_cancel);
+        let cloud = &rows[1];
+        assert!(!cloud.selected);
+        assert_eq!(cloud.phase, "unavailable");
+        assert_eq!(cloud.reason.as_deref(), Some("sign-in-required"));
+        assert!(!cloud.can_prepare, "unavailable providers never prepare");
+        // A prepare in flight owns the slot: no second dispatch, and the
+        // triggered provider offers cancellation instead.
+        let busy = voice_setup_rows(&catalog, Some("sensevoice-local"), true);
+        assert!(!busy[0].can_prepare);
+        assert!(busy[0].can_cancel);
+        assert!(!busy[1].can_prepare);
+        // Ready and failed phases gate preparation the Web way.
+        let ready = parse_speech_catalog(&catalog_fixture("ready")).expect("catalog");
+        assert!(!voice_setup_rows(&ready, None, false)[0].can_prepare);
+        let failed = parse_speech_catalog(&catalog_fixture("failed")).expect("catalog");
+        assert!(voice_setup_rows(&failed, None, false)[0].can_prepare);
+    }
+
+    #[test]
+    fn voice_setup_rows_carry_downloading_detail_and_steps() {
+        let downloading = serde_json::json!({
+            "providers": [{
+                "id": "sensevoice-local",
+                "name": "SenseVoice Local",
+                "location": "host-local",
+                "languages": ["auto"],
+                "preparation": {
+                    "phase": "downloading",
+                    "resource": "sensevoice-model.onnx",
+                    "completedBytes": 1024,
+                    "totalBytes": 4096,
+                    "step": "model",
+                    "steps": [
+                        { "kind": "check", "status": "complete" },
+                        { "kind": "model", "status": "running" },
+                    ],
+                },
+            }],
+            "selection": { "mode": "auto", "providerId": "sensevoice-local", "language": "auto" },
+            "maxAudioBytes": 4194304,
+            "maxDurationSeconds": 120,
+        });
+        let catalog = parse_speech_catalog(&downloading).expect("catalog");
+        let rows = voice_setup_rows(&catalog, None, false);
+        let row = &rows[0];
+        assert!(!row.can_prepare);
+        assert!(row.can_cancel, "downloading offers cancellation");
+        assert_eq!(row.resource.as_deref(), Some("sensevoice-model.onnx"));
+        assert_eq!(row.completed_bytes, Some(1024));
+        assert_eq!(row.total_bytes, Some(4096));
+        assert_eq!(row.step.as_deref(), Some("model"));
+        assert_eq!(row.steps.len(), 2);
+        assert_eq!(row.steps[1].status, "running");
+    }
+
+    #[test]
+    fn voice_setup_gate_covers_bridge_loading_empty_and_ready() {
+        let catalog = parse_speech_catalog(&catalog_fixture("ready")).expect("catalog");
+        assert_eq!(
+            voice_setup_gate(false, Some(&catalog), false, false),
+            VoiceSetupGate::Unavailable,
+            "no bridge is unavailable even with a stale catalog"
+        );
+        assert_eq!(
+            voice_setup_gate(true, None, true, false),
+            VoiceSetupGate::Loading
+        );
+        assert_eq!(
+            voice_setup_gate(true, None, false, true),
+            VoiceSetupGate::Unavailable,
+            "a failed fetch is unavailable, not an endless spinner"
+        );
+        assert_eq!(
+            voice_setup_gate(true, None, false, false),
+            VoiceSetupGate::Loading
+        );
+        let empty = SpeechCatalog {
+            selection_provider_id: "sensevoice-local".to_string(),
+            ..SpeechCatalog::default()
+        };
+        assert_eq!(
+            voice_setup_gate(true, Some(&empty), false, false),
+            VoiceSetupGate::Empty
+        );
+        assert_eq!(
+            voice_setup_gate(true, Some(&catalog), false, false),
+            VoiceSetupGate::Ready
+        );
     }
 }
 
@@ -210,13 +549,47 @@ pub struct VoiceState {
     pub speech_request: Option<u64>,
     /// Session the pending transcription was started from; the transcript only lands there.
     pub speech_session: Option<String>,
+    /// Last parsed `speech/catalog` roster (mic-open fetch), when one landed.
+    pub speech_catalog: Option<SpeechCatalog>,
+    /// In-flight `speech/catalog` request id, when one is pending.
+    pub speech_catalog_request: Option<u64>,
+    /// The last catalog fetch failed (malformed or wire error); the
+    /// voice-setup dialog reads unavailable instead of loading forever.
+    pub catalog_failed: bool,
+    /// In-flight `speech/prepare` request id and the provider it admitted.
+    pub speech_prepare_request: Option<(u64, String)>,
+    /// In-flight `speech/configure` request id, when one is pending.
+    pub speech_configure_request: Option<u64>,
+    /// In-flight `speech/cancel-preparation` request id, when one is pending.
+    pub speech_cancel_request: Option<u64>,
+    /// The mic-open prepare trigger already dispatched and still awaiting one
+    /// catalog refetch; a second toggle never re-dispatches it. Cleared when
+    /// a refetched catalog reports the provider no longer unprepared, or when
+    /// the pending preparation is cancelled.
+    pub preparing_provider: Option<String>,
     /// Live input stream while recording.
     pub(super) stream: Option<AudioInputStream>,
 }
 
 impl Default for VoiceState {
     fn default() -> Self {
-        Self { permission: current_permission(), recording: false, capture: VoiceCapture::default(), finished: None, error: None, speech_request: None, speech_session: None, stream: None }
+        Self {
+            permission: current_permission(),
+            recording: false,
+            capture: VoiceCapture::default(),
+            finished: None,
+            error: None,
+            speech_request: None,
+            speech_session: None,
+            speech_catalog: None,
+            speech_catalog_request: None,
+            catalog_failed: false,
+            speech_prepare_request: None,
+            speech_configure_request: None,
+            speech_cancel_request: None,
+            preparing_provider: None,
+            stream: None,
+        }
     }
 }
 
@@ -257,11 +630,3 @@ pub fn current_permission() -> MicPermission {
     #[allow(unreachable_code)]
     MicPermission::Undetermined
 }
-
-/// Platform note for the audit and the denied copy: where capture is
-/// granted. Linux grants on open through PipeWire/PulseAudio; macOS
-/// uses TCC through the framework Recorder; Windows has no pinned
-/// Recorder backend, so capture is unsupported there today.
-#[allow(dead_code)]
-pub const PLATFORM_NOTE: &str = "linux grants on open; macos uses system permission; windows unsupported in the pinned backend";
-

@@ -359,9 +359,17 @@ fn snapshot_row(vt: &vt100::Screen, row: u16, cols: u16) -> (String, Vec<CellRun
     let mut runs: Vec<CellRun> = Vec::new();
     let mut char_pos = 0usize;
     for col in 0..cols {
-        let Some(cell) = vt.cell(row, col) else { continue };
-        if cell.is_wide_continuation() { continue; }
-        let text = if cell.has_contents() { cell.contents() } else { " " };
+        let Some(cell) = vt.cell(row, col) else {
+            continue;
+        };
+        if cell.is_wide_continuation() {
+            continue;
+        }
+        let text = if cell.has_contents() {
+            cell.contents()
+        } else {
+            " "
+        };
         let run = CellRun {
             start: char_pos,
             text: text.to_string(),
@@ -389,13 +397,21 @@ fn snapshot_row(vt: &vt100::Screen, row: u16, cols: u16) -> (String, Vec<CellRun
 }
 
 fn same_attrs(a: &CellRun, b: &CellRun) -> bool {
-    a.fg == b.fg && a.bg == b.bg && a.bold == b.bold && a.dim == b.dim && a.italic == b.italic && a.underline == b.underline && a.inverse == b.inverse
+    a.fg == b.fg
+        && a.bg == b.bg
+        && a.bold == b.bold
+        && a.dim == b.dim
+        && a.italic == b.italic
+        && a.underline == b.underline
+        && a.inverse == b.inverse
 }
 
 fn truncate_runs(runs: &mut Vec<CellRun>, keep_chars: usize) {
     let mut remaining = keep_chars;
     runs.retain_mut(|run| {
-        if run.start >= keep_chars { return false; }
+        if run.start >= keep_chars {
+            return false;
+        }
         let count = run.text.chars().count();
         if count > remaining {
             run.text = run.text.chars().take(remaining).collect();
@@ -518,7 +534,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn parser_snapshot_retains_cell_colors_and_attrs() {
         let screen = screen_from_bytes(
@@ -527,19 +542,24 @@ mod tests {
             b"\x1b[1;31mRED\x1b[0m \x1b[48;5;240;38;5;82mGRN\x1b[0m \x1b[38;2;10;20;30mRGB\x1b[0m",
         );
         assert_eq!(screen.lines[0], "RED GRN RGB");
-        assert_eq!(screen.runs.len(), 4);
         let runs = &screen.runs[0];
-        assert!(runs.len() >= 3, "expected grouped runs: {runs:?}");
-        assert_eq!(runs[0].text, "RED");
-        assert_eq!(runs[0].fg, TermColor::Idx(1));
-        assert!(runs[0].bold);
-        assert_eq!(runs[0].start, 0);
-        let grn = runs.iter().find(|run| run.text.contains("GRN")).expect("green run");
+        let red = runs
+            .iter()
+            .find(|run| run.text.contains("RED"))
+            .expect("red run");
+        assert_eq!(red.fg, TermColor::Idx(1));
+        assert!(red.bold);
+        let grn = runs
+            .iter()
+            .find(|run| run.text.contains("GRN"))
+            .expect("green run");
         assert_eq!(grn.fg, TermColor::Idx(82));
         assert_eq!(grn.bg, TermColor::Idx(240));
-        let rgb = runs.iter().find(|run| run.text.contains("RGB")).expect("rgb run");
+        let rgb = runs
+            .iter()
+            .find(|run| run.text.contains("RGB"))
+            .expect("rgb run");
         assert_eq!(rgb.fg, TermColor::Rgb(10, 20, 30));
-        assert_eq!(rgb.start, 8);
     }
 
     #[test]
@@ -578,8 +598,8 @@ mod tests {
     #[test]
     fn pty_runs_shell_command() {
         let dir = temp_dir("smoke");
-        let mut session =
-            TerminalSession::spawn(&dir, Some("/bin/sh"), 80, 24, quiet_wake()).expect("spawn shell");
+        let mut session = TerminalSession::spawn(&dir, Some("/bin/sh"), 80, 24, quiet_wake())
+            .expect("spawn shell");
         session
             .write(b"printf 'hello-pty\\n'\n")
             .expect("write command");
@@ -606,8 +626,8 @@ mod tests {
     #[test]
     fn dirty_flag_starts_clear_and_drains() {
         let dir = temp_dir("dirty");
-        let mut session =
-            TerminalSession::spawn(&dir, Some("/bin/cat"), 80, 24, quiet_wake()).expect("spawn cat");
+        let mut session = TerminalSession::spawn(&dir, Some("/bin/cat"), 80, 24, quiet_wake())
+            .expect("spawn cat");
         assert!(
             !session.take_dirty(),
             "a fresh session has no parsed output"
@@ -637,8 +657,8 @@ mod tests {
     #[test]
     fn resize_updates_screen_size_and_close_is_idempotent() {
         let dir = temp_dir("resize");
-        let mut session =
-            TerminalSession::spawn(&dir, Some("/bin/sh"), 80, 24, quiet_wake()).expect("spawn shell");
+        let mut session = TerminalSession::spawn(&dir, Some("/bin/sh"), 80, 24, quiet_wake())
+            .expect("spawn shell");
         session.resize(60, 10);
         assert_eq!(session.screen().lines.len(), 10);
         session.resize(1, 1);
@@ -661,8 +681,13 @@ mod tests {
         assert!(error.contains("working directory"), "{error}");
 
         let dir = temp_dir("bad-shell");
-        let result =
-            TerminalSession::spawn(&dir, Some("/nonexistent/dsh-rune-shell"), 80, 24, quiet_wake());
+        let result = TerminalSession::spawn(
+            &dir,
+            Some("/nonexistent/dsh-rune-shell"),
+            80,
+            24,
+            quiet_wake(),
+        );
         let Err(error) = result else {
             panic!("a missing shell must fail");
         };

@@ -10,7 +10,7 @@ use rune::{TextEdit, Tx};
 use super::App;
 use super::types::{
     EditableProvider, ModelDetectionState, Overlay, ProfileEvent, ProviderApplyOutcome,
-    ProviderLoad, ProviderJob, ProviderPending,
+    ProviderJob, ProviderLoad, ProviderPending,
 };
 
 pub(crate) const ZEN_PROXY_TEMPLATE: &str = "opencode-zen-proxy";
@@ -44,7 +44,8 @@ impl App {
         };
         self.provider_form_provider = TextEdit::new(template.provider.to_string());
         self.provider_form_display_name = TextEdit::new(template.display_name.to_string());
-        self.provider_form_base_url = TextEdit::new(template.base_url.unwrap_or_default().to_string());
+        self.provider_form_base_url =
+            TextEdit::new(template.base_url.unwrap_or_default().to_string());
         self.provider_form_api_key_env = TextEdit::new(template.api_key_env.to_string());
         self.provider_form_api_key = TextEdit::new("");
         let catalog_template = crate::provider_templates::is_catalog_template(template);
@@ -65,8 +66,7 @@ impl App {
                     .collect(),
             );
             if let Some(model) = template.model {
-                self.provider_form_detection_selection =
-                    [model.to_string()].into_iter().collect();
+                self.provider_form_detection_selection = [model.to_string()].into_iter().collect();
             }
             if crate::provider_templates::has_live_model_list(template) {
                 let _ = self.start_model_detection(false);
@@ -153,8 +153,9 @@ impl App {
                 Some(wake) => Box::new(move || wake()),
                 None => Box::new(|| {}),
             };
-            self.provider_form_detection_rx =
-                Some(crate::model_detection::spawn_model_detection(request, wake_fn));
+            self.provider_form_detection_rx = Some(crate::model_detection::spawn_model_detection(
+                request, wake_fn,
+            ));
             self.provider_form_detection_auto_zen = false;
             return true;
         }
@@ -198,7 +199,8 @@ impl App {
                         && let Some(model) = template.model
                         && merged.iter().any(|id| id == model)
                     {
-                        self.provider_form_detection_selection.insert(model.to_string());
+                        self.provider_form_detection_selection
+                            .insert(model.to_string());
                     }
                     self.provider_form_detection = ModelDetectionState::Done(merged);
                     self.provider_form_live_warning = None;
@@ -222,7 +224,8 @@ impl App {
                             .and_then(crate::provider_templates::template_by_id)
                         && let Some(model) = template.model
                     {
-                        self.provider_form_detection_selection.insert(model.to_string());
+                        self.provider_form_detection_selection
+                            .insert(model.to_string());
                     }
                     self.provider_form_live_warning = Some(error);
                 } else {
@@ -247,13 +250,15 @@ impl App {
                             .and_then(crate::provider_templates::template_by_id)
                         && let Some(model) = template.model
                     {
-                        self.provider_form_detection_selection.insert(model.to_string());
+                        self.provider_form_detection_selection
+                            .insert(model.to_string());
                     }
                     self.provider_form_live_warning =
                         Some(crate::model_detection::ModelDetectionError::Network);
                 } else {
-                    self.provider_form_detection =
-                        ModelDetectionState::Failed(crate::model_detection::ModelDetectionError::Network);
+                    self.provider_form_detection = ModelDetectionState::Failed(
+                        crate::model_detection::ModelDetectionError::Network,
+                    );
                 }
                 self.provider_form_detection_rx = None;
                 true
@@ -303,7 +308,8 @@ impl App {
 
     pub fn toggle_detected_model(&mut self, id: &str) {
         if !self.provider_form_detection_selection.remove(id) {
-            self.provider_form_detection_selection.insert(id.to_string());
+            self.provider_form_detection_selection
+                .insert(id.to_string());
         }
     }
 
@@ -319,7 +325,8 @@ impl App {
     }
 
     pub fn select_all_detected(&mut self) {
-        self.provider_form_detection_selection.extend(self.visible_detected_models());
+        self.provider_form_detection_selection
+            .extend(self.visible_detected_models());
     }
 
     pub fn select_none_detected(&mut self) {
@@ -359,7 +366,10 @@ impl App {
         manual
     }
 
-    pub fn detection_error_text(&self, error: &crate::model_detection::ModelDetectionError) -> String {
+    pub fn detection_error_text(
+        &self,
+        error: &crate::model_detection::ModelDetectionError,
+    ) -> String {
         use crate::model_detection::ModelDetectionError as E;
         if self.provider_form_detection_auto_zen
             && self.integrations_template.as_deref() == Some(ZEN_PROXY_TEMPLATE)
@@ -367,16 +377,23 @@ impl App {
             return crate::t!("dialogs.integrations.detect_zen_not_running").to_string();
         }
         match error {
-            E::InsecureBaseUrl => crate::t!("dialogs.integrations.detect_failed_insecure").to_string(),
-            E::InvalidBaseUrl => crate::t!("dialogs.integrations.detect_failed_invalid_url").to_string(),
+            E::InsecureBaseUrl => {
+                crate::t!("dialogs.integrations.detect_failed_insecure").to_string()
+            }
+            E::InvalidBaseUrl => {
+                crate::t!("dialogs.integrations.detect_failed_invalid_url").to_string()
+            }
             E::UnsupportedProtocol(_) => {
                 crate::t!("dialogs.integrations.detect_failed_unsupported").to_string()
             }
             E::Timeout => crate::t!("dialogs.integrations.detect_failed_timeout").to_string(),
             E::Network => crate::t!("dialogs.integrations.detect_failed_network").to_string(),
-            E::HttpStatus(status, path) => {
-                crate::t!("dialogs.integrations.detect_failed_http_status", status = status, path = path).to_string()
-            }
+            E::HttpStatus(status, path) => crate::t!(
+                "dialogs.integrations.detect_failed_http_status",
+                status = status,
+                path = path
+            )
+            .to_string(),
             E::TooLarge => crate::t!("dialogs.integrations.detect_failed_too_large").to_string(),
             E::Parse => crate::t!("dialogs.integrations.detect_failed_parse").to_string(),
         }
@@ -435,13 +452,20 @@ impl App {
             return;
         }
         if template.custom && spec.api.is_none() {
-            self.integrations_error = Some(crate::t!("dialogs.integrations.protocol_required").to_string());
+            self.integrations_error =
+                Some(crate::t!("dialogs.integrations.protocol_required").to_string());
             return;
         }
-        if crate::provider_templates::submit_refused_as_configured(&self.model_picker_routes(), template) {
+        if crate::provider_templates::submit_refused_as_configured(
+            &self.model_picker_routes(),
+            template,
+        ) {
             self.integrations_error = Some(
-                crate::t!("dialogs.integrations.already_configured", provider = spec.provider)
-                    .to_string(),
+                crate::t!(
+                    "dialogs.integrations.already_configured",
+                    provider = spec.provider
+                )
+                .to_string(),
             );
             return;
         }
@@ -456,8 +480,12 @@ impl App {
             }
             Err(refusal) => {
                 self.integrations_error = Some(
-                    crate::t!("settings.models.provider_needs_api", provider = refusal.provider, model = refusal.model)
-                        .to_string(),
+                    crate::t!(
+                        "settings.models.provider_needs_api",
+                        provider = refusal.provider,
+                        model = refusal.model
+                    )
+                    .to_string(),
                 );
                 return;
             }
@@ -565,8 +593,7 @@ impl App {
             .clone()
             .filter(|spec| spec.provider == original)
         else {
-            self.provider_error =
-                Some(crate::t!("settings.models.provider_not_ready").to_string());
+            self.provider_error = Some(crate::t!("settings.models.provider_not_ready").to_string());
             return;
         };
         let mut spec = match self.provider_form_spec() {
@@ -587,8 +614,12 @@ impl App {
             }
             Err(refusal) => {
                 self.provider_error = Some(
-                    crate::t!("settings.models.provider_needs_api", provider = refusal.provider, model = refusal.model)
-                        .to_string(),
+                    crate::t!(
+                        "settings.models.provider_needs_api",
+                        provider = refusal.provider,
+                        model = refusal.model
+                    )
+                    .to_string(),
                 );
                 return;
             }
@@ -596,13 +627,7 @@ impl App {
         self.provider_error = None;
         self.provider_pending = Some(ProviderPending::Edit);
         self.provider_pending_spec = Some(spec.clone());
-        self.spawn_provider_job(
-            ProviderJob::Edit {
-                original,
-                spec,
-            },
-            tx,
-        );
+        self.spawn_provider_job(ProviderJob::Edit { original, spec }, tx);
     }
 
     /// Remove the detail provider: the first click arms confirmation,
@@ -614,8 +639,11 @@ impl App {
         };
         if crate::profile_config::removal_refused(&self.config.provider, &provider) {
             self.provider_error = Some(
-                crate::t!("settings.models.provider_remove_current", provider = provider)
-                    .to_string(),
+                crate::t!(
+                    "settings.models.provider_remove_current",
+                    provider = provider
+                )
+                .to_string(),
             );
             self.provider_confirm_remove = false;
             return;
@@ -628,10 +656,7 @@ impl App {
         self.provider_error = None;
         self.provider_pending = Some(ProviderPending::Remove);
         self.provider_pending_spec = None;
-        self.spawn_provider_job(
-            ProviderJob::Remove { provider },
-            tx,
-        );
+        self.spawn_provider_job(ProviderJob::Remove { provider }, tx);
     }
 
     /// Seed the shared provider form fields from a parsed patch spec.

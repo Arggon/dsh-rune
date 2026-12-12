@@ -1,0 +1,210 @@
+use crate::app::App;
+use crate::theme::{FONT_CAPTION, FONT_UI_MED, RADIUS_MD, Theme};
+use rune::{Cursor, El, Tx, col, el, row, text};
+use rune_theme_opencode::icons;
+
+use super::*;
+
+pub(super) fn command_menu(app: &App, t: &Theme) -> Option<El> {
+    let matches = app.matching_commands();
+    if matches.is_empty() {
+        return None;
+    }
+    let mut menu = col().w_full().gap(1.0);
+    for command in matches {
+        let name = command.name.clone();
+        let hint = command
+            .hint
+            .clone()
+            .map(|hint| format!(" {hint}"))
+            .unwrap_or_default();
+        menu = menu.child(
+            row()
+                .key(format!("command-{}", command.name))
+                .w_full()
+                .min_h(30.0)
+                .px(8.0)
+                .gap(8.0)
+                .radius(5.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("option")
+                .label(format!("/{}{}", command.name, hint))
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    app.complete_command(&name, tx);
+                })
+                .child(
+                    text(format!("/{}", command.name))
+                        .font(FONT_UI_MED)
+                        .color(t.text)
+                        .min_w(0.0)
+                        .single_line()
+                        .truncate(),
+                )
+                .child(
+                    text(hint)
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .single_line()
+                        .truncate(),
+                ),
+        );
+    }
+    Some(
+        col()
+            .w_full()
+            .padding(4.0)
+            .radius(RADIUS_MD)
+            .fill(t.code_bg)
+            .border(1.0, t.hairline_weak)
+            .child(menu),
+    )
+}
+
+pub(super) fn reference_menu(app: &App, t: &Theme) -> Option<El> {
+    let matches = app.matching_files();
+    if matches.is_empty() {
+        return None;
+    }
+    let mut menu = col().w_full().gap(1.0);
+    for file in matches {
+        let relative = file.relative.clone();
+        let preview_path = file.relative.clone();
+        let label = format!("@{}", file.relative);
+        menu = menu.child(
+            row()
+                .key(format!("reference-{}", file.relative))
+                .w_full()
+                .min_h(30.0)
+                .px(8.0)
+                .gap(8.0)
+                .radius(5.0)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("option")
+                .label(label.clone())
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    app.complete_reference(&relative, tx);
+                })
+                .child(
+                    text(label)
+                        .font(FONT_UI_MED)
+                        .color(t.text)
+                        .min_w(0.0)
+                        .single_line()
+                        .truncate(),
+                )
+                .child(
+                    text(crate::t!("composer.size_b", bytes = file.bytes))
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
+                )
+                .child(el().grow(1.0))
+                .child(
+                    el().key(format!("reference-preview-{}", file.relative))
+                        .h(22.0)
+                        .px(7.0)
+                        .center()
+                        .radius(4.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label(crate::t!("composer.preview_label", path = file.relative))
+                        .focusable(true)
+                        .press_on_return()
+                        .on_press(move |app: &mut App| {
+                            app.inspector_open = true;
+                            app.open_file(&preview_path);
+                        })
+                        .child(
+                            text(crate::t!("composer.preview"))
+                                .font(FONT_CAPTION)
+                                .color(t.accent_text),
+                        ),
+                ),
+        );
+    }
+    Some(
+        col()
+            .w_full()
+            .padding(4.0)
+            .radius(RADIUS_MD)
+            .fill(t.code_bg)
+            .border(1.0, t.hairline_weak)
+            .child(menu),
+    )
+}
+
+pub(super) fn attachment_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
+    if app.attachments.is_empty() {
+        return el().key("composer-attachments");
+    }
+    let mut bar = row()
+        .key("composer-attachments")
+        .w_full()
+        .gap(4.0)
+        .center_y()
+        .flex_wrap();
+    for (index, staged) in app.attachments.iter().enumerate() {
+        let (name, bytes) = match staged {
+            crate::app::StagedAttachment::Image(image) => (image.name.clone(), None),
+            crate::app::StagedAttachment::File(file) => (file.name.clone(), Some(file.bytes)),
+        };
+        bar = bar.child(
+            row()
+                .key(format!("composer-attachment-{index}"))
+                .h(24.0)
+                .px(6.0)
+                .gap(4.0)
+                .center_y()
+                .radius(6.0)
+                .border(1.0, t.hairline_weak)
+                .fill(t.panel)
+                .child(rune::icon(&icons::CLOUD_UPLOAD, 12.0).color(t.accent))
+                .child(
+                    text(name)
+                        .font(FONT_CAPTION)
+                        .color(t.text_secondary)
+                        .min_w(0.0)
+                        .max_w(match tier {
+                            ComposerTier::Full => 140.0,
+                            ComposerTier::Reduced => 110.0,
+                            ComposerTier::Narrow => 80.0,
+                            ComposerTier::Minimal => 56.0,
+                        })
+                        .single_line()
+                        .truncate(),
+                )
+                .child(
+                    text(
+                        bytes
+                            .map(|bytes| format!(" · {}", size_label(bytes)))
+                            .unwrap_or_default(),
+                    )
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint),
+                )
+                .child(
+                    el().key(format!("composer-attachment-remove-{index}"))
+                        .size(16.0, 16.0)
+                        .center()
+                        .radius(3.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label(crate::t!("composer.remove_attachment_label"))
+                        .focusable(true)
+                        .press_on_return()
+                        .on_press(move |app: &mut App, tx: &mut Tx| {
+                            app.remove_attachment(index, tx)
+                        })
+                        .child(text("×").font(FONT_CAPTION).color(t.text_faint)),
+                ),
+        );
+    }
+    bar
+}
