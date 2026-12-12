@@ -2,6 +2,10 @@
 //! probed as subprocesses (the recorded decision over mounting the experimental forge bundles),
 //! with the forge host read from the repository git remote.
 
+mod mr;
+
+pub use mr::{mr_list_command, parse_glab_mr_list};
+
 /// Which forge CLI speaks for a repository, decided from its host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForgeKind {

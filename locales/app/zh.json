@@ -1498,5 +1498,11 @@
   "workspaces.remove_worktree": "移除工作树",
   "inspector.sidechat.title": "侧栏对话",
   "composer.quote_label": "引用消息",
-  "composer.remove_quote_label": "移除引用"
+  "composer.remove_quote_label": "移除引用",
+  "review.loading_mrs_title": "正在加载合并请求",
+  "review.loading_mrs_body": "正在仓库中运行 glab mr list…",
+  "review.mrs_unavailable_title": "合并请求不可用",
+  "review.mrs_load_body": "加载此仓库开放的 GitLab 合并请求。",
+  "review.no_mrs_title": "没有开放的合并请求",
+  "review.no_mrs_body": "此仓库没有开放的合并请求。"
 }

@@ -1498,5 +1498,11 @@
   "workspaces.remove_worktree": "Remove worktree",
   "inspector.sidechat.title": "Side conversations",
   "composer.quote_label": "Quoted message",
-  "composer.remove_quote_label": "Remove quote"
+  "composer.remove_quote_label": "Remove quote",
+  "review.loading_mrs_title": "Loading merge requests",
+  "review.loading_mrs_body": "Running glab mr list in the repository…",
+  "review.mrs_unavailable_title": "Merge requests unavailable",
+  "review.mrs_load_body": "Load open GitLab merge requests for this repository.",
+  "review.no_mrs_title": "No open merge requests",
+  "review.no_mrs_body": "The repository has no open merge requests."
 }

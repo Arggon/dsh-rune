@@ -9,19 +9,22 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Load open GitHub pull requests for the repository on a worker thread.
+    /// Load open pull/merge requests for the repository on a worker thread.
+    ///
+    /// The forge kind comes from the readiness probe (`gh` for GitHub,
+    /// `glab` for GitLab, GitHub when no readiness is known yet); both
+    /// kinds run their list command in the repository root through
+    /// `mr_list_command` and land on the same `PullRequest` rows.
     pub fn load_pull_requests(&mut self) {
         if self.prs_busy {
             return;
         }
-        if self
+        let kind = self
             .forge_readiness
             .as_ref()
-            .is_some_and(|readiness| readiness.kind() == crate::forge::ForgeKind::GitLab)
-        {
-            self.prs_error = Some(crate::t!("review.gitlab_mr_unavailable").to_string());
-            return;
-        }
+            .map(crate::forge::ForgeReadiness::kind)
+            .unwrap_or(crate::forge::ForgeKind::GitHub);
+        let command = crate::forge::mr_list_command(kind);
         let (tx, rx) = mpsc::channel();
         self.prs_rx = Some(rx);
         self.prs_busy = true;
@@ -30,26 +33,25 @@ impl App {
             return;
         };
         let repo = self.config.repo_root.clone();
+        let program = command.program;
         let _ = std::thread::Builder::new()
             .name("dsh-pull-requests".into())
             .spawn(move || {
-                let output = std::process::Command::new("gh")
-                    .args([
-                        "pr",
-                        "list",
-                        "--json",
-                        "number,title,author,headRefName,isDraft,reviewDecision,url",
-                        "--limit",
-                        "30",
-                    ])
+                let output = std::process::Command::new(program)
+                    .args(&command.args)
                     .current_dir(&repo)
                     .output();
                 let result = match output {
-                    Ok(output) if output.status.success() => {
-                        serde_json::from_slice::<serde_json::Value>(&output.stdout)
-                            .map(|value| crate::review::parse_pull_requests(&value))
-                            .map_err(|error| format!("cannot parse gh output: {error}"))
-                    }
+                    Ok(output) if output.status.success() => match kind {
+                        crate::forge::ForgeKind::GitHub => {
+                            serde_json::from_slice::<serde_json::Value>(&output.stdout)
+                                .map(|value| crate::review::parse_pull_requests(&value))
+                                .map_err(|error| format!("cannot parse gh output: {error}"))
+                        }
+                        crate::forge::ForgeKind::GitLab => {
+                            crate::forge::parse_glab_mr_list(&output.stdout)
+                        }
+                    },
                     Ok(output) => {
                         let stderr = String::from_utf8_lossy(&output.stderr);
                         Err(stderr.trim().to_string())

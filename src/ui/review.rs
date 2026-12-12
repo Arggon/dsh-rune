@@ -244,12 +244,24 @@ fn hunk_op_button(t: &Theme, file: &ReviewFile, index: usize) -> El {
 }
 
 fn pull_requests(app: &App, t: &Theme) -> El {
+    let gitlab = app
+        .forge_readiness
+        .as_ref()
+        .is_some_and(|r| r.kind() == crate::forge::ForgeKind::GitLab);
     if app.prs_busy {
         return panel::empty(
             t,
             &icons::GITHUB,
-            crate::t!("review.loading_prs_title"),
-            crate::t!("review.loading_prs_body"),
+            if gitlab {
+                crate::t!("review.loading_mrs_title")
+            } else {
+                crate::t!("review.loading_prs_title")
+            },
+            if gitlab {
+                crate::t!("review.loading_mrs_body")
+            } else {
+                crate::t!("review.loading_prs_body")
+            },
             Vec::new(),
         );
     }
@@ -257,7 +269,11 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         return panel::empty(
             t,
             &icons::GITHUB,
-            crate::t!("review.prs_unavailable_title"),
+            if gitlab {
+                crate::t!("review.mrs_unavailable_title")
+            } else {
+                crate::t!("review.prs_unavailable_title")
+            },
             error,
             vec![panel::action(
                 t,
@@ -272,7 +288,11 @@ fn pull_requests(app: &App, t: &Theme) -> El {
             t,
             &icons::GITHUB,
             crate::t!("review.title_prs"),
-            crate::t!("review.prs_load_body"),
+            if gitlab {
+                crate::t!("review.mrs_load_body")
+            } else {
+                crate::t!("review.prs_load_body")
+            },
             vec![panel::action(
                 t,
                 &icons::REFRESH,
@@ -285,8 +305,16 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         return panel::empty(
             t,
             &icons::GITHUB,
-            crate::t!("review.no_prs_title"),
-            crate::t!("review.no_prs_body"),
+            if gitlab {
+                crate::t!("review.no_mrs_title")
+            } else {
+                crate::t!("review.no_prs_title")
+            },
+            if gitlab {
+                crate::t!("review.no_mrs_body")
+            } else {
+                crate::t!("review.no_prs_body")
+            },
             Vec::new(),
         );
     }
