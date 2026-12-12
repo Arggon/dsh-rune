@@ -23,7 +23,13 @@ use super::Options;
 pub const CLI_ENTRY: &str = "apps/cli/src/bin.ts";
 /// Patch that disables build-generated modules a clean source checkout lacks.
 pub const SOURCE_PATCH: &str = "apps/cli/src/sdk-source.cordis.patch.yml";
-/// Rune's additional overlay: a loopback HTTP server for MCP OAuth callbacks.
+/// File name of Rune's additional overlay: a loopback HTTP server for MCP
+/// OAuth callbacks. It ships in this crate's root, not in the Harness
+/// checkout, so launch resolves it absolutely (see [`rune_patch_arg`]);
+/// hand-checkouts that vendored it under `apps/rune` keep working through
+/// the legacy relative path the resolver checks first.
+pub const RUNE_PATCH_FILE: &str = "sdk-rune.cordis.patch.yml";
+/// Legacy in-checkout location of the Rune overlay.
 pub const RUNE_PATCH: &str = "apps/rune/sdk-rune.cordis.patch.yml";
 /// Shipped preset declarations the Rune runtime exposes in its roster.
 pub const PRESET_PATCHES: [&str; 4] = [
@@ -34,6 +40,39 @@ pub const PRESET_PATCHES: [&str; 4] = [
 ];
 /// TypeScript project the `tsx` loader compiles the entry against.
 pub const TSCONFIG: &str = "apps/cli/tsconfig.json";
+
+/// Absolute path to the Rune overlay shipped with this binary.
+///
+/// `cargo run` builds with the crate root at compile time, so the manifest
+/// dir names the file directly. Installed binaries look beside the
+/// executable and in the current directory, falling back to the legacy
+/// in-checkout path relative to `repo_root` — resolved by the child, whose
+/// working directory is the checkout root.
+pub fn rune_patch_arg(repo_root: &Path) -> String {
+    let legacy = repo_root.join(RUNE_PATCH);
+    if legacy.exists() {
+        return RUNE_PATCH.to_owned();
+    }
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join(RUNE_PATCH_FILE);
+    if manifest.exists() {
+        return manifest.to_string_lossy().into_owned();
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let beside = dir.join(RUNE_PATCH_FILE);
+        if beside.exists() {
+            return beside.to_string_lossy().into_owned();
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        let here = cwd.join(RUNE_PATCH_FILE);
+        if here.exists() {
+            return here.to_string_lossy().into_owned();
+        }
+    }
+    RUNE_PATCH.to_owned()
+}
 
 /// Read-only view of the process environment, injectable so resolution is
 /// unit-testable without mutating global state.
@@ -136,7 +175,7 @@ pub fn resolve(
 ) -> Result<LaunchSpec, LaunchError> {
     let repo_root = resolve_repo_root(options, environment)?;
     let program = resolve_node(environment)?;
-    let mut args = runtime_args();
+    let mut args = runtime_args_for(&repo_root);
     // The per-profile Rune overlay, when present, applies above every
     // launch patch: it carries overrides for Rune-patch entries.
     if let Some(home) = &options.dsh_home {
@@ -155,7 +194,15 @@ pub fn resolve(
 }
 
 /// Exact argv of the source launch: no shell, no `pnpm` banner.
+///
+/// `RUNE_PATCH` is the legacy in-checkout spelling. Callers that know the
+/// checkout root should use [`runtime_args_for`], which resolves the Rune
+/// overlay shipped with this crate when the checkout has no vendored copy.
 pub fn runtime_args() -> Vec<String> {
+    runtime_args_with_patch(RUNE_PATCH)
+}
+
+fn runtime_args_with_patch(rune_patch: &str) -> Vec<String> {
     let mut args = vec![
         "--import".to_owned(),
         "tsx/esm".to_owned(),
@@ -165,13 +212,19 @@ pub fn runtime_args() -> Vec<String> {
         "--patch".to_owned(),
         SOURCE_PATCH.to_owned(),
         "--patch".to_owned(),
-        RUNE_PATCH.to_owned(),
+        rune_patch.to_owned(),
     ];
     for patch in PRESET_PATCHES {
         args.push("--patch".to_owned());
         args.push(patch.to_owned());
     }
     args
+}
+
+/// Source-launch argv for a checkout at `repo_root`, resolving the Rune
+/// overlay against that checkout first and this crate second.
+pub fn runtime_args_for(repo_root: &Path) -> Vec<String> {
+    runtime_args_with_patch(&rune_patch_arg(repo_root))
 }
 
 /// Environment additions the runtime needs on top of the inherited environment.
@@ -425,7 +478,7 @@ mod tests {
         )
         .expect("resolve");
         assert_eq!(spec.cwd, checkout.root);
-        assert_eq!(spec.args, runtime_args());
+        assert_eq!(spec.args, runtime_args_for(&checkout.root));
     }
 
     #[test]
@@ -454,6 +507,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn rune_patch_arg_prefers_vendored_checkout_copy() {
+        let checkout = Checkout::new();
+        assert_eq!(rune_patch_arg(&checkout.root), RUNE_PATCH);
+    }
+
+    #[test]
+    fn rune_patch_arg_falls_back_to_shipped_patch() {
+        let checkout = Checkout::new();
+        std::fs::remove_file(checkout.root.join(RUNE_PATCH)).expect("remove vendored patch");
+        let expected = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(RUNE_PATCH_FILE)
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(rune_patch_arg(&checkout.root), expected);
+    }
 
     #[test]
     fn resolve_adds_the_rune_overlay_only_when_present() {
@@ -462,13 +531,13 @@ mod tests {
         let mut options = options(&checkout.root, &checkout.root);
         options.dsh_home = Some(home.clone());
         let spec = resolve(&options, &node_on_path().expect("node")).expect("resolve");
-        assert_eq!(spec.args, runtime_args());
+        assert_eq!(spec.args, runtime_args_for(&checkout.root));
 
         let overlay = crate::profile_config::rune_overlay_path(&home, "sdk");
         std::fs::create_dir_all(overlay.parent().expect("overlay dir")).expect("create dirs");
         std::fs::write(&overlay, "[]\n").expect("write overlay");
         let spec = resolve(&options, &node_on_path().expect("node")).expect("resolve");
-        let mut expected = runtime_args();
+        let mut expected = runtime_args_for(&checkout.root);
         expected.push("--patch".to_owned());
         expected.push(overlay.to_string_lossy().into_owned());
         assert_eq!(spec.args, expected);

@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::runtime::launch::{RUNE_PATCH, SOURCE_PATCH};
+use crate::runtime::launch::{SOURCE_PATCH, rune_patch_arg};
 
 /// Read installed package versions for one composed profile's plugin entries.
 ///
@@ -48,7 +48,7 @@ pub fn read_profile(
 ) -> Result<ProfileInventory, String> {
     let mut command = Command::new("node");
     command
-        .args(dump_overlay_args(home, profile))
+        .args(dump_overlay_args(repo_root, home, profile))
         .current_dir(repo_root)
         .env("TSX_TSCONFIG_PATH", "apps/cli/tsconfig.json");
     if let Some(home) = home {
@@ -182,7 +182,8 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
 /// Arguments for the inventory dump: the profile plus the launch overlays
 /// the runtime spawns with, in launch order. The per-profile Rune overlay
 /// joins only when its file exists, matching launch resolution.
-fn dump_overlay_args(home: Option<&Path>, profile: &str) -> Vec<String> {
+fn dump_overlay_args(repo_root: &Path, home: Option<&Path>, profile: &str) -> Vec<String> {
+    let rune_patch = rune_patch_arg(repo_root);
     let mut args: Vec<String> = [
         "--import",
         "tsx/esm",
@@ -192,7 +193,7 @@ fn dump_overlay_args(home: Option<&Path>, profile: &str) -> Vec<String> {
         "--patch",
         SOURCE_PATCH,
         "--patch",
-        RUNE_PATCH,
+        rune_patch.as_str(),
     ]
     .iter()
     .map(|arg| (*arg).to_owned())
@@ -725,9 +726,16 @@ mod tests {
 
     #[test]
     fn dump_args_always_carry_the_launch_patches() {
-        let args = dump_overlay_args(None, "sdk");
-        assert!(args.windows(2).any(|pair| pair == ["--patch", SOURCE_PATCH]));
-        assert!(args.windows(2).any(|pair| pair == ["--patch", RUNE_PATCH]));
+        let args = dump_overlay_args(Path::new("/nonexistent"), None, "sdk");
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--patch", SOURCE_PATCH])
+        );
+        assert!(args.windows(2).any(|pair| pair
+            == [
+                "--patch",
+                rune_patch_arg(Path::new("/nonexistent")).as_str()
+            ]));
         assert_eq!(args.last().map(String::as_str), Some("--dump-config"));
     }
 
@@ -737,13 +745,16 @@ mod tests {
         let overlay = crate::profile_config::rune_overlay_path(&home, "sdk");
         let _ = std::fs::remove_file(&overlay);
         let text = overlay.to_string_lossy().into_owned();
-        let args = dump_overlay_args(Some(&home), "sdk");
+        let args = dump_overlay_args(Path::new("/nonexistent"), Some(&home), "sdk");
         assert!(!args.iter().any(|arg| arg == &text));
 
         std::fs::create_dir_all(overlay.parent().expect("overlay dir")).expect("create dirs");
         std::fs::write(&overlay, "[]\n").expect("write overlay");
-        let args = dump_overlay_args(Some(&home), "sdk");
-        assert!(args.windows(2).any(|pair| pair == ["--patch", text.as_str()]));
+        let args = dump_overlay_args(Path::new("/nonexistent"), Some(&home), "sdk");
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--patch", text.as_str()])
+        );
         let _ = std::fs::remove_dir_all(&home);
     }
 }
