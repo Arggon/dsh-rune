@@ -1521,5 +1521,7 @@
   "review.no_mrs_body": "The repository has no open merge requests.",
   "notify.worktree_restored": "Restored worktree {{branch}}",
   "workspaces.removed_title": "Removed worktrees",
-  "workspaces.restore_worktree": "Restore worktree"
+  "workspaces.restore_worktree": "Restore worktree",
+  "secret.reveal": "Reveal secret",
+  "secret.hide": "Hide secret"
 }

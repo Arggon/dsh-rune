@@ -1521,5 +1521,7 @@
   "review.no_mrs_body": "此仓库没有开放的合并请求。",
   "notify.worktree_restored": "已恢复工作树 {{branch}}",
   "workspaces.removed_title": "已移除的工作树",
-  "workspaces.restore_worktree": "恢复工作树"
+  "workspaces.restore_worktree": "恢复工作树",
+  "secret.reveal": "显示秘密",
+  "secret.hide": "隐藏秘密"
 }

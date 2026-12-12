@@ -89,6 +89,7 @@ impl Default for App {
             remote_list_pending: false,
             session_list_request: None,
             expanded: BTreeSet::new(),
+            revealed_secrets: BTreeMap::new(),
             toast: None,
             awaiting_turn: false,
             now: 0.0,

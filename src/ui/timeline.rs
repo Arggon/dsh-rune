@@ -7,15 +7,17 @@ use rune_theme_opencode::icons;
 use crate::app::App;
 use crate::model::{Item, NoticeLevel, Turn, TurnStatus};
 use crate::theme::{
-    BUBBLE_MAX_W, CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_UI, PIPELINE_GUTTER, RADIUS_MD,
-    RADIUS_XL, RHYTHM_L, RHYTHM_M, Theme,
+    CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_UI, PIPELINE_GUTTER, RADIUS_MD, RHYTHM_L,
+    RHYTHM_M, Theme,
 };
 
+mod bubble;
 mod cot;
 mod duration;
 mod feedback;
 mod read_aloud;
 
+use self::bubble::{queued_bubble, user_bubble};
 use self::cot::cot_thought_block;
 use self::duration::duration;
 use self::feedback::feedback_row;
@@ -332,7 +334,7 @@ fn compaction_card(
 
 fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
     match item {
-        Item::User { id, text: prompt } => user_bubble(app, t, id, prompt),
+        Item::User { id, text: prompt } => user_bubble(app, t, id, prompt, turn.index),
         Item::Assistant {
             id,
             text: prose,
@@ -400,78 +402,6 @@ fn item_row(app: &App, t: &Theme, turn: &Turn, item: &Item) -> El {
     }
 }
 
-fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str) -> El {
-    let mut known = app.recent_reference_paths();
-    for file in &app.files {
-        if !file.dir && !known.iter().any(|path| path == &file.relative) {
-            known.push(file.relative.clone());
-        }
-    }
-    let segments = crate::model::references::reference_segments(prompt, &known);
-    let bubble = col()
-        .max_w(BUBBLE_MAX_W)
-        .fill(t.bubble)
-        .radius(RADIUS_XL)
-        .padding(12.0);
-    if segments.len() == 1 {
-        return row()
-            .key(format!("user-{id}"))
-            .w_full()
-            .justify_end()
-            .child(
-                bubble.child(
-                    text(crate::secret_mask::mask_secrets(prompt))
-                        .font(t.text_font)
-                        .color(t.text)
-                        .wrap(),
-                ),
-            );
-    }
-    let mut body = bubble;
-    for segment in &segments {
-        match segment {
-            crate::model::references::Segment::Text(body_text) => {
-                body = body.child(
-                    text(crate::secret_mask::mask_secrets(body_text))
-                        .font(t.text_font)
-                        .color(t.text)
-                        .wrap(),
-                );
-            }
-            crate::model::references::Segment::Reference(path) => {
-                let owned = path.clone();
-                body = body.child(
-                    el().key(format!("user-reference-{path}"))
-                        .h(24.0)
-                        .px(7.0)
-                        .center()
-                        .radius(5.0)
-                        .fill(t.selected)
-                        .hover(t.hover)
-                        .cursor(Cursor::Pointer)
-                        .role("button")
-                        .label(crate::t!("tool_card.open_file_label", path = path))
-                        .focusable(true)
-                        .press_on_return()
-                        .on_press(move |app: &mut App| {
-                            app.inspector_open = true;
-                            app.open_file(&owned);
-                        })
-                        .child(
-                            text(crate::t!("timeline.reference_chip", path = path))
-                                .font(FONT_SMALL)
-                                .color(t.accent_text),
-                        ),
-                );
-            }
-        }
-    }
-    row()
-        .key(format!("user-{id}"))
-        .w_full()
-        .justify_end()
-        .child(body)
-}
 #[allow(clippy::too_many_arguments)]
 fn assistant_block(
     app: &App,
@@ -641,92 +571,4 @@ fn working_row(t: &Theme) -> El {
                 .font(FONT_UI)
                 .color(t.text_tertiary),
         )
-}
-
-fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
-    let mut footer = row().w_full().justify_end().gap(6.0).child(
-        text(crate::t!("timeline.queued"))
-            .font(FONT_CAPTION)
-            .color(t.text_faint),
-    );
-    if app.queued_id.is_some() {
-        footer = footer
-            .child(
-                rune::el()
-                    .h(20.0)
-                    .px(6.0)
-                    .center()
-                    .radius(4.0)
-                    .hover(t.hover)
-                    .cursor(Cursor::Pointer)
-                    .role("button")
-                    .label(crate::t!("timeline.edit_queued_label"))
-                    .focusable(true)
-                    .press_on_return()
-                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.open_edit_queued(tx))
-                    .child(
-                        text(crate::t!("extensions.common.edit"))
-                            .font(FONT_CAPTION)
-                            .color(t.text_faint),
-                    ),
-            )
-            .child(
-                rune::el()
-                    .h(20.0)
-                    .px(6.0)
-                    .center()
-                    .radius(4.0)
-                    .hover(t.hover)
-                    .cursor(Cursor::Pointer)
-                    .role("button")
-                    .label(crate::t!("timeline.steer_label"))
-                    .focusable(true)
-                    .press_on_return()
-                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.steer_queued(tx))
-                    .child(
-                        text(crate::t!("timeline.steer"))
-                            .font(FONT_CAPTION)
-                            .color(t.text_faint),
-                    ),
-            )
-            .child(
-                rune::el()
-                    .h(20.0)
-                    .px(6.0)
-                    .center()
-                    .radius(4.0)
-                    .hover(t.hover)
-                    .cursor(Cursor::Pointer)
-                    .role("button")
-                    .label(crate::t!("timeline.remove_queued_label"))
-                    .focusable(true)
-                    .press_on_return()
-                    .on_press(|app: &mut App, tx: &mut rune::Tx| app.remove_queued(tx))
-                    .child(
-                        text(crate::t!("extensions.common.remove"))
-                            .font(FONT_CAPTION)
-                            .color(t.text_faint),
-                    ),
-            );
-    }
-    col()
-        .w_full()
-        .gap(6.0)
-        .child(
-            row().w_full().justify_end().child(
-                col()
-                    .max_w(BUBBLE_MAX_W)
-                    .fill(t.bubble)
-                    .radius(RADIUS_XL)
-                    .padding(12.0)
-                    .opacity(0.6)
-                    .child(
-                        text(crate::secret_mask::mask_secrets(prompt))
-                            .font(t.text_font)
-                            .color(t.text)
-                            .wrap(),
-                    ),
-            ),
-        )
-        .child(footer)
 }

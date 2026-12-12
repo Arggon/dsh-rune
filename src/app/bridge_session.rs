@@ -275,6 +275,7 @@ impl App {
                             ..Session::default()
                         };
                         self.session = next;
+                        self.revealed_secrets.clear();
                         self.needs_resume = false;
                         self.awaiting_turn = false;
                         self.pending_prompt = None;

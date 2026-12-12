@@ -78,6 +78,7 @@ impl App {
         } else {
             self.session = Session::default();
         }
+        self.revealed_secrets.clear();
         self.session.workspace = self.config.workspace.display().to_string();
         self.clear_live_jobs();
         self.session.status = if self.phase.is_ready() {
@@ -336,6 +337,8 @@ impl App {
             session.title = summary.title.clone();
             session.status = RunStatus::Idle;
             self.session = session;
+            let active = self.session.id.clone();
+            self.prune_revealed_secrets(&active);
             self.overlay = Overlay::None;
             self.awaiting_turn = false;
             self.needs_resume = true;

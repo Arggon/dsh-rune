@@ -145,6 +145,12 @@ pub struct App {
     pub(super) session_list_request: Option<u64>,
     /// Expanded disclosure rows, keyed by item id.
     pub expanded: BTreeSet<String>,
+    /// Revealed credentials by `(session id, turn index, secret ordinal)`,
+    /// holding the raw value shown. A segment counts as revealed only while
+    /// the stored value equals its current raw text, so edited text re-masks.
+    /// Session ids keep entries from other sessions inert; they are pruned
+    /// when a different session becomes active.
+    pub revealed_secrets: BTreeMap<(String, u32, usize), String>,
     /// Transient message and the runtime clock when it should disappear.
     pub toast: Option<(String, f64)>,
     /// Whether the last send produced a queued prompt (shown until claimed).

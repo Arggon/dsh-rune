@@ -1182,3 +1182,8 @@ Row 132 underline: solid span decoration via `TextDecoration::underline` + `El::
 ## Corrigenda addendum (2026-12-12, row 123 capture waveform)
 
 Capture phase now mirrors Web `Waveform.tsx`: 80-bar scrolling RMS history sampled every 50 ms on the poll tick (heights `1+min(1,level·5)·17`, opacity ramp, silent baseline), replacing the 8-segment capture meter; the setup-dialog preview keeps its segmented dB meter (different Web phase). The poll recording wake unified to the 50 ms interval. Row 123's only remainder is now the shared live-proof prerequisite (real-device capture + transcription round-trip), same as row 111.
+
+
+## Corrigenda addendum (2026-12-12, row 129 reveal)
+
+Per-value reveal landed: `mask_segments` splits text into plain/secret segments (concatenating raws reproduces the input; `mask_secrets` remains as the #[cfg(test)] oracle), `App.revealed_secrets` holds raw values keyed by (session, turn, segment) so edited text re-masks, and the timeline eye toggle (checked = aria-pressed, localized show/hide labels) flips each credential between masked and raw display-only. Segment rendering moved to `src/ui/timeline/bubble.rs`.
