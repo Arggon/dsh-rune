@@ -1,6 +1,6 @@
-use super::*;
 use super::helpers::*;
-use crate::runtime::launch::{RUNE_PATCH, SOURCE_PATCH};
+use super::*;
+use crate::runtime::launch::{SOURCE_PATCH, rune_patch_arg};
 
 /// Validate a profile by composing it with the CLI config dump.
 ///
@@ -23,6 +23,7 @@ pub fn validate(repo_root: &Path, home: &Path, profile: &str) -> Result<(), Stri
     let home = absolute(home);
     let user_patch = patch_path(&home, profile);
     let overlay = rune_overlay_path(&home, profile);
+    let rune_patch = rune_patch_arg(repo_root);
     let mut args: Vec<String> = [
         "--import",
         "tsx/esm",
@@ -32,7 +33,7 @@ pub fn validate(repo_root: &Path, home: &Path, profile: &str) -> Result<(), Stri
         "--patch",
         SOURCE_PATCH,
         "--patch",
-        RUNE_PATCH,
+        rune_patch.as_str(),
     ]
     .iter()
     .map(|arg| (*arg).to_owned())
