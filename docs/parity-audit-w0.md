@@ -1162,3 +1162,8 @@ Row 120 (sidechat) -> Yes: fork-record fold (sourceId-filtered, dedup first-wins
 ## Corrigenda addendum (2026-12-12, row 121 voice picker)
 
 Row 121 UI remainder landed: Settings > General voice picker (configure on select, sample audition over the same push AudioOutput, typed credential/unavailable notices, gating on cached status). The readAloud/follow consumer the picker slice deferred was wired by lead: WatchFirst arm (`readAloud/follow`, Shape::Passthrough) + Bridge shim + `read_aloud_status_request` fold arm caching SynthesisFacts via `fold_status`, fetched once per General open (no polling). Live-audio proof remains the only remainder for Yes.
+
+
+## Corrigenda addendum (2026-12-12, row 123 microphone picker)
+
+Row 123 remainder closed except capture-waveform: device enumeration via `list_audio_input_devices` with a synthetic system-default row (Web `selected.id ''` mirror), persisted `mic_device_id` in SessionState (unknown stored ids fall back to system default, never rewritten), live preview stream while the setup dialog is open (poll-synced, RMS level folded to 8 bars on the Web −60..0 dB scale), and composer capture honoring the selection via `AudioInputConfig::device_id`. No `devicechange` re-enumeration (refresh on dialog open). Catalog +6 keys per locale (now 1,520 keys per locale).

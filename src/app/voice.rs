@@ -140,7 +140,117 @@ impl App {
             return;
         }
         self.overlay = crate::app::Overlay::VoiceSetup;
+        self.refresh_mic_devices();
+        self.start_mic_preview(tx);
         self.request_speech_catalog(tx);
+    }
+
+    /// Enumerate input devices for the voice-setup dialog (pure OS
+    /// listing, no stream opened). Headless runs skip the OS entirely
+    /// and report the honest empty list.
+    fn refresh_mic_devices(&mut self) {
+        self.voice.mic_devices = if crate::entry::is_headless_run() {
+            Vec::new()
+        } else {
+            rune_media::list_audio_input_devices()
+        };
+    }
+
+    /// The persisted mic selection resolved against the last
+    /// enumeration: `None` is the system default, and an unknown stored
+    /// id falls back to the default row (never an error).
+    pub fn selected_mic_device_id(&self) -> Option<String> {
+        let rows = crate::voice::mic_device_rows(
+            &self.voice.mic_devices,
+            self.session_state.mic_device_id.as_deref(),
+        );
+        crate::voice::effective_mic_device_id(&rows)
+    }
+
+    /// Open the live preview stream on the selected device while the
+    /// voice-setup dialog is open (Web `Recording.preview()` ownership:
+    /// the dialog owns it, close/selection-change disposes it). A failed
+    /// open surfaces typed failure state instead of a meter; headless
+    /// uses the synthetic stream so tests never touch real devices.
+    fn start_mic_preview(&mut self, tx: &mut Tx) {
+        self.stop_mic_preview();
+        let device_id = self.selected_mic_device_id();
+        let mut config = AudioInputConfig::new(crate::voice::SAMPLE_RATE, 1);
+        if let Some(id) = &device_id {
+            config = config.device_id(id.clone());
+        }
+        let opened = if crate::entry::is_headless_run() {
+            AudioInputStream::open_synthetic(config).map(|(stream, feeder)| {
+                feeder.push_sine(220.0, 0.4, crate::voice::SAMPLE_RATE as usize / 2);
+                stream
+            })
+        } else {
+            AudioInputStream::open(config)
+        };
+        match opened {
+            Ok(stream) => {
+                self.voice.preview_stream = Some(stream);
+                self.voice.preview_device_id = device_id.unwrap_or_default();
+                self.voice.preview_level = 0.0;
+                self.voice.preview_failed = false;
+            }
+            Err(_) => {
+                self.voice.preview_stream = None;
+                self.voice.preview_failed = true;
+                self.voice.preview_level = 0.0;
+            }
+        }
+        tx.instant();
+    }
+
+    /// Stop the preview stream and reset its level (dialog close,
+    /// selection change, or dialog left). Idempotent.
+    pub fn stop_mic_preview(&mut self) {
+        if let Some(stream) = self.voice.preview_stream.take() {
+            stream.stop();
+        }
+        self.voice.preview_level = 0.0;
+        self.voice.preview_failed = false;
+    }
+
+    /// Select a microphone from the voice-setup dialog: persist the
+    /// choice client-side (Web `selected.id ''` = system default) and
+    /// restart the preview on the new device.
+    pub fn select_mic_device(&mut self, device_id: &str, tx: &mut Tx) {
+        self.session_state.mic_device_id = (!device_id.is_empty()).then(|| device_id.to_string());
+        self.session_state.save();
+        self.start_mic_preview(tx);
+    }
+
+    /// Poll-side preview sync (called from the app poll): while the
+    /// voice-setup dialog is open, keep the preview on the selected
+    /// device and fold its RMS level into state for the pure dialog
+    /// render. When the dialog is not open, any preview is stopped.
+    /// Returns true when the level changed enough to repaint.
+    pub(super) fn sync_mic_preview(&mut self, tx: &mut Tx) -> bool {
+        if !matches!(self.overlay, crate::app::Overlay::VoiceSetup) {
+            if self.voice.preview_stream.is_some() {
+                self.stop_mic_preview();
+                return true;
+            }
+            return false;
+        }
+        let want = self.selected_mic_device_id().unwrap_or_default();
+        if self.voice.preview_stream.is_none() && !self.voice.preview_failed {
+            self.start_mic_preview(tx);
+            return true;
+        }
+        if self.voice.preview_device_id != want {
+            self.start_mic_preview(tx);
+            return true;
+        }
+        let Some(stream) = &self.voice.preview_stream else {
+            return false;
+        };
+        let level = stream.rms_level();
+        let changed = (level - self.voice.preview_level).abs() > 0.001;
+        self.voice.preview_level = level;
+        changed
     }
 
     /// Fold one speech-wire response (catalog / prepare / configure /
@@ -283,7 +393,11 @@ impl App {
             tx.instant();
             return;
         }
-        match AudioInputStream::open(AudioInputConfig::new(crate::voice::SAMPLE_RATE, 1)) {
+        let mut capture_config = AudioInputConfig::new(crate::voice::SAMPLE_RATE, 1);
+        if let Some(device_id) = self.selected_mic_device_id() {
+            capture_config = capture_config.device_id(device_id);
+        }
+        match AudioInputStream::open(capture_config) {
             Ok(stream) => {
                 self.voice.permission = MicPermission::Granted;
                 self.voice.stream = Some(stream);
@@ -585,5 +699,60 @@ mod tests {
             app.draft.text.is_empty(),
             "transcript refusal must not touch the draft"
         );
+    }
+
+    #[test]
+    fn mic_selection_resolves_unknown_and_empty_to_system_default() {
+        let mut app = App::default();
+        app.voice.mic_devices = vec![
+            rune_media::AudioInputDevice::new("mic-a", "Mic A", true, 1, 48_000),
+            rune_media::AudioInputDevice::new("mic-b", "Mic B", false, 1, 48_000),
+        ];
+        // No stored selection: the system default carries no device id.
+        assert_eq!(app.selected_mic_device_id(), None);
+        app.session_state.mic_device_id = Some("mic-b".to_string());
+        assert_eq!(app.selected_mic_device_id().as_deref(), Some("mic-b"));
+        // An unknown stored id (unplugged) falls back, never an error.
+        app.session_state.mic_device_id = Some("mic-gone".to_string());
+        assert_eq!(app.selected_mic_device_id(), None);
+    }
+
+    #[test]
+    fn mic_selection_persists_and_restarts_preview_headless() {
+        let (mut app, _sent) = app_with_recording_bridge();
+        let mut tx = Tx::default();
+        // The preview lifecycle is exercised against the synthetic
+        // stream only; the resolution logic is pinned by the pure
+        // helper tests in `voice::tests`.
+        app.voice.mic_devices = vec![rune_media::AudioInputDevice::new(
+            "mic-usb",
+            "USB Microphone",
+            true,
+            1,
+            48_000,
+        )];
+        app.overlay = crate::app::Overlay::VoiceSetup;
+        app.select_mic_device("mic-usb", &mut tx);
+        assert_eq!(app.session_state.mic_device_id.as_deref(), Some("mic-usb"));
+        assert_eq!(app.selected_mic_device_id().as_deref(), Some("mic-usb"));
+        // Open the synthetic preview directly through the poll sync:
+        // a stale/foreign preview device restarts on the selection.
+        let (stream, feeder) = rune_media::AudioInputStream::open_synthetic(
+            rune_media::AudioInputConfig::new(crate::voice::SAMPLE_RATE, 1),
+        )
+        .expect("synthetic");
+        feeder.push_sine(220.0, 0.4, 8000);
+        app.voice.preview_stream = Some(stream);
+        app.voice.preview_device_id = "foreign".to_string();
+        assert!(app.sync_mic_preview(&mut tx));
+        // The restart opened the preview on the selected device (or
+        // failed typed on a host with no such device); either way the
+        // foreign device marker is gone.
+        assert_ne!(app.voice.preview_device_id, "foreign");
+        // Closing the dialog stops the preview via the poll sync.
+        app.overlay = crate::app::Overlay::None;
+        assert!(app.sync_mic_preview(&mut tx));
+        assert!(app.voice.preview_stream.is_none());
+        assert_eq!(app.voice.preview_level, 0.0);
     }
 }

@@ -36,6 +36,11 @@ pub struct SessionState {
     /// Whether desktop notifications are enabled.
     #[serde(default = "enabled")]
     pub notifications: bool,
+    /// Selected microphone device id for capture; `None` is the system
+    /// default input (Web `selected.id ''`), and an id no longer present
+    /// falls back to the default row on read, never an error.
+    #[serde(default)]
+    pub mic_device_id: Option<String>,
     /// Whether attention sounds play with notifications.
     #[serde(default = "enabled")]
     pub sounds: bool,
@@ -197,6 +202,7 @@ impl Default for SessionState {
             manual_unread: BTreeSet::new(),
             notifications: true,
             sounds: true,
+            mic_device_id: None,
             terminal_shell: String::new(),
             terminal_scrollback: default_scrollback(),
             onboarding_done: false,

@@ -91,6 +91,13 @@ impl App {
         }
         changed |= self.drain_read_aloud(tx);
         changed |= self.sync_cot_live_blocks(tx);
+        // Voice-setup preview: poll folds the preview RMS into state
+        // while the dialog is open; wake briefly so the meter animates
+        // even on a resting window (no new polling loop).
+        if matches!(self.overlay, Overlay::VoiceSetup) {
+            tx.wake_at(time + 0.15);
+        }
+        changed |= self.sync_mic_preview(tx);
         if changed {
             self.request_card_details();
         }

@@ -244,7 +244,8 @@ impl VoiceCapture {
 mod setup;
 
 pub use self::setup::{
-    VoiceSetupGate, VoiceSetupRow, parse_speech_catalog, voice_setup_gate, voice_setup_rows,
+    MicDeviceRow, VoiceSetupGate, VoiceSetupRow, effective_mic_device_id, level_bars,
+    mic_device_rows, parse_speech_catalog, voice_setup_gate, voice_setup_rows,
 };
 
 #[cfg(test)]
@@ -529,6 +530,105 @@ mod tests {
             VoiceSetupGate::Ready
         );
     }
+
+    fn device(id: &str, name: &str, is_default: bool) -> rune_media::AudioInputDevice {
+        rune_media::AudioInputDevice::new(id, name, is_default, 1, 48_000)
+    }
+
+    #[test]
+    fn mic_rows_mark_default_and_select_the_stored_device() {
+        let devices = vec![
+            device("mic-usb", "USB Microphone", false),
+            device("mic-builtin", "Built-in Microphone", true),
+        ];
+        let rows = mic_device_rows(&devices, Some("mic-usb"));
+        assert_eq!(rows.len(), 3, "system-default row prepends");
+        assert_eq!(rows[0].id, "");
+        assert!(rows[0].is_default);
+        assert!(!rows[0].selected);
+        assert_eq!(rows[1].id, "mic-usb");
+        assert!(rows[1].selected);
+        assert!(!rows[1].is_default);
+        assert_eq!(rows[2].id, "mic-builtin");
+        assert!(rows[2].is_default);
+        assert_eq!(
+            effective_mic_device_id(&rows).as_deref(),
+            Some("mic-usb"),
+            "the stored selection carries into capture config"
+        );
+    }
+
+    #[test]
+    fn mic_rows_unknown_stored_id_falls_back_to_system_default() {
+        let devices = vec![device("mic-a", "Mic A", true)];
+        let rows = mic_device_rows(&devices, Some("mic-gone"));
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].id, "", "unknown stored id selects the system row");
+        assert!(rows[0].selected);
+        assert_eq!(
+            effective_mic_device_id(&rows),
+            None,
+            "system default carries no device id"
+        );
+        // No stored selection behaves the same.
+        let rows = mic_device_rows(&devices, None);
+        assert!(rows[0].selected);
+        // An empty stored id also means system default (Web `''`).
+        let rows = mic_device_rows(&devices, Some(""));
+        assert!(rows[0].selected);
+    }
+
+    #[test]
+    fn mic_rows_empty_enumeration_is_the_system_row_only() {
+        let rows = mic_device_rows(&[], Some("mic-gone"));
+        assert_eq!(rows.len(), 1, "headless still yields the honest system row");
+        assert_eq!(rows[0].id, "");
+        assert!(rows[0].selected);
+        assert_eq!(effective_mic_device_id(&rows), None);
+    }
+
+    #[test]
+    fn mic_rows_dedupe_and_single_default_mark() {
+        let devices = vec![
+            device("mic-a", "Mic A", true),
+            device("mic-a", "Mic A duplicate", false),
+            device("", "Nameless", true),
+            device("mic-b", "Mic B", true),
+        ];
+        let rows = mic_device_rows(&devices, Some("mic-b"));
+        let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["", "mic-a", "mic-b"],
+            "empty ids dropped, dupes merged, system row first"
+        );
+        assert_eq!(
+            rows.iter().filter(|row| row.is_default).count(),
+            2,
+            "system row plus the first real default; later defaults unmarked"
+        );
+        assert!(rows[0].is_default && rows[1].is_default);
+        assert!(!rows[2].is_default);
+        assert!(!rows[0].selected && !rows[1].selected);
+        assert!(rows[2].selected);
+        assert_eq!(rows[1].name, "Mic A", "first enumeration name wins");
+    }
+
+    #[test]
+    fn level_bars_follow_the_web_db_scale() {
+        // dB edges: silence and -60 dBFS light nothing, -30 dB lights
+        // half the meter, 0 dBFS lights all eight.
+        assert_eq!(level_bars(0.0), 0);
+        assert_eq!(level_bars(1e-5), 0, "-100 dB floor below the window");
+        assert_eq!(level_bars(1e-3), 0, "-60 dBFS is the window floor");
+        assert_eq!(level_bars(0.01), 3, "-40 dBFS");
+        assert_eq!(level_bars(0.031_622_78), 4, "-30 dBFS");
+        assert_eq!(level_bars(0.1), 6, "-20 dBFS");
+        assert_eq!(level_bars(0.316_227_77), 7, "-10 dBFS");
+        assert_eq!(level_bars(0.5), 8, "-6 dBFS rounds up to full");
+        assert_eq!(level_bars(1.0), 8, "0 dBFS");
+        assert_eq!(level_bars(2.0), 8, "over-range clamps");
+    }
 }
 
 /// Composer microphone state: permission snapshot, live capture, and
@@ -567,6 +667,21 @@ pub struct VoiceState {
     /// a refetched catalog reports the provider no longer unprepared, or when
     /// the pending preparation is cancelled.
     pub preparing_provider: Option<String>,
+    /// Enumerated input devices from the last voice-setup open; empty
+    /// until then (headless/no devices reads as the honest empty section).
+    pub mic_devices: Vec<rune_media::AudioInputDevice>,
+    /// Live preview stream while the voice-setup dialog is open; stopped
+    /// on close or selection change, never while recording.
+    pub(super) preview_stream: Option<AudioInputStream>,
+    /// Device the preview stream was opened for (`""` = system default),
+    /// so a poll tick can tell a stale preview from a current one.
+    pub preview_device_id: String,
+    /// Latest preview RMS amplitude read in poll (`0.0` = silent/idle);
+    /// the dialog maps it to bars purely.
+    pub preview_level: f32,
+    /// Opening the preview failed typed (permission/device/unsupported);
+    /// the dialog shows the failure text and no meter.
+    pub preview_failed: bool,
     /// Live input stream while recording.
     pub(super) stream: Option<AudioInputStream>,
 }
@@ -588,6 +703,11 @@ impl Default for VoiceState {
             speech_configure_request: None,
             speech_cancel_request: None,
             preparing_provider: None,
+            mic_devices: Vec::new(),
+            preview_stream: None,
+            preview_device_id: String::new(),
+            preview_level: 0.0,
+            preview_failed: false,
             stream: None,
         }
     }

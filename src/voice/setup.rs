@@ -1,5 +1,92 @@
 use super::*;
 
+/// One microphone row of the voice-setup device section, derived purely
+/// from an enumerated device list plus the persisted selection.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MicDeviceRow {
+    /// Stable platform device id, or `""` for the synthetic system-default
+    /// row (Web `selected.id ''`).
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Whether this row is the system default input.
+    pub is_default: bool,
+    /// Whether the persisted selection points at this row.
+    pub selected: bool,
+}
+
+/// Pure device-list normalization over a raw enumeration: drops empty
+/// ids, keeps the first default as the single default mark, and prepends
+/// a synthetic system-default row so "use the OS default" is always
+/// selectable (mirrors the Web picker's `id: ''` system row). A stored
+/// selection that is absent from the list (device unplugged) falls back
+/// to the system-default row — never an error.
+pub fn mic_device_rows(
+    devices: &[rune_media::AudioInputDevice],
+    stored_id: Option<&str>,
+) -> Vec<MicDeviceRow> {
+    let mut seen = std::collections::HashSet::new();
+    let mut rows: Vec<MicDeviceRow> = devices
+        .iter()
+        .filter(|device| !device.id.is_empty() && seen.insert(device.id.clone()))
+        .map(|device| MicDeviceRow {
+            id: device.id.clone(),
+            name: device.name.clone(),
+            is_default: device.is_default,
+            selected: false,
+        })
+        .collect();
+    let mut seen_default = false;
+    for row in &mut rows {
+        if row.is_default {
+            if seen_default {
+                row.is_default = false;
+            } else {
+                seen_default = true;
+            }
+        }
+    }
+    let stored = stored_id.filter(|id| !id.is_empty());
+    let selected_index = stored
+        .and_then(|id| rows.iter().position(|row| row.id == id))
+        .unwrap_or(usize::MAX);
+    // The system-default row is always present (Web `id: ''`), so the
+    // OS default stays selectable even when a physical device is stored.
+    rows.insert(
+        0,
+        MicDeviceRow {
+            id: String::new(),
+            name: String::new(),
+            is_default: true,
+            selected: false,
+        },
+    );
+    if selected_index == usize::MAX {
+        rows[0].selected = true;
+    } else {
+        rows[selected_index + 1].selected = true;
+    }
+    rows
+}
+
+/// The device id a capture/preview config should carry for one row set:
+/// the selected row's id, or `None` (system default) when the stored id
+/// is unknown, empty, or the list is empty.
+pub fn effective_mic_device_id(rows: &[MicDeviceRow]) -> Option<String> {
+    rows.iter()
+        .find(|row| row.selected)
+        .and_then(|row| (!row.id.is_empty()).then(|| row.id.clone()))
+}
+
+/// Active bars (0..=8) for a linear RMS amplitude on the Web
+/// `InputLevel` scale: `ceil(clamp((dB+60)/60, 0, 1) * 8)` with
+/// `dB = 20*log10(max(amplitude, 1e-5))`.
+pub fn level_bars(amplitude: f32) -> usize {
+    let decibels = 20.0 * amplitude.max(1e-5).log10();
+    let fraction = ((decibels + 60.0) / 60.0).clamp(0.0, 1.0);
+    (fraction * 8.0).ceil() as usize
+}
+
 pub struct VoiceSetupRow {
     /// Registered provider identity.
     pub id: String,

@@ -267,3 +267,16 @@ fn draft_quotes_round_trip_and_legacy_state_loads_without_them() {
         Some("> one")
     );
 }
+
+#[test]
+fn mic_device_id_defaults_to_system_default_and_roundtrips() {
+    let mut state = SessionState::default();
+    assert_eq!(state.mic_device_id, None, "None is the system default");
+    state.mic_device_id = Some("mic-usb".to_string());
+    let text = serde_json::to_string(&state).expect("serialize");
+    let back: SessionState = serde_json::from_str(&text).expect("parse");
+    assert_eq!(back.mic_device_id.as_deref(), Some("mic-usb"));
+    // A state file written before the field existed loads as default.
+    let legacy: SessionState = serde_json::from_str(r#"{}"#).expect("legacy parse");
+    assert_eq!(legacy.mic_device_id, None);
+}
