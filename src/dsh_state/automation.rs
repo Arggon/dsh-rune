@@ -47,7 +47,11 @@ pub(super) fn automation_task(key: &str, task: &Value) -> Option<AutomationTask>
     ) {
         return None;
     }
-    let status = match task.get("status").and_then(Value::as_str).unwrap_or("active") {
+    let status = match task
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or("active")
+    {
         "active" => "active",
         "paused" => "paused",
         "inactive" | "ended" => "ended",

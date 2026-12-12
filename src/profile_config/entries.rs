@@ -78,7 +78,10 @@ pub fn set_plugin_entry_enabled(
     let Some((start, end)) = connector_block_range(&lines, id) else {
         return append_plugin_override(text, id, package, enabled);
     };
-    let mut block: Vec<String> = lines[start..end].iter().map(|line| line.to_string()).collect();
+    let mut block: Vec<String> = lines[start..end]
+        .iter()
+        .map(|line| line.to_string())
+        .collect();
     let disabled_at = block
         .iter()
         .position(|line| line.trim_start().starts_with("disabled:"));
@@ -119,7 +122,9 @@ pub fn set_plugin_entry_enabled(
 /// Returns an error naming the first structural problem found.
 pub fn preset_plugins_problem(text: &str) -> Result<(), String> {
     if text.contains('\t') {
-        return Err("The plugins list contains a tab; YAML indentation must use spaces".to_string());
+        return Err(
+            "The plugins list contains a tab; YAML indentation must use spaces".to_string(),
+        );
     }
     if text.chars().any(|ch| ch.is_control() && ch != '\n') {
         return Err("The plugins list contains control characters".to_string());
@@ -134,7 +139,10 @@ pub fn preset_plugins_problem(text: &str) -> Result<(), String> {
         if !first_entry {
             first_entry = true;
             if !trimmed.starts_with("- ") && trimmed != "-" {
-                return Err("The plugins list must start with a list entry such as `- name: <package>`".to_string());
+                return Err(
+                    "The plugins list must start with a list entry such as `- name: <package>`"
+                        .to_string(),
+                );
             }
         }
         if trimmed.starts_with("- name:") || trimmed.starts_with("name:") {
@@ -286,7 +294,12 @@ pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
         "streamable-http" => {
             let url = spec.url.as_deref().map(str::trim).unwrap_or_default();
             validate_label("the streamable-http URL", url)?;
-            if let Some(key) = spec.oauth_key.as_deref().map(str::trim).filter(|key| !key.is_empty()) {
+            if let Some(key) = spec
+                .oauth_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|key| !key.is_empty())
+            {
                 validate_oauth_key(key)?;
                 config.push_str(&format!(
                     "\n        oauth:\n          credentialKey: {}",
@@ -410,7 +423,9 @@ pub fn replace_connector(
     let original_id = format!("mcp-{original_server}");
     let lines: Vec<&str> = text.lines().collect();
     let Some(range) = connector_block_range(&lines, &original_id) else {
-        return Err(format!("The patch has no connector entry {original_id:?} to edit"));
+        return Err(format!(
+            "The patch has no connector entry {original_id:?} to edit"
+        ));
     };
     let (_, was_enabled) = parse_block_lines(&lines[range.0..range.1], original_server)?;
     let new_id = format!("mcp-{}", spec.server);
@@ -455,7 +470,10 @@ pub fn set_connector_enabled(text: &str, server: &str, enabled: bool) -> Result<
     let Some((start, end)) = connector_block_range(&lines, &id) else {
         return Err(format!("The patch has no connector entry {id:?} to update"));
     };
-    let mut block: Vec<String> = lines[start..end].iter().map(|line| line.to_string()).collect();
+    let mut block: Vec<String> = lines[start..end]
+        .iter()
+        .map(|line| line.to_string())
+        .collect();
     let disabled_at = block
         .iter()
         .position(|line| line.trim_start().starts_with("disabled:"));
@@ -742,7 +760,11 @@ fn validate_oauth_key(key: &str) -> Result<(), String> {
     let mut segments = key.split('/');
     let scope = segments.next().unwrap_or_default();
     let id = segments.next().unwrap_or_default();
-    if scope != "mcp-client" || segments.next().is_some() || !valid_key_segment(scope) || !valid_key_segment(id) {
+    if scope != "mcp-client"
+        || segments.next().is_some()
+        || !valid_key_segment(scope)
+        || !valid_key_segment(id)
+    {
         return Err(format!(
             "The OAuth credential key {key:?} must look like mcp-client/<lowercase-name>"
         ));

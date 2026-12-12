@@ -1,5 +1,6 @@
-//! Extensions: installed plugins, market discovery, connectors, skills, and profile.
+//! Extensions: installed plugins, market discovery, connectors, skills, IM bots, and profile.
 
+pub mod bots;
 pub mod bundle_detail;
 pub mod connectors;
 pub mod detail;
@@ -37,13 +38,19 @@ pub fn view(app: &App, t: &Theme) -> El {
             skills::actions(app, t),
             skills::body(app, t),
         ),
+        ExtensionsTab::Bots => (
+            bots::subtitle(app),
+            bots::actions(app, t),
+            bots::body(app, t),
+        ),
         ExtensionsTab::Profile => (
             profile::subtitle(app),
             profile::actions(app, t),
             profile::body(app, t),
         ),
     };
-    let body = if app.extensions_tab == ExtensionsTab::Installed && app.extensions_detail.is_some() {
+    let body = if app.extensions_tab == ExtensionsTab::Installed && app.extensions_detail.is_some()
+    {
         detail::view(app, t)
     } else if app.extensions_tab == ExtensionsTab::Installed && app.extensions_bundle.is_some() {
         bundle_detail::view(app, t)
@@ -51,6 +58,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         body
     };
     let show_search = app.extensions_tab != ExtensionsTab::Profile
+        && app.extensions_tab != ExtensionsTab::Bots
         && app.extensions_detail.is_none()
         && app.extensions_bundle.is_none()
         && app.skill_detail_name.is_none();
@@ -59,7 +67,12 @@ pub fn view(app: &App, t: &Theme) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .child(panel::header(t, crate::app::View::Extensions.title(), &subtitle, actions))
+        .child(panel::header(
+            t,
+            crate::app::View::Extensions.title(),
+            &subtitle,
+            actions,
+        ))
         .child(tab_bar(app, t));
     if show_search {
         page = page.child(
@@ -75,29 +88,29 @@ pub fn view(app: &App, t: &Theme) -> El {
         );
     }
     page.child(
-            col()
-                .key("extensions-body")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .scroll_edge_fade(16.0)
-                .child(
-                    col()
-                        .key(format!(
-                            "extensions-body-inner-{}-{}-{}-{}",
-                            app.extensions_tab.stable_name(),
-                            app.extensions_detail.is_some(),
-                            app.extensions_bundle.is_some(),
-                            app.skill_detail_name.is_some()
-                        ))
-                        .w_full()
-                        .max_w(920.0)
-                        .self_center()
-                        .padding(24.0)
-                        .child(body),
-                ),
-        )
+        col()
+            .key("extensions-body")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .scroll_edge_fade(16.0)
+            .child(
+                col()
+                    .key(format!(
+                        "extensions-body-inner-{}-{}-{}-{}",
+                        app.extensions_tab.stable_name(),
+                        app.extensions_detail.is_some(),
+                        app.extensions_bundle.is_some(),
+                        app.skill_detail_name.is_some()
+                    ))
+                    .w_full()
+                    .max_w(920.0)
+                    .self_center()
+                    .padding(24.0)
+                    .child(body),
+            ),
+    )
 }
 
 fn tab_bar(app: &App, t: &Theme) -> El {
@@ -115,6 +128,7 @@ fn tab_bar(app: &App, t: &Theme) -> El {
         ExtensionsTab::Discover,
         ExtensionsTab::Connectors,
         ExtensionsTab::Skills,
+        ExtensionsTab::Bots,
         ExtensionsTab::Profile,
     ] {
         bar = bar.child(tab_button(app, t, tab));
@@ -124,13 +138,16 @@ fn tab_bar(app: &App, t: &Theme) -> El {
 
 fn tab_button(app: &App, t: &Theme, tab: ExtensionsTab) -> El {
     let selected = app.extensions_tab == tab;
-    el()
-        .key(format!("extensions-tab-{}", tab.stable_name()))
+    el().key(format!("extensions-tab-{}", tab.stable_name()))
         .h(26.0)
         .px(9.0)
         .center()
         .radius(5.0)
-        .fill(if selected { t.selected } else { rune::Color::TRANSPARENT })
+        .fill(if selected {
+            t.selected
+        } else {
+            rune::Color::TRANSPARENT
+        })
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("tab")

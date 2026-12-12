@@ -63,11 +63,7 @@ fn overview(app: &App, t: &Theme) -> El {
         .child(body)
 }
 
-pub(crate) fn find_step(
-    trajectory: &Trajectory,
-    turn: u64,
-    step: u64,
-) -> Option<&StepRecord> {
+pub(crate) fn find_step(trajectory: &Trajectory, turn: u64, step: u64) -> Option<&StepRecord> {
     trajectory
         .turns
         .iter()
@@ -161,10 +157,14 @@ fn drill_down(app: &App, t: &Theme, turn: u64, step_no: u64) -> El {
                         .gap(8.0)
                         .center_y()
                         .child(
-                            text(crate::t!("activity.turn_step_title", turn = turn, step = step_no))
-                                .font(FONT_UI_MED)
-                                .color(t.text)
-                                .grow(1.0),
+                            text(crate::t!(
+                                "activity.turn_step_title",
+                                turn = turn,
+                                step = step_no
+                            ))
+                            .font(FONT_UI_MED)
+                            .color(t.text)
+                            .grow(1.0),
                         )
                         .child(status_badge(t, step.status)),
                 )
@@ -201,13 +201,22 @@ fn step_meta(t: &Theme, step: &StepRecord, detailed: bool) -> El {
         .map(|end| ms_label(end.saturating_sub(step.started_ms)))
         .unwrap_or_else(|| crate::t!("activity.running").to_string());
     let label = if detailed {
-        crate::t!("activity.step_meta_detailed", duration = duration, input = compact(step.usage.input), output = compact(step.usage.output), cache = compact(step.usage.cache_read))
+        crate::t!(
+            "activity.step_meta_detailed",
+            duration = duration,
+            input = compact(step.usage.input),
+            output = compact(step.usage.output),
+            cache = compact(step.usage.cache_read)
+        )
     } else {
-        crate::t!("activity.step_meta_short", duration = duration, input = compact(step.usage.input), output = compact(step.usage.output))
+        crate::t!(
+            "activity.step_meta_short",
+            duration = duration,
+            input = compact(step.usage.input),
+            output = compact(step.usage.output)
+        )
     };
-    text(label)
-    .font(FONT_CAPTION)
-    .color(t.text_faint)
+    text(label).font(FONT_CAPTION).color(t.text_faint)
 }
 
 fn section_label(t: &Theme, label: &str) -> El {
@@ -266,10 +275,13 @@ fn outside_steps_section(app: &App, t: &Theme, mut body: El) -> El {
     }
     body = body.child(section_label(t, crate::t!("activity.outside_steps")));
     body = body.child(log_filter_input(app, t));
-    for (index, entry) in
-        events_outside_steps(&app.session.trajectory, &app.session.log, &app.log_filter.text)
-            .iter()
-            .enumerate()
+    for (index, entry) in events_outside_steps(
+        &app.session.trajectory,
+        &app.session.log,
+        &app.log_filter.text,
+    )
+    .iter()
+    .enumerate()
     {
         body = body.child(log_entry_row(t, entry, format!("log-outside-{index}")));
     }
@@ -355,7 +367,11 @@ fn turn_card(app: &App, t: &Theme, turn: &TurnRecord) -> El {
                     .hover(t.hover)
                     .cursor(Cursor::Pointer)
                     .role("button")
-                    .label(crate::t!("activity.view_step_label", turn = turn_no, step = step_no))
+                    .label(crate::t!(
+                        "activity.view_step_label",
+                        turn = turn_no,
+                        step = step_no
+                    ))
                     .focusable(true)
                     .press_on_return()
                     .on_press(move |app: &mut App| {
@@ -373,11 +389,19 @@ fn turn_card(app: &App, t: &Theme, turn: &TurnRecord) -> El {
                     .child(text(step_duration).font(FONT_CAPTION).color(t.text_faint))
                     .child(el().grow(1.0))
                     .child(
-                        text(crate::t!("activity.io_counts", input = compact(step.usage.input), output = compact(step.usage.output)))
+                        text(crate::t!(
+                            "activity.io_counts",
+                            input = compact(step.usage.input),
+                            output = compact(step.usage.output)
+                        ))
                         .font(FONT_CAPTION)
                         .color(t.text_faint),
                     )
-                    .child(text(crate::t!("extensions.discover.details")).font(FONT_CAPTION).color(t.text_faint)),
+                    .child(
+                        text(crate::t!("extensions.discover.details"))
+                            .font(FONT_CAPTION)
+                            .color(t.text_faint),
+                    ),
             );
         for tool in &step.tools {
             step_col = step_col.child(tool::tool_row(app, t, tool));
@@ -453,17 +477,41 @@ fn summary(t: &Theme, stats: &Statistics) -> El {
     row()
         .w_full()
         .gap(8.0)
-        .child(metric(t, crate::t!("activity.metric_turns"), &stats.turns.len().to_string()))
-        .child(metric(t, crate::t!("activity.metric_steps"), &stats.steps.to_string()))
-        .child(metric(t, crate::t!("activity.metric_tools"), &stats.tools.to_string()))
-        .child(metric(t, crate::t!("activity.metric_tokens"), &compact(stats.input + stats.output)))
+        .child(metric(
+            t,
+            crate::t!("activity.metric_turns"),
+            &stats.turns.len().to_string(),
+        ))
+        .child(metric(
+            t,
+            crate::t!("activity.metric_steps"),
+            &stats.steps.to_string(),
+        ))
+        .child(metric(
+            t,
+            crate::t!("activity.metric_tools"),
+            &stats.tools.to_string(),
+        ))
+        .child(metric(
+            t,
+            crate::t!("activity.metric_tokens"),
+            &compact(stats.input + stats.output),
+        ))
         .child(metric(
             t,
             crate::t!("activity.metric_cache"),
             &cache_ratio(stats.input, stats.cache_read),
         ))
-        .child(metric(t, crate::t!("activity.metric_wall"), &ms_label(stats.wall_ms)))
-        .child(metric(t, crate::t!("activity.metric_speed"), &crate::t!("activity.tok_per_sec", speed = speed)))
+        .child(metric(
+            t,
+            crate::t!("activity.metric_wall"),
+            &ms_label(stats.wall_ms),
+        ))
+        .child(metric(
+            t,
+            crate::t!("activity.metric_speed"),
+            &crate::t!("activity.tok_per_sec", speed = speed),
+        ))
 }
 
 fn metric(t: &Theme, label: &str, value: &str) -> El {
@@ -514,7 +562,12 @@ fn table(t: &Theme, stats: &Statistics, narrow: bool) -> El {
             .py(7.0)
             .radius(4.0)
             .hover(t.hover)
-            .child(value_cell(t, &crate::t!("activity.turn_title", turn = turn.turn), 48.0, true))
+            .child(value_cell(
+                t,
+                &crate::t!("activity.turn_title", turn = turn.turn),
+                48.0,
+                true,
+            ))
             .child(value_cell(t, &turn.steps.to_string(), 48.0, false))
             .child(value_cell(t, &turn.tools.to_string(), 48.0, false))
             .child(value_cell(t, &compact(turn.input), 72.0, false))
@@ -526,7 +579,12 @@ fn table(t: &Theme, stats: &Statistics, narrow: bool) -> El {
         if !narrow {
             row_el = row_el.child(value_cell(t, &ms_label(turn.tool_ms), 76.0, false));
         }
-        rows = rows.child(row_el.child(value_cell(t, &crate::t!("activity.tok_per_sec", speed = speed), 84.0, false)));
+        rows = rows.child(row_el.child(value_cell(
+            t,
+            &crate::t!("activity.tok_per_sec", speed = speed),
+            84.0,
+            false,
+        )));
     }
     col()
         .w_full()

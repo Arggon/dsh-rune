@@ -1,7 +1,7 @@
 //! Shared inspector helpers.
 
-use rune::{El, ScrollSpec, col, el, row, text};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, Theme};
+use rune::{El, ScrollSpec, col, el, row, text};
 
 pub(super) fn list_section(t: &Theme, title: &str, count: usize, rows: Vec<El>) -> El {
     let mut column = col()
@@ -35,7 +35,9 @@ pub(super) fn list_section(t: &Theme, title: &str, count: usize, rows: Vec<El>) 
 }
 
 pub(super) fn section(t: &Theme, label: &str) -> El {
-    text(label.to_string()).font(FONT_CAPTION).color(t.text_faint)
+    text(label.to_string())
+        .font(FONT_CAPTION)
+        .color(t.text_faint)
 }
 
 pub(super) fn detail(t: &Theme, label: &str, value: &str) -> El {

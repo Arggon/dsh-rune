@@ -4,7 +4,10 @@ use super::ConnectorSpec;
 use super::entries::{double_quoted, scalar_value};
 
 /// Parse one connector block's lines into a spec plus its enabled flag.
-pub(super) fn parse_block_lines(lines: &[&str], server: &str) -> Result<(ConnectorSpec, bool), String> {
+pub(super) fn parse_block_lines(
+    lines: &[&str],
+    server: &str,
+) -> Result<(ConnectorSpec, bool), String> {
     let field = |key: &str| -> Option<String> {
         lines.iter().find_map(|line| {
             let trimmed = line.trim_start();
@@ -71,7 +74,11 @@ fn parse_args(lines: &[&str]) -> Vec<String> {
     else {
         return Vec::new();
     };
-    let rest = lines[at].trim_start().strip_prefix("args:").unwrap_or("").trim();
+    let rest = lines[at]
+        .trim_start()
+        .strip_prefix("args:")
+        .unwrap_or("")
+        .trim();
     if let Some(flow) = rest.strip_prefix('[') {
         return flow_args(flow);
     }

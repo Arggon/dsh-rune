@@ -7,7 +7,9 @@ use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, RADIUS_MD, Theme};
 
 fn host(app: &mut App) -> &mut BrowserHost {
-    app.browser.as_mut().expect("browser host exists while the surface renders")
+    app.browser
+        .as_mut()
+        .expect("browser host exists while the surface renders")
 }
 
 fn pressed(app: &mut App, tab: u64) {
@@ -16,7 +18,11 @@ fn pressed(app: &mut App, tab: u64) {
 
 pub fn view(app: &App, t: &Theme, scale: f32) -> El {
     let Some(browser) = &app.browser else {
-        return col().w_full().h_full().padding(20.0).child(text(crate::t!("browser.not_running")));
+        return col()
+            .w_full()
+            .h_full()
+            .padding(20.0)
+            .child(text(crate::t!("browser.not_running")));
     };
     let mut tabs = row().w_full().h(32.0).gap(4.0).padding(4.0);
     for tab in browser.tabs() {
@@ -38,15 +44,18 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
                 .press_on_return()
                 .on_press(move |app: &mut App, tx: &mut rune::Tx| app.select_browser_tab(id, tx))
                 .child(
-                    text(if tab.title.is_empty() { tab.url.clone() } else { tab.title.clone() })
-                        .font(FONT_CAPTION)
-                        .color(if active { t.text } else { t.text_secondary })
-                        .single_line()
-                        .truncate(),
+                    text(if tab.title.is_empty() {
+                        tab.url.clone()
+                    } else {
+                        tab.title.clone()
+                    })
+                    .font(FONT_CAPTION)
+                    .color(if active { t.text } else { t.text_secondary })
+                    .single_line()
+                    .truncate(),
                 )
                 .child(
-                    el()
-                        .key(format!("browser-tab-close-{}", id))
+                    el().key(format!("browser-tab-close-{}", id))
                         .w(16.0)
                         .h(16.0)
                         .center()
@@ -64,11 +73,10 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
                 ),
         );
     }
-    let host_url = std::env::var("DSH_WEB_URL")
-        .unwrap_or_else(|_| "http://127.0.0.1:3080".to_string());
+    let host_url =
+        std::env::var("DSH_WEB_URL").unwrap_or_else(|_| "http://127.0.0.1:3080".to_string());
     tabs = tabs.child(
-        el()
-            .key("browser-host-ui")
+        el().key("browser-host-ui")
             .h(24.0)
             .px(8.0)
             .center()
@@ -82,11 +90,14 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
             .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                 app.open_browser_url(&host_url, tx);
             })
-            .child(text(crate::t!("browser.host_ui")).font(FONT_CAPTION).color(t.text_secondary)),
+            .child(
+                text(crate::t!("browser.host_ui"))
+                    .font(FONT_CAPTION)
+                    .color(t.text_secondary),
+            ),
     );
     tabs = tabs.child(
-        el()
-            .key("browser-new-tab")
+        el().key("browser-new-tab")
             .h(24.0)
             .px(8.0)
             .center()
@@ -105,24 +116,39 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
     let tab_id = app.browser_tab;
     if let (Some(id), Some(tab)) = (tab_id, tab) {
         if tab.can_go_back {
-            nav = nav.child(nav_button(t, "←", crate::t!("browser.back"), move |app: &mut App| {
-                if let Some(host) = app.browser.as_mut() {
-                    host.back(id);
-                }
-            }));
+            nav = nav.child(nav_button(
+                t,
+                "←",
+                crate::t!("browser.back"),
+                move |app: &mut App| {
+                    if let Some(host) = app.browser.as_mut() {
+                        host.back(id);
+                    }
+                },
+            ));
         }
         if tab.can_go_forward {
-            nav = nav.child(nav_button(t, "→", crate::t!("browser.forward"), move |app: &mut App| {
-                if let Some(host) = app.browser.as_mut() {
-                    host.forward(id);
-                }
-            }));
+            nav = nav.child(nav_button(
+                t,
+                "→",
+                crate::t!("browser.forward"),
+                move |app: &mut App| {
+                    if let Some(host) = app.browser.as_mut() {
+                        host.forward(id);
+                    }
+                },
+            ));
         }
-        nav = nav.child(nav_button(t, "↻", crate::t!("browser.reload"), move |app: &mut App| {
-            if let Some(host) = app.browser.as_mut() {
-                host.reload(id);
-            }
-        }));
+        nav = nav.child(nav_button(
+            t,
+            "↻",
+            crate::t!("browser.reload"),
+            move |app: &mut App| {
+                if let Some(host) = app.browser.as_mut() {
+                    host.reload(id);
+                }
+            },
+        ));
     }
     nav = nav.child(
         rune::text_input(&app.browser_url, FONT_UI)
@@ -137,8 +163,7 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
             .on_submit(|app: &mut App, tx: &mut rune::Tx| app.navigate_browser(tx)),
     );
     nav = nav.child(
-        el()
-            .key("browser-go")
+        el().key("browser-go")
             .h(26.0)
             .px(10.0)
             .center()
@@ -152,13 +177,20 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
             .focusable(true)
             .press_on_return()
             .on_press(|app: &mut App, tx: &mut rune::Tx| app.navigate_browser(tx))
-            .child(text(crate::t!("browser.go")).font(FONT_CAPTION).color(t.text_secondary)),
+            .child(
+                text(crate::t!("browser.go"))
+                    .font(FONT_CAPTION)
+                    .color(t.text_secondary),
+            ),
     );
     let status = match browser.status() {
         EngineStatus::Ready => crate::t!("browser.engine_ready").to_string(),
         EngineStatus::Connecting => crate::t!("browser.connecting").to_string(),
         EngineStatus::Unchecked => crate::t!("browser.engine_checking").to_string(),
-        EngineStatus::Downloading { downloaded_bytes, total_bytes } => match total_bytes {
+        EngineStatus::Downloading {
+            downloaded_bytes,
+            total_bytes,
+        } => match total_bytes {
             Some(total) if total > 0 => crate::t!(
                 "browser.engine_downloading",
                 percent = (downloaded_bytes.saturating_mul(100) / total).min(100)
@@ -187,14 +219,21 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
         let surface = browser
             .surface_el("browser-surface", id, scale, 1.0, host, pressed)
             .grow(1.0);
-        body = body.child(col().key("browser-surface-stack").w_full().grow(1.0).min_h(0.0).child(surface));
-    } else {
         body = body.child(
             col()
+                .key("browser-surface-stack")
                 .w_full()
                 .grow(1.0)
-                .padding(20.0)
-                .child(text(crate::t!("browser.open_page_hint")).font(FONT_SMALL).color(t.text_secondary)),
+                .min_h(0.0)
+                .child(surface),
+        );
+    } else {
+        body = body.child(
+            col().w_full().grow(1.0).padding(20.0).child(
+                text(crate::t!("browser.open_page_hint"))
+                    .font(FONT_SMALL)
+                    .color(t.text_secondary),
+            ),
         );
     }
     col()
@@ -215,9 +254,13 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
         .child(body)
 }
 
-fn nav_button(t: &Theme, glyph: &'static str, label: &'static str, action: impl Fn(&mut App) + 'static) -> El {
-    el()
-        .h(26.0)
+fn nav_button(
+    t: &Theme,
+    glyph: &'static str,
+    label: &'static str,
+    action: impl Fn(&mut App) + 'static,
+) -> El {
+    el().h(26.0)
         .w(26.0)
         .center()
         .radius(4.0)

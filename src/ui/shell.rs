@@ -5,8 +5,8 @@ use rune::{Cursor, El, Phase, col, el, row, text};
 use crate::app::{App, SessionTab, View};
 use crate::theme::{PAGE_GUTTER, RADIUS_XL, SIDEBAR_W, Theme};
 use crate::ui::{
-    activity, automation, browser, composer, dialogs, empty, extensions, header, inspector,
-    review, session_tabs, sidebar, timeline, workspaces,
+    activity, automation, browser, composer, dialogs, empty, extensions, header, panel, review,
+    session_tabs, sidebar, timeline, workspaces,
 };
 
 /// Minimum window width that fits the docked inspector beside the transcript.
@@ -76,13 +76,19 @@ pub const DOCK_MIN_MAIN_W: f32 = 460.0;
 
 /// Whether a docked inspector of this width fits beside the main column.
 pub fn dock_fits(window_width: f32, show_sidebar: bool, inspector_width: f32) -> bool {
-    main_column_width(window_width, show_sidebar, Some(inspector_width)) >= DOCK_MIN_MAIN_W
+    main_column_width(window_width, show_sidebar, Some(inspector_width), SIDEBAR_W)
+        >= DOCK_MIN_MAIN_W
 }
 
 /// Main-column width inside the page gutter, minus the sidebar when it
 /// is docked and the inspector (plus its resize handle) when docked.
-fn main_column_width(window_width: f32, show_sidebar: bool, docked_inspector: Option<f32>) -> f32 {
-    let sidebar = if show_sidebar { SIDEBAR_W } else { 0.0 };
+fn main_column_width(
+    window_width: f32,
+    show_sidebar: bool,
+    docked_inspector: Option<f32>,
+    sidebar_width: f32,
+) -> f32 {
+    let sidebar = if show_sidebar { sidebar_width } else { 0.0 };
     let inspector = docked_inspector.map_or(0.0, |w| w + 5.0);
     window_width - 2.0 * PAGE_GUTTER - sidebar - inspector
 }
@@ -91,7 +97,10 @@ fn app_toast_message(view: View, toast: &Option<(String, f64)>) -> Option<&str> 
     if view == View::Session {
         return None;
     }
-    toast.as_ref().map(|(message, _)| message.as_str()).filter(|message| !message.trim().is_empty())
+    toast
+        .as_ref()
+        .map(|(message, _)| message.as_str())
+        .filter(|message| !message.trim().is_empty())
 }
 
 /// Build the root view for `app`.
@@ -109,13 +118,26 @@ pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) ->
         width,
         show_sidebar,
         (presentation == InspectorPresentation::Docked).then_some(app.inspector_width),
+        app.session_state.sidebar_width(),
     ));
     let content = content_card(app, t, show_sidebar, compact, presentation, tier, scale);
-    let mut page = row().key("app-root").w_full().h_full().fill(t.page).padding(PAGE_GUTTER);
+    let mut page = row()
+        .key("app-root")
+        .w_full()
+        .h_full()
+        .fill(t.page)
+        .padding(PAGE_GUTTER);
     if show_sidebar {
         page = page.child(sidebar::view(app, t));
+        if presentation_sidebar == SidebarPresentation::Docked {
+            page = page.child(sidebar_drag_handle(app, t));
+        }
     }
-    let body = col().w_full().h_full().fill(t.page).child(page.child(content));
+    let body = col()
+        .w_full()
+        .h_full()
+        .fill(t.page)
+        .child(page.child(content));
 
     let mut layer = Vec::new();
     if let Some(message) = app_toast_message(app.view, &app.toast) {
@@ -138,6 +160,30 @@ pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) ->
     rune_kit::root(body, layer)
 }
 
+/// Drag handle on the docked sidebar's right edge, mirroring the inspector
+/// resize drag; persists `sidebar_width` clamped 200-420 on release.
+fn sidebar_drag_handle(app: &App, t: &Theme) -> El {
+    let _ = app;
+    el().key("sidebar-drag")
+        .w(5.0)
+        .h_full()
+        .fill(t.hairline_weak)
+        .cursor(Cursor::ResizeEw)
+        .on_drag(
+            |app: &mut App, drag: &mut rune::Drag, tx: &mut rune::Tx| match drag.phase {
+                Phase::Down => drag.data = app.session_state.sidebar_width(),
+                Phase::Move => {
+                    app.session_state.sidebar_width =
+                        Some((drag.data + drag.dx).clamp(200.0, 420.0));
+                    tx.instant();
+                }
+                Phase::Up => {
+                    app.session_state.save();
+                }
+            },
+        )
+}
+
 /// Scrim-backed inspector panel for widths that cannot dock it.
 fn inspector_overlay(app: &App, t: &Theme) -> El {
     row()
@@ -146,8 +192,7 @@ fn inspector_overlay(app: &App, t: &Theme) -> El {
         .w_full()
         .h_full()
         .child(
-            el()
-                .key("inspector-overlay-scrim")
+            el().key("inspector-overlay-scrim")
                 .grow(1.0)
                 .h_full()
                 .fill(t.scrim)
@@ -161,7 +206,11 @@ fn inspector_overlay(app: &App, t: &Theme) -> El {
                     tx.focus("inspector-toggle", true);
                 }),
         )
-        .child(el().fill(t.panel).child(inspector::view(app, t)))
+        .child(
+            el().fill(t.panel)
+                .w(app.inspector_width)
+                .child(panel::dock_area(app, t, true)),
+        )
 }
 
 /// Scrim-backed sidebar drawer for widths below the docked sidebar minimum.
@@ -173,8 +222,7 @@ fn sidebar_drawer(app: &App, t: &Theme) -> El {
         .h_full()
         .child(el().fill(t.page).child(sidebar::view(app, t)))
         .child(
-            el()
-                .key("sidebar-drawer-scrim")
+            el().key("sidebar-drawer-scrim")
                 .grow(1.0)
                 .h_full()
                 .fill(t.scrim)
@@ -253,38 +301,42 @@ fn session_card(
         .child(todo_bar(app, t))
         .child(composer::view(app, t, tier));
     if presentation == InspectorPresentation::Docked {
-        row()
-            .w_full()
-            .h_full()
-            .min_h(0.0)
-            .child(main)
-            .child(
-                el()
-                    .w(5.0)
+        let single_pane = {
+            let layout = app.session_state.dock_by_session.get(&app.session.id);
+            layout.is_none_or(|l| l.nodes.len() == 1 && l.floats.is_empty())
+        };
+        let mut dock_row = row().w_full().h_full().min_h(0.0).child(main);
+        if single_pane {
+            dock_row = dock_row.child(
+                el().w(5.0)
                     .h_full()
                     .fill(t.hairline_weak)
                     .cursor(Cursor::ResizeEw)
-                    .on_drag(|app: &mut App, drag: &mut rune::Drag, tx: &mut rune::Tx| {
-                        match drag.phase {
+                    .on_drag(
+                        |app: &mut App, drag: &mut rune::Drag, tx: &mut rune::Tx| match drag.phase {
                             Phase::Down => drag.data = app.inspector_width,
                             Phase::Move => {
-                                app.inspector_width =
-                                    (drag.data - drag.dx).clamp(280.0, 560.0);
+                                app.inspector_width = (drag.data - drag.dx).clamp(280.0, 560.0);
                                 tx.instant();
                             }
                             Phase::Up => {
                                 app.session_state.inspector_width = app.inspector_width;
                                 app.session_state.save();
                             }
-                        }
-                    }),
-            )
-            .child(inspector::view(app, t))
+                        },
+                    ),
+            );
+        }
+        dock_row.child(
+            el().w(app.inspector_width)
+                .h_full()
+                .min_h(0.0)
+                .child(panel::dock_area(app, t, false)),
+        )
     } else {
         main
     }
 }
-
 
 fn goal_bar(app: &App, t: &Theme) -> El {
     let Some(goal) = crate::app::current_goal(&app.session) else {
@@ -292,8 +344,16 @@ fn goal_bar(app: &App, t: &Theme) -> El {
     };
     let phase = goal.phase.clone();
     let label = crate::t!("shell.goal_label", phase = capitalize(&phase));
-    let resume_command = if phase == "active" { "/goal pause" } else { "/goal resume" };
-    let resume_label = if phase == "active" { crate::t!("shell.pause") } else { crate::t!("shell.resume") };
+    let resume_command = if phase == "active" {
+        "/goal pause"
+    } else {
+        "/goal resume"
+    };
+    let resume_label = if phase == "active" {
+        crate::t!("shell.pause")
+    } else {
+        crate::t!("shell.resume")
+    };
     let mut bar = col()
         .key("goal-bar")
         .w_full()
@@ -306,21 +366,56 @@ fn goal_bar(app: &App, t: &Theme) -> El {
                 .w_full()
                 .gap(8.0)
                 .center_y()
-                .child(text(label).font(crate::theme::FONT_CAPTION).color(t.accent_text))
-                .child(text(goal.objective.clone()).font(crate::theme::FONT_CAPTION).color(t.text_secondary).single_line().truncate().grow(1.0))
-                .child(goal_button(t, crate::t!("extensions.common.edit"), |app: &mut App, tx: &mut rune::Tx| { app.edit_current_goal(); tx.focus("composer", true); }))
-                .child(goal_button(t, crate::t!("shell.clear"), |app: &mut App, tx: &mut rune::Tx| { app.run_slash_command("/goal clear", tx); }))
-                .child(goal_button(t, resume_label, move |app: &mut App, tx: &mut rune::Tx| { app.run_slash_command(resume_command, tx); })),
+                .child(
+                    text(label)
+                        .font(crate::theme::FONT_CAPTION)
+                        .color(t.accent_text),
+                )
+                .child(
+                    text(goal.objective.clone())
+                        .font(crate::theme::FONT_CAPTION)
+                        .color(t.text_secondary)
+                        .single_line()
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(goal_button(
+                    t,
+                    crate::t!("extensions.common.edit"),
+                    |app: &mut App, tx: &mut rune::Tx| {
+                        app.edit_current_goal();
+                        tx.focus("composer", true);
+                    },
+                ))
+                .child(goal_button(
+                    t,
+                    crate::t!("shell.clear"),
+                    |app: &mut App, tx: &mut rune::Tx| {
+                        app.run_slash_command("/goal clear", tx);
+                    },
+                ))
+                .child(goal_button(
+                    t,
+                    resume_label,
+                    move |app: &mut App, tx: &mut rune::Tx| {
+                        app.run_slash_command(resume_command, tx);
+                    },
+                )),
         );
     if let Some(reason) = &goal.blocked_reason {
-        bar = bar.child(text(crate::t!("shell.blocked", reason = reason)).font(crate::theme::FONT_CAPTION).color(t.warning).single_line().truncate());
+        bar = bar.child(
+            text(crate::t!("shell.blocked", reason = reason))
+                .font(crate::theme::FONT_CAPTION)
+                .color(t.warning)
+                .single_line()
+                .truncate(),
+        );
     }
     bar
 }
 
 fn goal_button(t: &Theme, label: &str, on_press: impl Fn(&mut App, &mut rune::Tx) + 'static) -> El {
-    el()
-        .h(22.0)
+    el().h(22.0)
         .px(7.0)
         .center()
         .radius(5.0)
@@ -333,7 +428,11 @@ fn goal_button(t: &Theme, label: &str, on_press: impl Fn(&mut App, &mut rune::Tx
         .focusable(true)
         .press_on_return()
         .on_press(on_press)
-        .child(text(label.to_string()).font(crate::theme::FONT_CAPTION).color(t.text_secondary))
+        .child(
+            text(label.to_string())
+                .font(crate::theme::FONT_CAPTION)
+                .color(t.text_secondary),
+        )
 }
 
 fn capitalize(text: &str) -> String {
@@ -366,7 +465,12 @@ fn todo_bar(app: &App, t: &Theme) -> El {
             row()
                 .w_full()
                 .gap(6.0)
-                .child(text(marker).font(crate::theme::FONT_CAPTION).color(color).w(14.0))
+                .child(
+                    text(marker)
+                        .font(crate::theme::FONT_CAPTION)
+                        .color(color)
+                        .w(14.0),
+                )
                 .child(
                     text(todo.content.clone())
                         .font(crate::theme::FONT_CAPTION)
@@ -403,26 +507,68 @@ mod tests {
 
     #[test]
     fn inspector_presentation_docks_only_when_open_and_wide() {
-        assert_eq!(inspector_presentation(1_280.0, true), InspectorPresentation::Docked);
-        assert_eq!(inspector_presentation(INSPECTOR_DOCK_MIN_W, true), InspectorPresentation::Docked);
-        assert_eq!(inspector_presentation(1_000.0, true), InspectorPresentation::Overlay);
-        assert_eq!(inspector_presentation(700.0, true), InspectorPresentation::Overlay);
-        assert_eq!(inspector_presentation(480.0, true), InspectorPresentation::Overlay);
-        assert_eq!(inspector_presentation(1_280.0, false), InspectorPresentation::Hidden);
-        assert_eq!(inspector_presentation(700.0, false), InspectorPresentation::Hidden);
+        assert_eq!(
+            inspector_presentation(1_280.0, true),
+            InspectorPresentation::Docked
+        );
+        assert_eq!(
+            inspector_presentation(INSPECTOR_DOCK_MIN_W, true),
+            InspectorPresentation::Docked
+        );
+        assert_eq!(
+            inspector_presentation(1_000.0, true),
+            InspectorPresentation::Overlay
+        );
+        assert_eq!(
+            inspector_presentation(700.0, true),
+            InspectorPresentation::Overlay
+        );
+        assert_eq!(
+            inspector_presentation(480.0, true),
+            InspectorPresentation::Overlay
+        );
+        assert_eq!(
+            inspector_presentation(1_280.0, false),
+            InspectorPresentation::Hidden
+        );
+        assert_eq!(
+            inspector_presentation(700.0, false),
+            InspectorPresentation::Hidden
+        );
     }
 
     #[test]
     fn sidebar_docks_in_flow_until_compact_widths() {
         // Resizing from wide to 900 keeps the sidebar in flow beside a
         // narrower content card instead of covering the composer.
-        assert_eq!(sidebar_presentation(1_280.0, true), SidebarPresentation::Docked);
-        assert_eq!(sidebar_presentation(940.0, true), SidebarPresentation::Docked);
-        assert_eq!(sidebar_presentation(900.0, true), SidebarPresentation::Docked);
-        assert_eq!(sidebar_presentation(SIDEBAR_DOCK_MIN_W, true), SidebarPresentation::Docked);
-        assert_eq!(sidebar_presentation(700.0, true), SidebarPresentation::Drawer);
-        assert_eq!(sidebar_presentation(900.0, false), SidebarPresentation::Hidden);
-        assert_eq!(sidebar_presentation(700.0, false), SidebarPresentation::Hidden);
+        assert_eq!(
+            sidebar_presentation(1_280.0, true),
+            SidebarPresentation::Docked
+        );
+        assert_eq!(
+            sidebar_presentation(940.0, true),
+            SidebarPresentation::Docked
+        );
+        assert_eq!(
+            sidebar_presentation(900.0, true),
+            SidebarPresentation::Docked
+        );
+        assert_eq!(
+            sidebar_presentation(SIDEBAR_DOCK_MIN_W, true),
+            SidebarPresentation::Docked
+        );
+        assert_eq!(
+            sidebar_presentation(700.0, true),
+            SidebarPresentation::Drawer
+        );
+        assert_eq!(
+            sidebar_presentation(900.0, false),
+            SidebarPresentation::Hidden
+        );
+        assert_eq!(
+            sidebar_presentation(700.0, false),
+            SidebarPresentation::Hidden
+        );
     }
 
     #[test]
@@ -438,17 +584,38 @@ mod tests {
     #[test]
     fn app_toast_message_renders_outside_the_session_view_only() {
         let toast = Some(("visible feedback".to_string(), 999.0));
-        for view in [View::Workspaces, View::Automation, View::Extensions, View::Review, View::Browser] {
-            assert_eq!(app_toast_message(view, &toast), Some("visible feedback"), "{view:?} must surface the toast");
+        for view in [
+            View::Workspaces,
+            View::Automation,
+            View::Extensions,
+            View::Review,
+            View::Browser,
+        ] {
+            assert_eq!(
+                app_toast_message(view, &toast),
+                Some("visible feedback"),
+                "{view:?} must surface the toast"
+            );
         }
-        assert_eq!(app_toast_message(View::Session, &toast), None, "session keeps its composer toast only");
+        assert_eq!(
+            app_toast_message(View::Session, &toast),
+            None,
+            "session keeps its composer toast only"
+        );
         assert_eq!(app_toast_message(View::Extensions, &None), None);
-        assert_eq!(app_toast_message(View::Extensions, &Some(("  ".to_string(), 999.0))), None);
+        assert_eq!(
+            app_toast_message(View::Extensions, &Some(("  ".to_string(), 999.0))),
+            None
+        );
     }
 
     #[test]
     fn main_column_width_subtracts_docked_chrome() {
-        assert_eq!(main_column_width(1_280.0, true, Some(280.0)), 715.0);
-        assert_eq!(main_column_width(900.0, false, None), 876.0);
+        assert_eq!(
+            main_column_width(1_280.0, true, Some(280.0), SIDEBAR_W),
+            715.0
+        );
+        assert_eq!(main_column_width(900.0, false, None, SIDEBAR_W), 876.0);
+        assert_eq!(main_column_width(1_280.0, true, Some(280.0), 300.0), 671.0);
     }
 }

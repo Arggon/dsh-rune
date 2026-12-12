@@ -5,22 +5,33 @@ use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
-use crate::ui::panel;
 use crate::ui::dialogs::button;
+use crate::ui::panel;
 
 pub(super) fn subtitle(app: &App) -> String {
     match &app.market_page {
-        Some(page) if page.total == 1 => crate::t!("extensions.discover.subtitle_one", title = page.title, total = page.total),
-        Some(page) => crate::t!("extensions.discover.subtitle_many", title = page.title, total = page.total),
+        Some(page) if page.total == 1 => crate::t!(
+            "extensions.discover.subtitle_one",
+            title = page.title,
+            total = page.total
+        ),
+        Some(page) => crate::t!(
+            "extensions.discover.subtitle_many",
+            title = page.title,
+            total = page.total
+        ),
         None if app.market_busy => crate::t!("extensions.discover.reading_indexes").to_string(),
         None => crate::t!("extensions.discover.configure_index").to_string(),
     }
 }
 
 pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
-    vec![panel::action(t, &icons::REFRESH, crate::t!("panel.refresh"), |app: &mut App| {
-        app.request_market_indexes()
-    })]
+    vec![panel::action(
+        t,
+        &icons::REFRESH,
+        crate::t!("panel.refresh"),
+        |app: &mut App| app.request_market_indexes(),
+    )]
 }
 
 pub(super) fn body(app: &App, t: &Theme) -> El {
@@ -30,9 +41,12 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
             &icons::GLOBE,
             crate::t!("extensions.discover.no_indexes_title"),
             crate::t!("extensions.discover.no_indexes_body"),
-            vec![panel::action(t, &icons::REFRESH, crate::t!("panel.refresh"), |app: &mut App| {
-                app.request_market_indexes()
-            })],
+            vec![panel::action(
+                t,
+                &icons::REFRESH,
+                crate::t!("panel.refresh"),
+                |app: &mut App| app.request_market_indexes(),
+            )],
         ),
         Some(indexes) => {
             let mut page = col().w_full().gap(12.0);
@@ -84,7 +98,14 @@ fn index_rows(app: &App, t: &Theme, indexes: &[crate::market::MarketIndex]) -> E
             .center_y()
             .radius(RADIUS_MD)
             .fill(if selected { t.selected } else { t.raised })
-            .border(1.0, if selected { t.accent.alpha(0.4) } else { t.hairline_weak })
+            .border(
+                1.0,
+                if selected {
+                    t.accent.alpha(0.4)
+                } else {
+                    t.hairline_weak
+                },
+            )
             .cursor(Cursor::Pointer)
             .hover(t.hover)
             .role("button")
@@ -108,14 +129,19 @@ fn index_rows(app: &App, t: &Theme, indexes: &[crate::market::MarketIndex]) -> E
         if selected {
             let remove_url = index.url.clone();
             row_el = row_el.child(
-                button(t, crate::t!("extensions.common.remove"), false, false)
-                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                button(t, crate::t!("extensions.common.remove"), false, false).on_press(
+                    move |app: &mut App, tx: &mut rune::Tx| {
                         app.remove_market_index(&remove_url, tx);
-                    }),
+                    },
+                ),
             );
         }
         if let Some(error) = &index.error {
-            row_el = row_el.child(panel::badge(t, crate::t!("extensions.discover.unavailable"), t.danger));
+            row_el = row_el.child(panel::badge(
+                t,
+                crate::t!("extensions.discover.unavailable"),
+                t.danger,
+            ));
             row_el = row_el.child(
                 text(error.clone())
                     .font(FONT_CAPTION)
@@ -136,19 +162,16 @@ fn add_index_row(app: &App, t: &Theme) -> El {
         .grow(1.0)
         .color(t.text)
         .caret(t.accent, t.selected)
-        .placeholder(crate::t!("extensions.discover.index_placeholder"), t.text_faint)
-        .on_edit(|app: &mut App| &mut app.market_index_draft);
-    row()
-        .w_full()
-        .gap(8.0)
-        .center_y()
-        .child(input)
-        .child(
-            button(t, crate::t!("extensions.discover.add_index"), false, false)
-                .on_press(|app: &mut App, tx: &mut rune::Tx| app.add_market_index(tx)),
+        .placeholder(
+            crate::t!("extensions.discover.index_placeholder"),
+            t.text_faint,
         )
+        .on_edit(|app: &mut App| &mut app.market_index_draft);
+    row().w_full().gap(8.0).center_y().child(input).child(
+        button(t, crate::t!("extensions.discover.add_index"), false, false)
+            .on_press(|app: &mut App, tx: &mut rune::Tx| app.add_market_index(tx)),
+    )
 }
-
 
 fn category_row(app: &App, t: &Theme, categories: &[crate::market::MarketFilter]) -> El {
     let mut chips = row().w_full().gap(6.0);
@@ -164,11 +187,11 @@ fn category_row(app: &App, t: &Theme, categories: &[crate::market::MarketFilter]
     for category in categories {
         let id = category.id.clone();
         let selected = app.market_category.as_deref() == Some(category.id.as_str());
-        chips = chips.child(
-            button(t, &category.title, selected, false).on_press(move |app: &mut App| {
+        chips = chips.child(button(t, &category.title, selected, false).on_press(
+            move |app: &mut App| {
                 app.select_market_category(Some(id.clone()));
-            }),
-        );
+            },
+        ));
     }
     chips
 }
@@ -202,23 +225,26 @@ fn entry_row(t: &Theme, entry: &crate::market::MarketEntry) -> El {
         let detail_name = entry.name.clone();
         let detail_version = version.clone();
         header = header.child(
-            button(t, crate::t!("extensions.discover.details"), false, false)
-                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+            button(t, crate::t!("extensions.discover.details"), false, false).on_press(
+                move |app: &mut App, tx: &mut rune::Tx| {
                     app.open_market_detail(&detail_name, &detail_version, tx);
-                }),
+                },
+            ),
         );
     }
     header = header.child(panel::badge(t, &entry.status, t.text_faint));
     if let Some(spec) = &entry.install_spec
-        && entry.status != "provided" {
-            let spec = spec.clone();
-            header = header.child(
-                button(t, crate::t!("extensions.common.install"), false, false)
-                    .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-                        app.install_market_entry(&spec, tx);
-                    }),
-            );
-        }
+        && entry.status != "provided"
+    {
+        let spec = spec.clone();
+        header = header.child(
+            button(t, crate::t!("extensions.common.install"), false, false).on_press(
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    app.install_market_entry(&spec, tx);
+                },
+            ),
+        );
+    }
     card = card.child(header);
     if !entry.description.is_empty() {
         card = card.child(
@@ -230,9 +256,12 @@ fn entry_row(t: &Theme, entry: &crate::market::MarketEntry) -> El {
     }
     if let Some(installed) = &entry.installed_version {
         card = card.child(
-            text(crate::t!("extensions.discover.installed_version", version = installed))
-                .font(FONT_CAPTION)
-                .color(t.text_faint),
+            text(crate::t!(
+                "extensions.discover.installed_version",
+                version = installed
+            ))
+            .font(FONT_CAPTION)
+            .color(t.text_faint),
         );
     }
     card

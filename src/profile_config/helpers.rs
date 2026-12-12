@@ -67,7 +67,9 @@ pub(super) fn read_tail(mut stream: impl Read) -> io::Result<String> {
 }
 
 /// Wait for a stream reader and return its lossy text.
-pub(super) fn join_stream(handle: Option<JoinHandle<io::Result<String>>>) -> Result<String, String> {
+pub(super) fn join_stream(
+    handle: Option<JoinHandle<io::Result<String>>>,
+) -> Result<String, String> {
     let Some(handle) = handle else {
         return Ok(String::new());
     };

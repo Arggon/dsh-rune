@@ -221,7 +221,6 @@ pub struct Trajectory {
     pub jobs: Vec<JobRecord>,
 }
 
-
 /// Read an unsigned integer field; floats, negatives, and strings are ignored.
 fn number(data: &Value, key: &str) -> Option<u64> {
     data.get(key).and_then(Value::as_u64)
@@ -240,7 +239,13 @@ fn blocked_reason(goal: &Value) -> Option<String> {
 /// Blocker ids from a task snapshot, when the field is an array.
 fn task_blockers(task: &Value) -> Option<Vec<String>> {
     let blockers = task.get("blockedBy")?.as_array()?;
-    Some(blockers.iter().filter_map(Value::as_str).map(str::to_string).collect())
+    Some(
+        blockers
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect(),
+    )
 }
 
 /// Read a string field, or the empty string when absent.
@@ -300,12 +305,13 @@ fn result_text(data: &Value) -> String {
     let mut text = String::new();
     for block in blocks {
         if block.get("type").and_then(Value::as_str) == Some("text")
-            && let Some(chunk) = block.get("text").and_then(Value::as_str) {
-                if !text.is_empty() && !text.ends_with('\n') {
-                    text.push('\n');
-                }
-                text.push_str(chunk);
+            && let Some(chunk) = block.get("text").and_then(Value::as_str)
+        {
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push('\n');
             }
+            text.push_str(chunk);
+        }
     }
     text
 }
@@ -360,7 +366,6 @@ fn cap<T>(items: &mut Vec<T>, max: usize) {
         items.drain(..items.len() - max);
     }
 }
-
 
 mod aggregate;
 mod stats;

@@ -11,43 +11,105 @@ use crate::ui::panel;
 /// (title, schedule label, description, new-session prefill prompt).
 fn recommendations() -> [(&'static str, &'static str, &'static str, &'static str); 8] {
     [
-        (crate::t!("automation.rec1_title"), crate::t!("automation.rec1_schedule"), crate::t!("automation.rec1_description"), "Create an automation task named \"Daily brief\": every weekday at 9:00, review the last 24 hours of changes in the current workspace and list what needs my follow-up and what to do first today; when the workspace is a code repository, also cover new commits, pull requests awaiting my review, and failing CI."),
-        (crate::t!("automation.rec2_title"), crate::t!("automation.rec2_schedule"), crate::t!("automation.rec2_description"), "Create an automation task named \"Weekly review\": every Friday at 16:00, review what I did in the current workspace this week and list what is still unfinished and what to do first next week; when the workspace is a code repository, look only at my commits this week and the pull requests I opened that were merged this week or are still open. Summarize here only; do not change files in the workspace."),
-        (crate::t!("automation.rec3_title"), crate::t!("automation.rec3_schedule"), crate::t!("automation.rec3_description"), "Create an automation task named \"Issue scan\": every weekday at 10:00, scan new issues in the current workspace repository, sort them into bugs, requests, and questions, and flag duplicates and ones that need my reply. Summarize here only; do not reply on GitHub."),
-        (crate::t!("automation.rec4_title"), crate::t!("automation.rec4_schedule"), crate::t!("automation.rec4_description"), "Create an automation task named \"Plugin compatibility check\": every day at 10:00, check whether a new DSH version is available; if so, read its upgrade guide, check whether each non-official or self-made plugin I have installed is affected, and list what to change and how."),
-        (crate::t!("automation.rec5_title"), crate::t!("automation.rec5_schedule"), crate::t!("automation.rec5_description"), "Create an automation task named \"Topic and paper tracking\": every day at 9:00, search for new articles and arXiv papers on the topics I follow and list a few key points for each. Before creating it, ask me for the topics, keywords, and sources."),
-        (crate::t!("automation.rec6_title"), crate::t!("automation.rec6_schedule"), crate::t!("automation.rec6_description"), "Create an automation task named \"Branch and worktree cleanup\": every Friday at 17:00, list local branches and worktrees in the current workspace whose pull requests are merged or closed, and delete them only after I confirm."),
-        (crate::t!("automation.rec7_title"), crate::t!("automation.rec7_schedule"), crate::t!("automation.rec7_description"), "Create an automation task named \"Weather and travel\": every day at 7:30, tell me the weather in my city for today and the next three days, and call out when I should bring an umbrella, dress warmer, or expect travel disruption. Before creating it, ask me for my city."),
-        (crate::t!("automation.rec8_title"), crate::t!("automation.rec8_schedule"), crate::t!("automation.rec8_description"), "Create an automation task named \"Weekly workout plan\": every Sunday at 20:00, plan my workouts for next week around my goals and the days I can train, without asking me anything when it runs. Before creating it, ask me about my goals, how many days a week I can train, which days I am free, and where I train."),
+        (
+            crate::t!("automation.rec1_title"),
+            crate::t!("automation.rec1_schedule"),
+            crate::t!("automation.rec1_description"),
+            "Create an automation task named \"Daily brief\": every weekday at 9:00, review the last 24 hours of changes in the current workspace and list what needs my follow-up and what to do first today; when the workspace is a code repository, also cover new commits, pull requests awaiting my review, and failing CI.",
+        ),
+        (
+            crate::t!("automation.rec2_title"),
+            crate::t!("automation.rec2_schedule"),
+            crate::t!("automation.rec2_description"),
+            "Create an automation task named \"Weekly review\": every Friday at 16:00, review what I did in the current workspace this week and list what is still unfinished and what to do first next week; when the workspace is a code repository, look only at my commits this week and the pull requests I opened that were merged this week or are still open. Summarize here only; do not change files in the workspace.",
+        ),
+        (
+            crate::t!("automation.rec3_title"),
+            crate::t!("automation.rec3_schedule"),
+            crate::t!("automation.rec3_description"),
+            "Create an automation task named \"Issue scan\": every weekday at 10:00, scan new issues in the current workspace repository, sort them into bugs, requests, and questions, and flag duplicates and ones that need my reply. Summarize here only; do not reply on GitHub.",
+        ),
+        (
+            crate::t!("automation.rec4_title"),
+            crate::t!("automation.rec4_schedule"),
+            crate::t!("automation.rec4_description"),
+            "Create an automation task named \"Plugin compatibility check\": every day at 10:00, check whether a new DSH version is available; if so, read its upgrade guide, check whether each non-official or self-made plugin I have installed is affected, and list what to change and how.",
+        ),
+        (
+            crate::t!("automation.rec5_title"),
+            crate::t!("automation.rec5_schedule"),
+            crate::t!("automation.rec5_description"),
+            "Create an automation task named \"Topic and paper tracking\": every day at 9:00, search for new articles and arXiv papers on the topics I follow and list a few key points for each. Before creating it, ask me for the topics, keywords, and sources.",
+        ),
+        (
+            crate::t!("automation.rec6_title"),
+            crate::t!("automation.rec6_schedule"),
+            crate::t!("automation.rec6_description"),
+            "Create an automation task named \"Branch and worktree cleanup\": every Friday at 17:00, list local branches and worktrees in the current workspace whose pull requests are merged or closed, and delete them only after I confirm.",
+        ),
+        (
+            crate::t!("automation.rec7_title"),
+            crate::t!("automation.rec7_schedule"),
+            crate::t!("automation.rec7_description"),
+            "Create an automation task named \"Weather and travel\": every day at 7:30, tell me the weather in my city for today and the next three days, and call out when I should bring an umbrella, dress warmer, or expect travel disruption. Before creating it, ask me for my city.",
+        ),
+        (
+            crate::t!("automation.rec8_title"),
+            crate::t!("automation.rec8_schedule"),
+            crate::t!("automation.rec8_description"),
+            "Create an automation task named \"Weekly workout plan\": every Sunday at 20:00, plan my workouts for next week around my goals and the days I can train, without asking me anything when it runs. Before creating it, ask me about my goals, how many days a week I can train, which days I am free, and where I train.",
+        ),
     ]
 }
 
 /// Panel body.
 pub fn view(app: &App, t: &Theme) -> El {
-    let active = app.automation.iter().filter(|task| task.status == "active").count();
-    let paused = app.automation.iter().filter(|task| task.status == "paused").count();
+    let active = app
+        .automation
+        .iter()
+        .filter(|task| task.status == "active")
+        .count();
+    let paused = app
+        .automation
+        .iter()
+        .filter(|task| task.status == "paused")
+        .count();
     let subtitle = if app.panel_busy {
         crate::t!("automation.reading_tasks").to_string()
     } else if app.automation.is_empty() {
         crate::t!("automation.no_tasks").to_string()
     } else {
-        crate::t!("automation.subtitle_counts", active = active, paused = paused)
+        crate::t!(
+            "automation.subtitle_counts",
+            active = active,
+            paused = paused
+        )
     };
     let actions = vec![
         panel::refresh_action(t),
-        panel::primary_action(t, &icons::PLUS, crate::t!("automation.new_task"), |app: &mut App| {
-            app.open_schedule_create();
-        }),
+        panel::primary_action(
+            t,
+            &icons::PLUS,
+            crate::t!("automation.new_task"),
+            |app: &mut App| {
+                app.open_schedule_create();
+            },
+        ),
     ];
     let body = if app.automation.is_empty() {
         let mut tiles = col().w_full().gap(8.0).pt(4.0);
-        tiles = tiles.child(text(crate::t!("automation.recommended")).font(FONT_UI_MED).color(t.text));
+        tiles = tiles.child(
+            text(crate::t!("automation.recommended"))
+                .font(FONT_UI_MED)
+                .color(t.text),
+        );
         let recs = recommendations();
         for pair in recs.chunks(2) {
             let mut tile_row = row().w_full().gap(8.0);
             for (title, schedule, description, prompt) in pair {
                 let prompt = (*prompt).to_string();
-                tile_row = tile_row.child(recommendation_tile(t, title, schedule, description, prompt));
+                tile_row =
+                    tile_row.child(recommendation_tile(t, title, schedule, description, prompt));
             }
             tiles = tiles.child(tile_row);
         }
@@ -69,7 +131,13 @@ pub fn view(app: &App, t: &Theme) -> El {
         }
         list
     };
-    panel::page(t, crate::app::View::Automation.title(), &subtitle, actions, body)
+    panel::page(
+        t,
+        crate::app::View::Automation.title(),
+        &subtitle,
+        actions,
+        body,
+    )
 }
 
 fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) -> El {
@@ -93,15 +161,17 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
     let mut actions = row().w_full().gap(6.0).pt(4.0);
     if task.status != "ended" {
         actions = actions.child(
-            action_button(t, if pause_active { crate::t!("shell.resume") } else { crate::t!("shell.pause") }).on_press(
-                move |app: &mut App| {
-                    app.set_schedule_active(
-                        &pause_id,
-                        pause_active,
-                        pause_updated.as_deref(),
-                    );
+            action_button(
+                t,
+                if pause_active {
+                    crate::t!("shell.resume")
+                } else {
+                    crate::t!("shell.pause")
                 },
-            ),
+            )
+            .on_press(move |app: &mut App| {
+                app.set_schedule_active(&pause_id, pause_active, pause_updated.as_deref());
+            }),
         );
     }
     actions = actions
@@ -128,7 +198,12 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
                 .gap(8.0)
                 .center_y()
                 .child(el().size(7.0, 7.0).radius(3.5).fill(color))
-                .child(text(task.title.clone()).font(FONT_UI_MED).color(t.text).grow(1.0))
+                .child(
+                    text(task.title.clone())
+                        .font(FONT_UI_MED)
+                        .color(t.text)
+                        .grow(1.0),
+                )
                 .child(panel::badge(t, label, color))
                 .child(
                     text(schedule)
@@ -161,11 +236,13 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
                     text(
                         task.updated_at
                             .as_deref()
-                            .map(|at| crate::t!("automation.updated_at", instant = format_instant(at)))
+                            .map(|at| {
+                                crate::t!("automation.updated_at", instant = format_instant(at))
+                            })
                             .unwrap_or_default(),
                     )
-                        .font(FONT_CAPTION)
-                        .color(t.text_faint),
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint),
                 ),
         )
         .child(actions)
@@ -188,7 +265,11 @@ fn action_button(t: &Theme, label: &str) -> El {
         .label(label.to_string())
         .focusable(true)
         .press_on_return()
-        .child(text(label.to_string()).font(FONT_CAPTION).color(t.text_secondary))
+        .child(
+            text(label.to_string())
+                .font(FONT_CAPTION)
+                .color(t.text_secondary),
+        )
 }
 
 /// Render a stored UTC instant as a compact local-looking `YYYY-MM-DD HH:MM`.
@@ -198,7 +279,13 @@ fn format_instant(value: &str) -> String {
     without_fraction.replace('T', " ")
 }
 
-fn recommendation_tile(t: &Theme, title: &str, schedule: &str, description: &str, prompt: String) -> El {
+fn recommendation_tile(
+    t: &Theme,
+    title: &str,
+    schedule: &str,
+    description: &str,
+    prompt: String,
+) -> El {
     col()
         .grow(1.0)
         .padding(10.0)
@@ -213,11 +300,25 @@ fn recommendation_tile(t: &Theme, title: &str, schedule: &str, description: &str
         .focusable(true)
         .press_on_return()
         .on_press(move |app: &mut App| open_template(app, &prompt))
-        .child(row().gap(6.0).center_y()
-            .child(rune::icon(&icons::PLUS, 13.0).color(t.text_faint))
-            .child(text(title.to_string()).font(FONT_UI_MED).color(t.text)))
-        .child(text(description.to_string()).font(FONT_SMALL).color(t.text_secondary).max_lines(2).wrap())
-        .child(text(schedule.to_string()).font(FONT_CAPTION).color(t.text_faint))
+        .child(
+            row()
+                .gap(6.0)
+                .center_y()
+                .child(rune::icon(&icons::PLUS, 13.0).color(t.text_faint))
+                .child(text(title.to_string()).font(FONT_UI_MED).color(t.text)),
+        )
+        .child(
+            text(description.to_string())
+                .font(FONT_SMALL)
+                .color(t.text_secondary)
+                .max_lines(2)
+                .wrap(),
+        )
+        .child(
+            text(schedule.to_string())
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        )
 }
 
 fn open_template(app: &mut App, prompt: &str) {
@@ -266,7 +367,8 @@ impl App {
         match build() {
             Ok(params) => {
                 let Some(bridge) = &self.bridge else {
-                    self.schedule_create_error = Some(crate::t!("notify.runtime_not_ready").to_string());
+                    self.schedule_create_error =
+                        Some(crate::t!("notify.runtime_not_ready").to_string());
                     return;
                 };
                 self.schedule_create_request = Some(bridge.schedule_create(params));

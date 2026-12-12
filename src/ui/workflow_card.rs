@@ -21,10 +21,22 @@ pub fn view(t: &Theme, run: &WorkflowRun) -> El {
                 .w_full()
                 .gap(8.0)
                 .center_y()
-                .child(text(run.name.clone()).font(FONT_UI_MED).color(t.text).single_line())
+                .child(
+                    text(run.name.clone())
+                        .font(FONT_UI_MED)
+                        .color(t.text)
+                        .single_line(),
+                )
                 .child(status_chip(t, header_status(run)))
                 .child(rune::el().grow(1.0))
-                .child(text(crate::t!("workflow.agents_count", count = run.members.len())).font(FONT_CAPTION).color(t.text_faint)),
+                .child(
+                    text(crate::t!(
+                        "workflow.agents_count",
+                        count = run.members.len()
+                    ))
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint),
+                ),
         );
     let mut phases: Vec<(Option<String>, Vec<&crate::model::WorkflowMember>)> = Vec::new();
     for member in &run.members {
@@ -34,11 +46,19 @@ pub fn view(t: &Theme, run: &WorkflowRun) -> El {
         }
     }
     if phases.is_empty() {
-        card = card.child(text(crate::t!("workflow.no_agents")).font(FONT_SMALL).color(t.text_faint));
+        card = card.child(
+            text(crate::t!("workflow.no_agents"))
+                .font(FONT_SMALL)
+                .color(t.text_faint),
+        );
     }
     for (phase, members) in &phases {
         if let Some(phase) = phase {
-            card = card.child(text(phase.clone()).font(FONT_CAPTION).color(t.text_tertiary));
+            card = card.child(
+                text(phase.clone())
+                    .font(FONT_CAPTION)
+                    .color(t.text_tertiary),
+            );
         }
         for member in members {
             card = card.child(member_row(t, member));
@@ -48,10 +68,18 @@ pub fn view(t: &Theme, run: &WorkflowRun) -> El {
 }
 
 fn header_status(run: &WorkflowRun) -> WorkflowRunStatus {
-    if run.members.iter().any(|member| member.status == WorkflowRunStatus::Failed) {
+    if run
+        .members
+        .iter()
+        .any(|member| member.status == WorkflowRunStatus::Failed)
+    {
         return WorkflowRunStatus::Failed;
     }
-    if run.members.iter().any(|member| member.status == WorkflowRunStatus::Running) {
+    if run
+        .members
+        .iter()
+        .any(|member| member.status == WorkflowRunStatus::Running)
+    {
         return WorkflowRunStatus::Running;
     }
     run.status
@@ -85,9 +113,25 @@ fn member_row(t: &Theme, member: &crate::model::WorkflowMember) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(text(format!("#{}", member.seq)).font(FONT_CAPTION).color(t.text_faint))
-        .child(text(member.label.clone()).font(FONT_SMALL).color(t.text).single_line().truncate().grow(1.0))
-        .child(text(member.child_id.clone()).font(FONT_CAPTION).color(t.text_faint).single_line())
+        .child(
+            text(format!("#{}", member.seq))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        )
+        .child(
+            text(member.label.clone())
+                .font(FONT_SMALL)
+                .color(t.text)
+                .single_line()
+                .truncate()
+                .grow(1.0),
+        )
+        .child(
+            text(member.child_id.clone())
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .single_line(),
+        )
         .child(text(member.status.label()).font(FONT_CAPTION).color(color));
     if !member.child_id.is_empty() {
         let child_id = member.child_id.clone();

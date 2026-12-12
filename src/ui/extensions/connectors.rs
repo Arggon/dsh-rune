@@ -10,9 +10,15 @@ use crate::ui::panel;
 pub(super) fn subtitle(app: &App) -> String {
     if app.extensions_query.text.trim().is_empty() {
         if app.connectors.len() == 1 {
-            crate::t!("extensions.connectors.subtitle_singular", count = app.connectors.len())
+            crate::t!(
+                "extensions.connectors.subtitle_singular",
+                count = app.connectors.len()
+            )
         } else {
-            crate::t!("extensions.connectors.subtitle_plural", count = app.connectors.len())
+            crate::t!(
+                "extensions.connectors.subtitle_plural",
+                count = app.connectors.len()
+            )
         }
     } else {
         crate::t!(
@@ -25,14 +31,18 @@ pub(super) fn subtitle(app: &App) -> String {
 
 fn visible_connectors(
     app: &App,
-) -> Vec<(&crate::connectors::Connector, Option<&crate::host_state::SdkConnector>)> {
+) -> Vec<(
+    &crate::connectors::Connector,
+    Option<&crate::host_state::SdkConnector>,
+)> {
     let query = app.extensions_query.text.trim();
     app.connectors
         .iter()
         .map(|connector| {
-            let live = app.sdk_connectors.as_ref().and_then(|connectors| {
-                connectors.iter().find(|row| row.name == connector.server)
-            });
+            let live = app
+                .sdk_connectors
+                .as_ref()
+                .and_then(|connectors| connectors.iter().find(|row| row.name == connector.server));
             (connector, live)
         })
         .filter(|(connector, live)| {
@@ -54,9 +64,14 @@ fn visible_connectors(
 pub(super) fn actions(_app: &App, t: &Theme) -> Vec<El> {
     vec![
         panel::refresh_action(t),
-        panel::primary_action(t, &icons::PLUS, crate::t!("extensions.connectors.add"), |app: &mut App| {
-            app.open_connector_form();
-        }),
+        panel::primary_action(
+            t,
+            &icons::PLUS,
+            crate::t!("extensions.connectors.add"),
+            |app: &mut App| {
+                app.open_connector_form();
+            },
+        ),
     ]
 }
 
@@ -72,7 +87,9 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
                 .iter()
                 .filter(|entry| {
                     let installed = app.sdk_bundles.as_ref().is_some_and(|bundles| {
-                        bundles.iter().any(|bundle| bundle.name == entry.package_name && bundle.installed)
+                        bundles
+                            .iter()
+                            .any(|bundle| bundle.name == entry.package_name && bundle.installed)
                     });
                     let label = if installed {
                         crate::t!("extensions.connectors.installed").to_string()
@@ -112,13 +129,13 @@ pub(super) fn body(app: &App, t: &Theme) -> El {
     body
 }
 
-fn official_section(
-    app: &App,
-    t: &Theme,
-    catalog: &[&crate::host_state::OfficialConnector],
-) -> El {
+fn official_section(app: &App, t: &Theme, catalog: &[&crate::host_state::OfficialConnector]) -> El {
     let mut section = col().w_full().gap(6.0).pt(10.0);
-    section = section.child(text(crate::t!("extensions.connectors.official")).font(FONT_UI_MED).color(t.text));
+    section = section.child(
+        text(crate::t!("extensions.connectors.official"))
+            .font(FONT_UI_MED)
+            .color(t.text),
+    );
     let mut rows = col().w_full().gap(4.0);
     for entry in catalog {
         rows = rows.child(official_row(app, t, entry));
@@ -127,7 +144,9 @@ fn official_section(
 }
 fn official_row(app: &App, t: &Theme, entry: &crate::host_state::OfficialConnector) -> El {
     let installed = app.sdk_bundles.as_ref().is_some_and(|bundles| {
-        bundles.iter().any(|bundle| bundle.name == entry.package_name && bundle.installed)
+        bundles
+            .iter()
+            .any(|bundle| bundle.name == entry.package_name && bundle.installed)
     });
     let package = entry.package_name.clone();
     row()
@@ -140,24 +159,57 @@ fn official_row(app: &App, t: &Theme, entry: &crate::host_state::OfficialConnect
         .fill(t.raised)
         .border(1.0, t.hairline_weak)
         .child(
-            col().w_full().min_w(0.0).gap(1.0).grow(1.0)
-                .child(row().gap(6.0).center_y()
-                    .child(text(entry.title.clone()).font(FONT_UI_MED).color(t.text))
-                    .child(text(entry.package_name.clone()).font(FONT_CAPTION).color(t.text_faint).single_line()))
-                .child(text(entry.description.clone()).font(FONT_SMALL).color(t.text_tertiary).max_lines(2).wrap()),
+            col()
+                .w_full()
+                .min_w(0.0)
+                .gap(1.0)
+                .grow(1.0)
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(text(entry.title.clone()).font(FONT_UI_MED).color(t.text))
+                        .child(
+                            text(entry.package_name.clone())
+                                .font(FONT_CAPTION)
+                                .color(t.text_faint)
+                                .single_line(),
+                        ),
+                )
+                .child(
+                    text(entry.description.clone())
+                        .font(FONT_SMALL)
+                        .color(t.text_tertiary)
+                        .max_lines(2)
+                        .wrap(),
+                ),
         )
         .child(if installed {
-            text(crate::t!("extensions.connectors.installed")).font(FONT_CAPTION).color(t.success)
+            text(crate::t!("extensions.connectors.installed"))
+                .font(FONT_CAPTION)
+                .color(t.success)
         } else {
             rune::el()
                 .key(format!("official-install-{}", entry.package_name))
-                .h(22.0).px(7.0).center().radius(4.0)
-                .border(1.0, t.hairline_weak).hover(t.hover)
-                .cursor(rune::Cursor::Pointer).role("button")
+                .h(22.0)
+                .px(7.0)
+                .center()
+                .radius(4.0)
+                .border(1.0, t.hairline_weak)
+                .hover(t.hover)
+                .cursor(rune::Cursor::Pointer)
+                .role("button")
                 .label(crate::t!("extensions.connectors.install_label"))
-                .focusable(true).press_on_return()
-                .on_press(move |app: &mut App, tx: &mut rune::Tx| app.install_market_entry(&package, tx))
-                .child(text(crate::t!("extensions.common.install")).font(FONT_CAPTION).color(t.accent))
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                    app.install_market_entry(&package, tx)
+                })
+                .child(
+                    text(crate::t!("extensions.common.install"))
+                        .font(FONT_CAPTION)
+                        .color(t.accent),
+                )
         })
 }
 
@@ -167,7 +219,11 @@ fn connector_row(
     connector: &crate::connectors::Connector,
     live: Option<&crate::host_state::SdkConnector>,
 ) -> El {
-    let color = if connector.enabled { t.success } else { t.text_faint };
+    let color = if connector.enabled {
+        t.success
+    } else {
+        t.text_faint
+    };
     let server = connector.server.clone();
     let auth_server = connector.server.clone();
     let edit_id = connector.id.clone();
@@ -361,5 +417,9 @@ fn small_action(
         .focusable(true)
         .press_on_return()
         .on_press(on_press)
-        .child(text(label.to_string()).font(FONT_CAPTION).color(t.text_tertiary))
+        .child(
+            text(label.to_string())
+                .font(FONT_CAPTION)
+                .color(t.text_tertiary),
+        )
 }

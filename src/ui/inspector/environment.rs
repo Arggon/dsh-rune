@@ -1,10 +1,10 @@
 //! Environment panel.
 
-use rune::{Cursor, El, col, el, row, text};
-use crate::app::{App};
+use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, Theme};
+use rune::{Cursor, El, col, el, row, text};
 
-use super::shared::{list_section, section, detail, scroll_body, ms_label};
+use super::shared::{detail, list_section, ms_label, scroll_body, section};
 
 pub(super) fn environment(app: &App, t: &Theme) -> El {
     let env = &app.environment;
@@ -18,10 +18,26 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
             .border(1.0, t.hairline_weak)
             .fill(t.raised)
             .child(section(t, crate::t!("inspector.environment.workspace")))
-            .child(detail(t, crate::t!("inspector.environment.worktree"), &env.worktree))
-            .child(detail(t, crate::t!("inspector.environment.branch"), &env.branch))
-            .child(detail(t, crate::t!("inspector.environment.directory"), &app.session.workspace))
-            .child(detail(t, crate::t!("inspector.environment.changes"), &env.changes.to_string()))
+            .child(detail(
+                t,
+                crate::t!("inspector.environment.worktree"),
+                &env.worktree,
+            ))
+            .child(detail(
+                t,
+                crate::t!("inspector.environment.branch"),
+                &env.branch,
+            ))
+            .child(detail(
+                t,
+                crate::t!("inspector.environment.directory"),
+                &app.session.workspace,
+            ))
+            .child(detail(
+                t,
+                crate::t!("inspector.environment.changes"),
+                &env.changes.to_string(),
+            ))
             .child(detail(
                 t,
                 crate::t!("inspector.environment.diff"),
@@ -29,44 +45,52 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
             )),
     );
     body = body.child(goals(app, t));
-    body = body.child(list_section(t, crate::t!("inspector.environment.subagents"), app.session.trajectory.subagents.len(), {
-        app.session
-            .trajectory
-            .subagents
-            .iter()
-            .map(|subagent| {
-                let id = subagent.id.clone();
-                let label = subagent.label.clone();
-                row()
-                    .key(format!("subagent-{}", subagent.id))
-                    .w_full()
-                    .gap(6.0)
-                    .py(2.0)
-                    .radius(4.0)
-                    .hover(t.hover)
-                    .cursor(Cursor::Pointer)
-                    .role("button")
-                    .label(crate::t!("inspector.environment.open_subagent_label", label = label))
-                    .focusable(true)
-                    .press_on_return()
-                    .on_press(move |app: &mut App| app.open_session_window(&id))
-                    .child(el().size(6.0, 6.0).radius(3.0).fill(t.success))
-                    .child(
-                        text(subagent.label.clone())
-                            .font(FONT_SMALL)
-                            .color(t.text_secondary)
-                            .single_line()
-                            .truncate()
-                            .grow(1.0),
-                    )
-                    .child(
-                        text(subagent.name.clone())
-                            .font(FONT_CAPTION)
-                            .color(t.text_faint),
-                    )
-            })
-            .collect::<Vec<_>>()
-    }));
+    body = body.child(list_section(
+        t,
+        crate::t!("inspector.environment.subagents"),
+        app.session.trajectory.subagents.len(),
+        {
+            app.session
+                .trajectory
+                .subagents
+                .iter()
+                .map(|subagent| {
+                    let id = subagent.id.clone();
+                    let label = subagent.label.clone();
+                    row()
+                        .key(format!("subagent-{}", subagent.id))
+                        .w_full()
+                        .gap(6.0)
+                        .py(2.0)
+                        .radius(4.0)
+                        .hover(t.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label(crate::t!(
+                            "inspector.environment.open_subagent_label",
+                            label = label
+                        ))
+                        .focusable(true)
+                        .press_on_return()
+                        .on_press(move |app: &mut App| app.open_session_window(&id))
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(t.success))
+                        .child(
+                            text(subagent.label.clone())
+                                .font(FONT_SMALL)
+                                .color(t.text_secondary)
+                                .single_line()
+                                .truncate()
+                                .grow(1.0),
+                        )
+                        .child(
+                            text(subagent.name.clone())
+                                .font(FONT_CAPTION)
+                                .color(t.text_faint),
+                        )
+                })
+                .collect::<Vec<_>>()
+        },
+    ));
     body = body.child(team_tasks(app, t));
     body = body.child(jobs(app, t));
     scroll_body(t, body)
@@ -145,9 +169,12 @@ fn goals(app: &App, t: &Theme) -> El {
                     .child(text(span).font(FONT_CAPTION).color(t.text_faint))
                     .child(el().grow(1.0))
                     .child(
-                        text(crate::t!("inspector.environment.tools_count", count = entry.tools))
-                            .font(FONT_CAPTION)
-                            .color(t.text_faint),
+                        text(crate::t!(
+                            "inspector.environment.tools_count",
+                            count = entry.tools
+                        ))
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint),
                     ),
             );
         for line in entry.summary.iter().take(3) {
@@ -174,7 +201,11 @@ fn task_rank(task: &crate::trajectory::TaskRecord) -> usize {
 }
 
 fn task_row(t: &Theme, task: &crate::trajectory::TaskRecord) -> El {
-    let owner = task.owner_name.as_deref().or(task.owner.as_deref()).unwrap_or("");
+    let owner = task
+        .owner_name
+        .as_deref()
+        .or(task.owner.as_deref())
+        .unwrap_or("");
     let mut block = col()
         .key(format!("team-task-{}", task.id))
         .w_full()
@@ -184,33 +215,85 @@ fn task_row(t: &Theme, task: &crate::trajectory::TaskRecord) -> El {
                 .w_full()
                 .gap(6.0)
                 .center_y()
-                .child(el().size(6.0, 6.0).radius(3.0).fill(if task.status == "completed" { t.success } else { t.accent }))
-                .child(text(task.subject.clone()).font(FONT_SMALL).color(t.text_secondary).single_line().truncate().grow(1.0))
-                .child(text(owner.to_string()).font(FONT_CAPTION).color(t.text_faint).single_line())
-                .child(text(if task.ready { crate::t!("inspector.environment.ready_status", status = task.status) } else { crate::t!("inspector.environment.status", status = task.status) }).font(FONT_CAPTION).color(t.text_faint).single_line()),
+                .child(
+                    el().size(6.0, 6.0)
+                        .radius(3.0)
+                        .fill(if task.status == "completed" {
+                            t.success
+                        } else {
+                            t.accent
+                        }),
+                )
+                .child(
+                    text(task.subject.clone())
+                        .font(FONT_SMALL)
+                        .color(t.text_secondary)
+                        .single_line()
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(
+                    text(owner.to_string())
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .single_line(),
+                )
+                .child(
+                    text(if task.ready {
+                        crate::t!("inspector.environment.ready_status", status = task.status)
+                    } else {
+                        crate::t!("inspector.environment.status", status = task.status)
+                    })
+                    .font(FONT_CAPTION)
+                    .color(t.text_faint)
+                    .single_line(),
+                ),
         );
     if !task.description.is_empty() {
-        block = block.child(text(task.description.clone()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().pl(12.0));
+        block = block.child(
+            text(task.description.clone())
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .single_line()
+                .truncate()
+                .pl(12.0),
+        );
     }
     block
 }
 
 fn team_tasks(app: &App, t: &Theme) -> El {
     let tasks = &app.session.trajectory.tasks;
-    let done = tasks.iter().filter(|task| task.status == "completed").count();
+    let done = tasks
+        .iter()
+        .filter(|task| task.status == "completed")
+        .count();
     let show_completed = app.expanded.contains("team-completed");
     let mut ordered: Vec<&crate::trajectory::TaskRecord> = tasks.iter().collect();
     ordered.sort_by_key(|task| task_rank(task));
-    let mut rows: Vec<El> = vec![text(crate::t!("inspector.environment.completed_count", done = done, total = tasks.len())).font(FONT_CAPTION).color(t.text_faint)];
+    let mut rows: Vec<El> = vec![
+        text(crate::t!(
+            "inspector.environment.completed_count",
+            done = done,
+            total = tasks.len()
+        ))
+        .font(FONT_CAPTION)
+        .color(t.text_faint),
+    ];
     for task in &ordered {
-        if task.status == "completed" && !show_completed { continue; }
+        if task.status == "completed" && !show_completed {
+            continue;
+        }
         rows.push(task_row(t, task));
     }
     if done > 0 {
-        let label = if show_completed { crate::t!("inspector.environment.hide_completed").to_string() } else { crate::t!("inspector.environment.done_count", count = done) };
+        let label = if show_completed {
+            crate::t!("inspector.environment.hide_completed").to_string()
+        } else {
+            crate::t!("inspector.environment.done_count", count = done)
+        };
         rows.push(
-            el()
-                .key("team-completed-toggle")
+            el().key("team-completed-toggle")
                 .h(20.0)
                 .px(6.0)
                 .center()
@@ -229,26 +312,36 @@ fn team_tasks(app: &App, t: &Theme) -> El {
                 .child(text(label).font(FONT_CAPTION).color(t.text_faint)),
         );
     }
-    list_section(t, crate::t!("inspector.environment.team_tasks"), tasks.len(), rows)
+    list_section(
+        t,
+        crate::t!("inspector.environment.team_tasks"),
+        tasks.len(),
+        rows,
+    )
 }
 
 fn jobs(app: &App, t: &Theme) -> El {
-    let live: &[crate::trajectory::JobRecord] = if app.jobs.session.as_deref() == Some(app.session.id.as_str()) {
-        &app.jobs.live
-    } else {
-        &[]
-    };
+    let live: &[crate::trajectory::JobRecord] =
+        if app.jobs.session.as_deref() == Some(app.session.id.as_str()) {
+            &app.jobs.live
+        } else {
+            &[]
+        };
     let merged = crate::host_state::merge_jobs(&app.session.trajectory.jobs, live);
     let jobs = &merged;
     let expanded = app.expanded.contains("jobs-expanded");
     let shown = if expanded { 20 } else { 5 };
-    let mut rows: Vec<El> = jobs.iter().rev().take(shown).map(|job| job_row(app, t, job)).collect();
+    let mut rows: Vec<El> = jobs
+        .iter()
+        .rev()
+        .take(shown)
+        .map(|job| job_row(app, t, job))
+        .collect();
     if jobs.len() > shown {
         let hidden = jobs.len() - shown;
         let label = crate::t!("inspector.environment.earlier_jobs", count = hidden);
         rows.push(
-            el()
-                .key("jobs-expand-toggle")
+            el().key("jobs-expand-toggle")
                 .h(20.0)
                 .px(6.0)
                 .center()
@@ -283,7 +376,14 @@ enum JobControl {
 }
 
 /// One small text control in a job row, following the fold-toggle pattern.
-fn job_control(t: &Theme, key: String, label: String, aria: String, control: JobControl, job_id: String) -> El {
+fn job_control(
+    t: &Theme,
+    key: String,
+    label: String,
+    aria: String,
+    control: JobControl,
+    job_id: String,
+) -> El {
     let danger = matches!(control, JobControl::KillConfirm);
     let disabled = matches!(control, JobControl::KillPending);
     let button = el()
@@ -303,7 +403,11 @@ fn job_control(t: &Theme, key: String, label: String, aria: String, control: Job
         JobControl::Output => button.on_press(move |app: &mut App| app.toggle_job_output(&job_id)),
         _ => button.on_press(move |app: &mut App| app.press_job_kill(&job_id)),
     };
-    button.child(text(label).font(FONT_CAPTION).color(if danger { t.danger } else { t.text_faint }))
+    button.child(
+        text(label)
+            .font(FONT_CAPTION)
+            .color(if danger { t.danger } else { t.text_faint }),
+    )
 }
 
 fn job_row(app: &App, t: &Theme, job: &crate::trajectory::JobRecord) -> El {
@@ -314,13 +418,25 @@ fn job_row(app: &App, t: &Theme, job: &crate::trajectory::JobRecord) -> El {
     } else if running {
         crate::t!("inspector.environment.job_running").to_string()
     } else if job.status.is_empty() {
-        if job.ok { crate::t!("inspector.environment.job_completed").to_string() } else { crate::t!("inspector.environment.job_failed").to_string() }
+        if job.ok {
+            crate::t!("inspector.environment.job_completed").to_string()
+        } else {
+            crate::t!("inspector.environment.job_failed").to_string()
+        }
     } else {
         job.status.clone()
     };
-    let duration = job.finished_ms.map(|finished| ms_label(job.started_ms, finished));
-    let exit = job.exit_code.map(|code| crate::t!("inspector.environment.job_exit", code = code));
-    let meta = [Some(status), duration, exit, Some(job.kind.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let duration = job
+        .finished_ms
+        .map(|finished| ms_label(job.started_ms, finished));
+    let exit = job
+        .exit_code
+        .map(|code| crate::t!("inspector.environment.job_exit", code = code));
+    let meta = [Some(status), duration, exit, Some(job.kind.clone())]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
     let mut block = col()
         .key(format!("job-{}", job.id))
         .w_full()
@@ -330,13 +446,42 @@ fn job_row(app: &App, t: &Theme, job: &crate::trajectory::JobRecord) -> El {
                 .w_full()
                 .gap(6.0)
                 .center_y()
-                .child(el().size(6.0, 6.0).radius(3.0).fill(if running { t.accent } else if job.ok { t.success } else { t.danger }))
-                .child(text(job.label.clone()).font(FONT_SMALL).color(t.text_secondary).single_line().truncate().grow(1.0))
-                .child(text(meta).font(FONT_CAPTION).color(t.text_faint).single_line()),
+                .child(el().size(6.0, 6.0).radius(3.0).fill(if running {
+                    t.accent
+                } else if job.ok {
+                    t.success
+                } else {
+                    t.danger
+                }))
+                .child(
+                    text(job.label.clone())
+                        .font(FONT_SMALL)
+                        .color(t.text_secondary)
+                        .single_line()
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(
+                    text(meta)
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .single_line(),
+                ),
         );
-    let detail = if !job.progress.is_empty() { &job.progress } else { &job.detail };
+    let detail = if !job.progress.is_empty() {
+        &job.progress
+    } else {
+        &job.detail
+    };
     if !detail.is_empty() {
-        block = block.child(text(detail.clone()).font(FONT_CAPTION).color(t.text_faint).single_line().truncate().pl(12.0));
+        block = block.child(
+            text(detail.clone())
+                .font(FONT_CAPTION)
+                .color(t.text_faint)
+                .single_line()
+                .truncate()
+                .pl(12.0),
+        );
     }
     let killable = running && !stopping;
     let observable = running || job.output_total > 0;
@@ -344,16 +489,55 @@ fn job_row(app: &App, t: &Theme, job: &crate::trajectory::JobRecord) -> El {
         let mut controls = row().w_full().gap(6.0).pl(12.0);
         if observable {
             let expanded_out = app.expanded.contains(&format!("job-output-{}", job.id));
-            let label = if expanded_out { crate::t!("inspector.environment.job_output_hide").to_string() } else { crate::t!("inspector.environment.job_output_show").to_string() };
-            controls = controls.child(job_control(t, format!("job-output-toggle-{}", job.id), label.clone(), label, JobControl::Output, job.id.clone()));
+            let label = if expanded_out {
+                crate::t!("inspector.environment.job_output_hide").to_string()
+            } else {
+                crate::t!("inspector.environment.job_output_show").to_string()
+            };
+            controls = controls.child(job_control(
+                t,
+                format!("job-output-toggle-{}", job.id),
+                label.clone(),
+                label,
+                JobControl::Output,
+                job.id.clone(),
+            ));
         }
         if killable {
-            let pending = app.jobs.kill_request.is_some() && app.jobs.kill_target.as_deref() == Some(job.id.as_str());
+            let pending = app.jobs.kill_request.is_some()
+                && app.jobs.kill_target.as_deref() == Some(job.id.as_str());
             let armed = app.jobs.kill_armed.as_deref() == Some(job.id.as_str());
-            let label = if pending { crate::t!("inspector.environment.job_kill_pending").to_string() } else if armed { crate::t!("inspector.environment.job_kill_confirm").to_string() } else { crate::t!("inspector.environment.job_kill_stop").to_string() };
-            let aria = if armed || pending { label.clone() } else { crate::t!("inspector.environment.job_kill_stop_label", label = job.label).to_string() };
-            let control = if pending { JobControl::KillPending } else if armed { JobControl::KillConfirm } else { JobControl::KillStop };
-            controls = controls.child(job_control(t, format!("job-kill-{}", job.id), label, aria, control, job.id.clone()));
+            let label = if pending {
+                crate::t!("inspector.environment.job_kill_pending").to_string()
+            } else if armed {
+                crate::t!("inspector.environment.job_kill_confirm").to_string()
+            } else {
+                crate::t!("inspector.environment.job_kill_stop").to_string()
+            };
+            let aria = if armed || pending {
+                label.clone()
+            } else {
+                crate::t!(
+                    "inspector.environment.job_kill_stop_label",
+                    label = job.label
+                )
+                .to_string()
+            };
+            let control = if pending {
+                JobControl::KillPending
+            } else if armed {
+                JobControl::KillConfirm
+            } else {
+                JobControl::KillStop
+            };
+            controls = controls.child(job_control(
+                t,
+                format!("job-kill-{}", job.id),
+                label,
+                aria,
+                control,
+                job.id.clone(),
+            ));
         }
         block = block.child(controls);
     }
@@ -366,23 +550,52 @@ fn job_row(app: &App, t: &Theme, job: &crate::trajectory::JobRecord) -> El {
 /// The expanded live-output viewer for one job: last lines, gap and error notices.
 fn job_output(app: &App, t: &Theme, job_id: &str) -> El {
     let mut out = col().w_full().gap(1.0).pl(12.0).pt(2.0);
-    let observed = app.jobs.observed.as_ref().filter(|obs| obs.job_id == job_id);
+    let observed = app
+        .jobs
+        .observed
+        .as_ref()
+        .filter(|obs| obs.job_id == job_id);
     let Some(observed) = observed else {
-        return out.child(text(crate::t!("inspector.environment.job_output_loading")).font(FONT_CAPTION).color(t.text_faint));
+        return out.child(
+            text(crate::t!("inspector.environment.job_output_loading"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
     };
     if observed.lossy {
-        out = out.child(text(crate::t!("inspector.environment.job_output_gap")).font(FONT_CAPTION).color(t.text_faint));
+        out = out.child(
+            text(crate::t!("inspector.environment.job_output_gap"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
     }
     if let Some(error) = &observed.error {
-        out = out.child(text(crate::t!("inspector.environment.job_output_error", error = error.clone())).font(FONT_CAPTION).color(t.danger));
+        out = out.child(
+            text(crate::t!(
+                "inspector.environment.job_output_error",
+                error = error.clone()
+            ))
+            .font(FONT_CAPTION)
+            .color(t.danger),
+        );
     }
     let lines: Vec<&str> = observed.text.lines().collect();
     if lines.is_empty() && observed.error.is_none() {
-        out = out.child(text(crate::t!("inspector.environment.job_output_empty")).font(FONT_CAPTION).color(t.text_faint));
+        out = out.child(
+            text(crate::t!("inspector.environment.job_output_empty"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
     }
     for line in lines.iter().rev().take(30).rev() {
         let shown = if line.is_empty() { " " } else { line };
-        out = out.child(text(shown.to_string()).font(crate::theme::FONT_TOOL_CODE).color(t.text_secondary).single_line().truncate());
+        out = out.child(
+            text(shown.to_string())
+                .font(crate::theme::FONT_TOOL_CODE)
+                .color(t.text_secondary)
+                .single_line()
+                .truncate(),
+        );
     }
     out
 }

@@ -11,13 +11,11 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         return el();
     };
     let mut page = col().w_full().gap(12.0);
-    page = page.child(
-        row().w_full().child(
-            button(t, crate::t!("extensions.detail.back"), false, false).on_press(|app: &mut App| {
-                app.close_plugin_detail();
-            }),
-        ),
-    );
+    page = page.child(row().w_full().child(
+        button(t, crate::t!("extensions.detail.back"), false, false).on_press(|app: &mut App| {
+            app.close_plugin_detail();
+        }),
+    ));
     page = page.child(
         row()
             .w_full()
@@ -43,12 +41,7 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         );
     }
     if let Some(error) = &app.settings_error {
-        page = page.child(
-            text(error.clone())
-                .font(FONT_SMALL)
-                .color(t.danger)
-                .wrap(),
-        );
+        page = page.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
     }
     let Some(rows) = &app.settings_namespaces else {
         return page.child(
@@ -74,14 +67,12 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         };
         page = page.child(namespace_section(app, t, namespace));
     }
-    page.child(
-        row().w_full().pt(4.0).child(
-            button(t, crate::t!("settings.config.reload"), false, false).on_press(|app: &mut App| {
-                app.settings_namespaces = None;
-                app.request_settings();
-            }),
-        ),
-    )
+    page.child(row().w_full().pt(4.0).child(
+        button(t, crate::t!("settings.config.reload"), false, false).on_press(|app: &mut App| {
+            app.settings_namespaces = None;
+            app.request_settings();
+        }),
+    ))
 }
 
 fn namespace_section(
@@ -102,9 +93,12 @@ fn namespace_section(
                     .grow(1.0),
             )
             .child(
-                text(crate::t!("settings.config.revision", revision = namespace.revision))
-                    .font(FONT_CAPTION)
-                    .color(t.text_faint),
+                text(crate::t!(
+                    "settings.config.revision",
+                    revision = namespace.revision
+                ))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
             ),
     );
     let fields = crate::settings_form::fields(namespace);
@@ -121,11 +115,16 @@ fn namespace_section(
     let ns = namespace.ns.clone();
     section.child(
         row().w_full().child(
-            button(t, crate::t!("settings.config.save_changes"), true, app.settings_busy)
-                .disabled(app.settings_busy)
-                .on_press(move |app: &mut App, tx: &mut rune::Tx| {
-                    app.save_settings_namespace(&ns, tx);
-                }),
+            button(
+                t,
+                crate::t!("settings.config.save_changes"),
+                true,
+                app.settings_busy,
+            )
+            .disabled(app.settings_busy)
+            .on_press(move |app: &mut App, tx: &mut rune::Tx| {
+                app.save_settings_namespace(&ns, tx);
+            }),
         ),
     )
 }
@@ -136,19 +135,14 @@ pub(super) fn initial_box(t: &Theme, title: &str) -> El {
         .find(|ch| ch.is_alphanumeric())
         .map(|ch| ch.to_uppercase().collect::<String>())
         .unwrap_or_default();
-    el()
-        .size(36.0, 36.0)
+    el().size(36.0, 36.0)
         .radius(8.0)
         .fill(t.selected)
         .center()
         .child(text(initial).font(FONT_UI_MED).color(t.text))
 }
 
-fn settings_field_row(
-    app: &App,
-    t: &Theme,
-    field: &crate::settings_form::SettingsField,
-) -> El {
+fn settings_field_row(app: &App, t: &Theme, field: &crate::settings_form::SettingsField) -> El {
     let key = field.key.clone();
     let Some(edit) = app.settings_edits.get(&key) else {
         return el();
@@ -163,7 +157,11 @@ fn settings_field_row(
             .grow(1.0),
     );
     if field.required {
-        heading = heading.child(text(crate::t!("settings.config.required")).font(FONT_CAPTION).color(t.warning));
+        heading = heading.child(
+            text(crate::t!("settings.config.required"))
+                .font(FONT_CAPTION)
+                .color(t.warning),
+        );
     }
     if field.overridden {
         heading = heading.child(
@@ -175,7 +173,11 @@ fn settings_field_row(
         heading = heading.child(
             button(
                 t,
-                if staged_reset { crate::t!("settings.config.undo_reset") } else { crate::t!("settings.config.reset") },
+                if staged_reset {
+                    crate::t!("settings.config.undo_reset")
+                } else {
+                    crate::t!("settings.config.reset")
+                },
                 false,
                 false,
             )
@@ -186,9 +188,13 @@ fn settings_field_row(
     }
     if field.secret {
         heading = heading.child(
-            text(if field.secret_set { crate::t!("settings.config.stored") } else { crate::t!("settings.config.not_set") })
-                .font(FONT_CAPTION)
-                .color(t.text_faint),
+            text(if field.secret_set {
+                crate::t!("settings.config.stored")
+            } else {
+                crate::t!("settings.config.not_set")
+            })
+            .font(FONT_CAPTION)
+            .color(t.text_faint),
         );
     }
     body = body.child(heading);
@@ -205,14 +211,20 @@ fn settings_field_row(
             let on = draft == "true";
             let toggle_key = key.clone();
             row().w_full().child(
-                button(t, if on { crate::t!("settings.general.on") } else { crate::t!("settings.general.off") }, on, staged_reset)
-                    .disabled(staged_reset)
-                    .on_press(move |app: &mut App| {
-                        app.edit_settings_field(
-                            &toggle_key,
-                            if on { "false" } else { "true" },
-                        );
-                    }),
+                button(
+                    t,
+                    if on {
+                        crate::t!("settings.general.on")
+                    } else {
+                        crate::t!("settings.general.off")
+                    },
+                    on,
+                    staged_reset,
+                )
+                .disabled(staged_reset)
+                .on_press(move |app: &mut App| {
+                    app.edit_settings_field(&toggle_key, if on { "false" } else { "true" });
+                }),
             )
         }
         crate::settings_form::FieldKind::Enum(options) => {

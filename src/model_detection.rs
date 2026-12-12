@@ -61,7 +61,10 @@ impl fmt::Display for ModelDetectionError {
             ),
             ModelDetectionError::HttpStatus(status, path) => {
                 if *status == 401 || *status == 403 {
-                    write!(f, "the endpoint answered HTTP {status} at {path}; check the API key")
+                    write!(
+                        f,
+                        "the endpoint answered HTTP {status} at {path}; check the API key"
+                    )
                 } else {
                     write!(f, "the endpoint answered HTTP {status} at {path}")
                 }
@@ -337,7 +340,9 @@ pub fn detect_models(req: &ModelDetectionRequest) -> Result<Vec<String>, ModelDe
             None => request,
         },
     };
-    let mut response = request.call().map_err(|error| map_ureq_error(error, &url))?;
+    let mut response = request
+        .call()
+        .map_err(|error| map_ureq_error(error, &url))?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
         return Err(ModelDetectionError::HttpStatus(status, url_path(&url)));
@@ -590,8 +595,15 @@ mod tests {
             Some(key),
         ))
         .expect_err("401 fails");
-        assert_eq!(error, ModelDetectionError::HttpStatus(401, "/v1/models".to_string()));
-        assert!(error.to_string().contains("/v1/models"), "{}", error.to_string());
+        assert_eq!(
+            error,
+            ModelDetectionError::HttpStatus(401, "/v1/models".to_string())
+        );
+        assert!(
+            error.to_string().contains("/v1/models"),
+            "{}",
+            error.to_string()
+        );
         assert!(!error.to_string().contains(key), "{}", error.to_string());
         let _ = captured.recv_timeout(Duration::from_secs(5));
     }

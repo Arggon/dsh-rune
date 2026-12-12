@@ -69,7 +69,8 @@ pub fn parse_indexes(value: &Value) -> Vec<MarketIndex> {
                 .filter_map(|row| {
                     Some(MarketIndex {
                         url: row.get("url").and_then(Value::as_str)?.to_string(),
-                        title: localized(row.get("title")).unwrap_or_else(|| "Untitled market".into()),
+                        title: localized(row.get("title"))
+                            .unwrap_or_else(|| "Untitled market".into()),
                         error: row.get("error").and_then(Value::as_str).map(str::to_string),
                     })
                 })
@@ -165,7 +166,6 @@ fn localized(value: Option<&Value>) -> Option<String> {
         _ => None,
     }
 }
-
 
 /// Long description for one market entry.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,9 +1,9 @@
 //! Embedded terminal panel.
 
-use rune::{Cursor, El, PhysicalInput, PhysicalKeyCode, ScrollSpec, TextStyle, col, row, text};
-use crate::app::{App};
+use crate::app::App;
 use crate::terminal::{CellRun, TermColor};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};
+use rune::{Cursor, El, PhysicalInput, PhysicalKeyCode, ScrollSpec, TextStyle, col, row, text};
 
 use super::shared::{empty_hint, scroll_body};
 
@@ -26,19 +26,29 @@ fn terminal_tabs(app: &App, t: &Theme) -> El {
                 .gap(4.0)
                 .center_y()
                 .radius(4.0)
-                .fill(if active { t.selected } else { rune::Color::TRANSPARENT })
+                .fill(if active {
+                    t.selected
+                } else {
+                    rune::Color::TRANSPARENT
+                })
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("tab")
-                .label(crate::t!("inspector.terminal.shell_label", number = index + 1))
+                .label(crate::t!(
+                    "inspector.terminal.shell_label",
+                    number = index + 1
+                ))
                 .focusable(true)
                 .focus_selected(active)
                 .press_on_return()
                 .on_press(move |app: &mut App| app.terminal_active = index)
                 .child(
-                    text(crate::t!("inspector.terminal.shell_label", number = index + 1))
-                        .font(FONT_CAPTION)
-                        .color(if active { t.text } else { t.text_tertiary }),
+                    text(crate::t!(
+                        "inspector.terminal.shell_label",
+                        number = index + 1
+                    ))
+                    .font(FONT_CAPTION)
+                    .color(if active { t.text } else { t.text_tertiary }),
                 )
                 .child(
                     rune::el()
@@ -111,13 +121,11 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                 .w_full()
                 .padding(16.0)
                 .gap(8.0)
-                .child(empty_hint(t, crate::t!("inspector.terminal.could_not_start")))
-                .child(
-                    text(error.clone())
-                        .font(FONT_SMALL)
-                        .color(t.danger)
-                        .wrap(),
-                )
+                .child(empty_hint(
+                    t,
+                    crate::t!("inspector.terminal.could_not_start"),
+                ))
+                .child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap())
                 .child(
                     rune::el()
                         .cursor(Cursor::Pointer)
@@ -222,7 +230,11 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                             tx.copy(copy_text.clone());
                             app.notify(crate::t!("inspector.terminal.copied_screen"), tx);
                         })
-                        .child(text(crate::t!("inspector.terminal.copy")).font(FONT_CAPTION).color(t.text_faint)),
+                        .child(
+                            text(crate::t!("inspector.terminal.copy"))
+                                .font(FONT_CAPTION)
+                                .color(t.text_faint),
+                        ),
                 )
                 .child(
                     rune::el()
@@ -237,17 +249,37 @@ pub(super) fn terminal(app: &App, t: &Theme) -> El {
                         .focusable(true)
                         .press_on_return()
                         .on_press(|_app: &mut App, tx: &mut rune::Tx| {
-                            tx.read_clipboard(|app: &mut App, content: &rune::ClipboardContent, _tx: &mut rune::Tx| {
-                                if let Some(terminal) = app.active_terminal() {
-                                    let _ = terminal.write(content.text().as_bytes());
-                                }
-                            });
+                            tx.read_clipboard(
+                                |app: &mut App,
+                                 content: &rune::ClipboardContent,
+                                 _tx: &mut rune::Tx| {
+                                    if let Some(terminal) = app.active_terminal() {
+                                        let _ = terminal.write(content.text().as_bytes());
+                                    }
+                                },
+                            );
                         })
-                        .child(text(crate::t!("inspector.terminal.paste")).font(FONT_CAPTION).color(t.text_faint)),
+                        .child(
+                            text(crate::t!("inspector.terminal.paste"))
+                                .font(FONT_CAPTION)
+                                .color(t.text_faint),
+                        ),
                 )
-                .child(terminal_scroll_button(t, crate::t!("inspector.terminal.older"), -10))
-                .child(terminal_scroll_button(t, crate::t!("inspector.terminal.newer"), 10))
-                .child(terminal_scroll_button(t, crate::t!("inspector.terminal.live"), 0))
+                .child(terminal_scroll_button(
+                    t,
+                    crate::t!("inspector.terminal.older"),
+                    -10,
+                ))
+                .child(terminal_scroll_button(
+                    t,
+                    crate::t!("inspector.terminal.newer"),
+                    10,
+                ))
+                .child(terminal_scroll_button(
+                    t,
+                    crate::t!("inspector.terminal.live"),
+                    0,
+                ))
                 .child(
                     text(crate::t!("inspector.terminal.pty_badge"))
                         .font(FONT_CAPTION)
@@ -313,21 +345,44 @@ fn terminal_line(
         let is_cursor = cursor == Some(index);
         let style = styles[index].clone();
         let mut end = index + 1;
-        while end < chars.len() && cursor != Some(end) && styles[end].as_ref().map(run_key) == style.as_ref().map(run_key) {
+        while end < chars.len()
+            && cursor != Some(end)
+            && styles[end].as_ref().map(run_key) == style.as_ref().map(run_key)
+        {
             end += 1;
         }
         let segment: String = chars[index..end].iter().collect();
-        row_el = row_el.child(terminal_segment(t, font, segment, style.as_ref(), is_cursor));
+        row_el = row_el.child(terminal_segment(
+            t,
+            font,
+            segment,
+            style.as_ref(),
+            is_cursor,
+        ));
         index = end;
     }
     row_el
 }
 
 fn run_key(run: &CellRun) -> (TermColor, TermColor, bool, bool, bool, bool, bool) {
-    (run.fg, run.bg, run.bold, run.dim, run.italic, run.underline, run.inverse)
+    (
+        run.fg,
+        run.bg,
+        run.bold,
+        run.dim,
+        run.italic,
+        run.underline,
+        run.inverse,
+    )
 }
 
-fn terminal_segment(t: &Theme, font: TextStyle, segment: String, run: Option<&CellRun>, is_cursor: bool) -> El {
+fn terminal_segment(
+    t: &Theme,
+    font: TextStyle,
+    segment: String,
+    run: Option<&CellRun>,
+    is_cursor: bool,
+) -> El {
     if is_cursor {
         return rune::el()
             .fill(t.accent)
@@ -336,10 +391,19 @@ fn terminal_segment(t: &Theme, font: TextStyle, segment: String, run: Option<&Ce
     let mut style = font;
     let (fg, bg) = match run {
         Some(run) => {
-            if run.bold { style.weight = 700.0; }
-            if run.dim { style.weight = 300.0; }
-            if run.italic { style.italic = true; }
-            (resolve_color(run.fg, t, true).unwrap_or(t.text_secondary), resolve_color(run.bg, t, false))
+            if run.bold {
+                style.weight = 700.0;
+            }
+            if run.dim {
+                style.weight = 300.0;
+            }
+            if run.italic {
+                style.italic = true;
+            }
+            (
+                resolve_color(run.fg, t, true).unwrap_or(t.text_secondary),
+                resolve_color(run.bg, t, false),
+            )
         }
         None => (t.text_secondary, None),
     };
@@ -358,7 +422,11 @@ fn terminal_segment(t: &Theme, font: TextStyle, segment: String, run: Option<&Ce
 fn resolve_color(color: TermColor, t: &Theme, foreground: bool) -> Option<rune::Color> {
     match color {
         TermColor::Default => {
-            if foreground { Some(t.text_secondary) } else { None }
+            if foreground {
+                Some(t.text_secondary)
+            } else {
+                None
+            }
         }
         TermColor::Rgb(r, g, b) => Some(hex_color(r, g, b)),
         TermColor::Idx(index) => Some(ansi_color(index)),

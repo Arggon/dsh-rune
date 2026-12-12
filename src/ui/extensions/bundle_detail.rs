@@ -21,13 +21,11 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
     let kind = crate::app::bundles::bundle_kind(&bundle);
     let busy = app.bundle_busy.as_deref() == Some(bundle.name.as_str());
     let mut page = col().w_full().gap(12.0);
-    page = page.child(
-        row().w_full().child(
-            button(t, crate::t!("extensions.detail.back"), false, false).on_press(|app: &mut App| {
-                app.close_bundle_detail();
-            }),
-        ),
-    );
+    page = page.child(row().w_full().child(
+        button(t, crate::t!("extensions.detail.back"), false, false).on_press(|app: &mut App| {
+            app.close_bundle_detail();
+        }),
+    ));
     page = page.child(
         row()
             .w_full()
@@ -60,10 +58,17 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
     let (state_label, color) = if bundle.installed {
         (
             crate::t!("extensions.installed.installed"),
-            if bundle.enabled { t.success } else { t.text_faint },
+            if bundle.enabled {
+                t.success
+            } else {
+                t.text_faint
+            },
         )
     } else {
-        (crate::t!("extensions.installed.not_installed"), t.text_faint)
+        (
+            crate::t!("extensions.installed.not_installed"),
+            t.text_faint,
+        )
     };
     page = page.child(
         row()
@@ -84,12 +89,7 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         );
     }
     if let Some(error) = &app.bundle_error {
-        page = page.child(
-            text(error.clone())
-                .font(FONT_SMALL)
-                .color(t.danger)
-                .wrap(),
-        );
+        page = page.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
     }
     let action = crate::app::bundles::bundle_action(&bundle);
     let action_label = match action {
@@ -100,7 +100,9 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         crate::app::bundles::BundleAction::Toggle { enabled: false } => {
             crate::t!("extensions.installed.disable_bundle_label")
         }
-        crate::app::bundles::BundleAction::InstallDialog => crate::t!("extensions.bundle_detail.install_label"),
+        crate::app::bundles::BundleAction::InstallDialog => {
+            crate::t!("extensions.bundle_detail.install_label")
+        }
     };
     if !action_label.is_empty() || bundle.removable {
         let install_name = bundle.name.clone();
@@ -126,10 +128,15 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
         }
         if bundle.removable {
             actions = actions.child(
-                button(t, crate::t!("dialogs.install_plugin.remove_button"), false, false)
-                    .on_press(move |app: &mut App| {
-                        app.open_bundle_remove_dialog(&remove_name);
-                    }),
+                button(
+                    t,
+                    crate::t!("dialogs.install_plugin.remove_button"),
+                    false,
+                    false,
+                )
+                .on_press(move |app: &mut App| {
+                    app.open_bundle_remove_dialog(&remove_name);
+                }),
             );
         }
         page = page.child(actions);
@@ -142,7 +149,10 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
                 .wrap(),
         );
     }
-    page = page.child(panel::group_label(t, crate::t!("extensions.bundle_detail.members")));
+    page = page.child(panel::group_label(
+        t,
+        crate::t!("extensions.bundle_detail.members"),
+    ));
     let members: Vec<&crate::dsh_state::PluginRow> = match &app.profile {
         Some(profile) => crate::app::bundles::bundle_members(profile, &bundle.name),
         None => Vec::new(),

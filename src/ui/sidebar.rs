@@ -4,9 +4,10 @@ use rune::{Cursor, El, ScrollSpec, col, el, row};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, SettingsTab, View, runtime_presentation};
-use crate::theme::{
-    FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, SIDEBAR_W, Theme,
-};
+use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
+
+/// Indexed history summaries shown as the recent-sessions rail.
+type RecentSessions<'a> = Vec<(usize, &'a crate::history::SessionSummary)>;
 
 /// Sidebar column, 256 points wide.
 pub fn view(app: &App, t: &Theme) -> El {
@@ -24,18 +25,19 @@ pub fn view(app: &App, t: &Theme) -> El {
         }
         rows = rows.child(session_row(app, t, Some(index), false));
     }
-    let recent: Vec<(usize, &crate::history::SessionSummary)> = app
+    let recent: RecentSessions = app
         .history
         .iter()
         .enumerate()
         .filter(|(_, summary)| {
-            summary.id != app.session.id && !app.saved.iter().any(|session| session.id == summary.id)
+            summary.id != app.session.id
+                && !app.saved.iter().any(|session| session.id == summary.id)
         })
         .filter(|(_, summary)| {
             matches_query(&query, &summary.title, &summary.workspace, &summary.id)
         })
         .collect();
-    let (recent, archived_recent): (Vec<(usize, &crate::history::SessionSummary)>, Vec<(usize, &crate::history::SessionSummary)>) = recent
+    let (recent, archived_recent): (RecentSessions, RecentSessions) = recent
         .into_iter()
         .partition(|(_, summary)| !app.session_state.archived.contains(&summary.id));
     let (pinned, recent): (Vec<_>, Vec<_>) = recent
@@ -88,7 +90,8 @@ pub fn view(app: &App, t: &Theme) -> El {
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label(crate::t!("sidebar.hide_label"))
-                .focusable(true).press_on_return()
+                .focusable(true)
+                .press_on_return()
                 .on_press(|app: &mut App| app.sidebar_open = false)
                 .child(rune::icon(&icons::SIDEBAR, 16.0).color(t.text_faint)),
         );
@@ -105,11 +108,21 @@ pub fn view(app: &App, t: &Theme) -> El {
         .cursor(Cursor::Pointer)
         .role("button")
         .label(crate::t!("session.new_session"))
-        .focusable(true).press_on_return()
+        .focusable(true)
+        .press_on_return()
         .on_press(|app: &mut App| app.new_session())
         .child(rune::icon(&icons::PLUS, 16.0).color(t.text_tertiary))
-        .child(rune::text(crate::t!("session.new_session")).font(FONT_UI).color(t.text_secondary).grow(1.0))
-        .child(rune::text(crate::t!("sidebar.ctrl_n_keycap")).font(FONT_CAPTION).color(t.text_faint));
+        .child(
+            rune::text(crate::t!("session.new_session"))
+                .font(FONT_UI)
+                .color(t.text_secondary)
+                .grow(1.0),
+        )
+        .child(
+            rune::text(crate::t!("sidebar.ctrl_n_keycap"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
 
     let search = rune::text_input(&app.session_query, FONT_UI)
         .key("session-search")
@@ -121,12 +134,23 @@ pub fn view(app: &App, t: &Theme) -> El {
         .w_full()
         .on_edit(|app: &mut App| &mut app.session_query);
 
-    let automation_count = app.automation.iter().filter(|task| task.status == "active").count();
+    let automation_count = app
+        .automation
+        .iter()
+        .filter(|task| task.status == "active")
+        .count();
     let nav = col()
         .w_full()
         .gap(2.0)
         .pt(4.0)
-        .child(nav_row(app, t, View::Session, &icons::COMMENT, crate::t!("sidebar.nav_sessions"), None))
+        .child(nav_row(
+            app,
+            t,
+            View::Session,
+            &icons::COMMENT,
+            crate::t!("sidebar.nav_sessions"),
+            None,
+        ))
         .child(nav_row(
             app,
             t,
@@ -164,12 +188,16 @@ pub fn view(app: &App, t: &Theme) -> El {
         .w_full()
         .gap(4.0)
         .pt(8.0)
-        .child(footer_row(t, &icons::FOLDER, &app.session.workspace_label()))
+        .child(footer_row(
+            t,
+            &icons::FOLDER,
+            &app.session.workspace_label(),
+        ))
         .child(runtime_row(app, t));
 
     col()
         .key("sidebar")
-        .w(SIDEBAR_W)
+        .w(app.session_state.sidebar_width())
         .h_full()
         .min_h(0.0)
         .pr(12.0)
@@ -255,7 +283,11 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
                 return rune::el();
             };
             (
-                if session.title.is_empty() { crate::t!("session.new_session").to_string() } else { session.title.clone() },
+                if session.title.is_empty() {
+                    crate::t!("session.new_session").to_string()
+                } else {
+                    session.title.clone()
+                },
                 session.workspace_label(),
                 session.status,
             )
@@ -308,9 +340,11 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
                 title: menu_title.clone(),
             };
         })
-        .on_key_preview(move |app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx| {
-            crate::entry::keyboard::session_row_key(app, index, event, tx)
-        });
+        .on_key_preview(
+            move |app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx| {
+                crate::entry::keyboard::session_row_key(app, index, event, tx)
+            },
+        );
     if selected {
         row_el = row_el.fill(t.selected);
     }
@@ -356,13 +390,21 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
                 .truncate(),
         );
     let (session_id, updated_at) = match index {
-        Some(index) => app.saved.get(index).map(|session| (session.id.clone(), session.updated_at)).unwrap_or_default(),
+        Some(index) => app
+            .saved
+            .get(index)
+            .map(|session| (session.id.clone(), session.updated_at))
+            .unwrap_or_default(),
         None => (app.session.id.clone(), app.session.updated_at),
     };
     let unread = app.session_state.is_unread(&session_id, updated_at);
     let dot_color = match crate::session_state::row_dot(status, unread) {
         crate::session_state::RowDot::Failed => Some(t.danger),
-        crate::session_state::RowDot::Running => Some(runtime_presentation(None, status, t).dot.unwrap_or(t.accent)),
+        crate::session_state::RowDot::Running => Some(
+            runtime_presentation(None, status, t)
+                .dot
+                .unwrap_or(t.accent),
+        ),
         crate::session_state::RowDot::Unread => Some(t.accent),
         crate::session_state::RowDot::None => None,
     };
@@ -390,7 +432,14 @@ fn footer_row(t: &Theme, icon: &'static rune::Icon, label: &str) -> El {
         .press_on_return()
         .on_press(|app: &mut App| app.view = View::Workspaces)
         .child(rune::icon(icon, 14.0).color(t.text_faint))
-        .child(rune::text(label).font(FONT_SMALL).color(t.text_faint).single_line().truncate().grow(1.0))
+        .child(
+            rune::text(label)
+                .font(FONT_SMALL)
+                .color(t.text_faint)
+                .single_line()
+                .truncate()
+                .grow(1.0),
+        )
 }
 
 fn section_label(t: &Theme, label: &str) -> El {
@@ -402,19 +451,17 @@ fn section_label(t: &Theme, label: &str) -> El {
         .child(rune::text(label).font(FONT_CAPTION).color(t.text_faint))
 }
 
-fn history_row(
-    app: &App,
-    t: &Theme,
-    index: usize,
-    summary: &crate::history::SessionSummary,
-) -> El {
+fn history_row(app: &App, t: &Theme, index: usize, summary: &crate::history::SessionSummary) -> El {
     let title = if summary.title.is_empty() {
         crate::t!("sidebar.untitled").to_string()
     } else {
         summary.title.clone()
     };
     let workspace = if app.held_sessions.contains(&summary.id) {
-        crate::t!("sidebar.held_workspace", workspace = workspace_label(&summary.workspace))
+        crate::t!(
+            "sidebar.held_workspace",
+            workspace = workspace_label(&summary.workspace)
+        )
     } else {
         workspace_label(&summary.workspace)
     };
@@ -435,7 +482,8 @@ fn history_row(
         .cursor(Cursor::Pointer)
         .role("button")
         .label(title.clone())
-        .focusable(true).press_on_return()
+        .focusable(true)
+        .press_on_return()
         .on_press(move |app: &mut App| {
             app.open_history(index);
             app.view = View::Session;
@@ -525,7 +573,8 @@ fn runtime_row(app: &App, t: &Theme) -> El {
         .cursor(Cursor::Pointer)
         .role("button")
         .label(crate::t!("sidebar.runtime_settings_label"))
-        .focusable(true).press_on_return()
+        .focusable(true)
+        .press_on_return()
         .on_press(|app: &mut App| app.open_settings(SettingsTab::Runtime))
         .child(rune::el().size(6.0, 6.0).radius(3.0).fill(color))
         .child(rune::text(label).font(FONT_SMALL).color(t.text_faint))
@@ -541,7 +590,12 @@ mod tests {
         assert!(matches_query("fix", "Fix reconnect", "/w", "id"));
         assert!(matches_query("lumen", "Fix reconnect", "/work/lumen", "id"));
         assert!(matches_query("abc", "Fix reconnect", "/work/lumen", "abc"));
-        assert!(!matches_query("missing", "Fix reconnect", "/work/lumen", "abc"));
+        assert!(!matches_query(
+            "missing",
+            "Fix reconnect",
+            "/work/lumen",
+            "abc"
+        ));
     }
 
     #[test]
@@ -551,7 +605,10 @@ mod tests {
         let now = 10 * 86_400_000;
         assert_eq!(history_group(now, now), "Today");
         assert_eq!(history_group(now - 86_400_000, now), "Yesterday");
-        assert_eq!(history_group(now - 3 * 86_400_000, now), "Earlier this week");
+        assert_eq!(
+            history_group(now - 3 * 86_400_000, now),
+            "Earlier this week"
+        );
         assert_eq!(history_group(0, now), "Older");
         crate::i18n::set_locale("");
     }

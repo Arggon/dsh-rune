@@ -99,20 +99,13 @@ fn tool_output(t: &Theme, tool: &ToolRecord) -> El {
     };
     let mut out_col = col().w_full().pl(34.0);
     if has_output {
-        out_col = out_col
-            .gap(2.0)
-            .child(
-                text(crate::t!("activity.tool_output_label"))
-                    .font(FONT_CAPTION)
-                    .color(t.text_faint),
-            );
+        out_col = out_col.gap(2.0).child(
+            text(crate::t!("activity.tool_output_label"))
+                .font(FONT_CAPTION)
+                .color(t.text_faint),
+        );
     }
-    out_col.child(
-        text(body)
-            .font(FONT_CODE)
-            .color(t.text_secondary)
-            .wrap(),
-    )
+    out_col.child(text(body).font(FONT_CODE).color(t.text_secondary).wrap())
 }
 
 fn tool_detail(tool: &ToolRecord) -> String {

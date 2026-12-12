@@ -19,7 +19,13 @@ pub fn wordmark(t: &crate::theme::Theme, size: f32) -> El {
     let rune = text("Rune")
         .font(TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04))
         .color(t.text_tertiary);
-    rune::row().center_y().gap(8.0).child(mark).child(dsh).child(rule).child(rune)
+    rune::row()
+        .center_y()
+        .gap(8.0)
+        .child(mark)
+        .child(dsh)
+        .child(rule)
+        .child(rune)
 }
 
 /// Tint the whale for window icons or empty states without changing its geometry.

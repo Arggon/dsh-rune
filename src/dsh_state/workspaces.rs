@@ -68,7 +68,8 @@ pub fn read_workspaces(home: &Path) -> Vec<Workspace> {
 /// preserved.
 pub fn create_workspace(home: &Path, path: &Path, title: &str) -> Result<Workspace, String> {
     let file = home.join("storages").join("workspace.json");
-    let mut value = read_state_file(&file).ok_or_else(|| "workspace store is unavailable".to_string())?;
+    let mut value =
+        read_state_file(&file).ok_or_else(|| "workspace store is unavailable".to_string())?;
     if !unit_matches(&value, "workspace", &[2]) {
         return Err("workspace store has an unsupported format".to_string());
     }
@@ -131,7 +132,8 @@ pub fn create_workspace(home: &Path, path: &Path, title: &str) -> Result<Workspa
 /// Rename one workspace in the Host store.
 pub fn rename_workspace(home: &Path, id: &str, title: &str) -> Result<(), String> {
     let file = home.join("storages").join("workspace.json");
-    let mut value = read_state_file(&file).ok_or_else(|| "workspace store is unavailable".to_string())?;
+    let mut value =
+        read_state_file(&file).ok_or_else(|| "workspace store is unavailable".to_string())?;
     if !unit_matches(&value, "workspace", &[2]) {
         return Err("workspace store has an unsupported format".to_string());
     }
@@ -152,7 +154,8 @@ pub fn rename_workspace(home: &Path, id: &str, title: &str) -> Result<(), String
 /// Remove one workspace from the Host store and its global order.
 pub fn delete_workspace(home: &Path, id: &str) -> Result<(), String> {
     let file = home.join("storages").join("workspace.json");
-    let mut value = read_state_file(&file).ok_or_else(|| "workspace store is unavailable".to_string())?;
+    let mut value =
+        read_state_file(&file).ok_or_else(|| "workspace store is unavailable".to_string())?;
     if !unit_matches(&value, "workspace", &[2]) {
         return Err("workspace store has an unsupported format".to_string());
     }

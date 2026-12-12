@@ -22,6 +22,7 @@ pub(super) fn placeholder_for(tab: ExtensionsTab) -> Option<&'static str> {
         ExtensionsTab::Connectors => Some(crate::t!("extensions.search.placeholder_connectors")),
         ExtensionsTab::Skills => Some(crate::t!("extensions.search.placeholder_skills")),
         ExtensionsTab::Discover => Some(crate::t!("extensions.search.placeholder_discover")),
+        ExtensionsTab::Bots => None,
         ExtensionsTab::Profile => None,
     }
 }
@@ -34,7 +35,11 @@ pub(super) fn search_row(app: &App, t: &Theme) -> El {
     let input = rune::text_input(&app.extensions_query, FONT_SMALL)
         .key("extensions-search")
         .label(crate::t!("extensions.search.label"))
-        .placeholder(placeholder_for(app.extensions_tab).unwrap_or(crate::t!("extensions.search.placeholder")), t.text_faint)
+        .placeholder(
+            placeholder_for(app.extensions_tab)
+                .unwrap_or(crate::t!("extensions.search.placeholder")),
+            t.text_faint,
+        )
         .color(t.text)
         .caret(t.accent, t.selected)
         .padding(0.0)
@@ -51,16 +56,18 @@ pub(super) fn search_row(app: &App, t: &Theme) -> El {
                 app.request_market_search();
             }
         })
-        .on_input_key(|app: &mut App, event: &rune::KeyEvent, _tx: &mut rune::Tx| {
-            if matches!(event.key, rune::Key::Escape)
-                && !app.extensions_query.text.trim().is_empty()
-            {
-                app.clear_extensions_query();
-                true
-            } else {
-                false
-            }
-        });
+        .on_input_key(
+            |app: &mut App, event: &rune::KeyEvent, _tx: &mut rune::Tx| {
+                if matches!(event.key, rune::Key::Escape)
+                    && !app.extensions_query.text.trim().is_empty()
+                {
+                    app.clear_extensions_query();
+                    true
+                } else {
+                    false
+                }
+            },
+        );
     let mut bar = row()
         .w_full()
         .padding(10.0)
@@ -145,7 +152,10 @@ pub(super) fn plugin_sections<'a>(
         if !plugin_matches_query(plugin, &state_label(plugin), query) {
             continue;
         }
-        match sections.iter_mut().find(|(section, _)| *section == plugin.section.as_str()) {
+        match sections
+            .iter_mut()
+            .find(|(section, _)| *section == plugin.section.as_str())
+        {
             Some((_, rows)) => rows.push(plugin),
             None => sections.push((plugin.section.as_str(), vec![plugin])),
         }
@@ -237,7 +247,12 @@ pub(super) fn api_key_matches_query(reference: &str, state_label: &str, query: &
 mod tests {
     use super::*;
 
-    fn plugin(id: &str, package: &str, section: &str, state: crate::dsh_state::PluginState) -> crate::dsh_state::PluginRow {
+    fn plugin(
+        id: &str,
+        package: &str,
+        section: &str,
+        state: crate::dsh_state::PluginState,
+    ) -> crate::dsh_state::PluginRow {
         crate::dsh_state::PluginRow {
             section: section.into(),
             id: id.into(),
@@ -260,26 +275,64 @@ mod tests {
         let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
         crate::i18n::set_locale("en");
         use crate::app::ExtensionsTab;
-        assert_eq!(placeholder_for(ExtensionsTab::Installed), Some("Search plugins, bundles, and settings"));
-        assert_eq!(placeholder_for(ExtensionsTab::Connectors), Some("Search connectors"));
-        assert_eq!(placeholder_for(ExtensionsTab::Skills), Some("Search skills"));
-        assert_eq!(placeholder_for(ExtensionsTab::Discover), Some("Search the market"));
+        assert_eq!(
+            placeholder_for(ExtensionsTab::Installed),
+            Some("Search plugins, bundles, and settings")
+        );
+        assert_eq!(
+            placeholder_for(ExtensionsTab::Connectors),
+            Some("Search connectors")
+        );
+        assert_eq!(
+            placeholder_for(ExtensionsTab::Skills),
+            Some("Search skills")
+        );
+        assert_eq!(
+            placeholder_for(ExtensionsTab::Discover),
+            Some("Search the market")
+        );
         assert_eq!(placeholder_for(ExtensionsTab::Profile), None);
     }
 
     #[test]
     fn plugins_match_on_id_package_section_and_state_label() {
         use crate::dsh_state::PluginState;
-        let zen = plugin("llm-zen-proxy", "@deepseek-ai/dsh-llm-zen-proxy", "sdk-rune", PluginState::Disabled);
-        let agent = plugin("agent", "@deepseek-ai/dsh-agent", "base", PluginState::Enabled);
+        let zen = plugin(
+            "llm-zen-proxy",
+            "@deepseek-ai/dsh-llm-zen-proxy",
+            "sdk-rune",
+            PluginState::Disabled,
+        );
+        let agent = plugin(
+            "agent",
+            "@deepseek-ai/dsh-agent",
+            "base",
+            PluginState::Enabled,
+        );
         assert!(plugin_matches_query(&zen, &state_label(&zen), "zen"));
-        assert!(plugin_matches_query(&zen, &state_label(&zen), "LLM-ZEN-PROXY"));
-        assert!(plugin_matches_query(&zen, &state_label(&zen), "dsh-llm-zen-proxy"));
+        assert!(plugin_matches_query(
+            &zen,
+            &state_label(&zen),
+            "LLM-ZEN-PROXY"
+        ));
+        assert!(plugin_matches_query(
+            &zen,
+            &state_label(&zen),
+            "dsh-llm-zen-proxy"
+        ));
         assert!(plugin_matches_query(&zen, &state_label(&zen), "sdk-rune"));
         assert!(plugin_matches_query(&zen, &state_label(&zen), "disabled"));
-        assert!(plugin_matches_query(&agent, &state_label(&agent), "enabled"));
+        assert!(plugin_matches_query(
+            &agent,
+            &state_label(&agent),
+            "enabled"
+        ));
         assert!(!plugin_matches_query(&zen, &state_label(&zen), "office"));
-        assert!(!plugin_matches_query(&agent, &state_label(&agent), "disabled"));
+        assert!(!plugin_matches_query(
+            &agent,
+            &state_label(&agent),
+            "disabled"
+        ));
         assert!(plugin_matches_query(&zen, &state_label(&zen), ""));
         assert!(plugin_matches_query(&zen, &state_label(&zen), "  "));
     }
@@ -288,17 +341,51 @@ mod tests {
     fn plugin_sections_collapse_to_matching_sections_and_clearing_restores_all() {
         use crate::dsh_state::PluginState;
         let plugins = vec![
-            plugin("agent", "@deepseek-ai/dsh-agent", "base", PluginState::Enabled),
-            plugin("office-kit", "@deepseek-ai/dsh-office-kit", "base", PluginState::Disabled),
-            plugin("llm-zen-proxy", "@deepseek-ai/dsh-llm-zen-proxy", "sdk-rune", PluginState::Disabled),
+            plugin(
+                "agent",
+                "@deepseek-ai/dsh-agent",
+                "base",
+                PluginState::Enabled,
+            ),
+            plugin(
+                "office-kit",
+                "@deepseek-ai/dsh-office-kit",
+                "base",
+                PluginState::Disabled,
+            ),
+            plugin(
+                "llm-zen-proxy",
+                "@deepseek-ai/dsh-llm-zen-proxy",
+                "sdk-rune",
+                PluginState::Disabled,
+            ),
         ];
         let zen_sections = plugin_sections(&plugins, "zen", state_label);
         assert_eq!(zen_sections.len(), 1);
         assert_eq!(zen_sections[0].0, "sdk-rune");
-        assert_eq!(zen_sections[0].1.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(), vec!["llm-zen-proxy"]);
+        assert_eq!(
+            zen_sections[0]
+                .1
+                .iter()
+                .map(|row| row.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["llm-zen-proxy"]
+        );
         let all_sections = plugin_sections(&plugins, "", state_label);
-        assert_eq!(all_sections.iter().map(|(section, _)| *section).collect::<Vec<_>>(), vec!["base", "sdk-rune"]);
-        assert_eq!(all_sections.iter().map(|(_, rows)| rows.len()).collect::<Vec<_>>(), vec![2, 1]);
+        assert_eq!(
+            all_sections
+                .iter()
+                .map(|(section, _)| *section)
+                .collect::<Vec<_>>(),
+            vec!["base", "sdk-rune"]
+        );
+        assert_eq!(
+            all_sections
+                .iter()
+                .map(|(_, rows)| rows.len())
+                .collect::<Vec<_>>(),
+            vec![2, 1]
+        );
         assert!(plugin_sections(&plugins, "missing", state_label).is_empty());
     }
 
@@ -314,13 +401,32 @@ mod tests {
             optional: false,
         };
         let label = |bundle: &crate::host_state::SdkBundle| {
-            if bundle.installed { "Installed".to_string() } else { "Not installed".to_string() }
+            if bundle.installed {
+                "Installed".to_string()
+            } else {
+                "Not installed".to_string()
+            }
         };
-        assert_eq!(filter_bundles(std::slice::from_ref(&bundle), "CORE", label).len(), 1);
-        assert_eq!(filter_bundles(std::slice::from_ref(&bundle), "services", label).len(), 1);
-        assert_eq!(filter_bundles(std::slice::from_ref(&bundle), "0.2.3", label).len(), 1);
-        assert_eq!(filter_bundles(std::slice::from_ref(&bundle), "installed", label).len(), 1);
-        assert_eq!(filter_bundles(std::slice::from_ref(&bundle), "", label).len(), 1);
+        assert_eq!(
+            filter_bundles(std::slice::from_ref(&bundle), "CORE", label).len(),
+            1
+        );
+        assert_eq!(
+            filter_bundles(std::slice::from_ref(&bundle), "services", label).len(),
+            1
+        );
+        assert_eq!(
+            filter_bundles(std::slice::from_ref(&bundle), "0.2.3", label).len(),
+            1
+        );
+        assert_eq!(
+            filter_bundles(std::slice::from_ref(&bundle), "installed", label).len(),
+            1
+        );
+        assert_eq!(
+            filter_bundles(std::slice::from_ref(&bundle), "", label).len(),
+            1
+        );
         assert!(filter_bundles(std::slice::from_ref(&bundle), "web", label).is_empty());
     }
 
@@ -333,12 +439,42 @@ mod tests {
             detail: "npx server-github".into(),
             enabled: true,
         };
-        assert!(connector_matches_query(&connector, "Enabled", "connected", "GIT"));
-        assert!(connector_matches_query(&connector, "Enabled", "connected", "mcp-github"));
-        assert!(connector_matches_query(&connector, "Enabled", "connected", "enabled"));
-        assert!(connector_matches_query(&connector, "Enabled", "connected", "connected"));
-        assert!(!connector_matches_query(&connector, "Enabled", "connected", "linear"));
-        assert!(connector_matches_query(&connector, "Enabled", "connected", ""));
+        assert!(connector_matches_query(
+            &connector,
+            "Enabled",
+            "connected",
+            "GIT"
+        ));
+        assert!(connector_matches_query(
+            &connector,
+            "Enabled",
+            "connected",
+            "mcp-github"
+        ));
+        assert!(connector_matches_query(
+            &connector,
+            "Enabled",
+            "connected",
+            "enabled"
+        ));
+        assert!(connector_matches_query(
+            &connector,
+            "Enabled",
+            "connected",
+            "connected"
+        ));
+        assert!(!connector_matches_query(
+            &connector,
+            "Enabled",
+            "connected",
+            "linear"
+        ));
+        assert!(connector_matches_query(
+            &connector,
+            "Enabled",
+            "connected",
+            ""
+        ));
         let official = crate::host_state::OfficialConnector {
             package_name: "@deepseek-ai/dsh-linear".into(),
             title: "Linear".into(),
@@ -353,15 +489,57 @@ mod tests {
 
     #[test]
     fn builtin_advanced_and_api_key_rows_match_their_visible_text() {
-        assert!(builtin_matches_query("llm-zen-proxy", "zen:llm-zen-proxy", "@deepseek-ai/dsh-llm-zen-proxy", "Zen relay", "zen"));
-        assert!(builtin_matches_query("ui-settings", "ui-settings", "@deepseek-ai/dsh-ui", "Theme profile", "theme"));
-        assert!(!builtin_matches_query("ui-settings", "ui-settings", "@deepseek-ai/dsh-ui", "Theme profile", "zen"));
-        assert!(advanced_matches_query("agent", "12 editable fields", "AGENT"));
-        assert!(advanced_matches_query("agent", "12 editable fields", "editable"));
-        assert!(!advanced_matches_query("agent", "12 editable fields", "shell"));
-        assert!(api_key_matches_query("DEEPSEEK_API_KEY", "Configured", "deepseek"));
-        assert!(api_key_matches_query("DEEPSEEK_API_KEY", "Configured", "configured"));
-        assert!(!api_key_matches_query("DEEPSEEK_API_KEY", "Not set", "configured"));
+        assert!(builtin_matches_query(
+            "llm-zen-proxy",
+            "zen:llm-zen-proxy",
+            "@deepseek-ai/dsh-llm-zen-proxy",
+            "Zen relay",
+            "zen"
+        ));
+        assert!(builtin_matches_query(
+            "ui-settings",
+            "ui-settings",
+            "@deepseek-ai/dsh-ui",
+            "Theme profile",
+            "theme"
+        ));
+        assert!(!builtin_matches_query(
+            "ui-settings",
+            "ui-settings",
+            "@deepseek-ai/dsh-ui",
+            "Theme profile",
+            "zen"
+        ));
+        assert!(advanced_matches_query(
+            "agent",
+            "12 editable fields",
+            "AGENT"
+        ));
+        assert!(advanced_matches_query(
+            "agent",
+            "12 editable fields",
+            "editable"
+        ));
+        assert!(!advanced_matches_query(
+            "agent",
+            "12 editable fields",
+            "shell"
+        ));
+        assert!(api_key_matches_query(
+            "DEEPSEEK_API_KEY",
+            "Configured",
+            "deepseek"
+        ));
+        assert!(api_key_matches_query(
+            "DEEPSEEK_API_KEY",
+            "Configured",
+            "configured"
+        ));
+        assert!(!api_key_matches_query(
+            "DEEPSEEK_API_KEY",
+            "Not set",
+            "configured"
+        ));
         assert!(api_key_matches_query("DEEPSEEK_API_KEY", "Not set", ""));
     }
 }

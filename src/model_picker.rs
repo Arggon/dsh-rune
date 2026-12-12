@@ -177,12 +177,18 @@ pub fn display_rows(
     let entries = catalog_entries(routes);
     let mut rows: Vec<PickerRow> = favorite_entries(&entries, favorites, hidden, query)
         .into_iter()
-        .map(|entry| PickerRow { entry, section: PickerSection::Favorites })
+        .map(|entry| PickerRow {
+            entry,
+            section: PickerSection::Favorites,
+        })
         .collect();
     rows.extend(
         recent_entries(&entries, recents, favorites, hidden, query)
             .into_iter()
-            .map(|entry| PickerRow { entry, section: PickerSection::Recent }),
+            .map(|entry| PickerRow {
+                entry,
+                section: PickerSection::Recent,
+            }),
     );
     for route in routes {
         let mut group: Vec<ModelEntry> = route
@@ -197,11 +203,10 @@ pub fn display_rows(
             .filter(|entry| matches_query(entry, query))
             .collect();
         group.sort_by_key(|entry| search_rank(entry, query).unwrap_or(u8::MAX));
-        rows.extend(
-            group
-                .into_iter()
-                .map(|entry| PickerRow { entry, section: PickerSection::Provider }),
-        );
+        rows.extend(group.into_iter().map(|entry| PickerRow {
+            entry,
+            section: PickerSection::Provider,
+        }));
     }
     rows
 }
@@ -295,7 +300,6 @@ pub fn effective_level(
     DEFAULT_LEVEL.to_string()
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,7 +354,10 @@ mod tests {
         let entries = catalog_entries(&routes());
         let by_model = |name: &str| entries.iter().find(|e| e.model == name).unwrap();
         assert_eq!(search_rank(by_model("deepseek-flash"), "deepseek"), Some(0));
-        assert_eq!(search_rank(by_model("acme-deepseek-chat"), "seek-chat"), Some(1));
+        assert_eq!(
+            search_rank(by_model("acme-deepseek-chat"), "seek-chat"),
+            Some(1)
+        );
         assert_eq!(search_rank(by_model("acme-fast"), "acme cloud"), Some(2));
         assert_eq!(search_rank(by_model("deepseek-flash"), "acme cloud"), None);
         assert_eq!(search_rank(by_model("acme-fast"), ""), Some(0));
@@ -368,7 +375,10 @@ mod tests {
         };
         // "acme" prefixes acme-fast (rank 0) and only appears inside
         // acme-deepseek-chat (rank 1), so the prefix match sorts first.
-        assert_eq!(provider_models("acme"), vec!["acme-fast", "acme-deepseek-chat"]);
+        assert_eq!(
+            provider_models("acme"),
+            vec!["acme-fast", "acme-deepseek-chat"]
+        );
         // Provider-label match keeps only the DeepSeek API route.
         assert_eq!(
             provider_models("deepseek api"),
@@ -471,7 +481,8 @@ mod tests {
         assert_eq!(catalog_entries(&routes()).len(), 4);
         let rows = display_rows(&routes(), &favorites, &recents, &hidden, "");
         assert!(
-            rows.iter().all(|r| r.entry.key() != model_key("deepseek-official", "deepseek-flash")),
+            rows.iter()
+                .all(|r| r.entry.key() != model_key("deepseek-official", "deepseek-flash")),
             "hidden favorites and recents are excluded while hidden"
         );
     }
@@ -521,13 +532,25 @@ mod tests {
         );
         assert_eq!(rows[0].entry.model, "acme-fast");
         assert_eq!(rows[1].entry.model, "deepseek-flash");
-        assert_eq!(rows.iter().filter(|r| r.entry.model == "acme-fast").count(), 2);
+        assert_eq!(
+            rows.iter().filter(|r| r.entry.model == "acme-fast").count(),
+            2
+        );
     }
 
     #[test]
     fn display_rows_collapse_provider_groups_without_matches() {
-        let rows = display_rows(&routes(), &BTreeSet::new(), &[], &BTreeSet::new(), "deepseek api");
-        assert!(rows.iter().all(|row| row.entry.provider == "deepseek-official"));
+        let rows = display_rows(
+            &routes(),
+            &BTreeSet::new(),
+            &[],
+            &BTreeSet::new(),
+            "deepseek api",
+        );
+        assert!(
+            rows.iter()
+                .all(|row| row.entry.provider == "deepseek-official")
+        );
         assert!(!rows.is_empty());
     }
 
@@ -556,13 +579,30 @@ mod tests {
 
     #[test]
     fn sanitize_effort_drops_unsupported_and_keeps_supported_or_unknown() {
-        let deepseek: Vec<String> = ["off", "low", "high", "max"].iter().map(|e| e.to_string()).collect();
+        let deepseek: Vec<String> = ["off", "low", "high", "max"]
+            .iter()
+            .map(|e| e.to_string())
+            .collect();
         let id_only: Vec<String> = Vec::new();
-        assert_eq!(sanitize_effort(Some(&id_only), Some("max")), None, "id-only model drops max");
-        assert_eq!(sanitize_effort(Some(&deepseek), Some("max")), Some("max".to_string()));
-        assert_eq!(sanitize_effort(Some(&deepseek), Some("MAX")), Some("max".to_string()));
+        assert_eq!(
+            sanitize_effort(Some(&id_only), Some("max")),
+            None,
+            "id-only model drops max"
+        );
+        assert_eq!(
+            sanitize_effort(Some(&deepseek), Some("max")),
+            Some("max".to_string())
+        );
+        assert_eq!(
+            sanitize_effort(Some(&deepseek), Some("MAX")),
+            Some("max".to_string())
+        );
         assert_eq!(sanitize_effort(Some(&deepseek), Some("xhigh")), None);
-        assert_eq!(sanitize_effort(None, Some("max")), Some("max".to_string()), "unknown route passes through");
+        assert_eq!(
+            sanitize_effort(None, Some("max")),
+            Some("max".to_string()),
+            "unknown route passes through"
+        );
         assert_eq!(sanitize_effort(Some(&id_only), None), None);
         assert_eq!(sanitize_effort(Some(&id_only), Some("off")), None);
         assert_eq!(sanitize_level(Some(&id_only), "max"), DEFAULT_LEVEL);

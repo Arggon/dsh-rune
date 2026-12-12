@@ -4,10 +4,8 @@ use rune::{Cursor, El, TextEdit, col, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
+use crate::theme::{FONT_CAPTION, FONT_DISPLAY, FONT_SMALL, FONT_UI, RADIUS_MD, RHYTHM_M, Theme};
 use crate::ui::dialogs::button;
-use crate::theme::{
-    FONT_CAPTION, FONT_DISPLAY, FONT_SMALL, FONT_UI, RADIUS_MD, RHYTHM_M, Theme,
-};
 
 fn starters() -> [&'static str; 3] {
     [
@@ -36,7 +34,8 @@ pub fn view(app: &App, t: &Theme) -> El {
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label(prompt)
-                .focusable(true).press_on_return()
+                .focusable(true)
+                .press_on_return()
                 .on_press(move |app: &mut App, tx: &mut rune::Tx| {
                     app.draft = TextEdit::new(copy.clone());
                     tx.focus("composer", true);
@@ -95,9 +94,12 @@ pub fn view(app: &App, t: &Theme) -> El {
                 ),
         );
     }
-    page
-        .child(crate::brand::whale(t.text, 42.0))
-        .child(text(crate::t!("empty.brand_title")).font(FONT_DISPLAY).color(t.text))
+    page.child(crate::brand::whale(t.text, 42.0))
+        .child(
+            text(crate::t!("empty.brand_title"))
+                .font(FONT_DISPLAY)
+                .color(t.text),
+        )
         .child(
             text(subtitle)
                 .font(FONT_SMALL)

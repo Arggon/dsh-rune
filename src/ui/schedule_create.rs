@@ -60,13 +60,22 @@ fn clock(value: &str) -> Result<String, String> {
 fn positive_seconds(value: &str, field: &str) -> Result<u64, String> {
     match value.trim().parse::<u64>() {
         Ok(seconds) if seconds > 0 => Ok(seconds),
-        _ => Err(crate::t!("schedule_create.error_positive_seconds", field = field)),
+        _ => Err(crate::t!(
+            "schedule_create.error_positive_seconds",
+            field = field
+        )),
     }
 }
 
 fn weekdays(text: &str) -> Result<Vec<u64>, String> {
-    let parts: Vec<&str> = text.split(',').filter(|part| !part.trim().is_empty()).collect();
-    let days: Result<Vec<u64>, _> = parts.iter().map(|part| part.trim().parse::<u64>()).collect();
+    let parts: Vec<&str> = text
+        .split(',')
+        .filter(|part| !part.trim().is_empty())
+        .collect();
+    let days: Result<Vec<u64>, _> = parts
+        .iter()
+        .map(|part| part.trim().parse::<u64>())
+        .collect();
     match days {
         Ok(days) if !days.is_empty() && days.iter().all(|day| (1..=7).contains(day)) => Ok(days),
         _ => Err(crate::t!("schedule_create.error_weekdays").to_string()),
@@ -74,9 +83,16 @@ fn weekdays(text: &str) -> Result<Vec<u64>, String> {
 }
 
 /// Build the wire timing object for one dialog draft.
-pub fn build_timing(kind: &str, value: &str, zone: &str, weekday_text: &str) -> Result<Value, String> {
+pub fn build_timing(
+    kind: &str,
+    value: &str,
+    zone: &str,
+    weekday_text: &str,
+) -> Result<Value, String> {
     match kind {
-        "after" => Ok(json!({"kind": "after", "after_seconds": positive_seconds(value, crate::t!("schedule_create.field_after_delay"))?})),
+        "after" => Ok(
+            json!({"kind": "after", "after_seconds": positive_seconds(value, crate::t!("schedule_create.field_after_delay"))?}),
+        ),
         "at" => {
             let at = value.trim();
             if at.is_empty() {
@@ -84,8 +100,12 @@ pub fn build_timing(kind: &str, value: &str, zone: &str, weekday_text: &str) -> 
             }
             Ok(json!({"kind": "at", "at": at}))
         }
-        "every" => Ok(json!({"kind": "every", "every_seconds": positive_seconds(value, crate::t!("schedule_create.field_every_interval"))?})),
-        "daily" => Ok(json!({"kind": "daily", "daily": {"time": clock(value)?, "time_zone": zone_or_utc(zone)}})),
+        "every" => Ok(
+            json!({"kind": "every", "every_seconds": positive_seconds(value, crate::t!("schedule_create.field_every_interval"))?}),
+        ),
+        "daily" => Ok(
+            json!({"kind": "daily", "daily": {"time": clock(value)?, "time_zone": zone_or_utc(zone)}}),
+        ),
         "weekly" => Ok(json!({"kind": "weekly", "weekly": {
             "time": clock(value)?, "time_zone": zone_or_utc(zone), "weekdays": weekdays(weekday_text)?,
         }})),
@@ -94,7 +114,9 @@ pub fn build_timing(kind: &str, value: &str, zone: &str, weekday_text: &str) -> 
             if expression.is_empty() {
                 return Err(crate::t!("schedule_create.error_cron_required").to_string());
             }
-            Ok(json!({"kind": "cron", "cron": {"expression": expression, "time_zone": zone_or_utc(zone)}}))
+            Ok(
+                json!({"kind": "cron", "cron": {"expression": expression, "time_zone": zone_or_utc(zone)}}),
+            )
         }
         "rrule" => {
             let rrule = value.trim();
@@ -103,7 +125,10 @@ pub fn build_timing(kind: &str, value: &str, zone: &str, weekday_text: &str) -> 
             }
             Ok(json!({"kind": "rrule", "rrule": rrule}))
         }
-        _ => Err(crate::t!("schedule_create.error_unknown_timing", kind = kind)),
+        _ => Err(crate::t!(
+            "schedule_create.error_unknown_timing",
+            kind = kind
+        )),
     }
 }
 
@@ -119,12 +144,20 @@ pub fn build_target(kind: &str, session_id: &str) -> Result<Value, String> {
             }
             Ok(json!({"kind": "session", "sessionId": session_id}))
         }
-        _ => Err(crate::t!("schedule_create.error_unknown_target", kind = kind)),
+        _ => Err(crate::t!(
+            "schedule_create.error_unknown_target",
+            kind = kind
+        )),
     }
 }
 
 /// Build the full schedule/create params object, validating title and prompt.
-pub fn build_create_params(title: &str, prompt: &str, timing: Value, target: Value) -> Result<Value, String> {
+pub fn build_create_params(
+    title: &str,
+    prompt: &str,
+    timing: Value,
+    target: Value,
+) -> Result<Value, String> {
     let title = title.trim();
     if title.is_empty() {
         return Err(crate::t!("schedule_create.error_title_required").to_string());
@@ -146,17 +179,38 @@ mod tests {
 
     #[test]
     fn builds_every_timing_kind() {
-        assert_eq!(build_timing("after", "3600", "", "").unwrap(), json!({"kind": "after", "after_seconds": 3600}));
-        assert_eq!(build_timing("at", "2026-12-10T09:00:00Z", "", "").unwrap(), json!({"kind": "at", "at": "2026-12-10T09:00:00Z"}));
-        assert_eq!(build_timing("every", "600", "", "").unwrap(), json!({"kind": "every", "every_seconds": 600}));
-        assert_eq!(build_timing("daily", "09:00", "UTC", "").unwrap(), json!({"kind": "daily", "daily": {"time": "09:00:00", "time_zone": "UTC"}}));
-        assert_eq!(build_timing("daily", "09:00:30", "", "").unwrap()["daily"]["time_zone"], json!("UTC"));
+        assert_eq!(
+            build_timing("after", "3600", "", "").unwrap(),
+            json!({"kind": "after", "after_seconds": 3600})
+        );
+        assert_eq!(
+            build_timing("at", "2026-12-10T09:00:00Z", "", "").unwrap(),
+            json!({"kind": "at", "at": "2026-12-10T09:00:00Z"})
+        );
+        assert_eq!(
+            build_timing("every", "600", "", "").unwrap(),
+            json!({"kind": "every", "every_seconds": 600})
+        );
+        assert_eq!(
+            build_timing("daily", "09:00", "UTC", "").unwrap(),
+            json!({"kind": "daily", "daily": {"time": "09:00:00", "time_zone": "UTC"}})
+        );
+        assert_eq!(
+            build_timing("daily", "09:00:30", "", "").unwrap()["daily"]["time_zone"],
+            json!("UTC")
+        );
         assert_eq!(
             build_timing("weekly", "16:00", "Europe/Berlin", "1, 5").unwrap(),
             json!({"kind": "weekly", "weekly": {"time": "16:00:00", "time_zone": "Europe/Berlin", "weekdays": [1, 5]}})
         );
-        assert_eq!(build_timing("cron", "0 9 * * *", "UTC", "").unwrap(), json!({"kind": "cron", "cron": {"expression": "0 9 * * *", "time_zone": "UTC"}}));
-        assert_eq!(build_timing("rrule", "DTSTART:x", "", "").unwrap(), json!({"kind": "rrule", "rrule": "DTSTART:x"}));
+        assert_eq!(
+            build_timing("cron", "0 9 * * *", "UTC", "").unwrap(),
+            json!({"kind": "cron", "cron": {"expression": "0 9 * * *", "time_zone": "UTC"}})
+        );
+        assert_eq!(
+            build_timing("rrule", "DTSTART:x", "", "").unwrap(),
+            json!({"kind": "rrule", "rrule": "DTSTART:x"})
+        );
     }
 
     #[test]
@@ -180,8 +234,17 @@ mod tests {
     #[test]
     fn builds_targets_and_params() {
         assert_eq!(build_target("new", "").unwrap(), json!({"kind": "new"}));
-        assert_eq!(build_target("session", "sess-1").unwrap(), json!({"kind": "session", "sessionId": "sess-1"}));
-        let params = build_create_params("T", "P", json!({"kind": "every", "every_seconds": 60}), json!({"kind": "new_once"})).unwrap();
+        assert_eq!(
+            build_target("session", "sess-1").unwrap(),
+            json!({"kind": "session", "sessionId": "sess-1"})
+        );
+        let params = build_create_params(
+            "T",
+            "P",
+            json!({"kind": "every", "every_seconds": 60}),
+            json!({"kind": "new_once"}),
+        )
+        .unwrap();
         assert_eq!(params["title"], json!("T"));
         assert_eq!(params["target"]["kind"], json!("new_once"));
     }

@@ -136,10 +136,11 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
         };
         entry.body.push(line.to_owned());
         if entry.package.is_empty()
-            && let Some(rest) = line.strip_prefix("  name:") {
-                entry.package = scalar(rest);
-                continue;
-            }
+            && let Some(rest) = line.strip_prefix("  name:")
+        {
+            entry.package = scalar(rest);
+            continue;
+        }
         if let Some(rest) = line.strip_prefix("  disabled:") {
             entry.state = disabled_state(rest);
         }
@@ -338,9 +339,10 @@ pub(super) fn provider_routes(entries: &[Entry]) -> Vec<ProviderRoute> {
 /// caller then keeps the legacy merged row), and an empty list for the
 /// dormant inline `providers: {}`.
 pub(super) fn pi_ai_routes(entry: &Entry) -> Option<Vec<ProviderRoute>> {
-    let at = entry.body.iter().position(|line| {
-        indent_of(line) == 4 && line.trim_start().starts_with("providers:")
-    })?;
+    let at = entry
+        .body
+        .iter()
+        .position(|line| indent_of(line) == 4 && line.trim_start().starts_with("providers:"))?;
     let rest = entry.body[at]
         .trim_start()
         .strip_prefix("providers:")?
@@ -406,16 +408,19 @@ pub(super) fn collect_route_models(
     models: &mut Vec<String>,
     model_efforts: &mut std::collections::BTreeMap<String, Vec<String>>,
 ) {
-    let Some(at) = block.iter().position(|line| {
-        indent_of(line) == 8 && line.trim_start().starts_with("models:")
-    }) else {
+    let Some(at) = block
+        .iter()
+        .position(|line| indent_of(line) == 8 && line.trim_start().starts_with("models:"))
+    else {
         return;
     };
     let rest = block[at].trim_start().strip_prefix("models:").unwrap_or("");
     let inline = rest.trim();
     let models_indent = indent_of(&block[at]);
     if !inline.is_empty() {
-        if let Some(items) = inline.strip_prefix('[').and_then(|value| value.strip_suffix(']'))
+        if let Some(items) = inline
+            .strip_prefix('[')
+            .and_then(|value| value.strip_suffix(']'))
         {
             for item in items.split(',') {
                 push_model(models, scalar(item));
@@ -523,11 +528,12 @@ pub(super) fn collect_model_items(
         if indent == field_indent {
             if let Some((found, value)) = item.as_mut()
                 && !*found
-                    && let Some(raw) = trimmed.strip_prefix("id:") {
-                        *found = true;
-                        *value = scalar(raw);
-                        continue;
-                    }
+                && let Some(raw) = trimmed.strip_prefix("id:")
+            {
+                *found = true;
+                *value = scalar(raw);
+                continue;
+            }
             if let Some(value) = trimmed.strip_prefix("reasoningEfforts:") {
                 in_efforts = parse_reasoning_efforts(value, &mut item_efforts);
             }
@@ -600,7 +606,10 @@ fn deepseek_model_efforts(models: &[&str]) -> std::collections::BTreeMap<String,
         .map(|model| {
             (
                 (*model).to_string(),
-                DEEPSEEK_EFFORTS.iter().map(|effort| (*effort).to_string()).collect(),
+                DEEPSEEK_EFFORTS
+                    .iter()
+                    .map(|effort| (*effort).to_string())
+                    .collect(),
             )
         })
         .collect()
@@ -655,9 +664,10 @@ pub(super) fn section_display(token: &str) -> String {
     if token.is_empty() {
         return String::new();
     }
-    let base = token
-        .strip_prefix("@deepseek-ai/dsh-")
-        .map_or_else(|| token.rsplit('/').next().unwrap_or(token).to_owned(), str::to_owned);
+    let base = token.strip_prefix("@deepseek-ai/dsh-").map_or_else(
+        || token.rsplit('/').next().unwrap_or(token).to_owned(),
+        str::to_owned,
+    );
     base.strip_suffix(".cordis.patch.yml")
         .unwrap_or(&base)
         .to_owned()

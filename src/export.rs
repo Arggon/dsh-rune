@@ -31,11 +31,12 @@ fn render_turn(turn: &Turn, out: &mut String) {
                 text, reasoning, ..
             } => {
                 if let Some(reasoning) = reasoning
-                    && !reasoning.trim().is_empty() {
-                        out.push_str("<details><summary>Reasoning</summary>\n\n");
-                        out.push_str(reasoning.trim());
-                        out.push_str("\n\n</details>\n\n");
-                    }
+                    && !reasoning.trim().is_empty()
+                {
+                    out.push_str("<details><summary>Reasoning</summary>\n\n");
+                    out.push_str(reasoning.trim());
+                    out.push_str("\n\n</details>\n\n");
+                }
                 if !text.trim().is_empty() {
                     out.push_str(&format!("### Assistant\n\n{}\n\n", text.trim()));
                 }
@@ -69,16 +70,34 @@ fn render_turn(turn: &Turn, out: &mut String) {
                 }
             }
             Item::WorkflowRun { run } => {
-                out.push_str(&format!("#### Workflow `{}` ({})\n\n", run.name, run.status.label()));
+                out.push_str(&format!(
+                    "#### Workflow `{}` ({})\n\n",
+                    run.name,
+                    run.status.label()
+                ));
                 for member in &run.members {
                     let phase = member.phase.as_deref().unwrap_or("-");
-                    out.push_str(&format!("- {} · {} · {} · {}\n", member.label, phase, member.child_id, member.status.label()));
+                    out.push_str(&format!(
+                        "- {} · {} · {} · {}\n",
+                        member.label,
+                        phase,
+                        member.child_id,
+                        member.status.label()
+                    ));
                 }
                 out.push('\n');
             }
-            Item::Compaction { status, summary, shadowed_messages, shadowed_tokens, .. } => {
+            Item::Compaction {
+                status,
+                summary,
+                shadowed_messages,
+                shadowed_tokens,
+                ..
+            } => {
                 out.push_str(&format!("#### Compaction ({status})\n\n"));
-                out.push_str(&format!("{shadowed_messages} messages · {shadowed_tokens} tokens shadowed\n\n"));
+                out.push_str(&format!(
+                    "{shadowed_messages} messages · {shadowed_tokens} tokens shadowed\n\n"
+                ));
                 if let Some(summary) = summary {
                     out.push_str(summary.trim());
                     out.push_str("\n\n");
@@ -104,7 +123,11 @@ pub fn archive(session_id: &str) -> Result<PathBuf, String> {
         .into_iter()
         .find(|summary| summary.id == session_id)
         .ok_or("This session has not been persisted yet")?;
-    copy_archive(&summary.path, &home.join("rune").join("exports"), session_id)
+    copy_archive(
+        &summary.path,
+        &home.join("rune").join("exports"),
+        session_id,
+    )
 }
 
 fn copy_archive(source: &Path, directory: &Path, session_id: &str) -> Result<PathBuf, String> {
@@ -188,7 +211,11 @@ mod tests {
         };
         let path = write_in(&dir, &session).unwrap();
         assert_eq!(path.file_name().unwrap(), "abc.md");
-        assert!(std::fs::read_to_string(&path).unwrap().contains("Session: `abc`"));
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("Session: `abc`")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

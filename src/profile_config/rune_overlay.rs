@@ -154,7 +154,10 @@ mod tests {
     #[test]
     fn defines_entry_matches_insert_and_top_level_rows() {
         assert!(patch_defines_entry(RUNE_PATCH_FIXTURE, "llm-zen-proxy"));
-        assert!(patch_defines_entry(RUNE_PATCH_FIXTURE, "agent-preset-registry"));
+        assert!(patch_defines_entry(
+            RUNE_PATCH_FIXTURE,
+            "agent-preset-registry"
+        ));
         assert!(!patch_defines_entry(RUNE_PATCH_FIXTURE, "office-kit"));
         assert!(!patch_defines_entry(RUNE_PATCH_FIXTURE, ""));
     }
@@ -205,7 +208,10 @@ mod tests {
         )
         .expect_err("validation refusal");
         assert!(rejected.contains("dump says no"));
-        assert_eq!(fs::read_to_string(&overlay).expect("read restored overlay"), text);
+        assert_eq!(
+            fs::read_to_string(&overlay).expect("read restored overlay"),
+            text
+        );
     }
 
     #[test]
@@ -230,7 +236,10 @@ mod tests {
         let overlay_text =
             fs::read_to_string(rune_overlay_path(home.path(), "sdk")).expect("read overlay");
         assert!(overlay_text.contains("disabled: false\n"), "{overlay_text}");
-        assert!(!patch_path(home.path(), "sdk").exists(), "user patch stays untouched");
+        assert!(
+            !patch_path(home.path(), "sdk").exists(),
+            "user patch stays untouched"
+        );
 
         apply_plugin_toggle_with(
             repo.path(),
@@ -242,7 +251,8 @@ mod tests {
             accepted,
         )
         .expect("toggle profile entry");
-        let user_text = fs::read_to_string(patch_path(home.path(), "sdk")).expect("read user patch");
+        let user_text =
+            fs::read_to_string(patch_path(home.path(), "sdk")).expect("read user patch");
         assert!(user_text.contains("- id: office-kit\n"), "{user_text}");
         assert!(user_text.contains("disabled: true\n"), "{user_text}");
         let overlay_text =

@@ -5,10 +5,10 @@ pub mod files;
 pub mod shared;
 pub mod terminal;
 
-use rune::{Cursor, El, col, el, row, text};
-use rune_theme_opencode::icons;
 use crate::app::{App, InspectorTab};
 use crate::theme::{FONT_CAPTION, FONT_UI, FONT_UI_MED, Theme};
+use rune::{Cursor, El, col, el, row, text};
+use rune_theme_opencode::icons;
 
 use self::environment::environment;
 use self::files::files;
@@ -53,11 +53,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             })
             .child(rune::icon(&icons::CLOSE, 13.0).color(t.text_faint)),
     );
-    let body = match app.inspector_tab {
-        InspectorTab::Files => files(app, t),
-        InspectorTab::Environment => environment(app, t),
-        InspectorTab::Terminal => terminal(app, t),
-    };
+    let body = tab_body(app, t, app.inspector_tab);
     col()
         .key("inspector")
         .w(app.inspector_width)
@@ -88,13 +84,16 @@ fn tabs(app: &App, t: &Theme) -> El {
         }
         let selected = app.inspector_tab == tab;
         bar = bar.child(
-            el()
-                .key(format!("inspector-tab-{}", tab.stable_name()))
+            el().key(format!("inspector-tab-{}", tab.stable_name()))
                 .h(24.0)
                 .px(7.0)
                 .center()
                 .radius(4.0)
-                .fill(if selected { t.selected } else { rune::Color::TRANSPARENT })
+                .fill(if selected {
+                    t.selected
+                } else {
+                    rune::Color::TRANSPARENT
+                })
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("tab")
@@ -111,4 +110,13 @@ fn tabs(app: &App, t: &Theme) -> El {
         );
     }
     bar
+}
+
+/// One inspector kind's body, for dock panes rendering a tab.
+pub(crate) fn tab_body(app: &App, t: &Theme, kind: InspectorTab) -> El {
+    match kind {
+        InspectorTab::Files => files(app, t),
+        InspectorTab::Environment => environment(app, t),
+        InspectorTab::Terminal => terminal(app, t),
+    }
 }
