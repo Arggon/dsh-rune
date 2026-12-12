@@ -1187,3 +1187,8 @@ Capture phase now mirrors Web `Waveform.tsx`: 80-bar scrolling RMS history sampl
 ## Corrigenda addendum (2026-12-12, row 129 reveal)
 
 Per-value reveal landed: `mask_segments` splits text into plain/secret segments (concatenating raws reproduces the input; `mask_secrets` remains as the #[cfg(test)] oracle), `App.revealed_secrets` holds raw values keyed by (session, turn, segment) so edited text re-masks, and the timeline eye toggle (checked = aria-pressed, localized show/hide labels) flips each credential between masked and raw display-only. Segment rendering moved to `src/ui/timeline/bubble.rs`.
+
+
+## Corrigenda addendum (2026-12-12, final Partial audit)
+
+Round-16 audit of every remaining Partial remainder against the committed tree (suite 975 green, parity 118/13/4): row 127's Remote review threads/submit-review require the experimental forge bundle (`@deepseek-ai/dsh-experimental-forge*` + `client-ui-forge`), which is absent from every shipped profile patch in both the canonical and EXT trees and from Rune's `sdk-rune.cordis.patch.yml` — wiring it would ship dead code against a namespace no profile serves, so it stays with the row-102 recorded decision (CLI-subprocess path). Rows 10/40/82/107/111/119 unchanged: owner mounts/definitions/credentials. Rows 121/122/123/126/131/132 remainders are live-proof or platform limits (scrolling waveform history now landed; $on Emit still dropped by the remote backend with refresh-based precedents recorded; host-record parity for worktrees needs the wire). No code change in this audit; the in-repo closable set is exhausted.
