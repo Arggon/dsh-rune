@@ -65,18 +65,34 @@ pub(super) fn session_menu(app: &App, t: &Theme, id: &str, title: &str, layer: &
             ),
         );
     }
-    if active {
+    {
+        let export_id = id.to_string();
         body = body.child(
             button(t, crate::t!("dialogs.session_menu.export_session"), false, false).on_press(
-                |app: &mut App, tx: &mut rune::Tx| {
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    if export_id != app.session.id {
+                        if let Some(index) = app.saved.iter().position(|s| s.id == export_id) {
+                            app.open_saved(index);
+                        } else if let Some(index) = app.history.iter().position(|s| s.id == export_id) {
+                            app.open_history(index);
+                        }
+                    }
                     app.export_session(tx);
                     app.overlay = Overlay::None;
                 },
             ),
         );
+        let export_archive_id = id.to_string();
         body = body.child(
             button(t, crate::t!("dialogs.session_menu.export_archive"), false, false).on_press(
-                |app: &mut App, tx: &mut rune::Tx| {
+                move |app: &mut App, tx: &mut rune::Tx| {
+                    if export_archive_id != app.session.id {
+                        if let Some(index) = app.saved.iter().position(|s| s.id == export_archive_id) {
+                            app.open_saved(index);
+                        } else if let Some(index) = app.history.iter().position(|s| s.id == export_archive_id) {
+                            app.open_history(index);
+                        }
+                    }
                     app.export_session_archive(tx);
                     app.overlay = Overlay::None;
                 },
