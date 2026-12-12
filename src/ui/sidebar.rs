@@ -13,8 +13,10 @@ pub fn view(app: &App, t: &Theme) -> El {
     let mut rows = col().w_full().gap(2.0);
     rows = rows.child(session_row(app, t, None, true));
     let query = app.session_query.text.trim().to_lowercase();
+    let mut archived_saved: Vec<usize> = Vec::new();
     for (index, session) in app.saved.iter().enumerate() {
         if app.session_state.archived.contains(&session.id) {
+            archived_saved.push(index);
             continue;
         }
         if !matches_query(&query, &session.title, &session.workspace, &session.id) {
@@ -29,11 +31,13 @@ pub fn view(app: &App, t: &Theme) -> El {
         .filter(|(_, summary)| {
             summary.id != app.session.id && !app.saved.iter().any(|session| session.id == summary.id)
         })
-        .filter(|(_, summary)| !app.session_state.archived.contains(&summary.id))
         .filter(|(_, summary)| {
             matches_query(&query, &summary.title, &summary.workspace, &summary.id)
         })
         .collect();
+    let (recent, archived_recent): (Vec<(usize, &crate::history::SessionSummary)>, Vec<(usize, &crate::history::SessionSummary)>) = recent
+        .into_iter()
+        .partition(|(_, summary)| !app.session_state.archived.contains(&summary.id));
     let (pinned, recent): (Vec<_>, Vec<_>) = recent
         .into_iter()
         .partition(|(_, summary)| app.session_state.pinned.contains(&summary.id));
@@ -55,6 +59,15 @@ pub fn view(app: &App, t: &Theme) -> El {
                 group = next;
                 rows = rows.child(section_label(t, group));
             }
+            rows = rows.child(history_row(app, t, index, summary));
+        }
+    }
+    if !archived_saved.is_empty() || !archived_recent.is_empty() {
+        rows = rows.child(section_label(t, crate::t!("sidebar.archived")));
+        for index in archived_saved {
+            rows = rows.child(session_row(app, t, Some(index), false));
+        }
+        for (index, summary) in archived_recent {
             rows = rows.child(history_row(app, t, index, summary));
         }
     }

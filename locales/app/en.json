@@ -1238,6 +1238,7 @@
   "sidebar.nav_workspaces": "Workspaces",
   "sidebar.no_workspace": "No workspace",
   "sidebar.pinned": "Pinned",
+  "sidebar.archived": "Archived",
   "sidebar.runtime_settings_label": "Runtime settings",
   "sidebar.search_label": "Search sessions",
   "sidebar.untitled": "Untitled session",

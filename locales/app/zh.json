@@ -1238,6 +1238,7 @@
   "sidebar.nav_workspaces": "工作区",
   "sidebar.no_workspace": "无工作区",
   "sidebar.pinned": "已固定",
+  "sidebar.archived": "已归档",
   "sidebar.runtime_settings_label": "运行时设置",
   "sidebar.search_label": "搜索会话",
   "sidebar.untitled": "未命名会话",
