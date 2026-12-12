@@ -70,6 +70,24 @@ pub struct App {
     pub(super) failure_report_written: bool,
     /// Microphone capture state for the composer control.
     pub voice: crate::voice::VoiceState,
+    /// Read-aloud playback state (one reading, segments, kept plan).
+    pub read_aloud: crate::voice::read_aloud::ReadAloudState,
+    /// In-flight `readAloud/plan` request id, when one is pending.
+    pub(super) read_aloud_plan_request: Option<u64>,
+    /// In-flight `readAloud/synthesize` segment stream id, when one is open.
+    pub(super) read_aloud_segment_request: Option<u64>,
+    /// In-flight `readAloud/cancel` request id, when one is pending.
+    pub(super) read_aloud_cancel_request: Option<u64>,
+    /// Claude Code mods band snapshot + watch/press state (active session).
+    pub band: super::claude_code_mods::BandState,
+    /// In-flight stream-cancel ack for the band watch, when one is pending.
+    pub(super) band_cancel_request: Option<u64>,
+    /// Expanded-reasoning translation cache, limits, and pending requests.
+    pub cot: super::cot_translation::CotTranslationState,
+    /// Execution-environment hosts, selection, and deferred apply state.
+    pub environment_store: super::environment_selection::EnvironmentStateStore,
+    /// IM bots snapshot, readiness cache, and in-flight requests.
+    pub im_bots: super::im_bots::ImBotsState,
     /// Single-binary update client state for Settings > Runtime.
     pub update_client: crate::update_client::UpdateClient,
     /// In-flight single-binary update job channel.
@@ -78,6 +96,9 @@ pub struct App {
     pub saved: Vec<Session>,
     /// Composer buffer.
     pub draft: TextEdit,
+    /// Atomic quote spans over the live draft, in UTF-16 coordinates.
+    /// Mirrored into `session_state.draft_quotes` by `sync_draft`.
+    pub draft_quotes: Vec<crate::model::DraftQuote>,
     /// Appearance preference.
     pub scheme: ColorScheme,
     /// Whether the sidebar is expanded.
@@ -397,7 +418,8 @@ pub struct App {
     pub provider_form_live_warning: Option<crate::model_detection::ModelDetectionError>,
     pub provider_form_detection_selection: BTreeSet<String>,
     pub provider_form_detect_filter: TextEdit,
-    pub(super) provider_form_detection_rx: Option<mpsc::Receiver<Result<Vec<String>, crate::model_detection::ModelDetectionError>>>,
+    pub(super) provider_form_detection_rx:
+        Option<mpsc::Receiver<Result<Vec<String>, crate::model_detection::ModelDetectionError>>>,
     /// Whether the current detection was the Zen template auto-run, whose
     /// failure reads as the proxy not being enabled or running.
     pub(crate) provider_form_detection_auto_zen: bool,
@@ -545,6 +567,8 @@ pub struct App {
     pub(super) fork_request: Option<u64>,
     pub(super) fork_after_resume: bool,
     pub(super) fork_parent: Option<String>,
+    /// In-flight `sidechat/fork` request id and its source session.
+    pub(super) sidechat_fork_request: Option<(u64, String)>,
     /// Authorization dialog state.
     pub connector_auth: Option<ConnectorAuth>,
     /// Next connector-list poll time while the authorization dialog is open.

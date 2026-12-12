@@ -26,12 +26,20 @@ impl App {
     /// Whether developer tools are enabled; absent namespace keeps them
     /// visible until a describe lands.
     pub fn developer_tools_enabled(&self) -> bool {
-        settings_form::bool_pref(self.general_row(settings_form::DEVELOPER_TOOLS_NS), "enabled", true)
+        settings_form::bool_pref(
+            self.general_row(settings_form::DEVELOPER_TOOLS_NS),
+            "enabled",
+            true,
+        )
     }
 
     /// Whether action-card offers are enabled on the Host.
     pub fn action_cards_enabled(&self) -> bool {
-        settings_form::bool_pref(self.general_row(settings_form::ACTION_CARDS_NS), "enabled", true)
+        settings_form::bool_pref(
+            self.general_row(settings_form::ACTION_CARDS_NS),
+            "enabled",
+            true,
+        )
     }
 
     /// Busy-Enter delivery mode (`queue` or `steer`).

@@ -42,7 +42,9 @@ impl App {
     /// Reasoning levels offered for one model: Default plus every
     /// effort the model declares support for.
     pub fn model_reasoning_levels(&self, provider: &str, model: &str) -> Vec<String> {
-        let efforts = self.model_supported_efforts(provider, model).unwrap_or_default();
+        let efforts = self
+            .model_supported_efforts(provider, model)
+            .unwrap_or_default();
         reasoning_levels(&efforts)
     }
 
@@ -257,9 +259,17 @@ impl App {
             .clone()
             .or_else(|| self.model_selection.clone())
             .filter(|key| rows.iter().any(|row| &row.entry.key() == key))
-            .or_else(|| rows.iter().find(|row| row.entry.key() == current).map(|row| row.entry.key()))
+            .or_else(|| {
+                rows.iter()
+                    .find(|row| row.entry.key() == current)
+                    .map(|row| row.entry.key())
+            })
             .unwrap_or_else(|| rows[0].entry.key());
-        let Some(entry) = rows.iter().find(|row| row.entry.key() == target).map(|row| row.entry.clone()) else {
+        let Some(entry) = rows
+            .iter()
+            .find(|row| row.entry.key() == target)
+            .map(|row| row.entry.clone())
+        else {
             return false;
         };
         self.model_selection = Some(target.clone());
@@ -278,10 +288,11 @@ impl App {
     /// stored or current level, dropped to Default when the model
     /// does not support it.
     pub fn model_effective_level(&self, entry: &ModelEntry) -> String {
-        let is_current =
-            self.config.provider == entry.provider && self.config.model == entry.model;
+        let is_current = self.config.provider == entry.provider && self.config.model == entry.model;
         let level = crate::model_picker::effective_level(
-            self.session_state.model_reasoning_level(&entry.key()).as_deref(),
+            self.session_state
+                .model_reasoning_level(&entry.key())
+                .as_deref(),
             is_current,
             self.config.effort.as_deref(),
         );

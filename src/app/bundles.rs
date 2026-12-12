@@ -13,8 +13,8 @@
 
 use rune::TextEdit;
 
-use super::types::*;
 use super::App;
+use super::types::*;
 
 /// How one reported bundle relates to the sdk profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -327,12 +327,17 @@ mod tests {
         assert_eq!(app.extensions_tab, ExtensionsTab::Installed);
         assert!(app.extensions_detail.is_none());
         assert_eq!(
-            app.extensions_bundle.as_ref().map(|d| d.bundle.name.as_str()),
+            app.extensions_bundle
+                .as_ref()
+                .map(|d| d.bundle.name.as_str()),
             Some("@deepseek-ai/dsh-sdk-app")
         );
 
         app.open_plugin_config("office-kit", "@deepseek-ai/dsh-office-kit");
-        assert!(app.extensions_detail.is_some(), "member opens plugin config");
+        assert!(
+            app.extensions_detail.is_some(),
+            "member opens plugin config"
+        );
         assert!(
             app.extensions_bundle.is_some(),
             "bundle detail stays beneath plugin config"
@@ -340,7 +345,10 @@ mod tests {
 
         app.close_plugin_detail();
         assert!(app.extensions_detail.is_none());
-        assert!(app.extensions_bundle.is_some(), "closing returns to the bundle");
+        assert!(
+            app.extensions_bundle.is_some(),
+            "closing returns to the bundle"
+        );
 
         app.bundle_error = Some("boom".to_string());
         app.close_bundle_detail();
@@ -386,7 +394,10 @@ mod tests {
             }
         ));
         assert_eq!(app.plugin_field.text, "@deepseek-ai/dsh-subagent-codex");
-        assert!(app.plugin_install_is_bundle, "catalog install is marked as a bundle install");
+        assert!(
+            app.plugin_install_is_bundle,
+            "catalog install is marked as a bundle install"
+        );
         assert!(app.plugin_enabled_choice);
         assert!(app.plugin_failure.is_none(), "stale dialog failure cleared");
     }
@@ -406,7 +417,10 @@ mod tests {
             }
         ));
         assert_eq!(app.plugin_field.text, "@deepseek-ai/dsh-web-app");
-        assert!(app.plugin_install_is_bundle, "bundle remove is marked as a bundle remove");
+        assert!(
+            app.plugin_install_is_bundle,
+            "bundle remove is marked as a bundle remove"
+        );
         assert!(!app.plugin_confirm_remove, "first submit arms confirmation");
         assert!(app.plugin_failure.is_none(), "stale dialog failure cleared");
     }

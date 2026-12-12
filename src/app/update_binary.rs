@@ -8,9 +8,17 @@ use super::App;
 impl App {
     /// Start one feed check when an origin is configured.
     pub fn check_binary_update(&mut self) {
-        if self.binary_update_rx.is_some() || self.update_client.origin.is_empty() { return; }
-        let Some(wake) = self.wake.clone() else { return };
-        self.binary_update_rx = Some(crate::update_client::spawn_feed_fetch(self.update_client.origin.clone(), self.update_client.channel.clone(), move || wake()));
+        if self.binary_update_rx.is_some() || self.update_client.origin.is_empty() {
+            return;
+        }
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        self.binary_update_rx = Some(crate::update_client::spawn_feed_fetch(
+            self.update_client.origin.clone(),
+            self.update_client.channel.clone(),
+            move || wake(),
+        ));
     }
 
     /// Poll hook: fire a due scheduled check.
@@ -23,12 +31,15 @@ impl App {
 
     /// Land one finished update job.
     pub(super) fn land_binary_update(&mut self, tx: &mut Tx) {
-        let Some(rx) = &self.binary_update_rx else { return };
+        let Some(rx) = &self.binary_update_rx else {
+            return;
+        };
         let Ok(outcome) = rx.try_recv() else { return };
         self.binary_update_rx = None;
         match outcome {
             crate::update_client::UpdateOutcome::Feed(feed) => {
-                self.update_client.fold_feed(feed, env!("CARGO_PKG_VERSION"));
+                self.update_client
+                    .fold_feed(feed, env!("CARGO_PKG_VERSION"));
             }
             crate::update_client::UpdateOutcome::Downloaded { bytes } => {
                 self.install_downloaded(bytes, tx);
@@ -59,7 +70,8 @@ impl App {
             return;
         }
         let Ok(exe) = std::env::current_exe() else {
-            self.update_client.fold_failure("cannot locate the Rune binary".into());
+            self.update_client
+                .fold_failure("cannot locate the Rune binary".into());
             tx.instant();
             return;
         };
@@ -75,7 +87,9 @@ impl App {
             tx.instant();
             return;
         }
-        self.update_client.state = crate::update_client::UpdateState::Ready { version: feed.version.clone() };
+        self.update_client.state = crate::update_client::UpdateState::Ready {
+            version: feed.version.clone(),
+        };
         self.restart_with_update(tx, &exe);
     }
 
@@ -85,8 +99,12 @@ impl App {
         let original: Vec<String> = std::env::args().collect();
         let session = (!self.session.id.is_empty()).then(|| self.session.id.clone());
         let argv = crate::update_client::replacement_argv(&original, session.as_deref());
-        if let Some(bridge) = self.bridge.take() { bridge.shutdown(); }
-        let _ = std::process::Command::new(exe).args(&argv[1.min(argv.len())..]).spawn();
+        if let Some(bridge) = self.bridge.take() {
+            bridge.shutdown();
+        }
+        let _ = std::process::Command::new(exe)
+            .args(&argv[1.min(argv.len())..])
+            .spawn();
         std::process::exit(0);
     }
 
@@ -97,9 +115,17 @@ impl App {
             tx.instant();
             return;
         };
-        let Some(wake) = self.wake.clone() else { return };
-        self.update_client.state = crate::update_client::UpdateState::Downloading { fetched: 0, total: feed.size };
-        self.binary_update_rx = Some(crate::update_client::spawn_download(feed.url.clone(), move || wake()));
+        let Some(wake) = self.wake.clone() else {
+            return;
+        };
+        self.update_client.state = crate::update_client::UpdateState::Downloading {
+            fetched: 0,
+            total: feed.size,
+        };
+        self.binary_update_rx = Some(crate::update_client::spawn_download(
+            feed.url.clone(),
+            move || wake(),
+        ));
         tx.instant();
     }
 }
