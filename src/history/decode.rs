@@ -89,12 +89,14 @@ pub(super) fn read_header(reader: &mut LogReader, path: &Path) -> Result<Header,
     }
 }
 
-/// Find a title for the session list: the first `session/title`, else the first
-/// human prompt's first line.
+/// Find a title for the session list: the latest `session/title` inside the
+/// scan budget (renames append new title events), else the first human
+/// prompt's first line.
 pub(super) fn probe_title(reader: &mut LogReader) -> Option<String> {
+    let mut latest: Option<String> = None;
     loop {
         let NextLine::Line(line) = reader.next_line() else {
-            return None;
+            return latest;
         };
         let Ok(event) = serde_json::from_str::<Value>(&line) else {
             continue;
@@ -106,7 +108,7 @@ pub(super) fn probe_title(reader: &mut LogReader) -> Option<String> {
                 let title = data.get("title").and_then(Value::as_str).unwrap_or_default();
                 let title = title.trim();
                 if !title.is_empty() {
-                    return Some(clip(title, TITLE_FALLBACK_CHARS));
+                    latest = Some(clip(title, TITLE_FALLBACK_CHARS));
                 }
             }
             "user/message" => {
@@ -119,6 +121,9 @@ pub(super) fn probe_title(reader: &mut LogReader) -> Option<String> {
                     continue;
                 }
                 if let Some(text) = first_text_block(data.get("content")) {
+                    if latest.is_some() {
+                        return latest;
+                    }
                     let line = text.lines().find(|line| !line.trim().is_empty()).unwrap_or(&text);
                     return Some(clip(line.trim(), TITLE_FALLBACK_CHARS));
                 }

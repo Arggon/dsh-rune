@@ -329,6 +329,22 @@ mod tests {
     }
 
     #[test]
+    fn scan_takes_the_latest_title_after_a_rename() {
+        let home = TempHome::new();
+        let lines = vec![
+            header("session-r", 1_000, "/work/r"),
+            r#"{"type":"session/title","seq":0,"time":1,"data":{"title":"First title","messageSeqs":[]}}"#.to_owned(),
+            r#"{"type":"session/title","seq":1,"time":2,"data":{"title":"Renamed title","messageSeqs":[]}}"#.to_owned(),
+            user_event(1, 1, "a prompt that should lose to the latest title"),
+        ];
+        write_log(home.home(), "r", "session-r", LOG_NAME_PLAIN, &lines);
+
+        let found = scan(home.home());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, "Renamed title");
+    }
+
+    #[test]
     fn scan_reads_the_compressed_log() {
         let home = TempHome::new();
         write_zstd_log(home.home(), "slug", "session-z", &two_turn_lines());
