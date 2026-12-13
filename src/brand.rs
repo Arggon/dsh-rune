@@ -32,3 +32,10 @@ pub fn wordmark(t: &crate::theme::Theme, size: f32) -> El {
 pub fn whale(color: Color, size: f32) -> El {
     rune::icon(&WHALE, size).color(color)
 }
+
+/// Bundled home-whale animation atlas (137 frames, 192x108 each, 12 columns),
+/// verbatim from `packages/client/ui-brand-official/src/client/assets/breach-atlas.webp`
+/// in deepseek-harness (MIT, Copyright (c) 2026 DeepSeek). Decoded lazily by
+/// [`crate::ui::home_whale`]; a decode or dimension failure leaves home usable
+/// (transparent no-op), mirroring the Web `attachPixelWhale` semantics.
+pub(crate) static BREACH_ATLAS_WEBP: &[u8] = include_bytes!("../assets/breach-atlas.webp");

@@ -1044,6 +1044,7 @@ version = "0.1.0"
 dependencies = [
  "browser-pane",
  "ignore",
+ "image",
  "portable-pty",
  "rune",
  "rune-i18n",

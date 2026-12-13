@@ -138,11 +138,17 @@ pub fn view(app: &App, cx: &mut rune::Cx<App>) -> rune::El {
         .map(|size| size[0])
         .unwrap_or(1280.0);
     let show_sidebar = app.sidebar_open && width >= 940.0;
-    crate::ui::shell::view(app, &theme, width, show_sidebar, cx.env().scale).on_window_focus(
-        |app: &mut App, focused: bool, _tx: &mut rune::Tx| {
-            app.window_focused = focused;
-        },
+    crate::ui::shell::view(
+        app,
+        &theme,
+        width,
+        show_sidebar,
+        cx.env().scale,
+        cx.is_reduced_motion(),
     )
+    .on_window_focus(|app: &mut App, focused: bool, _tx: &mut rune::Tx| {
+        app.window_focused = focused;
+    })
 }
 
 /// Deep link from the process arguments.

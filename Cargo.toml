@@ -11,6 +11,7 @@ description = "Native DeepSeek Harness desktop client drawn with Rune"
 
 [dependencies]
 browser-pane = { git = "https://github.com/anomalyco/opencode-rune", rev = "2f398732cc3cfcd3ba0f36041172a4a4c030706c", package = "browser-pane", features = ["engine"] }
+image = { version = "0.25", default-features = false, features = ["webp"] }
 ignore = "0.4"
 portable-pty = "0.9"
 rustls = { version = "0.23", features = ["ring"] }

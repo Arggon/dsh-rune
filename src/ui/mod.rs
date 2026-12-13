@@ -12,6 +12,7 @@ pub mod dock_surface;
 pub mod empty;
 pub mod extensions;
 pub mod header;
+pub mod home_whale;
 pub mod inspector;
 pub mod panel;
 pub mod profile;

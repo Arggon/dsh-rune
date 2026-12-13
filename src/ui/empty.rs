@@ -65,7 +65,18 @@ fn environment_chip(app: &App, t: &Theme) -> El {
 }
 
 /// The first-run view inside the content card.
-pub fn view(app: &App, t: &Theme) -> El {
+///
+/// The home whale canvas layers behind the centered content (Web parity:
+/// transparent at rest, blank-click replay). Blank space is the page itself:
+/// chips and buttons own their presses, so only clicks landing on the page
+/// background reach `on_press` here. `reduced_motion` is the runtime preference
+/// from the view's `Cx`; the whale refuses to play under it (Web parity).
+pub fn view(app: &App, t: &Theme, reduced_motion: bool) -> El {
+    crate::ui::home_whale::note_view(true, reduced_motion);
+    let ink = t.text;
+    let blank_play = move |app: &mut App, _tx: &mut rune::Tx| {
+        crate::ui::home_whale::play(app.now, ink, crate::ui::home_whale::reduced_motion());
+    };
     let mut chips = row().wrap().justify_center().gap(8.0);
     for starter in starters() {
         let prompt = starter.to_string();
@@ -107,6 +118,8 @@ pub fn view(app: &App, t: &Theme) -> El {
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
+    // Focusable + labeled so the blank press is keyboard-reachable too; the
+    // whale itself is decorative (aria-hidden in Web), this only gates play.
     let mut page = col()
         .key("empty-state")
         .w_full()
@@ -114,7 +127,12 @@ pub fn view(app: &App, t: &Theme) -> El {
         .grow(1.0)
         .min_h(0.0)
         .center()
-        .gap(RHYTHM_M);
+        .gap(RHYTHM_M)
+        .focusable(true)
+        .label(crate::t!("empty.brand_title"))
+        .press_on_return()
+        .on_press(blank_play)
+        .child(crate::ui::home_whale::layer(t.text));
     if !app.session_state.onboarding_done {
         page = page.child(
             col()
@@ -144,6 +162,8 @@ pub fn view(app: &App, t: &Theme) -> El {
         );
     }
     let env_chip = environment_chip(app, t);
+    // Theme switch: the canvas takes the theme's text ink (Web palette redraw).
+    crate::ui::home_whale::redraw(t.text);
     page.child(crate::brand::whale(t.text, 42.0))
         .child(
             text(crate::t!("empty.brand_title"))

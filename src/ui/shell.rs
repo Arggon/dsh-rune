@@ -103,8 +103,17 @@ fn app_toast_message(view: View, toast: &Option<(String, f64)>) -> Option<&str> 
         .filter(|message| !message.trim().is_empty())
 }
 
-/// Build the root view for `app`.
-pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) -> El {
+/// Build the root view for `app`. `reduced_motion` is the runtime preference
+/// from the view's `Cx`; the home whale refuses to play under it.
+#[allow(clippy::too_many_arguments)]
+pub fn view(
+    app: &App,
+    t: &Theme,
+    width: f32,
+    show_sidebar: bool,
+    scale: f32,
+    reduced_motion: bool,
+) -> El {
     let compact = width < SIDEBAR_DOCK_MIN_W;
     let presentation_sidebar = sidebar_presentation(width, app.sidebar_open);
     let show_sidebar = show_sidebar || presentation_sidebar == SidebarPresentation::Docked;
@@ -120,7 +129,16 @@ pub fn view(app: &App, t: &Theme, width: f32, show_sidebar: bool, scale: f32) ->
         (presentation == InspectorPresentation::Docked).then_some(app.inspector_width),
         app.session_state.sidebar_width(),
     ));
-    let content = content_card(app, t, show_sidebar, compact, presentation, tier, scale);
+    let content = content_card(
+        app,
+        t,
+        show_sidebar,
+        compact,
+        presentation,
+        tier,
+        scale,
+        reduced_motion,
+    );
     let mut page = row()
         .key("app-root")
         .w_full()
@@ -238,6 +256,7 @@ fn sidebar_drawer(app: &App, t: &Theme) -> El {
         )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn content_card(
     app: &App,
     t: &Theme,
@@ -246,9 +265,18 @@ fn content_card(
     presentation: InspectorPresentation,
     tier: composer::ComposerTier,
     scale: f32,
+    reduced_motion: bool,
 ) -> El {
     let inner = match app.view {
-        View::Session => session_card(app, t, show_sidebar, compact, presentation, tier),
+        View::Session => session_card(
+            app,
+            t,
+            show_sidebar,
+            compact,
+            presentation,
+            tier,
+            reduced_motion,
+        ),
         View::Workspaces => workspaces::view(app, t),
         View::Automation => automation::view(app, t),
         View::Extensions => extensions::view(app, t),
@@ -268,6 +296,7 @@ fn content_card(
         .child(inner)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn session_card(
     app: &App,
     t: &Theme,
@@ -275,13 +304,17 @@ fn session_card(
     compact: bool,
     presentation: InspectorPresentation,
     tier: composer::ComposerTier,
+    reduced_motion: bool,
 ) -> El {
     let empty = app.session.turns.is_empty() && app.session.queued.is_none();
     let body = match app.session_tab {
-        SessionTab::Chat if empty => empty::view(app, t),
+        SessionTab::Chat if empty => empty::view(app, t, reduced_motion),
         SessionTab::Chat => timeline::view(app, t),
         SessionTab::Activity => activity::view(app, t),
     };
+    if !matches!(app.session_tab, SessionTab::Chat) || !empty {
+        crate::ui::home_whale::note_view(false, reduced_motion);
+    }
     let main = col()
         .key("session-card")
         .w_full()

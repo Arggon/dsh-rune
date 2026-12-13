@@ -91,6 +91,12 @@ impl App {
         }
         changed |= self.drain_read_aloud(tx);
         changed |= self.sync_cot_live_blocks(tx);
+        // Home whale: while a ripple plays, poll advances one 24fps frame per
+        // tick and re-arms a wake for the next frame boundary; reduced motion
+        // stops it cleanly (view-recorded preference gates play too).
+        if crate::ui::home_whale::poll_wake(time, tx, crate::ui::home_whale::reduced_motion()) {
+            changed = true;
+        }
         // Capture level: poll folds the live capture RMS for the
         // composer mic waveform (sampled every 50 ms by the sync) and
         // drains samples on the same tick; wake on that cadence while
