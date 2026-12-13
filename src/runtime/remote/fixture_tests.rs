@@ -374,9 +374,24 @@ fn answering_contention_first_answer_wins() {
             Some(Event::Response { result: Ok(_), .. })
         ));
     }
+    // Same preset gate as the kill-mux fixture: Read Only first, so
+    // the write attempt raises one waterfall for both clients.
+    let preset_id = bridge_a.prompt(&session_id, "/permission read-only", None, None);
+    assert!(
+        matches!(
+            wait_for(
+                &bridge_a,
+                Duration::from_secs(30),
+                &mut seen_a,
+                |e| matches!(e, Event::Response { id, .. } if *id == preset_id)
+            ),
+            Some(Event::Response { result: Ok(_), .. })
+        ),
+        "read-only preset command did not land"
+    );
     let _prompt = bridge_a.prompt(
         &session_id,
-        "run a shell command that lists files",
+        "Write a file named notes-fixture.txt in the workspace containing exactly: waterfall probe. Use one bash command with the literal text inline. Then reply with the single word DONE and stop.",
         None,
         None,
     );
