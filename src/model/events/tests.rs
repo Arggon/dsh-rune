@@ -411,3 +411,241 @@ fn sidechat_children_skips_malformed_records() {
         }]
     );
 }
+
+fn wt_event(seq: u64, kind: &str, data: Value) -> Value {
+    json!({"type": kind, "seq": seq, "time": 1_000, "data": data})
+}
+
+fn created_json(path: &str) -> Value {
+    json!({"path": path, "branch": "feat", "baseCommit": "abc123",
+           "repositoryRoot": "/repo"})
+}
+
+#[test]
+fn worktree_created_records_append_in_log_order() {
+    let mut session = Session::new("s1", "/work");
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            3,
+            "plugin:worktree/created",
+            created_json("/repo/.agents/worktrees/a")
+        )
+    ));
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            7,
+            "plugin:worktree/created",
+            created_json("/repo/.agents/worktrees/b")
+        )
+    ));
+    // A second record for the same path appends again: the Host fold
+    // appends unconditionally, duplicates included.
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            9,
+            "plugin:worktree/created",
+            created_json("/repo/.agents/worktrees/a")
+        )
+    ));
+    let paths: Vec<&str> = session
+        .worktree_creations
+        .iter()
+        .map(|creation| creation.worktree.path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        vec![
+            "/repo/.agents/worktrees/a",
+            "/repo/.agents/worktrees/b",
+            "/repo/.agents/worktrees/a",
+        ]
+    );
+}
+
+#[test]
+fn worktree_owned_follows_the_end_seed_boundary() {
+    let mut session = Session::new("s2", "/work");
+    // Inherited prefix: a creation before the marker is a reference
+    // the fork carries, not one it made.
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            2,
+            "plugin:worktree/created",
+            created_json("/repo/.agents/worktrees/old")
+        )
+    ));
+    assert!(!apply_event(
+        &mut session,
+        &wt_event(5, "session/end-seed", json!({"inherited": true}))
+    ));
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            8,
+            "plugin:worktree/created",
+            created_json("/repo/.agents/worktrees/new")
+        )
+    ));
+    assert_eq!(session.inherited_cut, 5);
+    assert!(!session.worktree_creations[0].owned);
+    assert!(session.worktree_creations[1].owned);
+}
+
+#[test]
+fn worktree_records_without_a_seed_marker_are_all_owned() {
+    // An unseeded session has boundary 0 on the Host, so every
+    // creation it folded is its own.
+    let mut session = Session::new("s3", "/work");
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            1,
+            "plugin:worktree/created",
+            created_json("/repo/.agents/worktrees/a")
+        )
+    ));
+    assert_eq!(session.inherited_cut, 0);
+    assert!(session.worktree_creations[0].owned);
+}
+
+#[test]
+fn worktree_entered_replaces_by_path_and_moves_to_the_tail() {
+    let mut session = Session::new("s1", "/work");
+    let entered = |path: &str, branch: Value| json!({"path": path, "branch": branch, "repositoryRoot": "/repo"});
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            2,
+            "plugin:worktree/entered",
+            entered("/repo/.agents/worktrees/a", json!("a-branch"))
+        )
+    ));
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            4,
+            "plugin:worktree/entered",
+            entered("/repo/.agents/worktrees/b", json!("b-branch"))
+        )
+    ));
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            6,
+            "plugin:worktree/entered",
+            entered("/repo/.agents/worktrees/a", json!("a2-branch"))
+        )
+    ));
+    let summary: Vec<(&str, Option<&str>)> = session
+        .worktree_entered
+        .iter()
+        .map(|entry| (entry.path.as_str(), entry.branch.as_deref()))
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            ("/repo/.agents/worktrees/b", Some("b-branch")),
+            ("/repo/.agents/worktrees/a", Some("a2-branch")),
+        ]
+    );
+}
+
+#[test]
+fn worktree_entered_without_a_branch_is_valid_but_an_empty_one_is_not() {
+    let mut session = Session::new("s1", "/work");
+    assert!(apply_event(
+        &mut session,
+        &wt_event(
+            2,
+            "plugin:worktree/entered",
+            json!({"path": "/repo/.agents/worktrees/a", "repositoryRoot": "/repo"})
+        )
+    ));
+    assert_eq!(session.worktree_entered[0].branch, None);
+    assert!(!apply_event(
+        &mut session,
+        &wt_event(
+            3,
+            "plugin:worktree/entered",
+            json!({"path": "/repo/.agents/worktrees/b", "branch": "",
+                   "repositoryRoot": "/repo"})
+        )
+    ));
+    assert_eq!(session.worktree_entered.len(), 1);
+}
+
+#[test]
+fn worktree_invalid_payloads_are_skipped_whole() {
+    let mut session = Session::new("s1", "/work");
+    let invalid_created = [
+        json!({"path": "", "branch": "b", "baseCommit": "c", "repositoryRoot": "/repo"}),
+        json!({"path": "/p", "branch": "b", "baseCommit": "c"}),
+        json!({"path": "/p", "branch": "b", "baseCommit": "c", "repositoryRoot": "/repo",
+               "extra": true}),
+        json!({"path": 7, "branch": "b", "baseCommit": "c", "repositoryRoot": "/repo"}),
+        Value::Null,
+    ];
+    for data in invalid_created {
+        assert!(!apply_event(
+            &mut session,
+            &wt_event(2, "plugin:worktree/created", data)
+        ));
+    }
+    assert!(!apply_event(
+        &mut session,
+        &wt_event(
+            3,
+            "plugin:worktree/entered",
+            json!({"path": "/p", "repositoryRoot": "/repo", "extra": 1})
+        )
+    ));
+    assert!(session.worktree_creations.is_empty());
+    assert!(session.worktree_entered.is_empty());
+}
+
+#[test]
+fn worktree_batch_fold_skips_unknown_records_and_malformed_payloads() {
+    let records: Vec<(u64, &str, Value)> = vec![
+        (
+            1,
+            "plugin:worktree/created",
+            created_json("/repo/.agents/worktrees/a"),
+        ),
+        (2, "plugin:other/record", json!({"x": 1})),
+        (3, "plugin:worktree/created", json!({"path": "/p"})),
+        (4, "tool/call", json!({})),
+        (
+            5,
+            "plugin:worktree/entered",
+            json!({"path": "/p", "repositoryRoot": "/repo"}),
+        ),
+        (
+            6,
+            "plugin:worktree/entered",
+            json!({"path": "/p", "repositoryRoot": "/repo"}),
+        ),
+    ];
+    let refs: Vec<(u64, &str, &Value)> = records
+        .iter()
+        .map(|(seq, kind, data)| (*seq, *kind, data))
+        .collect();
+    let (created, entered) = fold_worktree_records(&refs, 4);
+    assert_eq!(created.len(), 1);
+    assert!(!created[0].owned, "seq 1 lies inside the cut at 4");
+    assert_eq!(entered.len(), 1, "later entry replaces by path");
+}
+
+#[test]
+fn unknown_plugin_records_stay_unsupported() {
+    let mut session = Session::new("s1", "/work");
+    assert!(!apply_event(
+        &mut session,
+        &wt_event(2, "plugin:someone/else", json!({"path": "/p"}))
+    ));
+    assert_eq!(session.unsupported, 1);
+    assert!(session.worktree_creations.is_empty());
+}

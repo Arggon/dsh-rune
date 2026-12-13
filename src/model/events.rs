@@ -8,6 +8,9 @@ use serde_json::Value;
 use super::session::{
     Item, LogEntry, NoticeLevel, Route, RunStatus, Session, ToolStatus, TurnStatus, Usage, clip,
 };
+mod worktree;
+#[allow(unused_imports)]
+pub use worktree::fold_worktree_records;
 
 pub(super) const MAX_RESULT_CHARS: usize = 64_000;
 pub(super) const MAX_ARGUMENT_CHARS: usize = 8_000;
@@ -452,6 +455,36 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
             }
             session.side_children.push(child);
             true
+        }
+        "plugin:worktree/created" => {
+            let Some(created) = worktree::parse_worktree_created(data) else {
+                return false;
+            };
+            session
+                .worktree_creations
+                .push(super::session::WorktreeCreation {
+                    worktree: created,
+                    owned: seq >= session.inherited_cut,
+                    seq,
+                });
+            true
+        }
+        "plugin:worktree/entered" => {
+            let Some(entered) = worktree::parse_worktree_entered(data) else {
+                return false;
+            };
+            session
+                .worktree_entered
+                .retain(|existing| existing.path != entered.path);
+            session.worktree_entered.push(entered);
+            true
+        }
+        "session/end-seed" if data.get("inherited").and_then(Value::as_bool) == Some(true) => {
+            session.inherited_cut = seq;
+            for creation in &mut session.worktree_creations {
+                creation.owned = creation.seq >= seq;
+            }
+            false
         }
         "approval/policy" => false,
         _ => {

@@ -72,6 +72,34 @@ fn confirm_remove_worktree(branch: &str, path: &Path) -> Result<bool, String> {
 }
 
 impl App {
+    /// Host-recorded worktree creations of the active session, in
+    /// creation order, folded from `plugin:worktree/created` records.
+    #[allow(dead_code)]
+    pub fn host_worktree_creations(&self) -> &[crate::model::session::WorktreeCreation] {
+        &self.session.worktree_creations
+    }
+
+    /// Existing checkouts the active session entered, one per
+    /// directory, folded from `plugin:worktree/entered` records.
+    #[allow(dead_code)]
+    pub fn host_worktree_entered(&self) -> &[crate::model::session::EnteredWorktree] {
+        &self.session.worktree_entered
+    }
+
+    /// Host-recorded creations whose checkout no longer exists on
+    /// disk: the restore candidates from the session log. The fold
+    /// stays IO-free; existence is the call-site filter.
+    #[allow(dead_code)]
+    pub fn host_worktree_restore_candidates(
+        &self,
+    ) -> Vec<&crate::model::session::WorktreeCreation> {
+        self.session
+            .worktree_creations
+            .iter()
+            .filter(|creation| !Path::new(&creation.worktree.path).exists())
+            .collect()
+    }
+
     /// Create a worktree of `workspace_path`'s repository and switch
     /// the active session into it.
     ///
@@ -384,5 +412,42 @@ mod tests {
         );
         assert!(app.pending_cwd.is_none(), "restore never moves caller cwd");
         assert_eq!(app.session.workspace, before);
+    }
+
+    #[test]
+    fn host_read_model_exposes_folded_creations_and_entered() {
+        let present_dir =
+            std::env::temp_dir().join(format!("dsh-rune-wt-present-{}", std::process::id()));
+        std::fs::create_dir_all(&present_dir).expect("temp dir");
+        let present = present_dir.display().to_string();
+        let gone = format!("{present}/gone-nope");
+        let mut app = App {
+            session: crate::model::Session::new("s1", "/work"),
+            ..App::default()
+        };
+        let created = |path: &str| crate::model::session::WorktreeCreation {
+            worktree: crate::model::session::CreatedWorktree {
+                path: path.to_string(),
+                branch: "feat".to_string(),
+                base_commit: "abc".to_string(),
+                repository_root: "/repo".to_string(),
+            },
+            owned: true,
+            seq: 1,
+        };
+        app.session.worktree_creations = vec![created(&present), created(&gone)];
+        app.session.worktree_entered = vec![crate::model::session::EnteredWorktree {
+            path: present.clone(),
+            branch: Some("feat".to_string()),
+            repository_root: "/repo".to_string(),
+        }];
+        assert_eq!(app.host_worktree_creations().len(), 2);
+        assert_eq!(app.host_worktree_entered().len(), 1);
+        // Only the creation whose path does not exist is a restore
+        // candidate; the present one stays out.
+        let candidates = app.host_worktree_restore_candidates();
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].worktree.path, gone);
+        let _ = std::fs::remove_dir_all(&present_dir);
     }
 }

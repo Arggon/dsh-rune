@@ -356,6 +356,41 @@ pub struct SideChild {
     pub created_at: u64,
 }
 
+/// One checkout the Host worktree service created for a session.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CreatedWorktree {
+    /// Canonical absolute checkout directory.
+    pub path: String,
+    /// Newly created branch name.
+    pub branch: String,
+    /// Resolved commit the branch started from.
+    pub base_commit: String,
+    /// Canonical root of the source checkout.
+    pub repository_root: String,
+}
+
+/// One existing checkout a session entered.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EnteredWorktree {
+    /// Canonical absolute checkout directory.
+    pub path: String,
+    /// Branch checked out there at entry; absent on a detached HEAD.
+    pub branch: Option<String>,
+    /// Canonical root of the checkout whose pool holds the worktree.
+    pub repository_root: String,
+}
+
+/// One recorded creation and whether this session created it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WorktreeCreation {
+    /// The checkout the service created.
+    pub worktree: CreatedWorktree,
+    /// False for a creation inside the fork-inherited prefix.
+    pub owned: bool,
+    /// Record sequence; lets the fold recompute `owned` at the marker.
+    pub seq: u64,
+}
+
 /// One in-memory session and its transcript.
 #[derive(Clone, Debug, Default)]
 pub struct Session {
@@ -405,6 +440,14 @@ pub struct Session {
     pub context_pressure: Option<super::context_meter::ContextPressure>,
     /// Side conversations forked from this session, in creation order.
     pub side_children: Vec<SideChild>,
+    /// Checkouts the Host worktree service created for this session,
+    /// in creation order, folded from `plugin:worktree/created`.
+    pub worktree_creations: Vec<WorktreeCreation>,
+    /// Existing checkouts this session entered, one per directory,
+    /// folded from `plugin:worktree/entered`.
+    pub worktree_entered: Vec<EnteredWorktree>,
+    /// Seq of the end-seed marker closing the inherited prefix; 0 if unseeded.
+    pub inherited_cut: u64,
 }
 
 /// Lifecycle state of one todo.
