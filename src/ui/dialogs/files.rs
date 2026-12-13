@@ -39,6 +39,45 @@ pub(super) fn attach_chooser(app: &App, t: &Theme, layer: &mut Vec<El>) {
             crate::t!("dialogs.attach_chooser.workspace_reference_detail"),
             |app: &mut App, tx: &mut rune::Tx| app.compose_reference(tx),
         ));
+    // DeepSeek chat import needs the hosted HTTP upload route, which
+    // only exists in remote mode; locally the row stays hidden (the
+    // browser mirror hides the trigger entirely when the Peer may not
+    // import). The progress/error line rides under the rows while the
+    // chooser stays open.
+    if app.remote_origin.is_some() {
+        body = body.child(attach_row(
+            t,
+            &icons::CLOUD_UPLOAD,
+            crate::t!("dialogs.attach_chooser.import_chat"),
+            crate::t!("dialogs.attach_chooser.import_chat_detail"),
+            |app: &mut App, tx: &mut rune::Tx| app.pick_chat_import_archive(tx),
+        ));
+        if let Some(state) = &app.chat_import.progress {
+            let line = match state {
+                crate::app::actions::chat_import::ChatImportProgress::Uploading => {
+                    crate::t!("dialogs.attach_chooser.import_progress_uploading").to_string()
+                }
+                crate::app::actions::chat_import::ChatImportProgress::Reading => {
+                    crate::t!("dialogs.attach_chooser.import_progress_reading").to_string()
+                }
+                crate::app::actions::chat_import::ChatImportProgress::Importing { done, total } => {
+                    crate::t!(
+                        "dialogs.attach_chooser.import_progress_importing",
+                        done = done,
+                        total = total
+                    )
+                }
+            };
+            body = body.child(
+                text(line.to_string())
+                    .font(FONT_SMALL)
+                    .color(t.text_tertiary),
+            );
+        }
+        if let Some(error) = &app.chat_import.error {
+            body = body.child(text(error.clone()).font(FONT_SMALL).color(t.danger).wrap());
+        }
+    }
     let footer = row().w_full().padding(12.0).justify_end().child(
         button(t, crate::t!("dialogs.common.close"), false, false)
             .on_press(|app: &mut App| app.overlay = Overlay::None),

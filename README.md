@@ -358,7 +358,7 @@ This wave moves the session surface closer to the Web GUI while keeping the nati
 model. It is not full parity yet; the table records what is native and what still needs work.
 The living, complete checklist is [docs/parity.md](docs/parity.md).
 
-Parity counts: 120 Yes / 11 Partial / 4 No across 135 rows.
+Parity counts: 120 Yes / 12 Partial / 3 No across 135 rows.
 
 | Surface | In DSH Rune now | Next |
 | --- | --- | --- |
@@ -570,7 +570,7 @@ DSH_RUNE_REPO=/path/to/deepseek-harness cargo test -- --ignored
 ## Limits
 
 - Interface language is English plus Simplified Chinese across all UI surfaces and app
-  labels: the full catalog (1,325 keys per locale, `scripts/check_i18n.py` allowlist
+  labels: the full catalog (1,562 per locale, `scripts/check_i18n.py` allowlist
   empty) backs every surface, Settings > General > Language persists the choice locally
   and switches immediately, and the Simplified Chinese copy is agent-drafted pending
   owner review. Host-supplied text (session titles, model and provider names, file

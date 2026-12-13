@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 use super::super::mapping::{Plan, apply_shape, plan_with_context};
 use super::super::mux::{cancel_frame, new_stream_id, open_frame};
 use super::super::read_aloud_stream::StreamOutcome;
-use super::super::rpc::post_unary;
+use super::super::rpc::{
+    ImportOutcome, ImportTransport, post_import_archive, post_unary,
+};
 use super::helpers::{follow_response_error, response_error, spawn_worker, unsupported_error};
 use super::{POLL, RemoteInner, SNAPSHOT_TIMEOUT};
 use crate::runtime::protocol::RpcError;
@@ -23,6 +25,28 @@ impl RemoteInner {
             let target = params.get("id").and_then(Value::as_u64).unwrap_or(0);
             self.cancel_stream_by_id(target);
             self.emit_response(id, Ok(json!({})));
+            return;
+        }
+        // Chat import upload: raw archive POST to the import route
+        // (no gateway unary endpoint exists for it). The file read is
+        // bounded by the caller's pre-checked size; progress frames
+        // ride successive Responses under this request id.
+        if method == "deepseekChatImport/upload" {
+            let workspace_id = params
+                .get("workspaceId")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let path = params
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let this = Arc::clone(self);
+            spawn_worker("dsh-rune-chat-import", move || {
+                let outcome = run_chat_import_upload(&this, id, &workspace_id, &path);
+                this.emit_response(id, outcome);
+            });
             return;
         }
         let planned = plan_with_context(
@@ -398,5 +422,62 @@ impl RemoteInner {
         if let Ok(mut map) = self.pending.lock() {
             map.clear();
         }
+    }
+}
+
+
+/// Chat-import upload worker body: read the staged archive, POST it
+/// raw to the import route with progress frames, and fold the
+/// terminal outcome into the final Response. Transport failures
+/// map to typed RpcErrors without echoing the cookie or URL.
+fn run_chat_import_upload(
+    inner: &Arc<RemoteInner>,
+    id: u64,
+    workspace_id: &str,
+    path: &str,
+) -> Result<Value, RpcError> {
+    let bytes = std::fs::read(path).map_err(|error| RpcError {
+        code: Some(-32603),
+        message: format!("cannot read import archive: {error}"),
+        data: Some(json!({ "reason": "read" })),
+    })?;
+    let emit_id = id;
+    let mut on_progress = |done: u64, total: u64| {
+        inner.emit_response(
+            emit_id,
+            Ok(json!({ "progress": { "done": done, "total": total } })),
+        );
+    };
+    match post_import_archive(
+        &inner.agent_long_timeout,
+        &inner.origin,
+        &inner.cookie_pair,
+        workspace_id,
+        &bytes,
+        &mut on_progress,
+    ) {
+        Ok(ImportOutcome::Ok(value)) => Ok(json!({ "outcome": { "ok": true, "value": value } })),
+        Ok(ImportOutcome::Failed { reason, message }) => Ok(json!({
+            "outcome": { "ok": false, "error": { "reason": reason, "message": message } }
+        })),
+        Err(ImportTransport::Http { status, body }) => Err(RpcError {
+            code: Some(-32603),
+            message: format!("import upload HTTP {status}: {body}"),
+            data: Some(json!({ "reason": "http", "status": status })),
+        }),
+        Err(ImportTransport::Network(message)) => Err(RpcError {
+            code: Some(-32603),
+            message: format!("import upload failed: {message}"),
+            data: Some(json!({ "reason": "network" })),
+        }),
+        Err(ImportTransport::Ended { invalid }) => Err(RpcError {
+            code: Some(-32603),
+            message: if invalid {
+                "import answer was malformed".to_string()
+            } else {
+                "import answer ended without an outcome".to_string()
+            },
+            data: Some(json!({ "reason": if invalid { "invalid-answer" } else { "interrupted" } })),
+        }),
     }
 }

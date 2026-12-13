@@ -50,6 +50,7 @@ pub(super) struct RemoteInner {
     pub(super) origin: String,
     pub(super) cookie_pair: String,
     agent: ureq::Agent,
+    agent_long_timeout: ureq::Agent,
     #[allow(dead_code)]
     route: Route,
     events: Sender<Event>,
@@ -94,6 +95,7 @@ impl RemoteBackend {
             origin,
             cookie_pair,
             agent: agent(Duration::from_secs(30)),
+            agent_long_timeout: agent(Duration::from_secs(600)),
             route,
             events: tx,
             wake,

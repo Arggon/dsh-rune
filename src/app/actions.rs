@@ -16,6 +16,8 @@ use super::types::*;
 
 use super::App;
 
+pub mod chat_import;
+
 impl App {
     pub fn open_settings(&mut self, tab: SettingsTab) {
         self.settings_tab = tab;
@@ -29,6 +31,7 @@ impl App {
 
     pub fn open_attach_chooser(&mut self) {
         self.overlay = Overlay::AttachChooser;
+        crate::app::actions::chat_import::request_chat_import_limits(self);
     }
 
     /// Move the Activity drill-down to the given state.

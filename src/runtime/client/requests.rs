@@ -486,9 +486,58 @@ impl Bridge {
         self.req("cotTranslation/limits", json!({}))
     }
 
+    /// Read the DeepSeek chat import upload-size limit before picking a
+    /// file; the bridge response carries `{maxUploadBytes}` (owner-only
+    /// on the host, so a non-owner principal gets a typed error).
+    pub fn chat_import_limits(&self) -> u64 {
+        self.req("deepseekChatImport/limits", json!({}))
+    }
+
+    /// Upload one staged export archive through the remote backend's
+    /// synthetic `deepseekChatImport/upload` intercept (raw POST with
+    /// progress frames under this request id).
+    pub fn chat_import_upload(&self, workspace_id: &str, path: &str) -> u64 {
+        self.req(
+            "deepseekChatImport/upload",
+            json!({ "workspaceId": workspace_id, "path": path }),
+        )
+    }
+
     /// Translate one complete reasoning fragment through the selected route.
     pub fn cot_translation_translate(&self, request: &Value) -> u64 {
         self.req("cotTranslation/translate", json!({ "request": request }))
+    }
+
+    /// Read the review threads of one change request at its head
+    /// (`forgePanel/reviewThreads`, review-page twin). The result is a
+    /// `ForgeReviewData` value; a host without a warm snapshot answers
+    /// a typed refusal and the caller keeps the CLI path.
+    pub fn forge_review_threads(&self, url: &str, head_sha: &str, fresh: bool) -> u64 {
+        self.req(
+            "forgePanel/reviewThreads",
+            json!({ "url": url, "headSha": head_sha, "fresh": fresh }),
+        )
+    }
+
+    /// Write to the review threads of one change request
+    /// (`forgePanel/reviewThreadWrite`): reply, resolve, edit/delete,
+    /// add-pending, submit/discard-pending, fenced by the write's own
+    /// `headSha`. The result is a `ForgeReviewWriteResult` value.
+    pub fn forge_review_thread_write(&self, url: &str, write: &Value) -> u64 {
+        self.req(
+            "forgePanel/reviewThreadWrite",
+            json!({ "url": url, "write": write }),
+        )
+    }
+
+    /// Submit one completed review or line comment on a change request
+    /// (`forgePanel/reviewSubmit`). The result is a
+    /// `ForgeReviewResult` value.
+    pub fn forge_review_submit(&self, url: &str, request: &Value) -> u64 {
+        self.req(
+            "forgePanel/reviewSubmit",
+            json!({ "url": url, "request": request }),
+        )
     }
 
     /// Read Host-shared session reading records.
