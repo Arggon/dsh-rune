@@ -272,6 +272,7 @@ rm -rf "$OLD_TMP"
 echo "sync-runtime: published $SCRIPT_REPO/runtime-host"
 du -sh "$SCRIPT_REPO/runtime-host"
 ls "$SCRIPT_REPO/runtime-host"
-ls "$SCRIPT_REPO/runtime-host/node_modules/@deepseek-ai" | head -n 50
+# head -n under pipefail turns SIGPIPE into exit 2 after a good publish.
+{ ls "$SCRIPT_REPO/runtime-host/node_modules/@deepseek-ai" | head -n 50; } || true
 test -f "$SCRIPT_REPO/runtime-host/node_modules/@deepseek-ai/dsh/lib/bin.js" || fail "published bundle missing node_modules/@deepseek-ai/dsh/lib/bin.js"
 cat "$SCRIPT_REPO/runtime-host/.complete"
