@@ -89,6 +89,18 @@ esac
 if [ "${DSH_RUNE_SYNC_SKIP_BUILD:-0}" = "1" ]; then
   warn "DSH_RUNE_SYNC_SKIP_BUILD=1: skipping pre-deploy build; deploy ships SRC lib/ as-is (must already be built at the pin)"
 else
+  # Pin gap (measured 2026-12-13): bb1d075 added
+  # @deepseek-ai/dsh-text-to-speech-espeak but never referenced it from
+  # tsconfig.host.json (still absent at HEAD 663d6f44), while tsdown host
+  # bundling discovers it by tsdown.config.ts entry lib/types/index.js and
+  # fails UNRESOLVED_ENTRY. Compile that one package with its own tsconfig
+  # first; no pin file is modified and future pins that wire it up skip this.
+  ESPEAK_PKG="$SRC/packages/experimental/text-to-speech-espeak"
+  if [ -f "$ESPEAK_PKG/package.json" ] && [ ! -f "$ESPEAK_PKG/lib/types/index.js" ]; then
+    echo "sync-runtime: compiling unreferenced pin package @deepseek-ai/dsh-text-to-speech-espeak (tsc -b its tsconfig)"
+    ( cd "$SRC" && ./node_modules/.bin/tsc -b packages/experimental/text-to-speech-espeak/tsconfig.json )
+    [ -f "$ESPEAK_PKG/lib/types/index.js" ] || fail "espeak precompile did not emit $ESPEAK_PKG/lib/types/index.js"
+  fi
   echo "sync-runtime: pnpm run build:artifacts (in SRC, before deploy)"
   ( cd "$SRC" && pnpm run build:artifacts )
 fi
