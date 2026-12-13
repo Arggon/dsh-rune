@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::runtime::launch::{SOURCE_PATCH, rune_patch_arg};
+use crate::runtime::launch_bundle::{AuxRoot, resolve_aux_root};
 
 /// Read installed package versions for one composed profile's plugin entries.
 ///
@@ -46,11 +46,12 @@ pub fn read_profile(
     home: Option<&Path>,
     profile: &str,
 ) -> Result<ProfileInventory, String> {
+    let aux = resolve_aux(repo_root)?;
     let mut command = Command::new("node");
     command
-        .args(dump_overlay_args(repo_root, home, profile))
-        .current_dir(repo_root)
-        .env("TSX_TSCONFIG_PATH", "apps/cli/tsconfig.json");
+        .args(dump_overlay_args(&aux, home, profile))
+        .current_dir(&aux.root);
+    aux.apply_env(&mut command);
     if let Some(home) = home {
         let absolute = std::path::absolute(home).unwrap_or_else(|_| home.to_path_buf());
         command.env("DSH_HOME", absolute);
@@ -180,32 +181,32 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
     })
 }
 
+/// Resolve the auxiliary launch root for a caller hint against the process
+/// environment and the process working directory (the same fallback the
+/// runtime config uses). The typed launch error becomes the panel error so
+/// a missing checkout/bundle names its first missing part instead of a
+/// downstream `tsx` module failure.
+fn resolve_aux(hint: &Path) -> Result<AuxRoot, String> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| hint.to_path_buf());
+    resolve_aux_root(hint, &cwd, &crate::runtime::launch::ProcessEnvironment)
+        .map_err(|error| error.to_string())
+}
+
 /// Arguments for the inventory dump: the profile plus the launch overlays
 /// the runtime spawns with, in launch order. The per-profile Rune overlay
 /// joins only when its file exists, matching launch resolution.
-fn dump_overlay_args(repo_root: &Path, home: Option<&Path>, profile: &str) -> Vec<String> {
-    let rune_patch = rune_patch_arg(repo_root);
-    let mut args: Vec<String> = [
-        "--import",
-        "tsx/esm",
-        "apps/cli/src/bin.ts",
-        "--profile",
-        profile,
-        "--patch",
-        SOURCE_PATCH,
-        "--patch",
-        rune_patch.as_str(),
-    ]
-    .iter()
-    .map(|arg| (*arg).to_owned())
-    .collect();
+fn dump_overlay_args(aux: &AuxRoot, home: Option<&Path>, profile: &str) -> Vec<String> {
+    let mut args = aux.profile_args(profile, &["--dump-config"]);
+    // Insert the per-profile overlay before --dump-config (last patch slot),
+    // matching launch order where the overlay applies above every patch.
     if let Some(overlay) = home.map(|home| crate::profile_config::rune_overlay_path(home, profile))
         && overlay.exists()
     {
+        args.pop();
         args.push("--patch".to_owned());
         args.push(overlay.to_string_lossy().into_owned());
+        args.push("--dump-config".to_owned());
     }
-    args.push("--dump-config".to_owned());
     args
 }
 
@@ -234,19 +235,17 @@ pub fn change_plugin(
         PluginAction::Add => "add",
         PluginAction::Remove => "remove",
     };
-    let output = Command::new("node")
-        .args([
-            "--import",
-            "tsx/esm",
-            "apps/cli/src/bin.ts",
-            "plugin",
-            "--profile",
-            profile,
-            verb,
-            package,
-        ])
-        .current_dir(repo_root)
-        .env("TSX_TSCONFIG_PATH", "apps/cli/tsconfig.json")
+    let aux = resolve_aux(repo_root)?;
+    let mut args = aux.cli_args();
+    args.extend(
+        ["plugin", "--profile", profile, verb, package]
+            .iter()
+            .map(|arg| (*arg).to_owned()),
+    );
+    let mut plugin_command = Command::new("node");
+    plugin_command.args(&args).current_dir(&aux.root);
+    aux.apply_env(&mut plugin_command);
+    let output = plugin_command
         .output()
         .map_err(|error| format!("cannot run node: {error}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -733,18 +732,26 @@ pub(super) fn failure_detail(detail: &str, code: Option<i32>, fallback: &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+
+    fn checkout_aux() -> AuxRoot {
+        AuxRoot {
+            root: PathBuf::from("/nonexistent"),
+            bundle: false,
+        }
+    }
 
     #[test]
     fn dump_args_always_carry_the_launch_patches() {
-        let args = dump_overlay_args(Path::new("/nonexistent"), None, "sdk");
+        let args = dump_overlay_args(&checkout_aux(), None, "sdk");
         assert!(
             args.windows(2)
-                .any(|pair| pair == ["--patch", SOURCE_PATCH])
+                .any(|pair| pair == ["--patch", crate::runtime::launch::SOURCE_PATCH])
         );
         assert!(args.windows(2).any(|pair| pair
             == [
                 "--patch",
-                rune_patch_arg(Path::new("/nonexistent")).as_str()
+                crate::runtime::launch::rune_patch_arg(Path::new("/nonexistent")).as_str()
             ]));
         assert_eq!(args.last().map(String::as_str), Some("--dump-config"));
     }
@@ -755,12 +762,12 @@ mod tests {
         let overlay = crate::profile_config::rune_overlay_path(&home, "sdk");
         let _ = std::fs::remove_file(&overlay);
         let text = overlay.to_string_lossy().into_owned();
-        let args = dump_overlay_args(Path::new("/nonexistent"), Some(&home), "sdk");
+        let args = dump_overlay_args(&checkout_aux(), Some(&home), "sdk");
         assert!(!args.iter().any(|arg| arg == &text));
 
         std::fs::create_dir_all(overlay.parent().expect("overlay dir")).expect("create dirs");
         std::fs::write(&overlay, "[]\n").expect("write overlay");
-        let args = dump_overlay_args(Path::new("/nonexistent"), Some(&home), "sdk");
+        let args = dump_overlay_args(&checkout_aux(), Some(&home), "sdk");
         assert!(
             args.windows(2)
                 .any(|pair| pair == ["--patch", text.as_str()])

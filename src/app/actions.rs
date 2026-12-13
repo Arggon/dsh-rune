@@ -443,35 +443,33 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             return;
         }
         let path = bin.join("dsh");
-        if path.exists() {
-            let ours = std::fs::read_to_string(&path)
-                .map(|text| text.contains("apps/cli/src/bin.ts"))
-                .unwrap_or(false);
-            if !ours {
-                self.notify(
-                    crate::t!("notify.launcher_exists", path = path.display()),
-                    tx,
-                );
-                return;
-            }
-        }
-        let repo = self.config.repo_root.display().to_string();
-        let script = format!(
-            "#!/bin/sh\n# Installed by DSH Rune.\nTSX_TSCONFIG_PATH=\"{repo}/apps/cli/tsconfig.json\" exec node --import tsx/esm \"{repo}/apps/cli/src/bin.ts\" \"$@\"\n"
-        );
-        if let Err(error) = std::fs::write(&path, script) {
-            self.notify(crate::t!("notify.error.cli_install", error = error), tx);
+        if path.exists()
+            && !std::fs::read_to_string(&path).is_ok_and(|text| {
+                text.contains("apps/cli/src/bin.ts") || text.contains("lib/bin.js")
+            })
+        {
+            self.notify(crate::t!("notify.launcher_exists", path = path.display()), tx);
             return;
         }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
+        let cwd = std::env::current_dir().unwrap_or_else(|_| self.config.repo_root.clone());
+        let env = &crate::runtime::launch::ProcessEnvironment;
+        match crate::runtime::launch_bundle::resolve_aux_root(&self.config.repo_root, &cwd, env) {
+            Ok(aux) => {
+                if let Err(error) = std::fs::write(&path, aux.launcher_script()) {
+                    self.notify(crate::t!("notify.error.cli_install", error = error), tx);
+                    return;
+                }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
+                }
+                self.notify(crate::t!("notify.installed_path", path = path.display()), tx);
+            }
+            Err(error) => {
+                self.notify(crate::t!("notify.error.cli_install", error = error.to_string()), tx)
+            }
         }
-        self.notify(
-            crate::t!("notify.installed_path", path = path.display()),
-            tx,
-        );
     }
 
     /// Copy the redacted stderr tail alone to the clipboard.

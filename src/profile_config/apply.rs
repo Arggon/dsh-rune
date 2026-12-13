@@ -1,6 +1,6 @@
 use super::helpers::*;
 use super::*;
-use crate::runtime::launch::{SOURCE_PATCH, rune_patch_arg};
+use crate::runtime::launch_bundle::resolve_aux_root;
 
 /// Validate a profile by composing it with the CLI config dump.
 ///
@@ -23,21 +23,10 @@ pub fn validate(repo_root: &Path, home: &Path, profile: &str) -> Result<(), Stri
     let home = absolute(home);
     let user_patch = patch_path(&home, profile);
     let overlay = rune_overlay_path(&home, profile);
-    let rune_patch = rune_patch_arg(repo_root);
-    let mut args: Vec<String> = [
-        "--import",
-        "tsx/esm",
-        CLI_ENTRY,
-        "--profile",
-        profile,
-        "--patch",
-        SOURCE_PATCH,
-        "--patch",
-        rune_patch.as_str(),
-    ]
-    .iter()
-    .map(|arg| (*arg).to_owned())
-    .collect();
+    let cwd = std::env::current_dir().unwrap_or_else(|_| repo_root.to_path_buf());
+    let aux = resolve_aux_root(repo_root, &cwd, &crate::runtime::launch::ProcessEnvironment)
+        .map_err(|error| error.to_string())?;
+    let mut args = aux.profile_args(profile, &[]);
     if overlay.exists() {
         args.push("--patch".to_owned());
         args.push(overlay.to_string_lossy().into_owned());
@@ -46,9 +35,9 @@ pub fn validate(repo_root: &Path, home: &Path, profile: &str) -> Result<(), Stri
     let mut command = Command::new("node");
     command
         .args(&args)
-        .current_dir(repo_root)
-        .env("TSX_TSCONFIG_PATH", "apps/cli/tsconfig.json")
+        .current_dir(&aux.root)
         .env("DSH_HOME", &home);
+    aux.apply_env(&mut command);
     let output = run_bounded(command)?;
     dump_result(
         output.status.success(),

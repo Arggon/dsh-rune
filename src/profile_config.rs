@@ -31,8 +31,6 @@ const MAX_STREAM_TAIL_BYTES: usize = 16 * 1024;
 const MCP_MANAGER_SERVER_PACKAGE: &str = "@deepseek-ai/dsh-mcp-manager/server";
 /// Longest accepted MCP server name.
 const MAX_SERVER_CHARS: usize = 32;
-/// CLI entry point the config dump runs.
-const CLI_ENTRY: &str = "apps/cli/src/bin.ts";
 
 /// One profile patch file and its UTF-8 text.
 #[derive(Clone, Debug, PartialEq, Eq)]

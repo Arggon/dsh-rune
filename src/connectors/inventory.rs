@@ -13,17 +13,19 @@ use super::*;
 /// the 32 MiB input bound. A successful dump without MCP entries yields an
 /// empty vector.
 pub fn read_connectors(repo_root: &Path, profile: &str) -> Result<Vec<Connector>, String> {
-    let output = Command::new("node")
-        .args([
-            "--import",
-            "tsx/esm",
-            "apps/cli/src/bin.ts",
-            "--profile",
-            profile,
-            "--dump-config",
-        ])
-        .current_dir(repo_root)
-        .env("TSX_TSCONFIG_PATH", "apps/cli/tsconfig.json")
+    let cwd = std::env::current_dir().unwrap_or_else(|_| repo_root.to_path_buf());
+    let aux = crate::runtime::launch_bundle::resolve_aux_root(
+        repo_root,
+        &cwd,
+        &crate::runtime::launch::ProcessEnvironment,
+    )
+    .map_err(|error| error.to_string())?;
+    let mut dump_command = Command::new("node");
+    dump_command
+        .args(aux.profile_args(profile, &["--dump-config"]))
+        .current_dir(&aux.root);
+    aux.apply_env(&mut dump_command);
+    let output = dump_command
         .output()
         .map_err(|error| format!("cannot run node: {error}"))?;
     if !output.status.success() {

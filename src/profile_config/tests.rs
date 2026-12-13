@@ -578,13 +578,19 @@ fn apply_rejects_oversized_text_before_writing() {
 
 #[test]
 fn apply_reports_a_missing_checkout_and_leaves_no_file() {
+    // Hermetic: inject a validator that fails exactly like `validate` does
+    // when no checkout *and* no bundle resolves. (With a bundle present on
+    // the build host, `apply` itself correctly resolves one and validates.)
     let home = TempHome::new("apply-missing-repo");
     let missing = home.path().join("no-such-checkout");
-    let result = apply(&missing, home.path(), "sdk", "[]\n");
+    let result = apply_with(&missing, home.path(), "sdk", "[]\n", |_, _, _| {
+        Err("DSH bundle /x is incomplete: missing node_modules/@deepseek-ai/dsh/lib/bin.js".into())
+    });
     assert!(result.is_err());
     assert!(!home.patch().exists());
     assert!(!home.backup().exists());
 }
+
 
 #[test]
 fn provider_fixture_round_trip_add_present_remove_gone_with_backup() {
