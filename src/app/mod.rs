@@ -55,7 +55,7 @@ pub use types::{
     FileAttachment, FilePreview, FilePreviewError, ImageAttachment, InspectorTab, Overlay,
     Question, QuestionOption, QuestionRequest, ReviewTab, RuntimePhase, SessionTab, SettingsTab,
     StagedAttachment, View,
-};
+}; pub(crate) use workspace_worktree::pool_relative_name;
 
 #[cfg(test)]
 mod tests {

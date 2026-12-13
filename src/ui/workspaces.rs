@@ -64,7 +64,7 @@ pub fn view(app: &App, t: &Theme) -> El {
     } else {
         let mut list = col().w_full().gap(8.0);
         for (index, workspace) in app.workspaces.iter().enumerate() {
-            list = list.child(workspace_row(t, workspace, index));
+            list = list.child(workspace_row(t, app, workspace, index));
         }
         list
     };
@@ -126,19 +126,27 @@ fn removed_row(t: &Theme, record: &crate::session_state::RemovedWorktree) -> El 
         )
 }
 
-fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usize) -> El {
+fn workspace_row(
+    t: &Theme,
+    app: &App,
+    workspace: &crate::dsh_state::Workspace,
+    index: usize,
+) -> El {
     let rename_id = workspace.id.clone();
     let rename_title = workspace.title.clone();
     let delete_id = workspace.id.clone();
     let delete_title = workspace.title.clone();
     let workspace_path = workspace.path.clone();
-    let is_pool_worktree = std::path::Path::new(&workspace.path).starts_with(
-        std::path::Path::new(&workspace.path)
-            .ancestors()
-            .nth(2)
-            .map(|root| root.join(crate::workspace_files::WORKTREE_POOL))
-            .unwrap_or_default(),
-    );
+    // Pool membership via the shared pure helper (first component
+    // below `<root>/.agents/worktrees/`); also the Enter name.
+    let pool_name = crate::app::pool_relative_name(std::path::Path::new(&workspace.path));
+    let is_pool_worktree = pool_name.is_some();
+    // The active session is inside this row when its workspace path
+    // is this row's path or nested below it and this row is a pool
+    // checkout — the Exit gate.
+    let session_inside_row = is_pool_worktree
+        && !app.session.workspace.is_empty()
+        && std::path::Path::new(&app.session.workspace).starts_with(&workspace.path);
     let remove_path = workspace.path.clone();
     let remove_branch = workspace.title.clone();
     let mut title_row = row().gap(8.0).center_y();
@@ -201,6 +209,32 @@ fn workspace_row(t: &Theme, workspace: &crate::dsh_state::Workspace, index: usiz
                         app.create_worktree_for(&workspace_path, tx);
                     },
                 ))
+                .child(match &pool_name {
+                    Some(name) => {
+                        let name = name.clone();
+                        panel::action_tx(
+                            t,
+                            &icons::ENTER,
+                            crate::t!("workspaces.enter_worktree"),
+                            move |app: &mut App, tx: &mut rune::Tx| {
+                                app.enter_worktree_named(&name, tx);
+                            },
+                        )
+                    }
+                    None => el(),
+                })
+                .child(if session_inside_row {
+                    panel::action_tx(
+                        t,
+                        &icons::OUTLINE_UNDO,
+                        crate::t!("workspaces.exit_worktree"),
+                        move |app: &mut App, tx: &mut rune::Tx| {
+                            app.exit_worktree(tx);
+                        },
+                    )
+                } else {
+                    el()
+                })
                 .child(if is_pool_worktree {
                     panel::action_tx(
                         t,

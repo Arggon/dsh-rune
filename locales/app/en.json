@@ -1547,6 +1547,8 @@
   "timeline.stop_reading": "Stop",
   "workspaces.add_worktree": "Add worktree",
   "workspaces.remove_worktree": "Remove worktree",
+  "workspaces.enter_worktree": "Enter worktree",
+  "workspaces.exit_worktree": "Exit worktree",
   "inspector.sidechat.title": "Side conversations",
   "composer.quote_label": "Quoted message",
   "composer.remove_quote_label": "Remove quote",

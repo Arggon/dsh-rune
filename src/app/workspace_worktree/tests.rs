@@ -461,3 +461,95 @@ fn host_read_model_exposes_folded_creations_and_entered() {
     assert_eq!(candidates[0].worktree.path, gone);
     let _ = std::fs::remove_dir_all(&present_dir);
 }
+
+#[test]
+fn exit_dispatches_and_the_fold_switches_to_repository_root() {
+    let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+    crate::i18n::set_locale("en");
+    let (mut app, sent) = app_with_recording_bridge();
+    app.session.workspace = "/repo/.agents/worktrees/fx".to_string();
+    let mut tx = Tx::default();
+    app.exit_worktree(&mut tx);
+    assert_eq!(sent_methods(&sent), ["worktrees/exitRemote"]);
+    assert_eq!(
+        sent.lock().expect("recording lock")[0].2,
+        serde_json::json!({ "sessionId": "s1" })
+    );
+    let (request, op) = app.worktree_remote_request.clone().expect("exit pending");
+    assert_eq!(
+        op,
+        WorktreeRemoteOp::Exit {
+            session_id: "s1".to_string()
+        }
+    );
+    app.fold_worktree_remote_response(
+        request,
+        Ok(serde_json::json!({ "repositoryRoot": "/repo", "path": "/repo/.agents/worktrees/fx" })),
+        &mut tx,
+    )
+    .expect("exit folded");
+    assert_eq!(app.worktree_remote_request, None);
+    assert_eq!(app.pending_cwd.as_deref(), Some("/repo"));
+    assert_eq!(app.session.workspace, "/repo");
+}
+
+#[test]
+fn exit_without_a_dispatchable_remote_refuses_by_toast() {
+    let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+    crate::i18n::set_locale("en");
+    // Local mode: no bridge, no origin — typed refusal, slot empty.
+    let mut app = app_with_workspace("ws-1", "/repo/.agents/worktrees/fx");
+    app.session.id = "s1".to_string();
+    app.session.workspace = "/repo/.agents/worktrees/fx".to_string();
+    let mut tx = Tx::default();
+    app.exit_worktree(&mut tx);
+    assert_eq!(app.worktree_remote_request, None);
+    assert!(app.pending_cwd.is_none(), "no switch invented locally");
+    assert!(
+        app.toast
+            .as_ref()
+            .is_some_and(|(message, _)| message.contains("worktree exit needs a remote session")),
+        "typed refusal toast, got {:?}",
+        app.toast
+    );
+    assert_eq!(app.session.workspace, "/repo/.agents/worktrees/fx");
+    // Already-pending request: exit is a no-op (no toast, no dispatch).
+    let (mut app, sent) = app_with_recording_bridge();
+    app.worktree_remote_request = Some((
+        7,
+        WorktreeRemoteOp::Enter {
+            session_id: "s1".to_string(),
+            name: "fx".to_string(),
+        },
+    ));
+    let mut tx = Tx::default();
+    app.exit_worktree(&mut tx);
+    assert!(
+        sent_methods(&sent).is_empty(),
+        "pending blocks exit dispatch"
+    );
+    assert!(app.toast.is_none(), "pending no-op stays silent");
+}
+
+#[test]
+fn pool_relative_name_cases() {
+    assert_eq!(
+        pool_relative_name(Path::new("/repo/.agents/worktrees/fx")),
+        Some("fx".to_string())
+    );
+    assert_eq!(
+        pool_relative_name(Path::new("/repo/.agents/worktrees/fx/src/deep")),
+        Some("fx".to_string())
+    );
+    assert_eq!(pool_relative_name(Path::new("/repo")), None);
+    assert_eq!(
+        pool_relative_name(Path::new("/repo/.agents/worktrees")),
+        None,
+        "pool root itself has no checkout name"
+    );
+    assert_eq!(pool_relative_name(Path::new("/tmp/fx")), None);
+    assert_eq!(
+        pool_relative_name(Path::new("/repo/.agents/other/fx")),
+        None
+    );
+}

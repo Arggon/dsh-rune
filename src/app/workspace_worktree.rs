@@ -62,9 +62,8 @@ pub(crate) enum WorktreeRemoteOp {
     /// unavailable answer registers locally via the pool listing.
     Enter { session_id: String, name: String },
     /// `worktrees/exitRemote`: the left worktree's `repositoryRoot`
-    /// is the new working directory. No UI exit action dispatches
-    /// this yet (shim-only); the fold registers it if one ever does.
-    #[allow(dead_code)] // wire-complete: no exit-worktree UI action dispatches it yet
+    /// is the new working directory. `App::exit_worktree` dispatches
+    /// it (no local fallback: an error toasts, never switches).
     Exit { session_id: String },
 }
 
@@ -490,11 +489,9 @@ impl App {
     /// switches the active session into it. Remote mode dispatches
     /// `worktrees/enterRemote` first (see the module docs); with no
     /// dispatchable remote this registers the pool checkout locally.
-    /// No UI action calls this yet — entering an existing worktree
-    /// today goes through the workspace picker / `start_in_workspace`,
-    /// which starts a session rather than moving the active one — so
-    /// the Host-enter wire is completed here for that future call-site.
-    #[allow(dead_code)]
+    /// The workspaces panel calls this from a pool row's Enter
+    /// action; entering through the workspace picker instead starts
+    /// a new session via `start_in_workspace`.
     pub fn enter_worktree_named(&mut self, name: &str, tx: &mut Tx) {
         if let Some(session_id) = self.worktree_remote_dispatchable() {
             if self.worktree_remote_request.is_some() {
@@ -537,6 +534,33 @@ impl App {
                 self.notify(crate::t!("notify.error.worktree", error = error), tx);
             }
         }
+    }
+
+    /// Leave the worktree the active session is in
+    /// (`worktrees/exitRemote`): the Host returns the checkout the
+    /// session entered from, and the fold switches the session
+    /// there. There is no local exit equivalent, so without a
+    /// dispatchable remote this is a typed refusal — never a git
+    /// operation. While another worktree request is pending this
+    /// is a no-op (mirrors the enter guard).
+    pub fn exit_worktree(&mut self, tx: &mut Tx) {
+        if self.worktree_remote_request.is_some() {
+            return;
+        }
+        let Some(session_id) = self.worktree_remote_dispatchable() else {
+            self.notify(
+                crate::t!(
+                    "notify.error.worktree",
+                    error = "worktree exit needs a remote session"
+                ),
+                tx,
+            );
+            return;
+        };
+        let Some(bridge) = &self.bridge else { return };
+        let request = bridge.worktree_exit(&session_id);
+        self.worktree_remote_request = Some((request, WorktreeRemoteOp::Exit { session_id }));
+        tx.instant();
     }
 
     /// Fold one Host worktree response. Returns `Err(result)`
@@ -709,3 +733,33 @@ impl App {
 
 #[cfg(test)]
 mod tests;
+
+/// Pool-relative name of a checkout inside a repository's worktree
+/// pool: the first component below `<root>/.agents/worktrees/`.
+/// Returns `None` outside the pool (including the pool root itself).
+/// Pure and IO-free; the same detection the workspaces panel uses
+/// for its Enter/Exit gating.
+pub(crate) fn pool_relative_name(path: &std::path::Path) -> Option<String> {
+    let pool = Path::new(crate::workspace_files::WORKTREE_POOL);
+    let components: Vec<_> = path.components().collect();
+    let pool_len = pool.components().count();
+    for start in 0..components.len() {
+        let window: Vec<_> = components[start..]
+            .iter()
+            .take(pool_len)
+            .map(|c| c.as_os_str())
+            .collect();
+        let matches = window.len() == pool_len
+            && pool
+                .components()
+                .zip(window.iter())
+                .all(|(want, got)| want.as_os_str() == *got);
+        if matches {
+            return components
+                .get(start + pool_len)
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .filter(|name| !name.is_empty());
+        }
+    }
+    None
+}
