@@ -11,6 +11,7 @@ mod assistant_stream;
 pub(crate) mod backend;
 mod client;
 pub(crate) mod launch;
+pub(crate) mod launch_bundle;
 mod protocol;
 mod remote;
 mod transport;

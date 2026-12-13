@@ -5,19 +5,28 @@
 //! and the exact argv the source launch requires, returning a typed error that
 //! names the missing artifact.
 //!
-//! Resolution order for the repository root:
+//! Resolution order for the launch root:
 //! 1. [`Options::repo_root`] when it is a complete checkout (the caller's hint);
-//! 2. `DSH_RUNE_REPO` when it names a complete checkout;
-//! 3. the parent of `DSH_INSTALL_DIR` when that directory ends in `apps/cli`;
-//! 4. the nearest ancestor of [`Options::cwd`] that is a complete checkout.
+//! 2. `DSH_RUNE_BUNDLED_HOST` when it names a complete bundle (an incomplete
+//!    explicit bundle fails with [`LaunchError::BundleIncomplete`]);
+//! 3. the `runtime-host` directory beside the executable, when complete;
+//! 4. the crate-root `runtime-host` directory, when complete;
+//! 5. `DSH_RUNE_REPO` when it names a complete checkout;
+//! 6. the parent of `DSH_INSTALL_DIR` when that directory ends in `apps/cli`;
+//! 7. the nearest ancestor of [`Options::cwd`] that is a complete checkout.
 //!
 //! A complete checkout has `package.json`, `apps/cli/src/bin.ts`,
-//! `apps/cli/tsconfig.json`, and installed `node_modules`.
+//! `apps/cli/tsconfig.json`, and installed `node_modules`. A complete bundle
+//! has the deployed `@deepseek-ai/dsh` entry and the four web-app preset
+//! patches under `node_modules` (see [`super::launch_bundle`]).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::Options;
+use super::launch_bundle::{
+    ResolvedRoot, bundle_env, implicit_bundle_candidates, resolve_bundle_root,
+};
 
 /// Path of the `dsh` source entry inside a checkout, relative to its root.
 pub const CLI_ENTRY: &str = "apps/cli/src/bin.ts";
@@ -114,8 +123,11 @@ pub struct LaunchSpec {
     pub program: PathBuf,
     /// Arguments after the program, in order.
     pub args: Vec<String>,
-    /// Child working directory: the checkout root.
+    /// Child working directory: the checkout or bundle root.
     pub cwd: PathBuf,
+    /// Whether `cwd` is a compiled bundle root (`lib/bin.js` launch) rather
+    /// than a source checkout (`tsx` launch).
+    pub bundle: bool,
     /// Environment additions applied on top of the inherited environment.
     pub env: Vec<(String, String)>,
 }
@@ -152,6 +164,14 @@ pub enum LaunchError {
         /// Missing relative path.
         missing: String,
     },
+    /// An explicitly configured bundle root lacks a required path.
+    #[error("DSH bundle {root} is incomplete: missing {missing}")]
+    BundleIncomplete {
+        /// Candidate bundle root that failed validation.
+        root: PathBuf,
+        /// Missing relative path.
+        missing: String,
+    },
     /// The Node executable could not be found.
     #[error(
         "node executable {program:?} was not found ({origin}); set DSH_RUNE_NODE or DSH_NODE_EXECUTABLE, or add node to PATH"
@@ -173,9 +193,26 @@ pub fn resolve(
     options: &Options,
     environment: &dyn Environment,
 ) -> Result<LaunchSpec, LaunchError> {
-    let repo_root = resolve_repo_root(options, environment)?;
+    resolve_with_bundles(options, environment, &implicit_bundle_candidates())
+}
+
+/// Bundle-aware resolution. `implicit_bundles` are the step 3-4 candidates in
+/// order; tests inject fixtures. Production callers use [`resolve`], which
+/// supplies the exe-adjacent and manifest candidates. This entry point is
+/// crate-visible only so those fixture tests can drive resolution.
+pub(crate) fn resolve_with_bundles(
+    options: &Options,
+    environment: &dyn Environment,
+    implicit_bundles: &[PathBuf],
+) -> Result<LaunchSpec, LaunchError> {
+    let resolved = resolve_root(options, environment, implicit_bundles)?;
+    let root = resolved.path().to_path_buf();
     let program = resolve_node(environment)?;
-    let mut args = runtime_args_for(&repo_root);
+    let mut args = if resolved.is_bundle() {
+        super::launch_bundle::bundle_args(&root, &rune_patch_arg(&root))
+    } else {
+        runtime_args_for(&root)
+    };
     // The per-profile Rune overlay, when present, applies above every
     // launch patch: it carries overrides for Rune-patch entries.
     if let Some(home) = &options.dsh_home {
@@ -188,8 +225,13 @@ pub fn resolve(
     Ok(LaunchSpec {
         program,
         args,
-        cwd: repo_root.clone(),
-        env: runtime_env(options, &repo_root),
+        cwd: root.clone(),
+        bundle: resolved.is_bundle(),
+        env: if resolved.is_bundle() {
+            bundle_env(options)
+        } else {
+            runtime_env(options, &root)
+        },
     })
 }
 
@@ -253,34 +295,42 @@ pub fn missing_checkout_part(path: &Path) -> Option<&'static str> {
         .find(|relative| !path.join(relative).exists())
 }
 
-fn resolve_repo_root(
+fn resolve_root(
     options: &Options,
     environment: &dyn Environment,
-) -> Result<PathBuf, LaunchError> {
+    implicit_bundles: &[PathBuf],
+) -> Result<ResolvedRoot, LaunchError> {
     let mut tried: Vec<PathBuf> = Vec::new();
     // Candidates the caller or environment named explicitly: only these produce
     // a "checkout is incomplete" error, because an ancestor walk can pass
     // through unrelated directories.
     let mut explicit: Vec<PathBuf> = Vec::new();
 
-    // 1. Caller-provided hint.
+    // 1. Caller-provided hint (complete checkout).
     if is_checkout(&options.repo_root) {
-        return Ok(options.repo_root.clone());
+        return Ok(ResolvedRoot::Checkout(options.repo_root.clone()));
     }
     tried.push(options.repo_root.clone());
     explicit.push(options.repo_root.clone());
 
-    // 2. Explicit override.
+    // 2-4. Bundled host: explicit env override, then the implicit
+    // exe-adjacent / manifest candidates. An explicit-but-incomplete bundle
+    // errors; incomplete implicit candidates fall through.
+    if let Some(bundle) = resolve_bundle_root(environment, implicit_bundles, &mut tried)? {
+        return Ok(ResolvedRoot::Bundle(bundle));
+    }
+
+    // 5. Explicit checkout override.
     if let Some(value) = environment.var("DSH_RUNE_REPO") {
         let candidate = PathBuf::from(&value);
         if is_checkout(&candidate) {
-            return Ok(candidate);
+            return Ok(ResolvedRoot::Checkout(candidate));
         }
         tried.push(candidate.clone());
         explicit.push(candidate);
     }
 
-    // 3. A packaged installation's parent checkout.
+    // 6. A packaged installation's parent checkout.
     if let Some(value) = environment.var("DSH_INSTALL_DIR") {
         let install = PathBuf::from(&value);
         if install.file_name().and_then(|name| name.to_str()) == Some("cli")
@@ -292,17 +342,17 @@ fn resolve_repo_root(
             && let Some(root) = install.parent().and_then(Path::parent)
         {
             if is_checkout(root) {
-                return Ok(root.to_path_buf());
+                return Ok(ResolvedRoot::Checkout(root.to_path_buf()));
             }
             tried.push(root.to_path_buf());
             explicit.push(root.to_path_buf());
         }
     }
 
-    // 4. Walk up from the requested working directory.
+    // 7. Walk up from the requested working directory.
     for ancestor in options.cwd.ancestors() {
         if is_checkout(ancestor) {
-            return Ok(ancestor.to_path_buf());
+            return Ok(ResolvedRoot::Checkout(ancestor.to_path_buf()));
         }
         tried.push(ancestor.to_path_buf());
     }
