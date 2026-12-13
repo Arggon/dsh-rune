@@ -1302,3 +1302,8 @@ Live shakeout on the owner's machine + box repro: clicking blank home space pinn
 ## Corrigenda addendum (2026-12-13, home whale paint_code stall fixed)
 
 Second hang on the same surface, root-caused with counters: after ~200 polls/paints the counters freeze while utime keeps growing at 100% — the main thread never returns from the painter. `paint_code` advanced `x` to the computed cell end; when a word segment starts exactly on a cell boundary, f32 rounding can keep `floor((x-left)/cell)` on the previous column so `seg_end == x` forever (infinite loop inside the paint closure; the debug build froze at frame 136 of the code fill). Fix: iterate by column index from the word's first column (guaranteed progress), segment bounds derived from the index. Regression test `paint_code_terminates_at_exact_cell_boundaries` covers boundary-aligned starts. Box stress re-verification (6 click cycles incl. icon + blank): process returns to State S at 0% CPU after every ripple; no debug counters remain in the committed code.
+
+
+## Corrigenda addendum (2026-12-13, owner live mic proof rows 111/123)
+
+Owner ran the real app and completed the physical mic proof: mic button -> permission -> capture -> transcription inserted into the draft (works; slow on first use from cloud round-trip + cold model). This closes the exact remaining gap named for row 111 (one real mic-to-draft transcription) and the live-proof remainder of row 123 (setup dialog + device picker + capture honor the selected device). The stale sub-note under the table claiming row 123 was only a prepare-trigger slice is superseded. Rows 111/123 -> Yes. Counts: 126 Yes / 7 Partial / 2 No.
