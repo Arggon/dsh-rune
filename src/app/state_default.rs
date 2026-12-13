@@ -42,6 +42,7 @@ impl Default for App {
             pr_review_rx: None,
             forge_threads: crate::forge::threads::ThreadStore::default(),
             forge_thread_request: None,
+            forge_tracked: std::collections::BTreeSet::new(),
             forge_follow_request: None,
             forge_follow_unavailable: false,
             forge_follow_cancel_request: None,

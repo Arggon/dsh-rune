@@ -540,6 +540,47 @@ impl Bridge {
         )
     }
 
+    /// Bind one change request to a session (`forgePanel/track`): the
+    /// session-scoped twin reads require this binding first. The result
+    /// is void; a typed error only marks the binding unusable here.
+    pub fn forge_panel_track(&self, session_id: &str, url: &str) -> u64 {
+        self.req(
+            "forgePanel/track",
+            json!({ "sessionId": session_id, "url": url }),
+        )
+    }
+
+    /// Read the review threads of the change request bound to a session
+    /// (`forgePanel/changeRequestReview`). The result is the same
+    /// `ForgeReviewData` value as `forge_review_threads`.
+    pub fn forge_change_request_review(
+        &self,
+        session_id: &str,
+        url: &str,
+        head_sha: &str,
+        fresh: bool,
+    ) -> u64 {
+        self.req(
+            "forgePanel/changeRequestReview",
+            json!({ "sessionId": session_id, "url": url, "headSha": head_sha, "fresh": fresh }),
+        )
+    }
+
+    /// Write to the review threads bound to a session
+    /// (`forgePanel/changeRequestReviewWrite`): same write values and
+    /// `ForgeReviewWriteResult` outcome as `forge_review_thread_write`.
+    pub fn forge_change_request_review_write(
+        &self,
+        session_id: &str,
+        url: &str,
+        write: &Value,
+    ) -> u64 {
+        self.req(
+            "forgePanel/changeRequestReviewWrite",
+            json!({ "sessionId": session_id, "url": url, "write": write }),
+        )
+    }
+
     /// Open the forge panel follow stream for a session
     /// (`forgePanel/follow`); panel states arrive as successive
     /// `Event::Response`s under the returned id, ending with

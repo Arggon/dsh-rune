@@ -56,6 +56,10 @@ pub struct App {
     /// numbers cannot collide across kinds in practice.
     pub forge_threads: crate::forge::threads::ThreadStore,
     pub(super) forge_thread_request: Option<(u64, super::forge::threads::ForgeThreadOp)>,
+    /// (session,url) bindings already tracked and in-flight track calls:
+    /// `forgePanel/track` binds a change request to a session once per
+    /// pair; cleared on session switch with the follow stream.
+    pub(super) forge_tracked: std::collections::BTreeSet<(String, String)>,
     /// Follow stream warming the forge thread fences for the active
     /// session: `(session_id, request_id)` while it is open, so a
     /// session switch cancels the previous stream instead of leaking it.

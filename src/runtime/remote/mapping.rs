@@ -9,13 +9,11 @@
 //! follow, rename, fork, retry, queue mutations, files/upload, and
 //! session/list. Admin scope: plugins, market, settings, credentials,
 //! schedule, account, feedback, presets, connectors, commands, action
-//! cards, cotTranslation, sidechat, and imConnector, with result reshaping
-//! in apply_shape.
-//! Anything unmapped is
-//! typed-unsupported, never a silent local fallback.
-//! DeepSeek chat import limits (deepseekChatImport/limits) rides the same
-//! unary arm; the raw archive upload itself is not a gateway envelope and
-//! travels the plain POST in rpc.rs.
+//! cards, cotTranslation, sidechat, imConnector, and forgePanel, with
+//! result reshaping in apply_shape. Anything unmapped is typed-unsupported,
+//! never a silent local fallback. DeepSeek chat import limits
+//! (deepseekChatImport/limits) rides the same unary arm; the raw archive
+//! upload itself is not a gateway envelope and travels the plain POST in rpc.rs.
 
 use serde_json::{Value, json};
 
@@ -686,13 +684,10 @@ pub(super) fn plan_with_context(
             args: sample_args(params),
             session_id: None,
         },
-        // readAloud/cancel is intercepted in dispatch (it cancels a local
-        // stream sink, not a gateway unary); the arm documents the method.
+        // readAloud/cancel is intercepted in dispatch (cancels a local stream sink).
         "readAloud/cancel" => Plan::Unsupported,
-        // Claude Code mods band: watchBand is a live snapshot stream (Plan::Stream,
-        // same successive-Response shape as readAloud); pressBand is unary. Flat
-        // Typert args keyed by agentId (= SessionId); cancellation reuses the
-        // readAloud/cancel intercept in dispatch (no backend fork).
+        // Claude Code mods band: watchBand is a live snapshot stream (Plan::Stream);
+        // pressBand is unary. Flat Typert args keyed by agentId (= SessionId).
         "claudeCodeMods/watchBand" => Plan::Stream {
             endpoint: "claudeCodeMods/watchBand".to_owned(),
             args: claude_code_mods_watch_args(params),
@@ -720,8 +715,7 @@ pub(super) fn plan_with_context(
         },
         // IM bots: watch is a snapshot stream whose first yield is the full
         // ImConnectorSnapshot (changed=true on open), so WatchFirst +
-        // re-dispatch on Refresh fits; check is unary with flat {id} args
-        // per the generated remote-client table.
+        // re-dispatch on Refresh fits; check is unary with flat {id} args.
         "imConnector/watch" => Plan::WatchFirst {
             endpoint: "imConnector/watch".to_owned(),
             args: json!({}),
@@ -733,10 +727,7 @@ pub(super) fn plan_with_context(
         },
         // IM bot writes (unary): the wire args are keyed by the generated
         // remote-client table — create nests the request, update carries
-        // {id, patch}. provision is a Plan::Stream (readAloud shape): its
-        // notice/created frames arrive as successive Event::Responses
-        // under the Bridge id, and cancellation rides the generic
-        // readAloud/cancel intercept in dispatch (no backend fork).
+        // {id, patch}. provision is a Plan::Stream (readAloud shape).
         "imConnector/provision" => Plan::Stream {
             endpoint: "imConnector/provision".to_owned(),
             args: im_bot_provision_args(params),
@@ -758,14 +749,11 @@ pub(super) fn plan_with_context(
             endpoint: "imConnector/removeBot".to_owned(),
             args: im_bot_remove_args(params),
         },
-        // Forge review threads (review-page twins, all unary per the
-        // generated remote-client table): thread list keyed flat by
-        // {url, headSha, fresh}; thread write and submit carry their
-        // nested write/request. The session-scoped twins
-        // (changeRequestReview etc.) need a track binding + polled
-        // snapshot the CLI list never establishes, so these serve any
-        // provider-known URL; a cold host snapshot answers a typed
-        // stale/review failure and the app degrades to the CLI path.
+        // Forge review threads (review-page + session-scoped twins, all unary):
+        // thread list keyed flat by {url, headSha, fresh} (+ {sessionId} on the
+        // session twin); writes/submit carry nested write/request. A cold host
+        // snapshot answers a typed stale/review failure and the app degrades to
+        // the CLI path. track binds (sessionId, url) -> void (see dispatch).
         "forgePanel/reviewThreads" => Plan::Unary {
             endpoint: "forgePanel/reviewThreads".to_owned(),
             args: forge_review_threads_args(params),
@@ -778,9 +766,19 @@ pub(super) fn plan_with_context(
             endpoint: "forgePanel/reviewSubmit".to_owned(),
             args: forge_review_submit_args(params),
         },
-        // Forge panel follow stream (readAloud shape): opening it
-        // registers the host forge watch per bound change request,
-        // warming snapshots; cancel rides the readAloud/cancel intercept.
+        "forgePanel/track" => Plan::Unary {
+            endpoint: "forgePanel/track".to_owned(),
+            args: forge_track_args(params),
+        },
+        "forgePanel/changeRequestReview" => Plan::Unary {
+            endpoint: "forgePanel/changeRequestReview".to_owned(),
+            args: forge_change_review_args(params),
+        },
+        "forgePanel/changeRequestReviewWrite" => Plan::Unary {
+            endpoint: "forgePanel/changeRequestReviewWrite".to_owned(),
+            args: forge_change_review_write_args(params),
+        },
+        // Forge panel follow stream: opening registers the host forge watch.
         "forgePanel/follow" => Plan::Stream {
             endpoint: "forgePanel/follow".to_owned(),
             args: forge_panel_follow_args(params),

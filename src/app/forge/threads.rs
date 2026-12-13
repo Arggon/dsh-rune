@@ -1,24 +1,27 @@
 //! Remote forge review-thread actions and response fold.
 //!
-//! Dispatches the review-page twins (`forgePanel/reviewThreads`,
-//! `forgePanel/reviewThreadWrite`, `forgePanel/reviewSubmit`) through
-//! the Bridge and folds each response back into the per-request
-//! thread cache (`App::forge_threads`) and keeps the head-sha fences
-//! warm through the `forgePanel/follow` panel-state stream.
+//! Dispatches the session-scoped twins (`forgePanel/track`,
+//! `forgePanel/changeRequestReview`, `forgePanel/changeRequestReviewWrite`)
+//! first when an active session id is known, falling back once to the
+//! review-page twins (`forgePanel/reviewThreads` / `reviewThreadWrite` /
+//! `reviewSubmit`) on a typed unavailable answer, and folds each response
+//! back into the per-request thread cache (`App::forge_threads`); the
+//! `forgePanel/follow` panel-state stream keeps the head-sha fences warm.
 //!
 //! The head-sha fence comes from the CLI listing seed, the last
 //! successful host read, or a follow item — never fabricated. The
-//! review-page reads require a warm host snapshot, and no unary call
-//! warms one, so the first thread request for the active session
-//! lazily opens `forgePanel/follow` (flat `{sessionId}` args per the
-//! generated remote-client table): opening it registers the host's
-//! `forge.watch(ref, …, {maxAgeMs})` per bound change request, and
-//! each panel item's `changeRequests[].snapshot.headSha` reseeds the
-//! matching fence ([`seed_follow_fences`]). A cold or absent host
-//! still answers a typed failure, which marks the entry unavailable
-//! and leaves the CLI comment path as the fallback. Local sessions
-//! without the namespace fail the same way: the gateway answers
-//! typed-unsupported/unknown-namespace, never a hang.
+//! session-scoped reads require a `forgePanel/track` binding (once per
+//! (session,url), [`track_forge_binding`]) and a warm host snapshot, and
+//! no unary call warms one, so the first thread request for the active
+//! session lazily opens `forgePanel/follow` (flat `{sessionId}`): opening
+//! it registers the host's `forge.watch(ref, …, {maxAgeMs})` per bound
+//! change request, and each panel item's `changeRequests[].snapshot.headSha`
+//! reseeds the matching fence ([`seed_follow_fences`]). A cold or absent
+//! host answers a typed failure: the session-scoped call falls back once
+//! to its review-page twin (no double error), and if that also fails the
+//! entry goes unavailable with the CLI comment path as the fallback.
+//! Local sessions without the namespace fail the same way (typed-unsupported
+//! / unknown-namespace, never a hang).
 //!
 //! Stream precedent is the mods band (`claudeCodeMods/watchBand`):
 //! items fold as successive `Event::Response`s under the Bridge id,
@@ -41,12 +44,75 @@ use super::super::App;
 /// folds into the right cache entry and refreshes after mutations.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ForgeThreadOp {
-    /// Thread list read for `number`.
-    List { number: u64 },
+    /// Thread list read for `number`; `fresh` replays on the review-page
+    /// fallback after a typed unavailable on the session twin.
+    /// `fell_back` marks the replay so it never falls back twice.
+    List {
+        number: u64,
+        fresh: bool,
+        fell_back: bool,
+    },
     /// Thread write (reply/resolve) for `number`; refresh after success.
-    Write { number: u64 },
+    /// `write` replays verbatim on the review-page fallback.
+    Write {
+        number: u64,
+        write: Value,
+        fell_back: bool,
+    },
     /// Review submission for `number`; refresh after success.
-    Submit { number: u64 },
+    /// `request` replays verbatim on the review-page fallback.
+    Submit {
+        number: u64,
+        request: Value,
+        fell_back: bool,
+    },
+}
+
+enum ForgeScope {
+    Session,
+    ReviewPage,
+}
+
+fn forge_remote_code(error: &crate::runtime::RpcError) -> Option<String> {
+    let code = error
+        .data
+        .as_ref()
+        .and_then(|data| data.get("remoteCode"))
+        .or_else(|| {
+            error
+                .data
+                .as_ref()
+                .and_then(|data| data.get("remoteUnsupported"))
+        })
+        .and_then(Value::as_str);
+    if let Some(code) = code {
+        return Some(code.to_string());
+    }
+    // Local gateway errors carry the code as message prefix
+    // (`{code}: {message}`); the field classifies the fallback.
+    let prefix = error.message.split(": ").next().unwrap_or_default();
+    let relayed = error
+        .message
+        .split_once(": ")
+        .map(|(_, rest)| rest.rsplit('/').next().unwrap_or_default())
+        .unwrap_or_default();
+    for field in [prefix.rsplit('/').next().unwrap_or_default(), relayed] {
+        if matches!(
+            field,
+            "review-failed"
+                | "stale"
+                | "unavailable"
+                | "track"
+                | "reviewThreadWrite"
+                | "reviewThreads"
+                | "changeRequestReview"
+                | "changeRequestReviewWrite"
+                | "unknown"
+        ) {
+            return Some(field.to_string());
+        }
+    }
+    None
 }
 
 impl App {
@@ -96,6 +162,8 @@ impl App {
     /// (session switch/new session, mirroring the mods band). The
     /// cancel rides the generic stream-cancel shim; the pending cancel
     /// id is kept so its own ack folds silently instead of surfacing.
+    /// Track bindings are session-scoped, so they reset with it: a later
+    /// activation rebinds before its first session-scoped read.
     pub(crate) fn close_forge_follow(&mut self, tx: &mut Tx) {
         if let Some((_, id)) = self.forge_follow_request.take()
             && let Some(bridge) = &self.bridge
@@ -103,7 +171,92 @@ impl App {
             self.forge_follow_cancel_request = Some(bridge.read_aloud_cancel(id));
         }
         self.forge_follow_unavailable = false;
+        self.forge_tracked.clear();
         tx.instant();
+    }
+
+    /// Bind `(session, url)` on the host once per activation: dispatch
+    /// `forgePanel/track` before the first session-scoped read of that
+    /// pair, and never redispatch while the binding (or its in-flight
+    /// call) is known. Fire-and-forget with no pending slot: a binding
+    /// failure leaves the session-scoped read to answer typed, and the
+    /// fold's unavailable fallback reaches the review-page twin anyway.
+    fn track_forge_binding(&mut self, session_id: &str, url: &str) {
+        if session_id.is_empty() || url.is_empty() {
+            return;
+        }
+        let key = (session_id.to_string(), url.to_string());
+        if self.forge_tracked.contains(&key) {
+            return;
+        }
+        let Some(bridge) = &self.bridge else { return };
+        bridge.forge_panel_track(session_id, url);
+        self.forge_tracked.insert(key);
+    }
+
+    /// Whether an error on a session-scoped forge call reads as the
+    /// typed unavailable class (cold snapshot, absent namespace, gateway
+    /// unavailable) that the review-page twin may still answer, versus a
+    /// concrete refusal the user must see. Gateway errors carry
+    /// `data.remoteCode` (fallback: the `{code}: {message}` prefix).
+    fn forge_unavailable(error: &crate::runtime::RpcError) -> bool {
+        let Some(code) = forge_remote_code(error) else {
+            return false;
+        };
+        matches!(
+            code.rsplit('/').next().unwrap_or_default(),
+            "review-failed" | "stale" | "unavailable" | "unknown" | "track"
+        ) || code.contains("review-failed")
+            || code.contains("stale")
+            || error.message.contains("stale")
+            || error.message.contains("review-failed")
+    }
+
+    /// Dispatch the review-page fallback for an in-flight session-scoped
+    /// op after a typed unavailable error (silent, once): no toast and no
+    /// unavailable mark — the twin's own answer folds normally. `None`
+    /// when the fallback cannot dispatch (no bridge, no URL/fence, or the
+    /// op was already the review-page twin).
+    fn forge_fallback_dispatch(&mut self, op: &ForgeThreadOp) -> Option<(u64, ForgeThreadOp)> {
+        let number = match op {
+            ForgeThreadOp::List { number, .. } => *number,
+            ForgeThreadOp::Write { number, .. } => *number,
+            ForgeThreadOp::Submit { number, .. } => *number,
+        };
+        let url = self.forge_request_url(number)?;
+        let head_sha = self
+            .forge_threads
+            .get(number)
+            .map(|entry| entry.head_sha.clone())
+            .filter(|sha| !sha.is_empty())?;
+        let bridge = self.bridge.as_ref()?;
+        let request = match op {
+            ForgeThreadOp::List { fresh, .. } => {
+                bridge.forge_review_threads(&url, &head_sha, *fresh)
+            }
+            ForgeThreadOp::Write { write, .. } => bridge.forge_review_thread_write(&url, write),
+            ForgeThreadOp::Submit { request, .. } => bridge.forge_review_submit(&url, request),
+        };
+        let replay = match op {
+            ForgeThreadOp::List { number, fresh, .. } => ForgeThreadOp::List {
+                number: *number,
+                fresh: *fresh,
+                fell_back: true,
+            },
+            ForgeThreadOp::Write { number, write, .. } => ForgeThreadOp::Write {
+                number: *number,
+                write: write.clone(),
+                fell_back: true,
+            },
+            ForgeThreadOp::Submit {
+                number, request, ..
+            } => ForgeThreadOp::Submit {
+                number: *number,
+                request: request.clone(),
+                fell_back: true,
+            },
+        };
+        Some((request, replay))
     }
 
     /// Reseed thread fences from one follow panel item. Bindings join
@@ -225,12 +378,68 @@ impl App {
         ) else {
             return;
         };
-        let Some(bridge) = &self.bridge else {
-            return;
-        };
-        let request = bridge.forge_review_threads(&url, &head_sha, fresh);
-        self.forge_threads.entry(number).loading = true;
-        self.forge_thread_request = Some((request, ForgeThreadOp::List { number }));
+        // Session-scoped first when an active session id is known: bind
+        // the (session,url) pair, then read its twin. A typed unavailable
+        // answer falls back once to the review-page twin in the fold.
+        let session_id = self.session.id.clone();
+        if session_id.is_empty() {
+            let Some(bridge) = &self.bridge else { return };
+            let request = bridge.forge_review_threads(&url, &head_sha, fresh);
+            self.forge_threads.entry(number).loading = true;
+            self.forge_thread_request = Some((
+                request,
+                ForgeThreadOp::List {
+                    number,
+                    fresh,
+                    fell_back: false,
+                },
+            ));
+        } else {
+            self.track_forge_binding(&session_id.clone(), &url);
+            let Some(bridge) = &self.bridge else { return };
+            let request = bridge.forge_change_request_review(&session_id, &url, &head_sha, fresh);
+            self.forge_threads.entry(number).loading = true;
+            self.forge_thread_request = Some((
+                request,
+                ForgeThreadOp::List {
+                    number,
+                    fresh,
+                    fell_back: false,
+                },
+            ));
+        }
+        tx.instant();
+    }
+
+    /// Dispatch one thread write through the session twin when a session
+    /// id is known (after binding), else the review-page twin; the write
+    /// value replays verbatim on fallback.
+    fn dispatch_forge_write(&mut self, number: u64, url: &str, write: &Value, tx: &mut Tx) {
+        let session_id = self.session.id.clone();
+        if session_id.is_empty() {
+            let Some(bridge) = &self.bridge else { return };
+            let request = bridge.forge_review_thread_write(url, write);
+            self.forge_thread_request = Some((
+                request,
+                ForgeThreadOp::Write {
+                    number,
+                    write: write.clone(),
+                    fell_back: false,
+                },
+            ));
+        } else {
+            self.track_forge_binding(&session_id.clone(), url);
+            let Some(bridge) = &self.bridge else { return };
+            let request = bridge.forge_change_request_review_write(&session_id, url, write);
+            self.forge_thread_request = Some((
+                request,
+                ForgeThreadOp::Write {
+                    number,
+                    write: write.clone(),
+                    fell_back: false,
+                },
+            ));
+        }
         tx.instant();
     }
 
@@ -245,13 +454,8 @@ impl App {
         let Some((url, head_sha, pending)) = self.forge_write_context(number) else {
             return;
         };
-        let Some(bridge) = &self.bridge else {
-            return;
-        };
         let write = reply_write(&head_sha, thread_id, &body, pending);
-        let request = bridge.forge_review_thread_write(&url, &write);
-        self.forge_thread_request = Some((request, ForgeThreadOp::Write { number }));
-        tx.instant();
+        self.dispatch_forge_write(number, &url, &write, tx);
     }
 
     /// Resolve or unresolve one thread through the wire.
@@ -265,13 +469,8 @@ impl App {
         let Some((url, head_sha, _)) = self.forge_write_context(number) else {
             return;
         };
-        let Some(bridge) = &self.bridge else {
-            return;
-        };
         let write = resolve_write(&head_sha, thread_id, resolved);
-        let request = bridge.forge_review_thread_write(&url, &write);
-        self.forge_thread_request = Some((request, ForgeThreadOp::Write { number }));
-        tx.instant();
+        self.dispatch_forge_write(number, &url, &write, tx);
     }
 
     /// Submit one completed review (comment/approve/request-changes
@@ -286,12 +485,24 @@ impl App {
         let Some((url, head_sha, _)) = self.forge_write_context(number) else {
             return;
         };
-        let Some(bridge) = &self.bridge else {
-            return;
-        };
-        let request = submit_review_request(&head_sha, event, &body);
-        let id = bridge.forge_review_submit(&url, &request);
-        self.forge_thread_request = Some((id, ForgeThreadOp::Submit { number }));
+        let request_value = submit_review_request(&head_sha, event, &body);
+        // No session-scoped submit twin exists; the review-page submit
+        // stays the single dispatch (track is still bound so later
+        // session-scoped reads of this pair can use it).
+        let session_id = self.session.id.clone();
+        if !session_id.is_empty() {
+            self.track_forge_binding(&session_id, &url);
+        }
+        let Some(bridge) = &self.bridge else { return };
+        let id = bridge.forge_review_submit(&url, &request_value);
+        self.forge_thread_request = Some((
+            id,
+            ForgeThreadOp::Submit {
+                number,
+                request: request_value,
+                fell_back: false,
+            },
+        ));
         tx.instant();
     }
 
@@ -334,15 +545,42 @@ impl App {
         }
         let op = op.clone();
         self.forge_thread_request.take();
+        // A typed unavailable on the session-scoped twin falls back once
+        // to the review-page twin (silent: no toast, no unavailable mark)
+        // — the session twin needs a binding the CLI list may not have
+        // warmed, while the review-page twin serves any provider URL.
+        let scope = if self.session.id.is_empty() {
+            ForgeScope::ReviewPage
+        } else {
+            ForgeScope::Session
+        };
+        let already_fell_back = match &op {
+            ForgeThreadOp::List { fell_back, .. }
+            | ForgeThreadOp::Write { fell_back, .. }
+            | ForgeThreadOp::Submit { fell_back, .. } => *fell_back,
+        };
+        let fallback = match (&op, &result, &scope) {
+            (_, Err(error), ForgeScope::Session)
+                if !already_fell_back && Self::forge_unavailable(error) =>
+            {
+                self.forge_fallback_dispatch(&op)
+            }
+            _ => None,
+        };
+        if let Some((request, replay)) = fallback {
+            self.forge_thread_request = Some((request, replay));
+            tx.instant();
+            return Ok(());
+        }
         match op {
-            ForgeThreadOp::List { number } => match result {
+            ForgeThreadOp::List { number, .. } => match result {
                 Ok(value) => match parse_review_data(&value) {
                     Some(data) => self.forge_threads.store(number, data),
                     None => self.forge_threads.mark_unavailable(number),
                 },
                 Err(_) => self.forge_threads.mark_unavailable(number),
             },
-            ForgeThreadOp::Write { number } => match result {
+            ForgeThreadOp::Write { number, .. } => match result {
                 Ok(value) => match parse_write_outcome(&value) {
                     Ok(()) => {
                         self.notify(crate::t!("notify.forge_thread_done"), tx);
@@ -358,7 +596,7 @@ impl App {
                     self.notify(crate::t!("notify.error.forge_thread", error = error), tx);
                 }
             },
-            ForgeThreadOp::Submit { number } => match result {
+            ForgeThreadOp::Submit { number, .. } => match result {
                 Ok(value) => match parse_submit_outcome(&value) {
                     Ok(_) => {
                         self.pr_review_body = TextEdit::new("");
@@ -383,368 +621,4 @@ impl App {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct RecordingBackend {
-        sent: std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>,
-    }
-
-    impl crate::runtime::backend::Backend for RecordingBackend {
-        fn dispatch(&self, id: u64, method: &str, params: Value) {
-            self.sent
-                .lock()
-                .expect("recording lock")
-                .push((id, method.to_string(), params));
-        }
-
-        fn respond(&self, _id: crate::runtime::RpcId, _result: Value) {}
-        fn initialize(&self, _id: u64, _approval_requests: bool, _user_questions: bool) {}
-        fn shutdown(&self, _id: u64) {}
-    }
-
-    type SentFrames = std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>;
-
-    fn app_with_recording_bridge() -> (App, SentFrames) {
-        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let (_tx, rx) = std::sync::mpsc::channel();
-        let bridge = crate::runtime::Bridge::from_backend(
-            Box::new(RecordingBackend { sent: sent.clone() }),
-            rx,
-        );
-        let mut app = App {
-            bridge: Some(bridge),
-            phase: super::super::super::types::RuntimePhase::Ready,
-            ..Default::default()
-        };
-        app.pull_requests = Some(vec![crate::review::PullRequest {
-            number: 7,
-            title: "Fix it".into(),
-            author: "octo".into(),
-            head_ref: "feat/x".into(),
-            draft: false,
-            review: None,
-            url: "https://github.com/o/r/pull/7".into(),
-            head_sha: "abc123".into(),
-        }]);
-        app.seed_forge_thread_heads();
-        (app, sent)
-    }
-
-    fn panel_fixture() -> Value {
-        serde_json::json!({
-            "changeRequests": [
-                { "url": "https://github.com/o/r/pull/7", "snapshot": { "headSha": "def456" } },
-                { "url": "https://github.com/o/r/pull/99", "snapshot": { "headSha": "zzz999" } },
-            ],
-        })
-    }
-
-    fn app_with_follow_bridge() -> (App, SentFrames) {
-        let (mut app, sent) = app_with_recording_bridge();
-        app.session.id = "s1".to_string();
-        (app, sent)
-    }
-
-    fn sent_methods(sent: &SentFrames) -> Vec<String> {
-        sent.lock()
-            .expect("recording lock")
-            .iter()
-            .map(|(_, method, _)| method.clone())
-            .collect()
-    }
-
-    fn threads_fixture() -> Value {
-        serde_json::json!({
-            "headSha": "abc123",
-            "viewer": "octo",
-            "truncated": false,
-            "pendingReview": null,
-            "viewerCanReview": true,
-            "reviewEvents": ["comment", "approve"],
-            "threads": [{
-                "id": "thread-1", "path": "src/a.ts", "side": "R", "subject": "line",
-                "current": { "commit": "abc123", "startLine": 3, "endLine": 5 },
-                "original": { "commit": "abc123", "startLine": 3, "endLine": 5 },
-                "diffHunk": null, "resolved": false,
-                "viewerCanReply": true, "viewerCanResolve": true,
-                "comments": [{
-                    "id": "c1", "author": { "login": "octo", "avatarUrl": null, "bot": false },
-                    "body": "please fix", "createdAt": "2026-01-01T00:00:00Z",
-                    "pending": false, "url": null, "viewerCanEdit": true, "viewerCanDelete": true,
-                }],
-            }],
-        })
-    }
-
-    #[test]
-    fn first_threads_request_opens_follow_and_panel_seeds_the_fence() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, sent) = app_with_follow_bridge();
-        let mut tx = Tx::default();
-        app.load_forge_threads(7, false, &mut tx);
-        // The lazy follow opens ahead of the fence-gated read.
-        assert_eq!(
-            sent_methods(&sent),
-            ["forgePanel/follow", "forgePanel/reviewThreads"]
-        );
-        assert_eq!(
-            sent.lock().expect("recording lock")[0].2,
-            serde_json::json!({ "sessionId": "s1" })
-        );
-        let (_, follow_id) = app.forge_follow_request.clone().expect("follow open");
-        // A panel item reseeds the fence by URL join; the unlisted
-        // binding (pull/99) seeds nothing.
-        app.fold_forge_follow_response(follow_id, Ok(panel_fixture()), &mut tx)
-            .expect("follow folded");
-        assert_eq!(app.forge_threads.get(7).expect("entry").head_sha, "def456");
-        assert_eq!(app.forge_threads.get(99), None);
-        // Successive items keep folding under the same id; a second
-        // open never redispatches the stream.
-        app.open_forge_follow(&mut tx);
-        assert_eq!(sent_methods(&sent).len(), 2);
-        app.fold_forge_follow_response(
-            follow_id,
-            Ok(serde_json::json!({
-                "changeRequests": [
-                    { "url": "https://github.com/o/r/pull/7", "snapshot": null },
-                ],
-            })),
-            &mut tx,
-        )
-        .expect("null snapshot folded");
-        assert_eq!(
-            app.forge_threads.get(7).expect("entry").head_sha,
-            "def456",
-            "a null snapshot never clears a known fence"
-        );
-    }
-
-    #[test]
-    fn follow_error_marks_unavailable_and_never_reopens() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, sent) = app_with_follow_bridge();
-        let mut tx = Tx::default();
-        app.open_forge_follow(&mut tx);
-        let (_, follow_id) = app.forge_follow_request.clone().expect("follow open");
-        let error = crate::runtime::RpcError::local("forgePanel/follow: unknown namespace");
-        app.fold_forge_follow_response(follow_id, Err(error), &mut tx)
-            .expect("error folded");
-        assert!(app.forge_follow_unavailable);
-        assert_eq!(app.forge_follow_request, None);
-        let before = sent_methods(&sent).len();
-        app.open_forge_follow(&mut tx);
-        app.load_forge_threads(7, false, &mut tx);
-        assert_eq!(
-            sent_methods(&sent).len(),
-            before + 1,
-            "only the thread read dispatches; the follow never reopens"
-        );
-        assert_eq!(
-            sent_methods(&sent).last().map(String::as_str),
-            Some("forgePanel/reviewThreads")
-        );
-    }
-
-    #[test]
-    fn follow_open_gates_on_session_bridge_and_phase() {
-        let mut tx = Tx::default();
-        // No bridge: nothing dispatches.
-        let mut bare = App::default();
-        bare.session.id = "s1".to_string();
-        bare.phase = super::super::super::types::RuntimePhase::Ready;
-        bare.open_forge_follow(&mut tx);
-        assert_eq!(bare.forge_follow_request, None);
-        // No session id: nothing dispatches.
-        let (mut app, sent) = app_with_recording_bridge();
-        app.open_forge_follow(&mut tx);
-        assert!(sent.lock().expect("recording lock").is_empty());
-        // Not ready: nothing dispatches.
-        app.session.id = "s1".to_string();
-        app.phase = super::super::super::types::RuntimePhase::Idle;
-        app.open_forge_follow(&mut tx);
-        assert!(sent.lock().expect("recording lock").is_empty());
-        assert_eq!(app.forge_follow_request, None);
-    }
-
-    #[test]
-    fn follow_close_cancels_and_resets_activation() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, sent) = app_with_follow_bridge();
-        let mut tx = Tx::default();
-        app.open_forge_follow(&mut tx);
-        let (_, follow_id) = app.forge_follow_request.clone().expect("follow open");
-        app.close_forge_follow(&mut tx);
-        assert_eq!(app.forge_follow_request, None);
-        assert_eq!(
-            sent_methods(&sent).last().map(String::as_str),
-            Some("readAloud/cancel")
-        );
-        assert_eq!(
-            sent.lock()
-                .expect("recording lock")
-                .last()
-                .expect("cancel frame")
-                .2,
-            serde_json::json!({ "id": follow_id })
-        );
-        // The cancel ack folds silently; foreign ids pass through.
-        let cancel_id = app.forge_follow_cancel_request.expect("cancel pending");
-        app.fold_forge_follow_response(cancel_id, Ok(serde_json::json!({})), &mut tx)
-            .expect("cancel ack folded");
-        assert_eq!(app.forge_follow_cancel_request, None);
-        let foreign = app.fold_forge_follow_response(999, Ok(panel_fixture()), &mut tx);
-        assert!(foreign.is_err(), "unknown ids stay for later handlers");
-        // A fresh activation may open again (error state was reset).
-        app.open_forge_follow(&mut tx);
-        assert!(app.forge_follow_request.is_some());
-    }
-
-    #[test]
-    fn follow_stream_end_clears_watch_keeps_seeds() {
-        let (mut app, _sent) = app_with_follow_bridge();
-        let mut tx = Tx::default();
-        app.open_forge_follow(&mut tx);
-        let (_, follow_id) = app.forge_follow_request.clone().expect("follow open");
-        app.fold_forge_follow_response(follow_id, Ok(panel_fixture()), &mut tx)
-            .expect("panel folded");
-        app.fold_forge_follow_response(
-            follow_id,
-            Ok(serde_json::json!({ "streamEnded": true })),
-            &mut tx,
-        )
-        .expect("end folded");
-        assert_eq!(app.forge_follow_request, None);
-        assert!(!app.forge_follow_unavailable);
-        assert_eq!(app.forge_threads.get(7).expect("entry").head_sha, "def456");
-    }
-
-    #[test]
-    fn list_dispatch_folds_into_the_per_request_cache() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, sent) = app_with_recording_bridge();
-        let mut tx = Tx::default();
-        app.load_forge_threads(7, false, &mut tx);
-        assert_eq!(sent_methods(&sent), ["forgePanel/reviewThreads"]);
-        assert_eq!(
-            sent.lock().expect("recording lock")[0].2,
-            serde_json::json!({
-                "url": "https://github.com/o/r/pull/7", "headSha": "abc123", "fresh": false,
-            })
-        );
-        let (request, _) = app.forge_thread_request.clone().expect("dispatched");
-        assert!(app.forge_threads.get(7).expect("entry").loading);
-        app.fold_forge_thread_response(request, Ok(threads_fixture()), &mut tx)
-            .expect("folded");
-        let entry = app.forge_threads.get(7).expect("cached");
-        assert!(!entry.loading);
-        assert!(!entry.unavailable);
-        let data = entry.data.as_ref().expect("threads cached");
-        assert_eq!(data.threads.len(), 1);
-        assert_eq!(data.threads[0].anchor_label(), "R3–5");
-        // A foreign response id passes through untouched.
-        app.forge_thread_request = Some((99, ForgeThreadOp::List { number: 7 }));
-        let foreign = app.fold_forge_thread_response(100, Ok(threads_fixture()), &mut tx);
-        assert!(foreign.is_err());
-        assert_eq!(
-            app.forge_thread_request,
-            Some((99, ForgeThreadOp::List { number: 7 }))
-        );
-    }
-
-    #[test]
-    fn unavailable_marks_without_touching_the_cli_path() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, sent) = app_with_recording_bridge();
-        let mut tx = Tx::default();
-        // Unknown request number / missing fence: dispatch nothing.
-        app.load_forge_threads(999, false, &mut tx);
-        assert!(sent.lock().expect("recording lock").is_empty());
-        // Host refusal folds to the typed unavailable state.
-        app.load_forge_threads(7, false, &mut tx);
-        let (request, _) = app.forge_thread_request.clone().expect("dispatched");
-        let error = crate::runtime::RpcError::local("forgePanel/review-failed: cold snapshot");
-        app.fold_forge_thread_response(request, Err(error), &mut tx)
-            .expect("folded");
-        let entry = app.forge_threads.get(7).expect("entry");
-        assert!(entry.unavailable);
-        assert!(!entry.loading);
-        assert_eq!(entry.data, None);
-        // The CLI comment path still runs afterwards (bridge-free).
-        let comment =
-            crate::forge::comment_command(crate::forge::ForgeKind::GitHub, 7, "still works");
-        assert_eq!(comment.program, "gh");
-    }
-
-    #[test]
-    fn reply_dispatches_the_reply_write_and_refreshes() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, sent) = app_with_recording_bridge();
-        let mut tx = Tx::default();
-        app.load_forge_threads(7, false, &mut tx);
-        let (request, _) = app.forge_thread_request.clone().expect("dispatched");
-        app.fold_forge_thread_response(request, Ok(threads_fixture()), &mut tx)
-            .expect("folded");
-        app.forge_thread_reply(7, "thread-1", "on it".into(), &mut tx);
-        assert_eq!(
-            sent_methods(&sent),
-            ["forgePanel/reviewThreads", "forgePanel/reviewThreadWrite"]
-        );
-        assert_eq!(
-            sent.lock().expect("recording lock")[1].2,
-            serde_json::json!({
-                "url": "https://github.com/o/r/pull/7",
-                "write": { "headSha": "abc123", "kind": "reply", "thread": "thread-1", "body": "on it", "pending": false },
-            })
-        );
-        let (request, _) = app.forge_thread_request.clone().expect("write dispatched");
-        app.fold_forge_thread_response(request, Ok(serde_json::json!({ "ok": true })), &mut tx)
-            .expect("folded");
-        // A successful write refreshes the list (fresh read).
-        assert_eq!(
-            sent_methods(&sent),
-            [
-                "forgePanel/reviewThreads",
-                "forgePanel/reviewThreadWrite",
-                "forgePanel/reviewThreads"
-            ]
-        );
-        assert_eq!(
-            sent.lock().expect("recording lock")[2].2["fresh"],
-            serde_json::json!(true)
-        );
-    }
-
-    #[test]
-    fn submit_requires_changes_body_and_dispatches_the_review() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let (mut app, sent) = app_with_recording_bridge();
-        let mut tx = Tx::default();
-        app.load_forge_threads(7, false, &mut tx);
-        let (request, _) = app.forge_thread_request.clone().expect("dispatched");
-        app.fold_forge_thread_response(request, Ok(threads_fixture()), &mut tx)
-            .expect("folded");
-        // request-changes without a body refuses without dispatching.
-        app.forge_submit_review(7, "request-changes", String::new(), &mut tx);
-        assert_eq!(sent_methods(&sent), ["forgePanel/reviewThreads"]);
-        app.forge_submit_review(7, "approve", String::new(), &mut tx);
-        assert_eq!(
-            sent_methods(&sent),
-            ["forgePanel/reviewThreads", "forgePanel/reviewSubmit"]
-        );
-        assert_eq!(
-            sent.lock().expect("recording lock")[1].2,
-            serde_json::json!({
-                "url": "https://github.com/o/r/pull/7",
-                "request": { "headSha": "abc123", "kind": "review", "event": "approve", "body": "", "comments": [] },
-            })
-        );
-    }
-}
+mod tests;
