@@ -1247,3 +1247,8 @@ Root-caused the earlier worker failure: replicating the host's exact spawn (conf
 ## Corrigenda addendum (2026-12-12, forge threads live proof)
 
 Forge threads live-proven against a mounted host (temp home, ephemeral port, owner key only in fixture envs) with a real PR (ArggonStores #229): workspace registered, session created in that checkout, `forgePanel/track` ok, and — after opening the `forgePanel/follow` stream for the session so the host registers its watch and polls — `forgePanel/changeRequestReview` returned `{headSha, viewer:"Arggon", threads:[], viewerCanReview:true, reviewEvents:["comment"]}` for the PR head. Without follow first, both review reads answer typed `forgePanel/review-failed` (status not read yet), matching the cold-snapshot design. Write round-trip (reply/resolve/submit) not exercised live (would mutate a real PR) — recorded as the row-127 remainder alongside live proof credit for reads.
+
+
+## Corrigenda addendum (2026-12-12, read-aloud synthesize live proof)
+
+Full read-aloud synthesis path live-proven against a mounted host (temp home, ephemeral port, owner key only in fixture envs): prompt accepted (`session/prompt` with `{request:{requestId,sessionId,mode:queue,content}}`), assistant message committed, `readAloud/plan {target:{sessionId,messageId}}` returned `{seq:20, segments:[{0,25}], dispatchBelowMs:15000, sampleRate:24000, voice:"stella"}`, and `readAloud/synthesize` streamed real PCM (128,000 base64 chars) to a clean single `end` with zero errors. Message-id source is `event.data.message.id` on `assistant/message` follow frames (the fold's `Item::Assistant.id`), not arbitrary frame ids. Combined with the earlier sample-stream proof, row 121's only remaining proof is human listening to playback.
