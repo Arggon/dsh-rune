@@ -48,6 +48,17 @@
       name: '@deepseek-ai/dsh-speech-to-text-deepseek'
     - id: api-speech-to-text
       name: '@deepseek-ai/dsh-experimental-api-speech-to-text'
+    # Read-aloud synthesis (owner decision 2026-12-12): TTS registry +
+    # DeepSeek TTS provider + read-aloud Remote controller. The Web
+    # client-ui row is omitted: Rune renders its own Listen control.
+    - id: text-to-speech
+      name: '@deepseek-ai/dsh-text-to-speech'
+      config:
+        defaultProvider: deepseek-tts
+    - id: text-to-speech-deepseek
+      name: '@deepseek-ai/dsh-text-to-speech-deepseek'
+    - id: read-aloud
+      name: '@deepseek-ai/dsh-read-aloud'
 
     # Host-shared session reading records (ctx.sessionStatus) behind the SDK
     # session-status wire, as the Web profile mounts them.
