@@ -37,7 +37,7 @@ fi
 echo "sync-runtime: pin OK  $PIN  ($SRC)"
 
 # --- staging / output paths + safety ---
-STAGE="$(mktemp -d)"
+STAGE="$(mktemp -d "$SCRIPT_REPO/.runtime-stage.XXXXXX")"
 OUT_TMP="$SCRIPT_REPO/runtime-host.tmp.$$"
 OLD_TMP="$SCRIPT_REPO/runtime-host.old.$$"
 cleanup() { rm -rf "$STAGE" "$OUT_TMP" "$OLD_TMP"; }

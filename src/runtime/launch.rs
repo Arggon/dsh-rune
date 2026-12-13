@@ -631,7 +631,7 @@ mod tests {
             "DSH_RUNE_REPO".to_owned(),
             checkout.root.to_string_lossy().into_owned(),
         );
-        let spec = resolve(&options(&outside, &outside), &map).expect("resolve");
+        let spec = resolve_with_bundles(&options(&outside, &outside), &map, &[]).expect("resolve");
         assert_eq!(spec.cwd, checkout.root);
     }
 
@@ -639,9 +639,10 @@ mod tests {
     fn discovers_checkout_by_walking_up_from_cwd() {
         let checkout = Checkout::new();
         let nested = checkout.root.join("apps/cli/src");
-        let spec = resolve(
+        let spec = resolve_with_bundles(
             &options(Path::new("/nonexistent"), &nested),
             &node_on_path().expect("node"),
+            &[],
         )
         .expect("resolve");
         assert_eq!(spec.cwd, checkout.root);
@@ -660,15 +661,19 @@ mod tests {
                 .into_owned(),
         );
         let outside = std::env::temp_dir();
-        let spec = resolve(&options(&outside, &outside), &map).expect("resolve");
+        let spec = resolve_with_bundles(&options(&outside, &outside), &map, &[]).expect("resolve");
         assert_eq!(spec.cwd, checkout.root);
     }
 
     #[test]
     fn reports_missing_repository_root() {
         let outside = std::env::temp_dir().join("dsh-rune-definitely-missing");
-        let error = resolve(&options(&outside, &outside), &node_on_path().expect("node"))
-            .expect_err("must fail");
+        let error = resolve_with_bundles(
+            &options(&outside, &outside),
+            &node_on_path().expect("node"),
+            &[],
+        )
+        .expect_err("must fail");
         assert!(
             matches!(error, LaunchError::RepoRootMissing { .. }),
             "got {error:?}"
@@ -680,9 +685,10 @@ mod tests {
     fn names_the_missing_checkout_part() {
         let checkout = Checkout::new();
         std::fs::remove_file(checkout.root.join(CLI_ENTRY)).expect("remove entry");
-        let error = resolve(
+        let error = resolve_with_bundles(
             &options(&checkout.root, &checkout.root),
             &node_on_path().expect("node"),
+            &[],
         )
         .expect_err("must fail");
         match error {
