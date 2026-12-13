@@ -157,6 +157,7 @@ impl App {
         let result = match crate::app::actions::chat_import::fold_chat_import_limits_response(self, id, result, tx) { Ok(()) => return Ok(true), Err(unhandled) => unhandled };
         let result = match crate::app::actions::chat_import::fold_chat_import_upload_response(self, id, result, tx) { Ok(()) => return Ok(true), Err(unhandled) => unhandled };
         let result = match self.fold_forge_thread_response(id, result, tx) { Ok(()) => return Ok(true), Err(unhandled) => unhandled };
+        let result = match self.fold_forge_follow_response(id, result, tx) { Ok(()) => return Ok(true), Err(unhandled) => unhandled };
         if Some(id) == self.session_status_request {
             self.session_status_request = None;
             if let Ok(value) = result {

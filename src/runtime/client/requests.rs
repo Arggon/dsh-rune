@@ -540,6 +540,17 @@ impl Bridge {
         )
     }
 
+    /// Open the forge panel follow stream for a session
+    /// (`forgePanel/follow`); panel states arrive as successive
+    /// `Event::Response`s under the returned id, ending with
+    /// `{streamEnded: true}` on host half-close or a typed error when
+    /// the namespace is absent. Opening the stream registers the host
+    /// watch that polls bound change requests, warming the snapshots
+    /// the review-thread reads fence on. Cancel via `read_aloud_cancel`.
+    pub fn forge_panel_follow(&self, session_id: &str) -> u64 {
+        self.req("forgePanel/follow", json!({ "sessionId": session_id }))
+    }
+
     /// Read Host-shared session reading records.
     pub fn session_status_list(&self) -> u64 {
         self.req("session-status/list", json!({}))

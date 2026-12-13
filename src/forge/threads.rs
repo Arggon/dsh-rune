@@ -10,7 +10,9 @@
 //! `ForgeReviewEvent` :438, `ForgeReviewWrite` :445,
 //! `ForgeReviewWriteResult` :462, `ForgeReviewRequest` :308,
 //! `ForgeReviewResult` :476) and the generated remote-client table
-//! (`forgePanel/reviewThreads` etc., all unary). The session-scoped
+//! (`forgePanel/reviewThreads` etc., all unary;
+//! `forgePanel/follow`: `{sessionId}` -> stream of `ForgePanelState`).
+//! The session-scoped
 //! twins need a `forge-session` track binding plus a polled snapshot,
 //! neither of which the CLI pull-request list maintains, so Rune calls
 //! the review-page twins, which serve any provider-known URL.
@@ -21,6 +23,18 @@
 //! request by the app fold. Without a warm host snapshot the host
 //! answers a typed stale/review failure and the caller degrades to the
 //! CLI comment path, which stays the fallback.
+//!
+//! The `forgePanel/follow` stream warms that snapshot: opening it
+//! registers the host's `forge.watch(ref, …, {maxAgeMs})` per bound
+//! change request (client-ui-forge `index.ts:408`), so polls refresh
+//! `latest` snapshots. Panel items carry each binding's latest
+//! snapshot at `changeRequests[].snapshot.headSha` (client-ui-forge
+//! `types.ts:280-290` `ForgePanelChangeRequest` extends
+//! `SessionChangeRequest{url, ref, update}` from forge-session
+//! `types.ts:142-152`; `snapshot` is the forge
+//! `ChangeRequestSnapshot` whose `headSha` sits at forge
+//! `types.ts:109-125`), which [`parse_panel_state`] reads back as
+//! fence seeds keyed by binding URL.
 
 use serde_json::{Value, json};
 
@@ -323,6 +337,27 @@ pub fn submit_review_request(head_sha: &str, event: &str, body: &str) -> Value {
     })
 }
 
+/// Head-sha fences read from one `ForgePanelState` follow item: for
+/// each binding with a snapshot, `(url, headSha)`. The URL is the
+/// binding's first-recorded web URL (`SessionChangeRequest.url`);
+/// `snapshot` is null before the first successful poll, and a
+/// binding without a snapshot or with an empty/missing `headSha`
+/// yields no fence (never fabricated). Order follows the panel's
+/// `changeRequests` array.
+pub fn parse_panel_state(value: &Value) -> Vec<(String, String)> {
+    let Some(bindings) = value.get("changeRequests").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    bindings
+        .iter()
+        .filter_map(|binding| {
+            let url = opt_text(binding, "url")?;
+            let head_sha = opt_text(binding.get("snapshot")?, "headSha")?;
+            Some((url, head_sha))
+        })
+        .collect()
+}
+
 /// Per-request thread cache: the head-sha fence plus the last
 /// successful `ForgeReviewData` read for one pull/merge request.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -601,5 +636,58 @@ mod tests {
             submit_review_request("abc123", "request-changes", "needs work")["event"],
             json!("request-changes")
         );
+    }
+
+    #[test]
+    fn panel_state_yields_snapshot_fences_per_binding() {
+        // Pinned nesting: changeRequests[].{url, snapshot.headSha} —
+        // ForgePanelChangeRequest (client-ui-forge types.ts:280-290)
+        // extends SessionChangeRequest{url} (forge-session types.ts:142)
+        // and carries ChangeRequestSnapshot|null (forge types.ts:109).
+        let value = json!({
+            "changeRequests": [
+                { "url": "https://github.com/o/r/pull/7", "snapshot": { "headSha": "def456" } },
+                { "url": "https://github.com/o/r/pull/8", "snapshot": { "headSha": "aaa111" } },
+            ],
+        });
+        assert_eq!(
+            parse_panel_state(&value),
+            vec![
+                (
+                    "https://github.com/o/r/pull/7".to_string(),
+                    "def456".to_string()
+                ),
+                (
+                    "https://github.com/o/r/pull/8".to_string(),
+                    "aaa111".to_string()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn panel_state_skips_bindings_without_a_snapshot_head() {
+        // Null snapshot (before the first successful poll), a missing
+        // headSha, and an empty headSha never fabricate a fence.
+        let value = json!({
+            "changeRequests": [
+                { "url": "https://github.com/o/r/pull/7", "snapshot": null },
+                { "url": "https://github.com/o/r/pull/8", "snapshot": { "title": "no sha" } },
+                { "url": "https://github.com/o/r/pull/9", "snapshot": { "headSha": "" } },
+                { "snapshot": { "headSha": "orphan" } },
+                { "url": "https://github.com/o/r/pull/10", "snapshot": { "headSha": "kept" } },
+            ],
+        });
+        assert_eq!(
+            parse_panel_state(&value),
+            vec![(
+                "https://github.com/o/r/pull/10".to_string(),
+                "kept".to_string()
+            )]
+        );
+        // Missing or non-array changeRequests yields no fences.
+        assert!(parse_panel_state(&json!({})).is_empty());
+        assert!(parse_panel_state(&json!({ "changeRequests": null })).is_empty());
+        assert!(parse_panel_state(&json!([])).is_empty());
     }
 }

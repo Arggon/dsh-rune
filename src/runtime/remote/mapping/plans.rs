@@ -416,6 +416,12 @@ pub(super) fn forge_review_submit_args(params: &Value) -> Value {
     })
 }
 
+/// forgePanel/follow args: flat `{sessionId}` (generated table); `request` unwraps.
+pub(super) fn forge_panel_follow_args(params: &Value) -> Value {
+    let fields = params.get("request").unwrap_or(params);
+    json!({ "sessionId": opt_str(fields, "sessionId").unwrap_or_default() })
+}
+
 /// imConnector/provision wire args: the Bridge shim nests the start
 /// request under `request`, assembled from flat params for direct
 /// dispatchers. Optional `options`/`enabled` ride along only when the
@@ -573,6 +579,34 @@ mod tests {
             forge_review_thread_write_args(&json!({ "url": "u" })),
             json!({ "url": "u", "write": {} })
         );
+    }
+
+    #[test]
+    fn forge_panel_follow_args_pin_flat_session_id() {
+        // The generated table pins flat {sessionId} (no request wrap).
+        let flat = json!({ "sessionId": "s1" });
+        assert_eq!(forge_panel_follow_args(&flat), flat);
+        assert_eq!(forge_panel_follow_args(&json!({ "request": flat })), flat);
+        assert_eq!(
+            forge_panel_follow_args(&json!({})),
+            json!({ "sessionId": "" })
+        );
+    }
+
+    #[test]
+    fn maps_forge_panel_follow_to_a_stream_plan() {
+        use super::super::{Plan, plan};
+        let stream = Plan::Stream {
+            endpoint: "forgePanel/follow".to_owned(),
+            args: json!({ "sessionId": "s1" }),
+            session_id: Some("s1".to_owned()),
+        };
+        assert_eq!(
+            plan("forgePanel/follow", &json!({ "sessionId": "s1" })),
+            stream
+        );
+        let nested = json!({ "request": { "sessionId": "s1" } });
+        assert_eq!(plan("forgePanel/follow", &nested), stream);
     }
 
     #[test]

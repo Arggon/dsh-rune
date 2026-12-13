@@ -56,6 +56,15 @@ pub struct App {
     /// numbers cannot collide across kinds in practice.
     pub forge_threads: crate::forge::threads::ThreadStore,
     pub(super) forge_thread_request: Option<(u64, super::forge::threads::ForgeThreadOp)>,
+    /// Follow stream warming the forge thread fences for the active
+    /// session: `(session_id, request_id)` while it is open, so a
+    /// session switch cancels the previous stream instead of leaking it.
+    pub(super) forge_follow_request: Option<(String, u64)>,
+    /// Whether the follow stream errored for the current session
+    /// activation: never reopened until the next session switch.
+    pub(super) forge_follow_unavailable: bool,
+    /// In-flight stream-cancel ack for the follow watch, when pending.
+    pub(super) forge_follow_cancel_request: Option<u64>,
     /// Per-thread reply drafts, keyed by host thread id.
     pub forge_reply_bodies: std::collections::BTreeMap<String, TextEdit>,
     /// Inline review body.

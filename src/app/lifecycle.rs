@@ -72,6 +72,7 @@ impl App {
         self.track_sidebar_click("new_session");
         let mut band_tx = Tx::default();
         self.close_band_watch(&mut band_tx);
+        self.close_forge_follow(&mut band_tx);
         if !self.session.turns.is_empty() {
             let previous = std::mem::take(&mut self.session);
             self.saved.insert(0, previous);
@@ -111,6 +112,7 @@ impl App {
         }
         let mut band_tx = Tx::default();
         self.close_band_watch(&mut band_tx);
+        self.close_forge_follow(&mut band_tx);
         let mut next = self.saved.remove(index);
         std::mem::swap(&mut self.session, &mut next);
         let opened_id = self.session.id.clone();
@@ -333,6 +335,7 @@ impl App {
             let summary = summary.clone();
             let mut band_tx = Tx::default();
             self.close_band_watch(&mut band_tx);
+            self.close_forge_follow(&mut band_tx);
             let mut session = Session::new(summary.id.clone(), summary.workspace.clone());
             session.title = summary.title.clone();
             session.status = RunStatus::Idle;

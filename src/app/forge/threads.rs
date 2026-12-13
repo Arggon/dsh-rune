@@ -3,22 +3,36 @@
 //! Dispatches the review-page twins (`forgePanel/reviewThreads`,
 //! `forgePanel/reviewThreadWrite`, `forgePanel/reviewSubmit`) through
 //! the Bridge and folds each response back into the per-request
-//! thread cache (`App::forge_threads`). The head-sha fence comes from
-//! the CLI listing seed or the last successful host read — never
-//! fabricated — so a cold host (no warm snapshot: the review-page
-//! read requires one and no unary call warms it; warming needs the
-//! `forgePanel/follow` stream watch) answers a typed failure, which
-//! marks the entry unavailable and leaves the CLI comment path as the
-//! fallback. Local sessions without the namespace fail the same way:
-//! the gateway answers typed-unsupported/unknown-namespace, never a
-//! hang.
+//! thread cache (`App::forge_threads`) and keeps the head-sha fences
+//! warm through the `forgePanel/follow` panel-state stream.
+//!
+//! The head-sha fence comes from the CLI listing seed, the last
+//! successful host read, or a follow item — never fabricated. The
+//! review-page reads require a warm host snapshot, and no unary call
+//! warms one, so the first thread request for the active session
+//! lazily opens `forgePanel/follow` (flat `{sessionId}` args per the
+//! generated remote-client table): opening it registers the host's
+//! `forge.watch(ref, …, {maxAgeMs})` per bound change request, and
+//! each panel item's `changeRequests[].snapshot.headSha` reseeds the
+//! matching fence ([`seed_follow_fences`]). A cold or absent host
+//! still answers a typed failure, which marks the entry unavailable
+//! and leaves the CLI comment path as the fallback. Local sessions
+//! without the namespace fail the same way: the gateway answers
+//! typed-unsupported/unknown-namespace, never a hang.
+//!
+//! Stream precedent is the mods band (`claudeCodeMods/watchBand`):
+//! items fold as successive `Event::Response`s under the Bridge id,
+//! cancellation rides the generic `readAloud/cancel` intercept, a
+//! stream error marks the surface unavailable for this session
+//! activation (never reopened — one open per activation), and foreign
+//! ids pass through untouched to later handlers.
 
 use rune::{TextEdit, Tx};
 use serde_json::Value;
 
 use crate::forge::threads::{
-    ThreadEntry, parse_review_data, parse_submit_outcome, parse_write_outcome, reply_write,
-    resolve_write, submit_review_request,
+    ThreadEntry, parse_panel_state, parse_review_data, parse_submit_outcome, parse_write_outcome,
+    reply_write, resolve_write, submit_review_request,
 };
 
 use super::super::App;
@@ -53,6 +67,111 @@ impl App {
         self.forge_threads.get(number)
     }
 
+    /// Open the forge follow stream for the active session, unless one
+    /// is already open or already errored for this activation.
+    /// Refuses locally without a ready runtime, a bridge, or a session
+    /// id — a local session never spams opens, and the typed
+    /// unsupported/unknown-namespace answer marks it unavailable for
+    /// good (one open per session activation, no retry loop).
+    pub(crate) fn open_forge_follow(&mut self, tx: &mut Tx) {
+        if self.forge_follow_request.is_some() || self.forge_follow_unavailable {
+            return;
+        }
+        if !self.phase.is_ready() {
+            return;
+        }
+        let session_id = self.session.id.clone();
+        if session_id.is_empty() {
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
+            return;
+        };
+        let request = bridge.forge_panel_follow(&session_id);
+        self.forge_follow_request = Some((session_id, request));
+        tx.instant();
+    }
+
+    /// Cancel the open follow stream and reset its activation state
+    /// (session switch/new session, mirroring the mods band). The
+    /// cancel rides the generic stream-cancel shim; the pending cancel
+    /// id is kept so its own ack folds silently instead of surfacing.
+    pub(crate) fn close_forge_follow(&mut self, tx: &mut Tx) {
+        if let Some((_, id)) = self.forge_follow_request.take()
+            && let Some(bridge) = &self.bridge
+        {
+            self.forge_follow_cancel_request = Some(bridge.read_aloud_cancel(id));
+        }
+        self.forge_follow_unavailable = false;
+        tx.instant();
+    }
+
+    /// Reseed thread fences from one follow panel item. Bindings join
+    /// CLI listing rows by URL string equality (no normalization: the
+    /// host records the binding URL as first recorded and `gh`/`glab`
+    /// spell the same page URL, so an exact match is the honest join;
+    /// a missed join simply leaves the CLI-seeded fence). Panels for
+    /// a non-active session drop.
+    fn seed_follow_fences(&mut self, panel: &Value) {
+        if self
+            .forge_follow_request
+            .as_ref()
+            .is_none_or(|(bound, _)| *bound != self.session.id)
+        {
+            return;
+        }
+        for (url, head_sha) in parse_panel_state(panel) {
+            if let Some(pr) = self
+                .pull_requests
+                .as_ref()
+                .and_then(|prs| prs.iter().find(|pr| pr.url == url))
+            {
+                let number = pr.number;
+                self.forge_threads.seed_head(number, &head_sha);
+            }
+        }
+    }
+
+    /// Fold one follow-stream / follow-cancel response. Panel items
+    /// seed fences; `{streamEnded: true}` (host half-close) clears the
+    /// watch id only, keeping those seeds; any stream error marks the
+    /// follow unavailable for this activation (no reopen). Foreign ids
+    /// pass through untouched.
+    pub(crate) fn fold_forge_follow_response(
+        &mut self,
+        id: u64,
+        result: Result<Value, crate::runtime::RpcError>,
+        tx: &mut Tx,
+    ) -> Result<(), Result<Value, crate::runtime::RpcError>> {
+        if Some(id) == self.forge_follow_cancel_request {
+            self.forge_follow_cancel_request = None;
+            tx.instant();
+            return Ok(());
+        }
+        if self
+            .forge_follow_request
+            .as_ref()
+            .is_none_or(|(_, request)| *request != id)
+        {
+            return Err(result);
+        }
+        match result {
+            Ok(value) => {
+                if value.get("streamEnded").and_then(Value::as_bool) == Some(true) {
+                    self.forge_follow_request = None;
+                } else {
+                    self.seed_follow_fences(&value);
+                }
+            }
+            Err(_) => {
+                self.forge_follow_request = None;
+                self.forge_follow_unavailable = true;
+            }
+        }
+        tx.instant();
+        Ok(())
+    }
+
     /// URL of one listed request, from the CLI listing.
     fn forge_request_url(&self, number: u64) -> Option<String> {
         self.pull_requests
@@ -82,6 +201,12 @@ impl App {
     /// untouched; a typed unavailable state is marked by the fold.
     pub fn load_forge_threads(&mut self, number: u64, fresh: bool, tx: &mut Tx) {
         self.seed_forge_thread_heads();
+        // First threads use for this session opens the follow stream so
+        // its polls warm the host snapshot ahead of the fence-gated read
+        // below (and keep later fences current); the read itself still
+        // needs a known fence, so a cold first click stays on the CLI
+        // path until a panel item or the listing seeds one.
+        self.open_forge_follow(tx);
         if !self.forge_thread_dispatchable(number) {
             return;
         }
@@ -306,6 +431,21 @@ mod tests {
         (app, sent)
     }
 
+    fn panel_fixture() -> Value {
+        serde_json::json!({
+            "changeRequests": [
+                { "url": "https://github.com/o/r/pull/7", "snapshot": { "headSha": "def456" } },
+                { "url": "https://github.com/o/r/pull/99", "snapshot": { "headSha": "zzz999" } },
+            ],
+        })
+    }
+
+    fn app_with_follow_bridge() -> (App, SentFrames) {
+        let (mut app, sent) = app_with_recording_bridge();
+        app.session.id = "s1".to_string();
+        (app, sent)
+    }
+
     fn sent_methods(sent: &SentFrames) -> Vec<String> {
         sent.lock()
             .expect("recording lock")
@@ -335,6 +475,151 @@ mod tests {
                 }],
             }],
         })
+    }
+
+    #[test]
+    fn first_threads_request_opens_follow_and_panel_seeds_the_fence() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let (mut app, sent) = app_with_follow_bridge();
+        let mut tx = Tx::default();
+        app.load_forge_threads(7, false, &mut tx);
+        // The lazy follow opens ahead of the fence-gated read.
+        assert_eq!(
+            sent_methods(&sent),
+            ["forgePanel/follow", "forgePanel/reviewThreads"]
+        );
+        assert_eq!(
+            sent.lock().expect("recording lock")[0].2,
+            serde_json::json!({ "sessionId": "s1" })
+        );
+        let (_, follow_id) = app.forge_follow_request.clone().expect("follow open");
+        // A panel item reseeds the fence by URL join; the unlisted
+        // binding (pull/99) seeds nothing.
+        app.fold_forge_follow_response(follow_id, Ok(panel_fixture()), &mut tx)
+            .expect("follow folded");
+        assert_eq!(app.forge_threads.get(7).expect("entry").head_sha, "def456");
+        assert_eq!(app.forge_threads.get(99), None);
+        // Successive items keep folding under the same id; a second
+        // open never redispatches the stream.
+        app.open_forge_follow(&mut tx);
+        assert_eq!(sent_methods(&sent).len(), 2);
+        app.fold_forge_follow_response(
+            follow_id,
+            Ok(serde_json::json!({
+                "changeRequests": [
+                    { "url": "https://github.com/o/r/pull/7", "snapshot": null },
+                ],
+            })),
+            &mut tx,
+        )
+        .expect("null snapshot folded");
+        assert_eq!(
+            app.forge_threads.get(7).expect("entry").head_sha,
+            "def456",
+            "a null snapshot never clears a known fence"
+        );
+    }
+
+    #[test]
+    fn follow_error_marks_unavailable_and_never_reopens() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let (mut app, sent) = app_with_follow_bridge();
+        let mut tx = Tx::default();
+        app.open_forge_follow(&mut tx);
+        let (_, follow_id) = app.forge_follow_request.clone().expect("follow open");
+        let error = crate::runtime::RpcError::local("forgePanel/follow: unknown namespace");
+        app.fold_forge_follow_response(follow_id, Err(error), &mut tx)
+            .expect("error folded");
+        assert!(app.forge_follow_unavailable);
+        assert_eq!(app.forge_follow_request, None);
+        let before = sent_methods(&sent).len();
+        app.open_forge_follow(&mut tx);
+        app.load_forge_threads(7, false, &mut tx);
+        assert_eq!(
+            sent_methods(&sent).len(),
+            before + 1,
+            "only the thread read dispatches; the follow never reopens"
+        );
+        assert_eq!(
+            sent_methods(&sent).last().map(String::as_str),
+            Some("forgePanel/reviewThreads")
+        );
+    }
+
+    #[test]
+    fn follow_open_gates_on_session_bridge_and_phase() {
+        let mut tx = Tx::default();
+        // No bridge: nothing dispatches.
+        let mut bare = App::default();
+        bare.session.id = "s1".to_string();
+        bare.phase = super::super::super::types::RuntimePhase::Ready;
+        bare.open_forge_follow(&mut tx);
+        assert_eq!(bare.forge_follow_request, None);
+        // No session id: nothing dispatches.
+        let (mut app, sent) = app_with_recording_bridge();
+        app.open_forge_follow(&mut tx);
+        assert!(sent.lock().expect("recording lock").is_empty());
+        // Not ready: nothing dispatches.
+        app.session.id = "s1".to_string();
+        app.phase = super::super::super::types::RuntimePhase::Idle;
+        app.open_forge_follow(&mut tx);
+        assert!(sent.lock().expect("recording lock").is_empty());
+        assert_eq!(app.forge_follow_request, None);
+    }
+
+    #[test]
+    fn follow_close_cancels_and_resets_activation() {
+        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+        crate::i18n::set_locale("en");
+        let (mut app, sent) = app_with_follow_bridge();
+        let mut tx = Tx::default();
+        app.open_forge_follow(&mut tx);
+        let (_, follow_id) = app.forge_follow_request.clone().expect("follow open");
+        app.close_forge_follow(&mut tx);
+        assert_eq!(app.forge_follow_request, None);
+        assert_eq!(
+            sent_methods(&sent).last().map(String::as_str),
+            Some("readAloud/cancel")
+        );
+        assert_eq!(
+            sent.lock()
+                .expect("recording lock")
+                .last()
+                .expect("cancel frame")
+                .2,
+            serde_json::json!({ "id": follow_id })
+        );
+        // The cancel ack folds silently; foreign ids pass through.
+        let cancel_id = app.forge_follow_cancel_request.expect("cancel pending");
+        app.fold_forge_follow_response(cancel_id, Ok(serde_json::json!({})), &mut tx)
+            .expect("cancel ack folded");
+        assert_eq!(app.forge_follow_cancel_request, None);
+        let foreign = app.fold_forge_follow_response(999, Ok(panel_fixture()), &mut tx);
+        assert!(foreign.is_err(), "unknown ids stay for later handlers");
+        // A fresh activation may open again (error state was reset).
+        app.open_forge_follow(&mut tx);
+        assert!(app.forge_follow_request.is_some());
+    }
+
+    #[test]
+    fn follow_stream_end_clears_watch_keeps_seeds() {
+        let (mut app, _sent) = app_with_follow_bridge();
+        let mut tx = Tx::default();
+        app.open_forge_follow(&mut tx);
+        let (_, follow_id) = app.forge_follow_request.clone().expect("follow open");
+        app.fold_forge_follow_response(follow_id, Ok(panel_fixture()), &mut tx)
+            .expect("panel folded");
+        app.fold_forge_follow_response(
+            follow_id,
+            Ok(serde_json::json!({ "streamEnded": true })),
+            &mut tx,
+        )
+        .expect("end folded");
+        assert_eq!(app.forge_follow_request, None);
+        assert!(!app.forge_follow_unavailable);
+        assert_eq!(app.forge_threads.get(7).expect("entry").head_sha, "def456");
     }
 
     #[test]

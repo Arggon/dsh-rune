@@ -778,19 +778,22 @@ pub(super) fn plan_with_context(
             endpoint: "forgePanel/reviewSubmit".to_owned(),
             args: forge_review_submit_args(params),
         },
+        // Forge panel follow stream (readAloud shape): opening it
+        // registers the host forge watch per bound change request,
+        // warming snapshots; cancel rides the readAloud/cancel intercept.
+        "forgePanel/follow" => Plan::Stream {
+            endpoint: "forgePanel/follow".to_owned(),
+            args: forge_panel_follow_args(params),
+            session_id: opt_str(params, "sessionId").or_else(|| {
+                params
+                    .get("request")
+                    .and_then(|request| opt_str(request, "sessionId"))
+            }),
+        },
         _ => Plan::Unsupported,
     }
 }
 
 mod plans;
 
-use self::plans::{
-    account_client, claude_code_mods_press_args, claude_code_mods_watch_args, cot_translation_args,
-    environment_listing_args, environment_set_selection_args, feedback_put_request,
-    forge_review_submit_args, forge_review_thread_write_args, forge_review_threads_args,
-    im_bot_create_args, im_bot_provision_args, im_bot_remove_args, im_bot_set_secret_args,
-    im_bot_update_args, market_query, plugin_inspect_options, plugin_install_options,
-    preset_composition_args, preset_set_default_args, prompt_or_command_plan, queue_plan,
-    read_aloud_synthesize_plan, retry_plan, sample_args, schedule_edit_request,
-    speech_prepare_args, speech_transcribe_request,
-};
+use self::plans::*;
