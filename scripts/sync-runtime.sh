@@ -12,6 +12,20 @@ SRC="${1:-${DSH_RUNE_HARNESS_SRC:-/home/arggondev/Projects/deepseek-harness}}"
 fail() { echo "sync-runtime: ERROR: $*" >&2; exit 1; }
 warn() { echo "sync-runtime: WARN: $*" >&2; }
 
+# --- TMPDIR guard (measured 2026-12-13) ---
+# The native-addon gate runs cc, which writes its assembly temp file under
+# $TMPDIR (/tmp by default): "error writing to /tmp/ccXXXXXX.s: Disk quota
+# exceeded" even when df shows free space (per-user tmpfs quota; /tmp sits
+# at 80%). A build temp quota failure is indistinguishable from a real
+# compile failure downstream, so pin TMPDIR under the repo unless the caller
+# already set a non-/tmp one.
+if [ -z "${TMPDIR:-}" ] || [ "$TMPDIR" = "/tmp" ] || [ "$TMPDIR" = "/tmp/" ]; then
+  mkdir -p "$SCRIPT_REPO/.runtime-tmp"
+  TMPDIR="$SCRIPT_REPO/.runtime-tmp"
+  export TMPDIR
+  echo "sync-runtime: TMPDIR=$TMPDIR (cc/build temps avoid the /tmp quota)"
+fi
+
 # --- pin ---
 [ -f "$PIN_FILE" ] || fail "pin file missing: $PIN_FILE"
 PIN="$(tr -d '[:space:]' < "$PIN_FILE")"
