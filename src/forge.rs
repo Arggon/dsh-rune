@@ -3,6 +3,7 @@
 //! with the forge host read from the repository git remote.
 
 mod mr;
+pub mod threads;
 
 pub use mr::{mr_list_command, parse_glab_mr_list};
 

@@ -34,7 +34,7 @@ pub fn mr_list_command(kind: ForgeKind) -> ForgeCommand {
                 "pr",
                 "list",
                 "--json",
-                "number,title,author,headRefName,isDraft,reviewDecision,url",
+                "number,title,author,headRefName,headRefOid,isDraft,reviewDecision,url",
                 "--limit",
                 "30",
             ]),
@@ -61,6 +61,7 @@ struct MrRow {
     source_branch: String,
     draft: bool,
     web_url: String,
+    head_sha: String,
 }
 
 /// Read the `iid`/`title`/`source_branch`/`web_url`/`author`/`draft`
@@ -93,6 +94,11 @@ fn parse_mr_row(row: &Value) -> Option<MrRow> {
             .unwrap_or(false),
         web_url: row
             .get("web_url")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        head_sha: row
+            .get("sha")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string(),
@@ -132,6 +138,7 @@ pub fn parse_glab_mr_list(stdout: &[u8]) -> Result<Vec<crate::review::PullReques
             draft: row.draft,
             review: None,
             url: row.web_url,
+            head_sha: row.head_sha,
         })
         .collect())
 }
@@ -150,7 +157,7 @@ mod tests {
                     "pr",
                     "list",
                     "--json",
-                    "number,title,author,headRefName,isDraft,reviewDecision,url",
+                    "number,title,author,headRefName,headRefOid,isDraft,reviewDecision,url",
                     "--limit",
                     "30",
                 ]),
@@ -193,6 +200,7 @@ mod tests {
                 draft: false,
                 review: None,
                 url: "https://gitlab.example.com/g/p/-/merge_requests/7".into(),
+                head_sha: String::new(),
             }
         );
         assert_eq!(prs[1].number, 8);

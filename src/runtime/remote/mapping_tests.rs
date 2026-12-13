@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::mapping::*;
 
@@ -108,11 +108,9 @@ fn maps_plain_prompt_with_media_type_reshape() {
         request["content"][2],
         json!({ "type": "file", "receiptId": "r1" })
     );
-    assert!(
-        request["requestId"]
-            .as_str()
-            .is_some_and(|id| !id.is_empty())
-    );
+    assert!(request["requestId"]
+        .as_str()
+        .is_some_and(|id| !id.is_empty()));
 }
 
 #[test]
@@ -785,4 +783,15 @@ fn maps_read_aloud_follow_watch_first() {
         }
         other => panic!("expected WatchFirst, got {other:?}"),
     }
+}
+
+#[test]
+fn maps_deepseek_chat_import_limits_unary_empty_args() {
+    assert_eq!(
+        plan("deepseekChatImport/limits", &json!({})),
+        Plan::Unary {
+            endpoint: "deepseekChatImport/limits".to_owned(),
+            args: json!({})
+        }
+    );
 }

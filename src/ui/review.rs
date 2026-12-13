@@ -9,6 +9,10 @@ use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_UI, FONT_UI_MED, RADIUS_MD, The
 use crate::ui::dialogs::{button, button_danger};
 use crate::ui::panel;
 
+mod threads;
+
+use threads::pr_threads_section;
+
 /// Inline two-step confirm keys live in `app.expanded` (permission-dropdown
 /// precedent): first tap arms, second tap executes; disarm happens on
 /// proceed/cancel only, exactly like `permission_confirm_danger`.
@@ -419,7 +423,8 @@ fn pull_requests(app: &App, t: &Theme) -> El {
                         .font(FONT_CAPTION)
                         .color(t.text_faint),
                 )
-                .child(pr_comment_row(app, t, pr.number, &pr.head_ref)),
+                .child(pr_comment_row(app, t, pr.number, &pr.head_ref))
+                .child(pr_threads_section(app, t, pr.number)),
         );
     }
     col()

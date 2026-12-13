@@ -48,6 +48,16 @@ pub struct App {
     /// Whether a PR review submission is running.
     pub pr_review_busy: bool,
     pub(super) pr_review_rx: Option<mpsc::Receiver<Result<(), String>>>,
+    /// Remote review threads cached per pull/merge request number,
+    /// with the head-sha fence each read used. The CLI listing seeds
+    /// the fence (its `headRefOid`); a successful host read replaces it
+    /// with the `ForgeReviewData.headSha`. Keyed by PR number: a
+    /// GitHub PR and a GitLab MR never share a tab session list, so
+    /// numbers cannot collide across kinds in practice.
+    pub forge_threads: crate::forge::threads::ThreadStore,
+    pub(super) forge_thread_request: Option<(u64, super::forge::threads::ForgeThreadOp)>,
+    /// Per-thread reply drafts, keyed by host thread id.
+    pub forge_reply_bodies: std::collections::BTreeMap<String, TextEdit>,
     /// Inline review body.
     pub pr_inline_body: TextEdit,
     /// Inline review file path.
@@ -85,6 +95,8 @@ pub struct App {
     pub(super) band_cancel_request: Option<u64>,
     /// Expanded-reasoning translation cache, limits, and pending requests.
     pub cot: super::cot_translation::CotTranslationState,
+    /// DeepSeek chat import limits, staged archive, and worker state.
+    pub chat_import: super::actions::chat_import::ChatImportState,
     /// Execution-environment hosts, selection, and deferred apply state.
     pub environment_store: super::environment_selection::EnvironmentStateStore,
     /// IM bots snapshot, readiness cache, and in-flight requests.

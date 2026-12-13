@@ -414,6 +414,9 @@ pub struct PullRequest {
     pub review: Option<String>,
     /// Browser URL.
     pub url: String,
+    /// Head commit object name, when the listing reported one; the
+    /// Remote thread reads/writes fence on it (never fabricated).
+    pub head_sha: String,
 }
 
 /// Parse `gh pr list --json` output.
@@ -448,6 +451,11 @@ pub fn parse_pull_requests(value: &Value) -> Vec<PullRequest> {
                             .map(str::to_string),
                         url: row
                             .get("url")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        head_sha: row
+                            .get("headRefOid")
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_string(),

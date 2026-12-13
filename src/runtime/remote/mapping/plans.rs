@@ -388,6 +388,34 @@ pub(super) fn im_bot_remove_args(params: &Value) -> Value {
     json!({ "id": text_field(params, "id") })
 }
 
+/// forgePanel thread-read wire args: the request URL, the head commit
+/// fence, and the host-cache bypass flag, keyed flat per the generated
+/// remote-client table (`forgePanel/reviewThreads`).
+pub(super) fn forge_review_threads_args(params: &Value) -> Value {
+    json!({
+        "url": text_field(params, "url"),
+        "headSha": text_field(params, "headSha"),
+        "fresh": params.get("fresh").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
+
+/// forgePanel thread-write wire args: URL plus the write as given (the
+/// host validates headSha and the write kind itself).
+pub(super) fn forge_review_thread_write_args(params: &Value) -> Value {
+    json!({
+        "url": text_field(params, "url"),
+        "write": params.get("write").filter(|value| value.is_object()).cloned().unwrap_or_else(|| json!({})),
+    })
+}
+
+/// forgePanel submit-review wire args: URL plus the request as given.
+pub(super) fn forge_review_submit_args(params: &Value) -> Value {
+    json!({
+        "url": text_field(params, "url"),
+        "request": params.get("request").filter(|value| value.is_object()).cloned().unwrap_or_else(|| json!({})),
+    })
+}
+
 /// imConnector/provision wire args: the Bridge shim nests the start
 /// request under `request`, assembled from flat params for direct
 /// dispatchers. Optional `options`/`enabled` ride along only when the
@@ -511,6 +539,75 @@ mod tests {
         assert_eq!(
             im_bot_remove_args(&json!({ "id": "bot-1" })),
             json!({ "id": "bot-1" })
+        );
+    }
+
+    #[test]
+    fn forge_review_args_pin_the_flat_wire_shapes() {
+        assert_eq!(
+            forge_review_threads_args(&json!({
+                "url": "https://github.com/o/r/pull/7", "headSha": "abc123", "fresh": true,
+            })),
+            json!({ "url": "https://github.com/o/r/pull/7", "headSha": "abc123", "fresh": true })
+        );
+        // fresh defaults to false (host cache serves) when omitted.
+        assert_eq!(
+            forge_review_threads_args(&json!({ "url": "u", "headSha": "h" }))["fresh"],
+            json!(false)
+        );
+        assert_eq!(
+            forge_review_thread_write_args(&json!({
+                "url": "u",
+                "write": { "headSha": "h", "kind": "reply", "thread": "t1", "body": "hi", "pending": false },
+            })),
+            json!({ "url": "u", "write": { "headSha": "h", "kind": "reply", "thread": "t1", "body": "hi", "pending": false } })
+        );
+        assert_eq!(
+            forge_review_submit_args(&json!({
+                "url": "u",
+                "request": { "headSha": "h", "kind": "review", "event": "approve", "body": "", "comments": [] },
+            })),
+            json!({ "url": "u", "request": { "headSha": "h", "kind": "review", "event": "approve", "body": "", "comments": [] } })
+        );
+        assert_eq!(
+            forge_review_thread_write_args(&json!({ "url": "u" })),
+            json!({ "url": "u", "write": {} })
+        );
+    }
+
+    #[test]
+    fn maps_forge_review_threads_to_unary_endpoints() {
+        use super::super::{Plan, plan};
+
+        assert_eq!(
+            plan(
+                "forgePanel/reviewThreads",
+                &json!({ "url": "u", "headSha": "h", "fresh": true })
+            ),
+            Plan::Unary {
+                endpoint: "forgePanel/reviewThreads".to_owned(),
+                args: json!({ "url": "u", "headSha": "h", "fresh": true }),
+            }
+        );
+        assert_eq!(
+            plan(
+                "forgePanel/reviewThreadWrite",
+                &json!({ "url": "u", "write": { "kind": "resolve" } })
+            ),
+            Plan::Unary {
+                endpoint: "forgePanel/reviewThreadWrite".to_owned(),
+                args: json!({ "url": "u", "write": { "kind": "resolve" } }),
+            }
+        );
+        assert_eq!(
+            plan(
+                "forgePanel/reviewSubmit",
+                &json!({ "url": "u", "request": { "kind": "review" } })
+            ),
+            Plan::Unary {
+                endpoint: "forgePanel/reviewSubmit".to_owned(),
+                args: json!({ "url": "u", "request": { "kind": "review" } }),
+            }
         );
     }
 

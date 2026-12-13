@@ -116,6 +116,7 @@ pub fn pull_requests() -> Vec<crate::review::PullRequest> {
             draft: false,
             review: Some("APPROVED".into()),
             url: "https://github.com/example/repo/pull/412".into(),
+            head_sha: "a".repeat(40),
         },
         crate::review::PullRequest {
             number: 409,
@@ -125,6 +126,7 @@ pub fn pull_requests() -> Vec<crate::review::PullRequest> {
             draft: true,
             review: None,
             url: "https://github.com/example/repo/pull/409".into(),
+            head_sha: "b".repeat(40),
         },
     ]
 }

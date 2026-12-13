@@ -13,6 +13,9 @@
 //! in apply_shape.
 //! Anything unmapped is
 //! typed-unsupported, never a silent local fallback.
+//! DeepSeek chat import limits (deepseekChatImport/limits) rides the same
+//! unary arm; the raw archive upload itself is not a gateway envelope and
+//! travels the plain POST in rpc.rs.
 
 use serde_json::{Value, json};
 
@@ -652,6 +655,14 @@ pub(super) fn plan_with_context(
             endpoint: "cotTranslation/translate".to_owned(),
             args: cot_translation_args(params),
         },
+        // DeepSeek chat import limits: the generated table is
+        // deepseekChatImport/limits with empty args and a bare
+        // {maxUploadBytes} result (the browser checks file size against
+        // it before uploading; owner-only on the host).
+        "deepseekChatImport/limits" => Plan::Unary {
+            endpoint: "deepseekChatImport/limits".to_owned(),
+            args: json!({}),
+        },
         "sidechat/fork" => Plan::Unary {
             endpoint: "sidechat/fork".to_owned(),
             args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }),
@@ -747,6 +758,26 @@ pub(super) fn plan_with_context(
             endpoint: "imConnector/removeBot".to_owned(),
             args: im_bot_remove_args(params),
         },
+        // Forge review threads (review-page twins, all unary per the
+        // generated remote-client table): thread list keyed flat by
+        // {url, headSha, fresh}; thread write and submit carry their
+        // nested write/request. The session-scoped twins
+        // (changeRequestReview etc.) need a track binding + polled
+        // snapshot the CLI list never establishes, so these serve any
+        // provider-known URL; a cold host snapshot answers a typed
+        // stale/review failure and the app degrades to the CLI path.
+        "forgePanel/reviewThreads" => Plan::Unary {
+            endpoint: "forgePanel/reviewThreads".to_owned(),
+            args: forge_review_threads_args(params),
+        },
+        "forgePanel/reviewThreadWrite" => Plan::Unary {
+            endpoint: "forgePanel/reviewThreadWrite".to_owned(),
+            args: forge_review_thread_write_args(params),
+        },
+        "forgePanel/reviewSubmit" => Plan::Unary {
+            endpoint: "forgePanel/reviewSubmit".to_owned(),
+            args: forge_review_submit_args(params),
+        },
         _ => Plan::Unsupported,
     }
 }
@@ -756,6 +787,7 @@ mod plans;
 use self::plans::{
     account_client, claude_code_mods_press_args, claude_code_mods_watch_args, cot_translation_args,
     environment_listing_args, environment_set_selection_args, feedback_put_request,
+    forge_review_submit_args, forge_review_thread_write_args, forge_review_threads_args,
     im_bot_create_args, im_bot_provision_args, im_bot_remove_args, im_bot_set_secret_args,
     im_bot_update_args, market_query, plugin_inspect_options, plugin_install_options,
     preset_composition_args, preset_set_default_args, prompt_or_command_plan, queue_plan,

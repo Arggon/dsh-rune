@@ -1,5 +1,7 @@
 //! Forge readiness probing and sign-in for the pull-request surface.
 
+pub(super) mod threads;
+
 use std::sync::mpsc;
 
 use rune::Tx;
