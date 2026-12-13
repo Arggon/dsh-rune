@@ -18,7 +18,7 @@ mod feedback;
 mod read_aloud;
 
 use self::bubble::{queued_bubble, user_bubble};
-use self::cot::cot_thought_block;
+pub(crate) use self::cot::cot_thought_block;
 use self::duration::duration;
 use self::feedback::feedback_row;
 use self::read_aloud::read_aloud_button;
@@ -72,7 +72,7 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
     }
     if turn.is_running() {
         if let Some(live) = app.session.provisional.live_for_turn(turn.index)
-            && let Some(row) = crate::ui::provisional::provisional_row(t, live)
+            && let Some(row) = crate::ui::provisional::provisional_row(app, t, live)
         {
             items = items.child(row);
         }
@@ -420,7 +420,13 @@ fn assistant_block(
         let open = transcript_view == "verbose" || app.expanded.contains(&format!("{key}-thought"));
         block = block.child(thought_row(t, key, turn, open));
         if open {
-            block = block.child(cot_thought_block(app, t, turn, reasoning));
+            block = block.child(cot_thought_block(
+                app,
+                t,
+                turn.index,
+                reasoning,
+                turn.is_running(),
+            ));
         }
     }
     if !display_prose.trim().is_empty() {

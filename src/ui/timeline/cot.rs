@@ -3,14 +3,18 @@
 use rune::{Cursor, El, col, row, text};
 
 use crate::app::App;
-use crate::model::Turn;
 use crate::theme::{FONT_CAPTION, FONT_THOUGHT, Theme};
 
-pub(crate) fn cot_chip(app: &App, t: &Theme, turn: &Turn, reasoning: &str) -> El {
+pub(crate) fn cot_chip(
+    app: &App,
+    t: &Theme,
+    turn_index: u32,
+    running: bool,
+    reasoning: &str,
+) -> El {
     use crate::app::cot_translation::{CotKey, CotState};
     let sid = app.session.id.clone();
-    let idx = turn.index;
-    let running = turn.is_running();
+    let idx = turn_index;
     let shown = app
         .cot
         .shown
@@ -45,7 +49,13 @@ pub(crate) fn cot_chip(app: &App, t: &Theme, turn: &Turn, reasoning: &str) -> El
         .child(text(label).font(FONT_CAPTION).color(t.text_faint))
 }
 
-pub(crate) fn cot_thought_block(app: &App, t: &Theme, turn: &Turn, reasoning: &str) -> El {
+pub(crate) fn cot_thought_block(
+    app: &App,
+    t: &Theme,
+    turn_index: u32,
+    reasoning: &str,
+    running: bool,
+) -> El {
     use crate::app::cot_translation::{CotKey, CotState};
     let mut block = col().w_full().gap(4.0).child(
         text(reasoning.to_string())
@@ -59,23 +69,23 @@ pub(crate) fn cot_thought_block(app: &App, t: &Theme, turn: &Turn, reasoning: &s
     if !app
         .cot
         .shown
-        .contains(&App::cot_view_key(sid, turn.index, reasoning))
+        .contains(&App::cot_view_key(sid, turn_index, reasoning))
     {
         return block.child(
             row()
                 .w_full()
                 .justify_end()
-                .child(cot_chip(app, t, turn, reasoning)),
+                .child(cot_chip(app, t, turn_index, running, reasoning)),
         );
     }
-    let key = CotKey::new(sid, turn.index, reasoning);
+    let key = CotKey::new(sid, turn_index, reasoning);
     match app.cot.cache.get(&key) {
         Some(CotState::Ready(translated)) => {
             block = block.child(
                 row()
                     .w_full()
                     .justify_end()
-                    .child(cot_chip(app, t, turn, reasoning)),
+                    .child(cot_chip(app, t, turn_index, running, reasoning)),
             );
             block.child(
                 text(translated.clone())
@@ -91,7 +101,7 @@ pub(crate) fn cot_thought_block(app: &App, t: &Theme, turn: &Turn, reasoning: &s
                 row()
                     .w_full()
                     .justify_end()
-                    .child(cot_chip(app, t, turn, reasoning)),
+                    .child(cot_chip(app, t, turn_index, running, reasoning)),
             )
             .child(
                 text(crate::t!("timeline.cot_failed"))
@@ -104,7 +114,7 @@ pub(crate) fn cot_thought_block(app: &App, t: &Theme, turn: &Turn, reasoning: &s
                 row()
                     .w_full()
                     .justify_end()
-                    .child(cot_chip(app, t, turn, reasoning)),
+                    .child(cot_chip(app, t, turn_index, running, reasoning)),
             )
             .child(
                 text(crate::t!("timeline.cot_translating"))

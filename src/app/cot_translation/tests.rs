@@ -1,8 +1,8 @@
 use super::*;
 
-type SentFrames = std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>;
+pub(super) type SentFrames = std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>;
 
-fn limits_fixture() -> Value {
+pub(super) fn limits_fixture() -> Value {
     serde_json::json!({
         "maxTextChars": 4000,
         "preferences": { "provider": "bing", "targetLanguage": "auto" },
@@ -183,7 +183,7 @@ fn limits_error_marks_waiting_blocks_failed() {
     assert!(app.cot.limits_request.is_none());
 }
 
-fn app_with_recorder() -> (App, SentFrames) {
+pub(super) fn app_with_recorder() -> (App, SentFrames) {
     struct RecordingBackend {
         sent: std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>,
     }
@@ -211,7 +211,7 @@ fn app_with_recorder() -> (App, SentFrames) {
     )
 }
 
-fn translate_frames(sent: &SentFrames) -> Vec<(u64, String)> {
+pub(super) fn translate_frames(sent: &SentFrames) -> Vec<(u64, String)> {
     sent.lock()
         .expect("recording lock")
         .iter()

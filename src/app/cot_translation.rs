@@ -339,9 +339,12 @@ impl App {
 
     /// Poll-time adoption sweep (Web `useEffect(update)` analogue): for
     /// every toggled block whose turn still exists, re-adopt when the
-    /// committed reasoning text or running flag moved since the snapshot.
-    /// Provisional (uncommitted) streaming reasoning has no chip or block,
-    /// so adoption applies to committed items only.
+    /// reasoning text or running flag moved since the snapshot. While the
+    /// turn streams, the current source is the provisional (uncommitted)
+    /// reasoning with `running = true` — only completed fragments dispatch
+    /// and the tail stays incomplete (Web `update` semantics); at settle
+    /// the committed item takes over with `running = false` and the tail
+    /// completes exactly once. Unchanged text is a no-op.
     pub(crate) fn sync_cot_live_blocks(&mut self, tx: &mut Tx) -> bool {
         let session_id = self.session.id.clone();
         if session_id.is_empty() {
@@ -374,16 +377,27 @@ impl App {
             else {
                 continue;
             };
-            let running = turn.is_running();
-            let current = turn.items.iter().rev().find_map(|item| match item {
-                crate::model::Item::Assistant {
-                    reasoning: Some(text),
-                    ..
-                } => Some(text.clone()),
-                _ => None,
-            });
-            let Some(current) = current else {
-                continue;
+            // Provisional streaming reasoning is the current source while
+            // it runs; the committed item takes over at settle.
+            let provisional = self
+                .session
+                .provisional
+                .live_for_turn(key.turn_index)
+                .map(|live| live.reasoning())
+                .filter(|text| !text.is_empty());
+            let (current, running) = if let Some(text) = provisional {
+                (text, true)
+            } else {
+                let Some(text) = turn.items.iter().rev().find_map(|item| match item {
+                    crate::model::Item::Assistant {
+                        reasoning: Some(text),
+                        ..
+                    } => Some(text.clone()),
+                    _ => None,
+                }) else {
+                    continue;
+                };
+                (text, turn.is_running())
             };
             let block = self.cot.blocks.get(&key).expect("checked above");
             if block.source == current && block.running == running {
@@ -664,3 +678,7 @@ impl App {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "cot_translation/provisional_tests.rs"]
+mod provisional_tests;
