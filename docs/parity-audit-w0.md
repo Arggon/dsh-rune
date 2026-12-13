@@ -1267,3 +1267,8 @@ Owner confirmed no Liveshare button is reachable in the current Web GUI and deci
 ## Corrigenda addendum (2026-12-13, $events emit invalidation wired)
 
 Remote `$events` emit frames are no longer dropped: `on_downlink` forwards them as `Event::HostEmit{name,args}`, and `App::handle_bridge` maps them onto existing invalidators — the six CoT events clear limits and refetch once when a block is shown/pending (`invalidate_cot_limits`), settings/catalog/plugin events re-request settings or host state under existing gating, schedule/changed reuses `invalidate_schedule_catalog`. Deliberate no-ops (waterfall-duplicated names, typed stdio equivalents, bespoke-store events with no single refresh, unknowns) return false silently. Stdio backend untouched (no generic notify path). Golden tests cover backend emit forwarding and the App mapping incl. CoT clear+single-refetch. Concurrent rustfmt churn outside the slice was reverted before commit; only the slice files were committed.
+
+
+## Corrigenda addendum (2026-12-13, table-cell reconciliation)
+
+The row-122 table cell still said "$on invalidation remains unclaimed" and the row-131 cell still said hero/session-panel mounts were not claimed, contradicting their own notes below the table (HostEmit wired in 39f708f; hero+panel mounts landed earlier). Both cells now match the notes: row 122 remainder is the live-host CoT round-trip proof; row 131 remainder is the live host listing/selection proof. Status/counts unchanged.
