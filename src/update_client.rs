@@ -255,23 +255,26 @@ pub fn replacement_argv(original: &[String], session_id: Option<&str>) -> Vec<St
 }
 
 /// Fetch over HTTP(S) with the pinned ureq agent (rustls roots).
-/// Returns (bytes, final size when known).
+/// Raw bytes: real binaries are not UTF-8 text, so the body is read
+/// untouched (a text read would fail or corrupt the download).
 pub fn fetch_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
     let mut response = agent.get(url).call().map_err(|e| format!("fetch: {e}"))?;
-    let text = response
+    let mut bytes = Vec::new();
+    response
         .body_mut()
-        .read_to_string()
+        .as_reader()
+        .read_to_end(&mut bytes)
         .map_err(|e| format!("fetch body: {e}"))?;
-    let bytes = text.into_bytes();
     Ok(bytes)
 }
 
 /// Default ureq agent for update fetches: no redirect surprises beyond
-/// the library default, one call bounded by timeout.
+/// the library default, one call bounded by a generous timeout (binary downloads on slow links must not be cut at 30 s).
 pub fn update_agent() -> ureq::Agent {
     ureq::Agent::new_with_config(
         ureq::config::Config::builder()
-            .timeout_per_call(Some(Duration::from_secs(30)))
+            .timeout_per_call(Some(Duration::from_secs(600)))
             .build(),
     )
 }
@@ -343,6 +346,37 @@ mod tests {
         format!(
             "{{\"version\":\"{version}\",\"url\":\"http://127.0.0.1/bin\",\"sha256\":\"{sha}\",\"size\":{size}}}"
         )
+    }
+
+    #[test]
+    fn fetch_bytes_preserves_non_utf8_binary() {
+        use std::io::Read as _;
+        // Serve non-UTF8 bytes (invalid UTF-8 sequence) over a local socket;
+        // fetch_bytes must return them untouched (a read_to_string path would
+        // error or corrupt). Mirrors the live-feed test server shape.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let payload: Vec<u8> = (0u8..=255).collect();
+        let expected = payload.clone();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf).unwrap();
+            let header = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                payload.len()
+            );
+            stream.write_all(header.as_bytes()).unwrap();
+            stream.write_all(&payload).unwrap();
+        });
+        let agent = update_agent();
+        let got = fetch_bytes(&agent, &format!("http://127.0.0.1:{port}/bin")).unwrap();
+        server.join().unwrap();
+        assert_eq!(got, expected, "binary bytes must survive the fetch untouched");
+        // And the verified-download path agrees on the same bytes.
+        let sha = sha256_hex(&expected);
+        let feed = parse_feed(&feed_json("0.2.0", expected.len() as u64, &sha)).unwrap();
+        verify_bytes(&got, &feed).unwrap();
     }
 
     #[test]
