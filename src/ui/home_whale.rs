@@ -451,10 +451,13 @@ pub(crate) fn reduced_motion() -> bool {
     lock().reduced_motion
 }
 
-/// Repaints the in-flight frame with fresh ink (theme switch). No-op at rest.
+/// Repaints the in-flight frame with fresh ink (theme switch). No-op at rest
+/// and when the ink is unchanged: the view calls this on every build, so
+/// bumping unconditionally would retrigger the build forever (100% CPU spin
+/// observed live). Only a genuine ink change wakes the painter.
 pub(crate) fn redraw(ink: Color) {
     let mut st = lock();
-    if st.current.is_some() {
+    if st.current.is_some() && st.ink != ink {
         st.ink = ink;
         st.rev.bump();
     }
