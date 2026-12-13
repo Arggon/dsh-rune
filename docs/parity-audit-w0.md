@@ -1242,3 +1242,8 @@ Root-caused the earlier worker failure: replicating the host's exact spawn (conf
 ## Corrigenda addendum (2026-12-12, forge session-scoped twins)
 
 `forgePanel/track` + `changeRequestReview`/`changeRequestReviewWrite` (flat sessionId args, all unary) wired session-first with one silent review-page fallback on typed unavailable; track dispatches once per (session,url), cleared on session switch, fire-and-forget. Concrete refusals never fall back; write/submit outcome refusals (Ok with ok:false) do not replay — only transport Err does. No session-scoped submit twin exists in the pinned wire, so `reviewSubmit` stays the single submit dispatch (track binding still precedes it). Live proof against a mounted host with a real PR remains the row-127 remainder.
+
+
+## Corrigenda addendum (2026-12-12, forge threads live proof)
+
+Forge threads live-proven against a mounted host (temp home, ephemeral port, owner key only in fixture envs) with a real PR (ArggonStores #229): workspace registered, session created in that checkout, `forgePanel/track` ok, and — after opening the `forgePanel/follow` stream for the session so the host registers its watch and polls — `forgePanel/changeRequestReview` returned `{headSha, viewer:"Arggon", threads:[], viewerCanReview:true, reviewEvents:["comment"]}` for the PR head. Without follow first, both review reads answer typed `forgePanel/review-failed` (status not read yet), matching the cold-snapshot design. Write round-trip (reply/resolve/submit) not exercised live (would mutate a real PR) — recorded as the row-127 remainder alongside live proof credit for reads.
