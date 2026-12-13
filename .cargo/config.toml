@@ -1,2 +1,14 @@
 [net]
 git-fetch-with-cli = true
+
+# cc-rs (aws-lc-sys ASM builds) writes compiler temps under $TMPDIR.
+# /tmp is tmpfs at 80% with a per-user quota on this machine, so plain
+# `cargo build --release` intermittently dies with
+# "error writing to /tmp/ccXXXXXX.s: Disk quota exceeded".
+# Keep build temps inside the repo (gitignored /.runtime-tmp/) unless the
+# caller already exported their own TMPDIR. `relative = true` resolves
+# the path against this config file's directory (the repo root), so cc
+# children spawned from the cargo registry inherit an absolute, existing
+# TMPDIR instead of falling back to /tmp.
+[env]
+TMPDIR = { value = ".runtime-tmp", force = false, relative = true }
