@@ -179,6 +179,24 @@ impl App {
         tx.instant();
     }
 
+    /// Web `invalidate()` minimal mirror: mark limits stale by clearing
+    /// them, then refetch once when an expanded or pending block needs
+    /// them. An in-flight limits request is left alone — its fold lands
+    /// fresh limits and drives waiting blocks. Returns true when limits
+    /// were cleared or a refetch is (now) in flight.
+    pub(crate) fn invalidate_cot_limits(&mut self, tx: &mut Tx) -> bool {
+        let had_limits = self.cot.limits != CotLimits::default();
+        let in_flight = self.cot.limits_request.is_some();
+        self.cot.limits = CotLimits::default();
+        let wants = !self.cot.shown.is_empty() || self.cot.blocks.values().any(|b| b.pending);
+        let mut dispatched = false;
+        if wants && !in_flight {
+            self.request_cot_limits(tx);
+            dispatched = self.cot.limits_request.is_some();
+        }
+        had_limits || dispatched || (in_flight && wants)
+    }
+
     /// The `sessionId` rides every fragment translate (Host durable reuse
     /// + paid routes require it); empty session ids refuse before dispatch.
     ///   `running` marks a still-streaming turn: its last paragraph stays

@@ -186,6 +186,18 @@ pub enum Event {
         /// Registry attempts the installation may ask while installing.
         attempt_total: Option<u64>,
     },
+    /// One host `$events` notification forwarded by the remote backend
+    /// (`DownlinkFrame::Emit`): a Cordis event `name` plus its `args`.
+    /// The stdio backend never produces this variant; its notifications
+    /// are the already-typed [`Event::ScheduleChanged`],
+    /// [`Event::JobsChanged`], and [`Event::PluginInstallState`] above,
+    /// and stdio has no generic path carrying these names.
+    HostEmit {
+        /// Cordis event name (for example `settings/document-updated`).
+        name: String,
+        /// Event arguments as sent by the host.
+        args: serde_json::Value,
+    },
     /// Response to a bridge request. The `initialize` id is reported as
     /// [`Event::Ready`]/[`Event::StartFailed`] instead.
     Response {

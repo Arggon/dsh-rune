@@ -470,7 +470,9 @@ impl RemoteInner {
                 self.on_waterfall(event, event_id, agent_id, request);
             }
             Ok(DownlinkFrame::Cancel { event_id }) => self.on_waterfall_cancel(&event_id),
-            Ok(DownlinkFrame::Emit { .. }) => {}
+            Ok(DownlinkFrame::Emit { event, args }) => {
+                self.emit(Event::HostEmit { name: event, args });
+            }
             Err(error) => {
                 if let Ok(mut slot) = self.events_error.lock() {
                     *slot = Some(error);
@@ -689,5 +691,31 @@ mod tests {
     fn http_401_points_at_repairing() {
         let error = response_error(UnaryError::HttpStatus(401));
         assert!(error.message.contains("re-pair"), "{error}");
+    }
+
+    #[test]
+    fn downlink_emit_becomes_host_emit_event() {
+        let (backend, rx) = RemoteBackend::start(
+            "http://127.0.0.1:9".into(),
+            "cookie".into(),
+            crate::runtime::backend::Route {
+                cwd: "/work".into(),
+                provider: "p".into(),
+                model: "m".into(),
+                effort: None,
+            },
+            std::sync::Arc::new(|| {}),
+        );
+        let inner = Arc::clone(&backend.inner);
+        inner.on_downlink(
+            json!({ "type": "emit", "event": "settings/document-updated", "args": [{ "a": 1 }] }),
+        );
+        match rx.try_recv() {
+            Ok(Event::HostEmit { name, args }) => {
+                assert_eq!(name, "settings/document-updated");
+                assert_eq!(args, json!([{ "a": 1 }]));
+            }
+            other => panic!("expected HostEmit, got {other:?}"),
+        }
     }
 }

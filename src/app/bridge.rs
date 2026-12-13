@@ -213,6 +213,7 @@ impl App {
             } => {
                 self.note_plugin_install_progress(&request_id, &phase, attempt_index, attempt_total)
             }
+            Event::HostEmit { name, args: _ } => self.handle_host_emit(&name, tx),
             Event::ScheduleChanged => {
                 self.invalidate_schedule_catalog();
                 true
@@ -302,6 +303,81 @@ impl App {
         self.request_host_state();
     }
 
+    /// Refresh the surfaces visible now, mirroring the Ready-arm gating.
+    fn gated_settings_refresh(&mut self) -> bool {
+        let mut dispatched = false;
+        if self.settings_tab == SettingsTab::General
+            || matches!(self.overlay, Overlay::PermissionMenu)
+            || self.extensions_detail.is_some()
+            || (self.view == View::Extensions && self.extensions_tab == ExtensionsTab::Installed)
+        {
+            self.request_settings();
+            dispatched = true;
+        }
+        if self.settings_tab == SettingsTab::Account {
+            self.request_account();
+            dispatched = true;
+        }
+        dispatched
+    }
+
+    /// HostEmit dispatch detection: a request slot newly occupied.
+    fn host_state_routed(&self) -> bool {
+        self.plugins_request.is_some()
+            || self.connectors_request.is_some()
+            || self.bundles_request.is_some()
+            || self.presets_request.is_some()
+            || self.schedule_catalog_request.is_some()
+    }
+
+    /// Refresh host state when no part of it is already in flight.
+    fn refresh_host_state_once(&mut self) -> bool {
+        let before = self.host_state_routed();
+        self.request_host_state();
+        self.host_state_routed() && !before
+    }
+
+    /// Map one $events emit to existing refreshes. Unknown or deliberately
+    /// unhandled names are a silent no-op.
+    fn handle_host_emit(&mut self, name: &str, tx: &mut Tx) -> bool {
+        let cot = matches!(
+            name,
+            "settings/document-updated"
+                | "llm/adapters-updated"
+                | "deepseek-account/session-expired"
+                | "deepseek-account/model-sign-in-required"
+                | "credentials/record-updated"
+                | "credentials/reference-updated"
+        );
+        let mut dispatched = false;
+        if cot {
+            dispatched = self.invalidate_cot_limits(tx) || dispatched;
+        }
+        match host_emit_invalidation(name) {
+            HostEmitInvalidation::Settings => {
+                dispatched = self.gated_settings_refresh() || dispatched;
+            }
+            HostEmitInvalidation::SettingsAndHost => {
+                dispatched = self.gated_settings_refresh() || dispatched;
+                dispatched = self.refresh_host_state_once() || dispatched;
+            }
+            HostEmitInvalidation::Host => {
+                dispatched = self.refresh_host_state_once() || dispatched;
+            }
+            HostEmitInvalidation::Schedule => {
+                self.invalidate_schedule_catalog();
+                dispatched = dispatched
+                    || self.schedule_catalog_request.is_some()
+                    || self.schedule_refresh_pending;
+            }
+            HostEmitInvalidation::NoOp => {}
+        }
+        if dispatched {
+            tx.instant();
+        }
+        dispatched
+    }
+
     pub(super) fn push_notice(&mut self, text: &str, child: Option<&str>) {
         let label = match child {
             Some(id) => format!("{text} · {}", crate::model::session::clip(id, 18)),
@@ -377,6 +453,77 @@ pub(super) fn schedule_delivery_text(event: &Value) -> Option<String> {
     if text.is_empty() { None } else { Some(text) }
 }
 
+/// What a host `$events` emit invalidates. Pure mapping; unknown and
+/// deliberately unhandled names are `NoOp`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum HostEmitInvalidation {
+    /// Settings surfaces visible now (Ready-arm gating).
+    Settings,
+    /// Settings surfaces plus host state (plugins/presets/schedule).
+    SettingsAndHost,
+    /// Host state only.
+    Host,
+    /// Automation catalog refetch via `invalidate_schedule_catalog`.
+    Schedule,
+    /// Deliberate no-op (see `host_emit_invalidation`).
+    NoOp,
+}
+
+/// Map a Cordis `$events` name to the refreshes Rune already owns.
+///
+/// No-op groups, deliberately: `approval/request` and
+/// `user-questions/request` arrive as waterfall frames (never emits);
+/// `plugin-manager/install-*`, `schedule/changed`, and `jobs.changed`
+/// are already typed for stdio and names differ on the remote path;
+/// `agent-preset/selected`, `commands/change`, `goal/activation-changed`,
+/// `web/providers-changed`, `api-session/*`, and `cordis/inspect-query*` /
+/// `cordis/request-run*` have no single existing refresh callable here
+/// (their Web handlers re-read bespoke stores Rune folds from responses
+/// and polls).
+pub(super) fn host_emit_invalidation(name: &str) -> HostEmitInvalidation {
+    match name {
+        // The six CoT events: the handler invalidates cot limits first,
+        // then applies the surface refresh. `settings/document-updated`
+        // also refreshes settings; the LLM/account/credentials five
+        // (`llm/models-updated` is not one of the six) refresh settings
+        // surfaces plus host state when visible.
+        "settings/document-updated" => HostEmitInvalidation::Settings,
+        "llm/adapters-updated"
+        | "credentials/record-updated"
+        | "credentials/reference-updated"
+        | "deepseek-account/session-expired"
+        | "deepseek-account/model-sign-in-required" => HostEmitInvalidation::SettingsAndHost,
+        "llm/models-updated" => HostEmitInvalidation::SettingsAndHost,
+        "plugin-manager/changed"
+        | "plugin-market/changed"
+        | "cordis/dynamic-package"
+        | "cordis/dynamic-retract" => HostEmitInvalidation::Host,
+        "permission-presets/catalog-changed" => HostEmitInvalidation::SettingsAndHost,
+        "schedule/changed" => HostEmitInvalidation::Schedule,
+        // Already typed on stdio / already waterfall-handled / bespoke Web
+        // store with no single existing refresh: deliberate no-op.
+        "approval/request"
+        | "user-questions/request"
+        | "schedule.changed"
+        | "jobs.changed"
+        | "plugins.install-state"
+        | "plugin-manager/install-state"
+        | "plugin-manager/install-log"
+        | "plugin-manager/update-state"
+        | "agent-preset/selected"
+        | "commands/change"
+        | "goal/activation-changed"
+        | "web/providers-changed" => HostEmitInvalidation::NoOp,
+        _ if name.starts_with("api-session/")
+            || name.starts_with("cordis/inspect-query")
+            || name.starts_with("cordis/request-run") =>
+        {
+            HostEmitInvalidation::NoOp
+        }
+        _ => HostEmitInvalidation::NoOp,
+    }
+}
+
 /// Extract the held session id from a writer-held Response error, if any.
 /// Gateway failures carry data.remoteCode=session/writer-held (plus
 /// data.sessionId); follow-stream failures carry the code as message prefix.
@@ -405,120 +552,4 @@ pub(super) fn writer_held_session(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn error(message: &str, data: Option<Value>) -> crate::runtime::RpcError {
-        crate::runtime::RpcError {
-            code: None,
-            message: message.to_owned(),
-            data,
-        }
-    }
-
-    #[test]
-    fn detects_writer_held_from_remote_code_data() {
-        let held = error(
-            "session/writer-held: held",
-            Some(json!({ "remoteCode": "session/writer-held", "sessionId": "s9" })),
-        );
-        assert_eq!(writer_held_session(&held, "current"), Some("s9".to_owned()));
-    }
-
-    #[test]
-    fn detects_writer_held_from_message_prefix_and_falls_back_to_current() {
-        let held = error("session/writer-held: held elsewhere", None);
-        assert_eq!(writer_held_session(&held, "cur"), Some("cur".to_owned()));
-        assert_eq!(writer_held_session(&held, ""), None);
-    }
-
-    #[test]
-    fn schedule_delivery_text_extracts_only_schedule_user_messages() {
-        let delivery = json!({"type": "user/message", "data": {"source": {"kind": "schedule"}, "content": [{"type": "text", "text": "Check the inbox"}]}});
-        assert_eq!(
-            schedule_delivery_text(&delivery).as_deref(),
-            Some("Check the inbox")
-        );
-        let human = json!({"type": "user/message", "data": {"source": {"kind": "user"}, "content": [{"type": "text", "text": "hi"}]}});
-        assert_eq!(schedule_delivery_text(&human), None);
-        let other = json!({"type": "assistant/message", "data": {"source": {"kind": "schedule"}}});
-        assert_eq!(schedule_delivery_text(&other), None);
-        let blank = json!({"type": "user/message", "data": {"source": {"kind": "schedule"}, "content": [{"type": "text", "text": "  "}]}});
-        assert_eq!(schedule_delivery_text(&blank), None);
-    }
-
-    fn rename_pending_app(field_title: &str) -> App {
-        let mut session = crate::model::Session::new("session-a", "/work");
-        session.title = "Old title".into();
-        App {
-            session,
-            rename_field: rune::TextEdit::new(field_title),
-            rename_target: Some("session-a".into()),
-            rename_request: Some(7),
-            overlay: Overlay::RenameSession {
-                id: "session-a".into(),
-            },
-            ..App::default()
-        }
-    }
-
-    #[test]
-    fn session_title_event_clears_pending_rename_overlay_on_match() {
-        let mut app = rename_pending_app("New title");
-        let mut tx = rune::Tx::default();
-        let changed = app.handle_bridge(
-            Event::Session {
-                session_id: "session-a".into(),
-                event: json!({"type": "session/title", "data": {"title": "New title"}, "seq": 1, "time": 1}),
-            },
-            &mut tx,
-        );
-        assert!(changed);
-        assert_eq!(app.session.title, "New title");
-        assert!(matches!(app.overlay, Overlay::None));
-    }
-
-    #[test]
-    fn session_title_event_keeps_rename_overlay_when_field_edited_after_submit() {
-        let mut app = rename_pending_app("Edited after submit");
-        let mut tx = rune::Tx::default();
-        app.handle_bridge(
-            Event::Session {
-                session_id: "session-a".into(),
-                event: json!({"type": "session/title", "data": {"title": "New title"}, "seq": 1, "time": 1}),
-            },
-            &mut tx,
-        );
-        assert_eq!(app.session.title, "New title");
-        assert!(matches!(app.overlay, Overlay::RenameSession { .. }));
-    }
-
-    #[test]
-    fn rename_success_response_applies_title_and_clears_overlay() {
-        let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
-        crate::i18n::set_locale("en");
-        let mut app = rename_pending_app("New title");
-        app.remote_origin = Some("http://127.0.0.1:1".into());
-        app.phase = RuntimePhase::Idle;
-        let mut tx = rune::Tx::default();
-        assert!(app.handle_session_response(7, Ok(json!({"title": "New title"})), &mut tx));
-        assert_eq!(app.session.title, "New title");
-        assert!(matches!(app.overlay, Overlay::None));
-        assert_eq!(app.rename_request, None);
-        assert_eq!(app.rename_target, None);
-        crate::i18n::set_locale("");
-    }
-
-    #[test]
-    fn ignores_other_errors() {
-        assert_eq!(writer_held_session(&error("boom", None), "s1"), None);
-        assert_eq!(
-            writer_held_session(
-                &error("nope", Some(json!({ "remoteCode": "gateway/http-401" }))),
-                "s1"
-            ),
-            None
-        );
-    }
-}
+mod tests;
