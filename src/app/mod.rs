@@ -1,6 +1,6 @@
 //! Application state, runtime wiring, and the view entry point.
 
-mod actions;
+pub(crate) mod actions;
 mod analytics;
 mod analytics_events;
 mod analytics_track;

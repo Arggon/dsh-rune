@@ -727,7 +727,9 @@ impl App {
     /// Whether the secret at `key` is currently revealed: the stored raw
     /// value still equals `raw`, so changed text re-masks automatically.
     pub fn secret_revealed(&self, key: &(String, u32, usize), raw: &str) -> bool {
-        self.revealed_secrets.get(key).is_some_and(|held| held == raw)
+        self.revealed_secrets
+            .get(key)
+            .is_some_and(|held| held == raw)
     }
 
     /// Toggle one credential's reveal. Revealing stores its raw value;
@@ -743,7 +745,8 @@ impl App {
     /// Drop reveals belonging to sessions other than `active`
     /// (keyed by session id, so leftovers are inert but pruned on switch).
     pub fn prune_revealed_secrets(&mut self, active: &str) {
-        self.revealed_secrets.retain(|(session, _, _), _| session == active);
+        self.revealed_secrets
+            .retain(|(session, _, _), _| session == active);
     }
 }
 
