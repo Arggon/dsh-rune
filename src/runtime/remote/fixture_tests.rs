@@ -419,6 +419,79 @@ fn answering_contention_first_answer_wins() {
     bridge_b.shutdown();
 }
 
+/// Fixture-owned web host under test control: spawn, stop by exact
+/// PID, respawn. Env-gated by DSH_RUNE_FIXTURE_REPO (the EXT/canonical
+/// checkout root holding apps/cli + node_modules) and inherits the
+/// caller's DEEPSEEK_API_KEY only through the process environment.
+struct FixtureHost {
+    child: std::process::Child,
+    origin: String,
+    token: String,
+    #[allow(dead_code)] // kept for fixture diagnostics; home is the respawn dir
+    home: std::path::PathBuf,
+}
+
+impl FixtureHost {
+    fn spawn(repo: &std::path::Path, home: &std::path::Path) -> Option<Self> {
+        use std::io::{BufRead, BufReader};
+        let mut cmd = std::process::Command::new("node");
+        cmd.arg("--import")
+            .arg("tsx/esm")
+            .arg(repo.join("apps/cli/src/bin.ts"))
+            .arg("--profile")
+            .arg("web")
+            .arg("--port")
+            .arg("0")
+            .arg("--host")
+            .arg("127.0.0.1")
+            .arg("--no-open")
+            .current_dir(repo)
+            .env("DSH_HOME", home)
+            .env("TSX_TSCONFIG_PATH", repo.join("apps/cli/tsconfig.json"))
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .stdin(std::process::Stdio::null());
+        let mut child = cmd.spawn().ok()?;
+        let stdout = child.stdout.take()?;
+        let reader = BufReader::new(stdout);
+        let mut origin = String::new();
+        let mut token = String::new();
+        for line in reader.lines().take(60) {
+            let Ok(line) = line else { break };
+            if let Some(start) = line.find("http://127.0.0.1:") {
+                let url = line[start..].split_whitespace().next().unwrap_or("");
+                if let Some(eq) = url.find("?token=") {
+                    origin = url[..eq].trim_end_matches('/').to_string();
+                    token = url[eq + "?token=".len()..].to_string();
+                    break;
+                }
+            }
+        }
+        if origin.is_empty() || token.is_empty() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        Some(Self {
+            child,
+            origin,
+            token,
+            home: home.to_path_buf(),
+        })
+    }
+
+    fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for FixtureHost {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 /// Kill-mux mid-waterfall reconnect replay harness.
 ///
 /// Must prove: after the mux/host is killed mid-waterfall, a reconnect
@@ -437,16 +510,143 @@ fn answering_contention_first_answer_wins() {
 /// rather than passing vacuously. Wire a fixture-owned host handle
 /// (spawn/kill/respawn) before asserting replay here.
 #[test]
-#[ignore = "requires a credentialed waterfall host plus a fixture-owned host handle (spawn/kill/respawn) current fixtures lack (see doc comment)"]
+#[ignore = "requires DSH_RUNE_FIXTURE_REPO + DEEPSEEK_API_KEY; spawns/kills its own fixture hosts (see doc comment)"]
 fn kill_mux_mid_waterfall_reconnect_replay() {
-    let Some((_origin, _token)) = skip_unless_env() else {
+    let Some(repo) = env_required("DSH_RUNE_FIXTURE_REPO") else {
+        eprintln!("skipping kill_mux: DSH_RUNE_FIXTURE_REPO unset");
         return;
     };
-    eprintln!(
-        "skipping kill_mux_mid_waterfall_reconnect_replay: current fixtures only shut the \
-         client bridge and cannot kill/respawn the host mux mid-waterfall; a fixture-owned \
-         host handle (spawn/kill/respawn) plus a credentialed waterfall host are required \
-         before kill-mux -> reconnect -> no-duplicate-answer + exactly-once generation \
-         replay under the same waterfall id can be proven"
+    if env_required("DEEPSEEK_API_KEY").is_none() {
+        eprintln!("skipping kill_mux: DEEPSEEK_API_KEY unset (credentialed waterfall host required)");
+        return;
+    }
+    let repo = std::path::PathBuf::from(repo);
+    let home = std::env::temp_dir().join(format!("dsh-rune-killmux-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let _ = std::fs::create_dir_all(&home);
+
+    // Host #1: raise the waterfall on client A.
+    let Some(mut host) = FixtureHost::spawn(&repo, &home) else {
+        eprintln!("skipping kill_mux: fixture host did not come up");
+        return;
+    };
+    let cookie_a = cookie_for(&host.origin, &host.token);
+    let bridge_a = backend_for(&host.origin, &cookie_a);
+    let mut seen_a: Vec<Event> = Vec::new();
+    assert!(
+        wait_for(&bridge_a, Duration::from_secs(30), &mut seen_a, |e| matches!(
+            e,
+            Event::Ready { .. }
+        ))
+        .is_some(),
+        "host1 never ready"
     );
+    let session_id = create_session(&host.origin, &cookie_a);
+    let resume_id = bridge_a.resume(&session_id);
+    assert!(
+        matches!(
+            wait_for(
+                &bridge_a,
+                Duration::from_secs(30),
+                &mut seen_a,
+                |e| matches!(e, Event::Response { id, .. } if *id == resume_id)
+            ),
+            Some(Event::Response { result: Ok(_), .. })
+        ),
+        "resume before waterfall failed"
+    );
+    let _prompt_a = bridge_a.prompt(
+        &session_id,
+        "Write a file named notes-fixture.txt in the workspace containing exactly: waterfall probe. Use one bash command with the literal text inline. Then reply with the single word DONE and stop.",
+        None,
+        None,
+    );
+    let approval = wait_for(&bridge_a, Duration::from_secs(90), &mut seen_a, |e| {
+        matches!(e, Event::ApprovalRequest { .. })
+    });
+    let Some(Event::ApprovalRequest { id: waterfall_id, .. }) = approval else {
+        eprintln!(
+            "no approval waterfall raised; kill-mux unproven in this fixture (seen {})",
+            seen_a.len()
+        );
+        bridge_a.shutdown();
+        host.stop();
+        let _ = std::fs::remove_dir_all(&home);
+        return;
+    };
+
+    // Kill the mux/host mid-waterfall (exact PID only), respawn on the
+    // same home, reconnect a fresh client, resume the session.
+    host.stop();
+    let disconnected = wait_for(&bridge_a, Duration::from_secs(10), &mut seen_a, |e| {
+        matches!(e, Event::Disconnected { .. })
+    });
+    assert!(disconnected.is_some(), "client never saw Disconnected after host kill");
+    bridge_a.shutdown();
+
+    let Some(host2) = FixtureHost::spawn(&repo, &home) else {
+        panic!("respawned fixture host did not come up");
+    };
+    let mut host = host2;
+    let cookie_c = cookie_for(&host.origin, &host.token);
+    let bridge_c = backend_for(&host.origin, &cookie_c);
+    let mut seen_c: Vec<Event> = Vec::new();
+    assert!(
+        wait_for(&bridge_c, Duration::from_secs(30), &mut seen_c, |e| matches!(
+            e,
+            Event::Ready { .. }
+        ))
+        .is_some(),
+        "respawned host never ready"
+    );
+    let resume_c = bridge_c.resume(&session_id);
+    assert!(
+        matches!(
+            wait_for(
+                &bridge_c,
+                Duration::from_secs(30),
+                &mut seen_c,
+                |e| matches!(e, Event::Response { id, .. } if *id == resume_c)
+            ),
+            Some(Event::Response { result: Ok(_), .. })
+        ),
+        "resume after kill-mux failed"
+    );
+
+    // Replay: exactly one ApprovalRequest under the SAME waterfall id.
+    let replay = wait_for(&bridge_c, Duration::from_secs(60), &mut seen_c, |e| {
+        matches!(e, Event::ApprovalRequest { .. })
+    });
+    let replay_events: Vec<&Event> = seen_c
+        .iter()
+        .filter(|e| matches!(e, Event::ApprovalRequest { .. }))
+        .collect();
+    assert_eq!(
+        replay_events.len(),
+        1,
+        "waterfall must replay exactly once after reconnect; seen {replay_events:?}"
+    );
+    match replay {
+        Some(Event::ApprovalRequest { id, .. }) => {
+            assert_eq!(id, waterfall_id, "replayed waterfall id must match the killed one");
+        }
+        other => panic!("no replayed waterfall after reconnect: {other:?}"),
+    }
+
+    // First answer wins: answering the replay settles the waterfall;
+    // a second answer attempt must not resurrect it.
+    bridge_c.respond(waterfall_id, json!({ "outcome": "allowed-once" }));
+    drain_for(&bridge_c, Duration::from_secs(3), &mut seen_c);
+    let replays_after: Vec<&Event> = seen_c
+        .iter()
+        .filter(|e| matches!(e, Event::ApprovalRequest { .. }))
+        .collect();
+    assert_eq!(
+        replays_after.len(),
+        1,
+        "waterfall replayed again after being answered"
+    );
+    bridge_c.shutdown();
+    host.stop();
+    let _ = std::fs::remove_dir_all(&home);
 }
