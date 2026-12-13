@@ -5,3 +5,5 @@ sdk-rune.cordis.patch.yml.bak2
 # Generated compiled runtime bundle (scripts/sync-runtime.sh)
 /runtime-host/
 /runtime-host.tmp.*
+/.smoke-dsh-home-*/
+/.smoke-dsh-home-test/
