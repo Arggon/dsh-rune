@@ -65,6 +65,38 @@
         credentialRef: OPENCODE_API_KEY
     - id: ui-session-status
       name: '@deepseek-ai/dsh-client-ui-session-status'
+
+    # Owner-approved mounts (2026-12-12): DeepSeek chat import, forge
+    # (worktree + providers + session + panel), and Liveshare owner
+    # share APIs. Their cordis.patch.yml inserts stay the source of
+    # truth for each bundle's own rows; these rows only mount them
+    # into the sdk profile Rune launches.
+    - id: deepseek-chat-import
+      name: '@deepseek-ai/dsh-deepseek-chat-import'
+    - id: worktree
+      name: '@deepseek-ai/dsh-experimental-worktree'
+    - id: tool-worktree
+      name: '@deepseek-ai/dsh-experimental-tool-worktree'
+    - id: forge
+      name: '@deepseek-ai/dsh-experimental-forge'
+    - id: forge-github
+      name: '@deepseek-ai/dsh-experimental-forge-github'
+    - id: forge-gitlab
+      name: '@deepseek-ai/dsh-forge-gitlab'
+    - id: forge-session
+      name: '@deepseek-ai/dsh-experimental-forge-session'
+    - id: forge-panel
+      name: '@deepseek-ai/dsh-experimental-client-ui-forge'
+    - id: liveshare-share-host
+      name: '@deepseek-ai/dsh-experimental-liveshare'
+      config:
+        ownerIdentityProvider: !!js process.env.LIVESHARE_OWNER_PROVIDER_ID
+        ownerIdentityTenant: !!js process.env.LIVESHARE_OWNER_TENANT_ID
+        ownerIdentitySubject: !!js process.env.LIVESHARE_OWNER_SUBJECT_ID
+        ownerIdentityDisplayName: !!js process.env.LIVESHARE_OWNER_DISPLAY_NAME
+        allowedSubjectIds: !!js (process.env.LIVESHARE_ALLOWED_SUBJECTS ?? '').split(',').map((value) => value.trim()).filter((value) => value !== '')
+        ownerStateFile: !!js process.env.LIVESHARE_OWNER_STATE_FILE
+        ownerCredentialFile: !!js process.env.LIVESHARE_OWNER_CREDENTIAL_FILE
 - id: agent-preset-registry
   disabled: false
   config:
