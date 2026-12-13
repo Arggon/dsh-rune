@@ -230,19 +230,25 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
   fallback, and images also render inline through the image cache. An inline
   rendered document pane inside the inspector is a stricter reading that is
   not claimed.
-- Row 10 stays Partial (path b: owner prerequisites named). The Host share surface
-  exists: the opt-in liveshare bundle serves owner-only `liveshareShares/*` remotes
-  (create/list/stop/relay/setRelay/identity and probes), and Web's Share dialog drives
-  them. It is not reachable from Rune's shipped profiles today: shipped profiles do
-  not include the liveshare layer, and creating a share hard-refuses without (1) a
-  saved Liveshare Relay address (no deployment default exists) and (2) a verified
-  owner credential for that Relay, which only the Web dialog's browser sign-in flow
+- Row 10 stays Partial (path b: owner prerequisites named; Liveshare hidden behind
+  a flag, owner decision 2026-12-13). Verified on the current Web build: no
+  Liveshare button is reachable — the bundle is opt-in, shipped profiles mount no
+  liveshare layer, and its client face mounts the Share action only when the
+  owner host actually serves `liveshareShares/*`. Rune now mirrors that exactly:
+  `sdk-rune.cordis.patch.yml` keeps the `liveshare-share-host` row present but
+  `disabled: !!js process.env.DSH_RUNE_LIVESHARE !== '1'` (same pattern as the Zen
+  proxy row), so the plugin does not run and nothing surfaces until the owner
+  opts in. Live probe (temp home, ephemeral port, minimal web-profile overlay):
+  `liveshareShares/relay` answers `{}`, `testRelay` reports no saved address, and
+  `identity` hard-refuses `liveshareShares/relay-url-required` — there is no
+  deployment default Relay anywhere in the tree, and no public Relay URL exists in
+  the shipped docs/code. Creating a share additionally requires a verified owner
+  credential for the saved Relay, which only the Web dialog's browser sign-in flow
   obtains (window navigation plus polling over same-origin routes Rune does not
-  drive). Exact prerequisites to close: the owner/deployment mounts the liveshare
-  bundle on the serving profile (local sdk profile or the remote host profile, with
-  owner state and credential files under the harness home), provisions and saves a
-  Relay address, and completes the owner sign-in once per Relay; then the Rune slice
-  is the SDK shares wire plus remote mapping plus a Share dialog (link text with copy
+  drive). Exact prerequisites to close: set `DSH_RUNE_LIVESHARE=1` (plus the
+  `LIVESHARE_*` identity envs / `$DSH_HOME/.env`) when launching, save a Relay
+  address, and complete the owner sign-in once per Relay; then the Rune slice is
+  the SDK shares wire plus remote mapping plus a Share dialog (link text with copy
   and the credential warning; no fabricated link in the meantime).
 - Row 40 is Yes (parity-achieved, owner decision 2026-12-12): custom palette
   editing and density settings beyond fonts do not exist as user settings on

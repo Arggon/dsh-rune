@@ -77,11 +77,10 @@
     - id: ui-session-status
       name: '@deepseek-ai/dsh-client-ui-session-status'
 
-    # Owner-approved mounts (2026-12-12): DeepSeek chat import, forge
-    # (worktree + providers + session + panel), and Liveshare owner
-    # share APIs. Their cordis.patch.yml inserts stay the source of
-    # truth for each bundle's own rows; these rows only mount them
-    # into the sdk profile Rune launches.
+    # Owner-approved mounts (2026-12-12): DeepSeek chat import and forge
+    # (worktree + providers + session + panel). Their cordis.patch.yml
+    # inserts stay the source of truth for each bundle's own rows; these
+    # rows only mount them into the sdk profile Rune launches.
     - id: deepseek-chat-import
       name: '@deepseek-ai/dsh-deepseek-chat-import'
     - id: worktree
@@ -98,8 +97,16 @@
       name: '@deepseek-ai/dsh-experimental-forge-session'
     - id: forge-panel
       name: '@deepseek-ai/dsh-experimental-client-ui-forge'
+    # Liveshare owner share APIs: opt-in bundle, hidden behind a flag
+    # like the Zen proxy above. It stays disabled (row present, plugin
+    # not run) until DSH_RUNE_LIVESHARE=1 — the shipped Web profile
+    # likewise mounts no Liveshare button, and no public Relay address
+    # is configured anywhere (the owner saves one in the Share dialog
+    # on first use). Enabling also needs the LIVESHARE_* identity envs
+    # below (optionally via $DSH_HOME/.env).
     - id: liveshare-share-host
       name: '@deepseek-ai/dsh-experimental-liveshare'
+      disabled: !!js process.env.DSH_RUNE_LIVESHARE !== '1'
       config:
         ownerIdentityProvider: !!js process.env.LIVESHARE_OWNER_PROVIDER_ID
         ownerIdentityTenant: !!js process.env.LIVESHARE_OWNER_TENANT_ID

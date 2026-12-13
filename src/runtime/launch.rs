@@ -539,6 +539,21 @@ mod tests {
     }
 
     #[test]
+    fn rune_patch_mounts_liveshare_disabled_behind_env_flag() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("sdk-rune.cordis.patch.yml");
+        let text = std::fs::read_to_string(&path).expect("read the rune patch");
+        for needle in [
+            "- id: liveshare-share-host",
+            "name: '@deepseek-ai/dsh-experimental-liveshare'",
+            "disabled: !!js process.env.DSH_RUNE_LIVESHARE !== '1'",
+            "ownerIdentityProvider: !!js process.env.LIVESHARE_OWNER_PROVIDER_ID",
+            "ownerStateFile: !!js process.env.LIVESHARE_OWNER_STATE_FILE",
+        ] {
+            assert!(text.contains(needle), "patch is missing {needle:?}");
+        }
+    }
+
+    #[test]
     fn rune_patch_mounts_the_zen_proxy_disabled_with_its_config() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("sdk-rune.cordis.patch.yml");
         let text = std::fs::read_to_string(&path).expect("read the rune patch");
