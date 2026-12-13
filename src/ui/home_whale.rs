@@ -239,7 +239,7 @@ struct PaintCtx<'a> {
     progress: f64,
 }
 
-/// Dot fill: one octagon fan per visible cell. Alpha is
+/// Dot fill: one rounded rect per visible cell. Alpha is
 /// `green/255 * activeOpacity * fade * 0.8` (straight alpha on the ink color,
 /// matching canvas `globalAlpha` over a transparent canvas); radius is
 /// `red/255 * cell`. Cells under the Web 0.015 alpha threshold are skipped.
@@ -255,8 +255,7 @@ fn paint_pixels(shape: Shape, ctx: &PaintCtx<'_>) -> Shape {
     } = *ctx;
     let cell = scene_w / ATLAS_WIDTH as f32;
     let envelope = fade(progress);
-    let mut points: Vec<[f32; 2]> = Vec::new();
-    let mut colors: Vec<Color> = Vec::new();
+    let mut shape = shape;
     for y in 0..ATLAS_HEIGHT {
         for x in 0..ATLAS_WIDTH {
             let green = cell_channel(atlas, frame, x, y, 1);
@@ -271,22 +270,18 @@ fn paint_pixels(shape: Shape, ctx: &PaintCtx<'_>) -> Shape {
             let cx = left + (x as f32 + 0.5) * cell;
             let cy = top + (y as f32 + 0.5) * cell;
             let color = ink.alpha((alpha * ACTIVE_OPACITY * envelope * 0.8).clamp(0.0, 1.0));
-            // Octagon fan around the cell center (8 triangles per dot).
-            for seg in 0..8 {
-                let a0 = (seg as f32 + 0.5) * std::f32::consts::FRAC_PI_4;
-                let a1 = ((seg + 1) as f32 + 0.5) * std::f32::consts::FRAC_PI_4;
-                points.push([cx, cy]);
-                points.push([cx + radius * a0.cos(), cy + radius * a0.sin()]);
-                points.push([cx + radius * a1.cos(), cy + radius * a1.sin()]);
-                colors.push(color);
-            }
+            // One rounded rect per dot (was an 8-triangle octagon fan per
+            // cell: ~18ms/frame in debug and a huge op list to rasterize —
+            // the dominant cost of the live spin). Radius = half the side
+            // keeps the dot round at cell scale.
+            shape = shape.rounded_rect(
+                [cx - radius, cy - radius, radius * 2.0, radius * 2.0],
+                radius,
+                color,
+            );
         }
     }
-    if points.is_empty() {
-        shape
-    } else {
-        shape.triangles(points, colors)
-    }
+    shape
 }
 
 /// Code fill: seeded lettering rects clipped per cell by the frame's green
@@ -314,26 +309,35 @@ fn paint_code(shape: Shape, ctx: &PaintCtx<'_>, lettering: &[LetteringWord]) -> 
         if row < 0 || row >= ATLAS_HEIGHT as i32 {
             continue;
         }
-        let mut x = word.x;
+        // Iterate by column index, never by advancing x to a computed cell
+        // end: when x lands exactly on a cell boundary, f32 rounding can
+        // make floor((x-left)/cell) stay on the previous column and
+        // seg_end == x forever (infinite loop inside the painter, observed
+        // live as a hard 100% CPU hang during code fill). Column-index
+        // iteration always progresses.
         let end = word.x + word.width;
-        while x < end {
-            let col = ((x - left) / cell).floor() as i32;
-            if col < 0 || col >= ATLAS_WIDTH as i32 {
+        let first_col = ((word.x - left) / cell).floor() as i32;
+        let mut col = first_col.max(0);
+        while col < ATLAS_WIDTH as i32 {
+            let cell_start = left + col as f32 * cell;
+            if cell_start >= end {
                 break;
             }
-            let cell_end = left + (col as f32 + 1.0) * cell;
-            let seg_end = end.min(cell_end);
-            let green = cell_channel(atlas, frame, col as u32, row as u32, 1);
-            if green > 0 {
-                let alpha = (word.alpha * level * (green as f32 / 255.0)).clamp(0.0, 1.0);
-                if alpha > 0.0 {
-                    shape = shape.rect(
-                        [x, word.y - rect_h / 2.0, seg_end - x, rect_h],
-                        ink.alpha(alpha),
-                    );
+            let seg_start = word.x.max(cell_start);
+            let seg_end = end.min(cell_start + cell);
+            if seg_end > seg_start {
+                let green = cell_channel(atlas, frame, col as u32, row as u32, 1);
+                if green > 0 {
+                    let alpha = (word.alpha * level * (green as f32 / 255.0)).clamp(0.0, 1.0);
+                    if alpha > 0.0 {
+                        shape = shape.rect(
+                            [seg_start, word.y - rect_h / 2.0, seg_end - seg_start, rect_h],
+                            ink.alpha(alpha),
+                        );
+                    }
                 }
             }
-            x = seg_end;
+            col += 1;
         }
     }
     shape
@@ -431,7 +435,8 @@ pub(crate) fn poll_wake(now: f64, tx: &mut rune::Tx, reduced_motion: bool) -> bo
         return false;
     }
     let started_at = lock().current.map_or(now, |p| p.started_at);
-    tx.wake_at(now + next_frame_in(now, started_at));
+    let due = now + next_frame_in(now, started_at);
+    tx.wake_at(due);
     true
 }
 
@@ -451,16 +456,14 @@ pub(crate) fn reduced_motion() -> bool {
     lock().reduced_motion
 }
 
-/// Repaints the in-flight frame with fresh ink (theme switch). No-op at rest
-/// and when the ink is unchanged: the view calls this on every build, so
-/// bumping unconditionally would retrigger the build forever (100% CPU spin
-/// observed live). Only a genuine ink change wakes the painter.
+/// Records fresh ink for the in-flight frame (theme switch) WITHOUT waking
+/// the painter. The view calls this on every build; any wake from here
+/// retriggers the build and was observed live as a self-sustaining 100% CPU
+/// spin (theme ink can alternate between builds, so an equality guard does
+/// not converge). The 24fps poll tick already repaints while playing, so a
+/// theme switch lands on the next frame boundary without a wake.
 pub(crate) fn redraw(ink: Color) {
-    let mut st = lock();
-    if st.current.is_some() && st.ink != ink {
-        st.ink = ink;
-        st.rev.bump();
-    }
+    lock().ink = ink;
 }
 
 /// The whale canvas element: absolutely fills the empty state behind content.
@@ -499,6 +502,23 @@ pub(crate) fn layer(ink: Color) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paint_code_terminates_at_exact_cell_boundaries() {
+        // Regression: word starting exactly on a cell boundary used to spin
+        // forever in paint_code (f32 floor keeping seg_end == x). The paint
+        // must return promptly for boundary-aligned and last-cell words.
+        let atlas = decode_atlas().expect("atlas");
+        let scene_w = 1050.0_f32;
+        let cell = scene_w / ATLAS_WIDTH as f32;
+        let left = 100.0_f32;
+        for start_col in [0_i32, 1, 95, 191] {
+            let x = left + start_col as f32 * cell;
+            let word = LetteringWord { x, y: left + 3.0 * cell + FONT_SIZE * 0.5, width: cell * 3.5, alpha: 0.9 };
+            let ctx = PaintCtx { atlas: &atlas, frame: 68, left, top: left, scene_w, ink: Color::WHITE, progress: 0.5 };
+            let _ = paint_code(Shape::new(), &ctx, &[word]);
+        }
+    }
 
     #[test]
     fn atlas_geometry_is_validated() {
