@@ -100,7 +100,7 @@ pub(super) enum Plan {
 
 /// SDK-shaped result synthesis for gateway values that differ by wrapper.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Shape {
+pub(crate) enum Shape {
     /// Wrap a bare value as {key: value} unless already wrapped.
     Wrap { key: &'static str },
     /// bare array -> {commands: [...]}
@@ -132,187 +132,6 @@ pub(super) enum Shape {
     /// imConnector snapshot passes through untouched (the wire shape is the
     /// SDK-shaped value the Bots view parses).
     Passthrough,
-}
-
-/// Reshape one successful gateway result into the value the corresponding
-/// Bridge response handler parses. Unknown shapes pass through untouched.
-pub(super) fn apply_shape(shape: Shape, value: Value) -> Value {
-    match shape {
-        Shape::Passthrough => value,
-        Shape::Wrap { key } => {
-            if value
-                .as_object()
-                .is_some_and(|object| object.contains_key(key))
-            {
-                value
-            } else {
-                json!({ key: value })
-            }
-        }
-        Shape::CommandList => {
-            if value.is_array() {
-                json!({ "commands": value })
-            } else {
-                value
-            }
-        }
-        Shape::ConnectorList => {
-            let rows = value.as_array().cloned().unwrap_or_default();
-            let connectors: Vec<Value> = rows
-                .iter()
-                .map(|row| {
-                    let authorization = row.get("authorization").map(|auth| {
-                        json!({
-                            "phase": auth.get("phase").cloned().unwrap_or(Value::Null),
-                            "url": auth.get("authorizationUrl").cloned().or_else(|| auth.get("url").cloned()).unwrap_or(Value::Null),
-                        })
-                    });
-                    let mut shaped = json!({
-                        "name": row.get("name").cloned().unwrap_or(Value::Null),
-                        "configured": row.get("configured").cloned().unwrap_or_else(|| json!(true)),
-                        "state": row.get("state").cloned().or_else(|| row.get("status").cloned()).unwrap_or_else(|| json!("unknown")),
-                    });
-                    if let Some(authorization) = authorization {
-                        shaped["authorization"] = authorization;
-                    }
-                    shaped
-                })
-                .collect();
-            json!({ "connectors": connectors })
-        }
-        Shape::PluginChange => {
-            let mut value = value;
-            let target = value.get("target").cloned();
-            if let (Some(object), Some(target)) = (value.as_object_mut(), target) {
-                object.entry("bundle".to_string()).or_insert(target);
-            }
-            value
-        }
-        Shape::PluginInstallWait => {
-            if value.is_null() {
-                json!({ "result": null })
-            } else {
-                json!({ "result": apply_shape(Shape::PluginChange, value) })
-            }
-        }
-        Shape::PresetSelection => {
-            if let Some(text) = value.as_str() {
-                json!({ "agentPreset": text })
-            } else {
-                value
-            }
-        }
-        Shape::AccountProfile => {
-            if value.is_null() {
-                json!({ "status": "unavailable" })
-            } else {
-                json!({ "status": "ready", "value": value })
-            }
-        }
-        Shape::AccountBalance => {
-            if value.is_null() {
-                json!({ "status": "unavailable" })
-            } else {
-                json!({
-                    "status": "ready",
-                    "value": value.get("wallets").cloned().unwrap_or_else(|| json!([])),
-                    "bonusWallets": value.get("bonusWallets").cloned().unwrap_or_else(|| json!([])),
-                })
-            }
-        }
-        Shape::AccountNotifications => {
-            if value.is_null() {
-                json!({ "notifications": [] })
-            } else if value
-                .as_object()
-                .is_some_and(|object| object.contains_key("notifications"))
-            {
-                value
-            } else {
-                json!({ "notifications": value })
-            }
-        }
-        Shape::ConnectorAuthorization => {
-            let mut authorization = json!({
-                "id": value.get("id").cloned().unwrap_or(Value::Null),
-                "phase": value.get("phase").cloned().unwrap_or(Value::Null),
-            });
-            if let Some(url) = value.get("authorizationUrl").or_else(|| value.get("url")) {
-                authorization["url"] = url.clone();
-            }
-            if let Some(error) = value.get("lastError").or_else(|| value.get("error")) {
-                authorization["error"] = error.clone();
-            }
-            authorization
-        }
-        Shape::PresetComposition => {
-            const FIBER_STATES: [&str; 6] = [
-                "PENDING",
-                "LOADING",
-                "ACTIVE",
-                "FAILED",
-                "DISPOSED",
-                "UNLOADING",
-            ];
-            let rows = value.as_array().cloned().unwrap_or_default();
-            let presets: Vec<Value> = rows
-                .iter()
-                .map(|row| {
-                    let mut preset = json!({
-                        "id": row.get("id").cloned().unwrap_or(Value::Null),
-                        "isDefault": row.get("isDefault").cloned().unwrap_or_else(|| json!(false)),
-                    });
-                    for key in ["name", "description", "broken"] {
-                        if let Some(field) = row.get(key) {
-                            preset[key] = field.clone();
-                        }
-                    }
-                    let composition_rows: Vec<Value> = row
-                        .get("rows")
-                        .and_then(Value::as_array)
-                        .map(|entries| {
-                            entries
-                                .iter()
-                                .map(|entry| {
-                                    let mut shaped = json!({
-                                        "entryId": entry.get("entryId").cloned().unwrap_or(Value::Null),
-                                        "moduleName": entry.get("moduleName").cloned().unwrap_or(Value::Null),
-                                        "enabled": entry.get("enabled").cloned().unwrap_or(Value::Null),
-                                    });
-                                    if let Some(condition) = entry.get("condition") {
-                                        shaped["condition"] = condition.clone();
-                                    }
-                                    if let Some(state) = entry.get("fiberState") {
-                                        if let Some(index) = state.as_u64() {
-                                            if let Some(name) = FIBER_STATES.get(index as usize) {
-                                                shaped["fiberState"] = json!(name);
-                                            }
-                                        } else {
-                                            shaped["fiberState"] = state.clone();
-                                        }
-                                    }
-                                    shaped
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    preset["rows"] = Value::Array(composition_rows);
-                    preset
-                })
-                .collect();
-            json!({ "presets": presets })
-        }
-        Shape::SessionStatusList => {
-            let items = value.get("items").cloned().unwrap_or_else(|| json!([]));
-            json!({ "items": items })
-        }
-        Shape::FeedbackValue => json!({ "value": value }),
-        Shape::ContextPressure => value
-            .get("values")
-            .and_then(|values| values.get("contextPressure"))
-            .cloned()
-            .unwrap_or_else(|| json!({})),
-    }
 }
 
 fn text_field(params: &Value, key: &str) -> String {
@@ -778,6 +597,29 @@ pub(super) fn plan_with_context(
             endpoint: "forgePanel/changeRequestReviewWrite".to_owned(),
             args: forge_change_review_write_args(params),
         },
+        // Host worktree writes (registered service key `worktrees`):
+        // create/enter/restore carry flat {sessionId, request} (the
+        // forgePanel session-scoped precedent; the Host has no generated
+        // table yet — see the builders in plans.rs); exit is {sessionId}
+        // only. The app dispatches host-first and falls back locally only
+        // on the typed-unavailable class; remove stays local (no Host
+        // remove Remote exists).
+        "worktrees/createRemote" => Plan::Unary {
+            endpoint: "worktrees/createRemote".to_owned(),
+            args: worktree_create_args(params),
+        },
+        "worktrees/enterRemote" => Plan::Unary {
+            endpoint: "worktrees/enterRemote".to_owned(),
+            args: worktree_enter_args(params),
+        },
+        "worktrees/restoreRemote" => Plan::Unary {
+            endpoint: "worktrees/restoreRemote".to_owned(),
+            args: worktree_restore_args(params),
+        },
+        "worktrees/exitRemote" => Plan::Unary {
+            endpoint: "worktrees/exitRemote".to_owned(),
+            args: worktree_exit_args(params),
+        },
         // Forge panel follow stream: opening registers the host forge watch.
         "forgePanel/follow" => Plan::Stream {
             endpoint: "forgePanel/follow".to_owned(),
@@ -793,5 +635,7 @@ pub(super) fn plan_with_context(
 }
 
 mod plans;
+mod shape;
 
 use self::plans::*;
+pub(crate) use self::shape::apply_shape;

@@ -69,6 +69,11 @@ pub struct App {
     pub(super) forge_follow_unavailable: bool,
     /// In-flight stream-cancel ack for the follow watch, when pending.
     pub(super) forge_follow_cancel_request: Option<u64>,
+    /// In-flight Host worktree write (`worktrees/createRemote` /
+    /// `enterRemote` / `restoreRemote` / `exitRemote`) and what it must
+    /// fold or fall back to, when pending. See
+    /// `workspace_worktree::WorktreeRemoteOp`.
+    pub(super) worktree_remote_request: Option<(u64, super::workspace_worktree::WorktreeRemoteOp)>,
     /// Per-thread reply drafts, keyed by host thread id.
     pub forge_reply_bodies: std::collections::BTreeMap<String, TextEdit>,
     /// Inline review body.

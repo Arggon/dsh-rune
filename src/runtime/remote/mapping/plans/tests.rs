@@ -204,6 +204,107 @@ fn maps_forge_review_threads_to_unary_endpoints() {
 }
 
 #[test]
+fn worktree_args_pin_flat_session_id_and_named_request() {
+    // createRemote: absent optionals dropped (Host defaults: generated
+    // name, HEAD, no fetch); supplied ones ride under `request`.
+    assert_eq!(
+        worktree_create_args(&json!({ "sessionId": "s1" })),
+        json!({ "sessionId": "s1", "request": {} })
+    );
+    assert_eq!(
+        worktree_create_args(&json!({
+            "sessionId": "s1", "name": "fx", "from": "refs/remotes/origin/main", "fetch": true,
+        })),
+        json!({
+            "sessionId": "s1",
+            "request": { "name": "fx", "from": "refs/remotes/origin/main", "fetch": true },
+        })
+    );
+    assert_eq!(
+        worktree_enter_args(&json!({ "sessionId": "s1", "name": "fx" })),
+        json!({ "sessionId": "s1", "request": { "name": "fx" } })
+    );
+    assert_eq!(
+        worktree_restore_args(&json!({
+            "sessionId": "s1", "path": "/repo/.agents/worktrees/fx", "branch": "fx",
+            "baseCommit": "abc123", "repositoryRoot": "/repo",
+        })),
+        json!({
+            "sessionId": "s1",
+            "request": {
+                "path": "/repo/.agents/worktrees/fx", "branch": "fx",
+                "baseCommit": "abc123", "repositoryRoot": "/repo",
+            },
+        })
+    );
+    // exitRemote takes no request parameter.
+    assert_eq!(
+        worktree_exit_args(&json!({ "sessionId": "s1" })),
+        json!({ "sessionId": "s1" })
+    );
+}
+
+#[test]
+fn maps_worktree_writes_to_unary_endpoints() {
+    use super::super::{Plan, plan};
+
+    assert_eq!(
+        plan(
+            "worktrees/createRemote",
+            &json!({ "sessionId": "s1", "name": "fx", "from": "HEAD", "fetch": false })
+        ),
+        Plan::Unary {
+            endpoint: "worktrees/createRemote".to_owned(),
+            args: json!({
+                "sessionId": "s1",
+                "request": { "name": "fx", "from": "HEAD", "fetch": false },
+            }),
+        }
+    );
+    assert_eq!(
+        plan(
+            "worktrees/enterRemote",
+            &json!({ "sessionId": "s1", "name": "fx" })
+        ),
+        Plan::Unary {
+            endpoint: "worktrees/enterRemote".to_owned(),
+            args: json!({ "sessionId": "s1", "request": { "name": "fx" } }),
+        }
+    );
+    assert_eq!(
+        plan(
+            "worktrees/restoreRemote",
+            &json!({
+                "sessionId": "s1", "path": "/p", "branch": "fx",
+                "baseCommit": "abc123", "repositoryRoot": "/repo",
+            })
+        ),
+        Plan::Unary {
+            endpoint: "worktrees/restoreRemote".to_owned(),
+            args: json!({
+                "sessionId": "s1",
+                "request": {
+                    "path": "/p", "branch": "fx",
+                    "baseCommit": "abc123", "repositoryRoot": "/repo",
+                },
+            }),
+        }
+    );
+    assert_eq!(
+        plan("worktrees/exitRemote", &json!({ "sessionId": "s1" })),
+        Plan::Unary {
+            endpoint: "worktrees/exitRemote".to_owned(),
+            args: json!({ "sessionId": "s1" }),
+        }
+    );
+    // Removal has no Host Remote: the local name stays unmapped.
+    assert_eq!(
+        plan("worktrees/removeRemote", &json!({ "sessionId": "s1" })),
+        Plan::Unsupported
+    );
+}
+
+#[test]
 fn access_view_defaults_open_and_keeps_only_named_dispatch_fields() {
     assert_eq!(
         im_bot_access_view(&Value::Null),

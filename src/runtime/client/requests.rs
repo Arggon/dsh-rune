@@ -581,6 +581,74 @@ impl Bridge {
         )
     }
 
+    /// Create a Host worktree for one session (`worktrees/createRemote`):
+    /// the Host creates the branch and checkout, enters it (recording
+    /// `plugin:worktree/created`), and returns the created checkout.
+    /// Absent optionals keep the Host defaults (generated name, HEAD,
+    /// no fetch).
+    pub fn worktree_create(
+        &self,
+        session_id: &str,
+        name: Option<&str>,
+        from: Option<&str>,
+        fetch: Option<bool>,
+    ) -> u64 {
+        let mut params = json!({ "sessionId": session_id });
+        if let Some(name) = name {
+            params["name"] = json!(name);
+        }
+        if let Some(from) = from {
+            params["from"] = json!(from);
+        }
+        if let Some(fetch) = fetch {
+            params["fetch"] = json!(fetch);
+        }
+        self.req("worktrees/createRemote", params)
+    }
+
+    /// Enter an existing Host worktree of one session
+    /// (`worktrees/enterRemote`): the Host moves the session into the
+    /// pool checkout `name` (recording `plugin:worktree/entered`) and
+    /// returns the entered checkout.
+    pub fn worktree_enter(&self, session_id: &str, name: &str) -> u64 {
+        self.req(
+            "worktrees/enterRemote",
+            json!({ "sessionId": session_id, "name": name }),
+        )
+    }
+
+    /// Restore a removed Host worktree for one session
+    /// (`worktrees/restoreRemote`): checked out again at its recorded
+    /// directory without moving the session; the result carries the
+    /// restored path and whether the branch was recreated.
+    pub fn worktree_restore(
+        &self,
+        session_id: &str,
+        path: &str,
+        branch: &str,
+        base_commit: &str,
+        repository_root: &str,
+    ) -> u64 {
+        self.req(
+            "worktrees/restoreRemote",
+            json!({
+                "sessionId": session_id,
+                "path": path,
+                "branch": branch,
+                "baseCommit": base_commit,
+                "repositoryRoot": repository_root,
+            }),
+        )
+    }
+
+    /// Return one session from its Host worktree to the checkout it
+    /// entered that worktree from (`worktrees/exitRemote`); the result
+    /// is the worktree the session left.
+    #[allow(dead_code)] // wire-complete: no exit-worktree UI action calls it yet
+    pub fn worktree_exit(&self, session_id: &str) -> u64 {
+        self.req("worktrees/exitRemote", json!({ "sessionId": session_id }))
+    }
+
     /// Open the forge panel follow stream for a session
     /// (`forgePanel/follow`); panel states arrive as successive
     /// `Event::Response`s under the returned id, ending with

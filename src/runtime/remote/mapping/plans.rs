@@ -437,6 +437,53 @@ pub(super) fn forge_panel_follow_args(params: &Value) -> Value {
     json!({ "sessionId": opt_str(fields, "sessionId").unwrap_or_default() })
 }
 
+/// worktrees/createRemote wire args: flat `{sessionId, request}` per the
+/// pinned table assumption (Session first param maps to `sessionId`, the
+/// forgePanel session-scoped precedent; `request` is the named second
+/// parameter). Absent optionals (`name`/`from`/`fetch`) are dropped so the
+/// Host defaults apply (generated name, HEAD, no fetch).
+pub(super) fn worktree_create_args(params: &Value) -> Value {
+    let mut request = json!({});
+    for key in ["name", "from"] {
+        if let Some(value) = opt_str(params, key) {
+            request[key] = json!(value);
+        }
+    }
+    if let Some(fetch) = params.get("fetch").and_then(Value::as_bool) {
+        request["fetch"] = json!(fetch);
+    }
+    json!({ "sessionId": text_field(params, "sessionId"), "request": request })
+}
+
+/// worktrees/enterRemote wire args: flat `{sessionId, request}` with the
+/// pool-relative checkout `name` (see `worktree_create_args`).
+pub(super) fn worktree_enter_args(params: &Value) -> Value {
+    json!({
+        "sessionId": text_field(params, "sessionId"),
+        "request": { "name": text_field(params, "name") },
+    })
+}
+
+/// worktrees/restoreRemote wire args: flat `{sessionId, request}` carrying
+/// the recorded checkout identity (see `worktree_create_args`).
+pub(super) fn worktree_restore_args(params: &Value) -> Value {
+    json!({
+        "sessionId": text_field(params, "sessionId"),
+        "request": {
+            "path": text_field(params, "path"),
+            "branch": text_field(params, "branch"),
+            "baseCommit": text_field(params, "baseCommit"),
+            "repositoryRoot": text_field(params, "repositoryRoot"),
+        },
+    })
+}
+
+/// worktrees/exitRemote wire args: flat `{sessionId}` only (no request
+/// parameter on the Host method).
+pub(super) fn worktree_exit_args(params: &Value) -> Value {
+    json!({ "sessionId": text_field(params, "sessionId") })
+}
+
 /// imConnector/provision wire args: the Bridge shim nests the start
 /// request under `request`, assembled from flat params for direct
 /// dispatchers. Optional `options`/`enabled` ride along only when the

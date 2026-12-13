@@ -46,6 +46,7 @@ impl Default for App {
             forge_follow_request: None,
             forge_follow_unavailable: false,
             forge_follow_cancel_request: None,
+            worktree_remote_request: None,
             forge_reply_bodies: std::collections::BTreeMap::new(),
             pr_inline_body: TextEdit::new(""),
             pr_inline_path: TextEdit::new(""),
