@@ -228,6 +228,34 @@ fn passing_synthesis_failure_keeps_plan_for_resume() {
 }
 
 #[test]
+fn segment_sign_in_required_shows_typed_toast() {
+    let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
+    crate::i18n::set_locale("en");
+    let (mut app, _sent) = app_with_recording_bridge();
+    let mut tx = Tx::default();
+    app.toggle_read_aloud("s1", "m1", &mut tx);
+    let plan_id = app.read_aloud_plan_request.expect("plan id");
+    app.handle_response_host(plan_id, Ok(plan_fixture()), &mut tx).expect("handled");
+    let segment_id = app.read_aloud_segment_request.expect("segment id");
+    app.toast = None;
+    let error = crate::runtime::RpcError {
+        code: None,
+        message: "readAloud/synthesis-failed: Cloud synthesis requires a DeepSeek account sign-in or a DeepSeek API key".to_string(),
+        data: Some(serde_json::json!({
+            "remoteCode": "readAloud/synthesis-failed",
+            "reason": "Cloud synthesis requires a DeepSeek account sign-in or a DeepSeek API key",
+            "code": "sign-in-required",
+        })),
+    };
+    app.handle_response_host(segment_id, Err(error), &mut tx).expect("handled");
+    let expected = crate::t!("notify.read_aloud.sign_in_required").to_string();
+    assert_eq!(
+        app.toast.as_ref().map(|(text, _)| text.as_str()),
+        Some(expected.as_str())
+    );
+}
+
+#[test]
 fn foreign_response_ids_pass_through_untouched() {
     let mut app = App::default();
     let mut tx = Tx::default();

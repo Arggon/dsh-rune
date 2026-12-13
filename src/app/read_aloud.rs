@@ -462,11 +462,18 @@ fn notice_of(error: &crate::runtime::RpcError) -> ReadingNotice {
         .as_ref()
         .and_then(|data| data.get("remoteCode"))
         .and_then(Value::as_str);
+    // The stream backend flattens details beside remoteCode, so `code`
+    // sits at the top level; tolerate a nested `details` object too, so a
+    // gateway envelope change cannot silently degrade typed synthesis
+    // failures to the generic notice.
     let synthesis_code = error
         .data
         .as_ref()
-        .and_then(|data| data.get("code"))
-        .and_then(Value::as_str);
+        .and_then(|data| {
+            data.get("code")
+                .and_then(Value::as_str)
+                .or_else(|| data.get("details").and_then(|details| details.get("code")).and_then(Value::as_str))
+        });
     crate::voice::read_aloud::reading_notice_of(remote_code, synthesis_code)
 }
 
