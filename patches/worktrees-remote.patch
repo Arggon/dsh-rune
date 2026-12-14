@@ -1,0 +1,165 @@
+diff --git i/packages/experimental/worktree/package.json w/packages/experimental/worktree/package.json
+index fe8edfcdff..6bdb8a6dfd 100644
+--- i/packages/experimental/worktree/package.json
++++ w/packages/experimental/worktree/package.json
+@@ -40,6 +40,7 @@
+     "@deepseek-ai/schemastery": "workspace:~",
+     "@deepseek-ai/dsh-sandbox-policy-git": "workspace:*",
+     "@deepseek-ai/dsh-timeout": "workspace:*",
++    "@deepseek-ai/dsh-typert-protocol": "workspace:*",
+     "zod": "4.6.6"
+   },
+   "peerDependencies": {
+diff --git i/packages/experimental/worktree/src/index.ts w/packages/experimental/worktree/src/index.ts
+index d8a38cd0d6..72ec3b353d 100644
+--- i/packages/experimental/worktree/src/index.ts
++++ w/packages/experimental/worktree/src/index.ts
+@@ -5,6 +5,7 @@
+  */
+ 
+ import { Context, Service, type Volatile } from '@deepseek-ai/cordis'
++import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+ import z from '@deepseek-ai/schemastery'
+ import type { Agent } from '@deepseek-ai/dsh-agent'
+ import type {} from '@deepseek-ai/dsh-fs'
+@@ -87,6 +88,15 @@ declare module '@deepseek-ai/cordis' {
+   }
+ }
+ 
++declare module '@deepseek-ai/dsh-typert-protocol' {
++  interface RemoteErrorDetailsMap {
++    /** The named Session has no loaded Agent, so its checkout cannot change now. */
++    'worktrees/session-not-loaded': Record<string, never>
++    /** The worktree operation failed; the message carries the WorktreeError code and reason. */
++    'worktrees/operation-failed': Record<string, never>
++  }
++}
++
+ /** Reject path traversal independently of Git's branch-name grammar. */
+ function relativePath(value: string): boolean {
+   return value.length > 0 && !value.includes('\\') && !value.includes(':')
+@@ -99,8 +109,8 @@ function relativePath(value: string): boolean {
+  * entry in the Session log, and reclaims a clean, unreferenced checkout when
+  * the Session that created it is archived.
+  */
+-export class WorktreeService extends Service {
+-  static inject = ['workingDirectory', 'fs', 'subprocess', 'sandbox', 'sandboxPolicy', 'sessionProjections']
++export class WorktreeService extends TypertRemoteService {
++  static inject = ['workingDirectory', 'fs', 'subprocess', 'sandbox', 'sandboxPolicy', 'sessionProjections', 'agents']
+ 
+   static Config = z.object({
+     retainOnArchive: z.boolean().default(false).volatile(),
+@@ -161,6 +171,99 @@ export class WorktreeService extends Service {
+     })
+   }
+ 
++  private agentFor(session: Session): Agent {
++    const agent = this.ctx.agents.get(session.id)
++    if (agent === undefined) throw new RemoteError('worktrees/session-not-loaded', 'The Session is not loaded', {})
++    return agent
++  }
++
++  private rethrowWorktree(error: unknown): never {
++    if (error instanceof WorktreeError) {
++      throw new RemoteError('worktrees/operation-failed', `${error.code}: ${error.message}`, {}, { cause: error })
++    }
++    throw error
++  }
++
++  /**
++   * Remote twin of {@link create}: creates a branch and checkout for the named Session, enters it, and
++   * records the creation in the Session log (`plugin:worktree/created`).
++   * @param session - Session whose checkout changes.
++   * @param request - optional new name, local revision, and fetch switch.
++   * @param signal - request cancellation.
++   * @returns the created checkout.
++   * @throws `worktrees/session-not-loaded` when no Agent is loaded for the Session, or
++   * `worktrees/operation-failed` carrying the WorktreeError code when creation is refused or fails.
++   */
++  @Remote
++  async createRemote(session: Session, request: CreateWorktreeRequest, signal: AbortSignal): Promise<CreatedWorktree> {
++    signal.throwIfAborted()
++    try {
++      return await this.create(this.agentFor(session), request, signal)
++    } catch (error) {
++      signal.throwIfAborted()
++      return this.rethrowWorktree(error)
++    }
++  }
++
++  /**
++   * Remote twin of {@link enter}: moves the named Session into an existing worktree of its pool and
++   * records the entry (`plugin:worktree/entered`).
++   * @param session - Session whose checkout changes.
++   * @param request - name of the worktree inside the pool.
++   * @param signal - request cancellation.
++   * @returns the entered checkout.
++   * @throws `worktrees/session-not-loaded` or `worktrees/operation-failed` as {@link createRemote}.
++   */
++  @Remote
++  async enterRemote(session: Session, request: EnterWorktreeRequest, signal: AbortSignal): Promise<EnteredWorktree> {
++    signal.throwIfAborted()
++    try {
++      return await this.enter(this.agentFor(session), request, signal)
++    } catch (error) {
++      signal.throwIfAborted()
++      return this.rethrowWorktree(error)
++    }
++  }
++
++  /**
++   * Remote twin of {@link restore}: checks a removed worktree out again at its recorded directory
++   * without changing the calling Session's working directory.
++   * @param session - Session whose sandbox policy confines the commands.
++   * @param request - recorded directory, branch, base commit, and source repository root.
++   * @param signal - request cancellation.
++   * @returns the restored directory and whether the branch was created again.
++   * @throws `worktrees/session-not-loaded` or `worktrees/operation-failed` as {@link createRemote}.
++   */
++  @Remote
++  async restoreRemote(session: Session, request: RestoreWorktreeRequest, signal: AbortSignal): Promise<RestoredWorktree> {
++    signal.throwIfAborted()
++    try {
++      return await this.restore(this.agentFor(session), request, signal)
++    } catch (error) {
++      signal.throwIfAborted()
++      return this.rethrowWorktree(error)
++    }
++  }
++
++  /**
++   * Remote twin of {@link exit}: returns the named Session from its worktree to the checkout it
++   * entered that worktree from.
++   * @param session - Session whose checkout changes.
++   * @param signal - request cancellation.
++   * @returns the worktree the Session left.
++   * @throws `worktrees/session-not-loaded` or `worktrees/operation-failed` as {@link createRemote}.
++   */
++  @Remote
++  async exitRemote(session: Session, signal: AbortSignal): Promise<CreatedWorktree | EnteredWorktree> {
++    signal.throwIfAborted()
++    try {
++      return await this.exit(this.agentFor(session), signal)
++    } catch (error) {
++      signal.throwIfAborted()
++      return this.rethrowWorktree(error)
++    }
++  }
++
+   /**
+    * Create a fresh branch and checkout at a pinned local revision, then enter it. A request that asks to fetch
+    * first fetches its remote-tracking branch, only that branch and without tags, then pins the fetched commit.
+diff --git i/packages/experimental/worktree/tsconfig.json w/packages/experimental/worktree/tsconfig.json
+index 485485b152..a1778c4bf3 100644
+--- i/packages/experimental/worktree/tsconfig.json
++++ w/packages/experimental/worktree/tsconfig.json
+@@ -50,6 +50,9 @@
+     {
+       "path": "../../session/session-projection"
+     },
++    {
++      "path": "../../typert/protocol"
++    },
+     {
+       "path": "../../session-query/session-query"
+     },
