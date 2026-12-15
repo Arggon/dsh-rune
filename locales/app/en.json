@@ -584,6 +584,7 @@
   "header.toggle_inspector": "Toggle inspector",
   "header.toggle_element_picker": "Reference element in chat",
   "element_picker.banner": "Click any element to add it to the chat. Esc to cancel.",
+  "element_picker.banner_key": "Click any element to add it to the chat. {binding} to toggle off. Esc to cancel.",
   "header.workspaces_label": "Workspaces · {{workspace}}",
   "hunk.file_gone": "That file is no longer in the review",
   "hunk.hunk_gone": "That hunk is no longer in the review",

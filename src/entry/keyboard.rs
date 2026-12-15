@@ -130,6 +130,10 @@ fn dispatch_command(app: &mut App, id: &str, tx: &mut rune::Tx) -> bool {
         "toggle-sidebar" => app.sidebar_open = !app.sidebar_open,
         "open-settings" => app.open_settings(crate::app::SettingsTab::General),
         "toggle-inspector" | "toggle-inspector-alt" => app.toggle_inspector(),
+        "toggle-element-picker" => {
+            app.toggle_element_picker();
+            tx.instant();
+        }
         "focus-search" => tx.focus("session-search", true),
         "save-file" => {
             if matches!(app.overlay, Overlay::FileEditor) {

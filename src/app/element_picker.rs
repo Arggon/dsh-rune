@@ -4,15 +4,24 @@ use rune::{Tx};
 
 use super::App;
 
-/// Whether the next click picks a UI element into the chat draft.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The element under the pointer while picking, framed for the user.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HoverTarget {
+    pub rect: [f32; 4],
+    pub caption: String,
+}
+
+/// Whether the next click picks a UI element into the chat draft, and the
+/// element the pointer currently resolves to.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ElementPickerState {
     pub active: bool,
+    pub hover: Option<HoverTarget>,
 }
 
 /// Owned facts copied from one presented element so resolution is testable
 /// without constructing a full `rune::ElementInfo`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ElementFacts {
     pub path: String,
     pub key: Option<String>,
@@ -20,6 +29,7 @@ pub struct ElementFacts {
     pub label: Option<String>,
     pub text: Option<String>,
     pub parent: Option<usize>,
+    pub rect: [f32; 4],
 }
 
 impl ElementFacts {
@@ -31,6 +41,7 @@ impl ElementFacts {
             label: info.label.clone(),
             text: info.text.clone(),
             parent: info.parent,
+            rect: info.rect,
         }
     }
 
@@ -87,6 +98,25 @@ fn resolve_picked(
     facts.get(picked).cloned()
 }
 
+/// The readable tail for one target: its label and visible text, single-lined
+/// and deduped, before redaction. `None` when the target shows no words.
+fn summary_for(target: &ElementFacts) -> Option<String> {
+    let mut tail = target
+        .label
+        .as_deref()
+        .map(single_line)
+        .filter(|line| !line.is_empty())
+        .into_iter()
+        .collect::<Vec<_>>();
+    if let Some(text) = target.text.as_deref().map(single_line).filter(|line| !line.is_empty())
+        && !tail.contains(&text)
+    {
+        tail.push(text);
+    }
+    let tail = tail.join(" ");
+    (!tail.is_empty()).then_some(tail)
+}
+
 /// The readable reference inserted into the draft: `[element <path>#<key>
 /// role=<role>] <label-or-text>`, secret-shaped runs masked. Returns the
 /// payload text and the pill summary (the picked label or text, when any).
@@ -101,19 +131,7 @@ fn build_reference(target: &ElementFacts) -> (String, Option<String>) {
         head.push_str(&target.role);
     }
     head.push(']');
-    let mut tail = target
-        .label
-        .as_deref()
-        .map(single_line)
-        .filter(|line| !line.is_empty())
-        .into_iter()
-        .collect::<Vec<_>>();
-    if let Some(text) = target.text.as_deref().map(single_line).filter(|line| !line.is_empty())
-        && !tail.contains(&text)
-    {
-        tail.push(text);
-    }
-    let tail = tail.join(" ");
+    let tail = summary_for(target).unwrap_or_default();
     let payload = if tail.is_empty() {
         head
     } else {
@@ -128,11 +146,73 @@ fn build_reference(target: &ElementFacts) -> (String, Option<String>) {
     (payload, summary)
 }
 
+/// What the picker frames for a hovered pick: the same resolved target a
+/// click would reference, with its readable summary as the caption.
+fn resolve_hover_target(
+    picked_path: &str,
+    picked_key: Option<&str>,
+    facts: &[ElementFacts],
+) -> Option<HoverTarget> {
+    let target = resolve_picked(picked_path, picked_key, facts)?;
+    let caption = redact_secrets(&summary_for(&target).unwrap_or_default());
+    Some(HoverTarget {
+        rect: target.rect,
+        caption,
+    })
+}
+
 impl App {
     /// Toggle element-pick mode: the next click references the clicked
     /// element in the chat draft instead of activating it.
     pub fn toggle_element_picker(&mut self) {
         self.element_picker.active = !self.element_picker.active;
+        self.element_picker.hover = None;
+    }
+
+    /// Resolve a deferred hover pick against the presented elements and
+    /// update the framed target. Returns whether the hover changed, so the
+    /// caller repaints only then. A missing pick (or the picker toggle)
+    /// clears the frame.
+    pub fn update_picker_hover(
+        &mut self,
+        picked: Option<rune::Picked>,
+        elements: &[rune::ElementInfo],
+    ) -> bool {
+        if !self.element_picker.active {
+            return false;
+        }
+        let Some(picked) = picked else {
+            return self.clear_picker_hover();
+        };
+        if picked.key() == Some("element-picker-toggle") {
+            return self.clear_picker_hover();
+        }
+        let facts: Vec<ElementFacts> = elements.iter().map(ElementFacts::from_info).collect();
+        self.set_picker_hover(picked.path(), picked.key(), &facts)
+    }
+
+    /// Set the framed hover target for one picked element (given as owned
+    /// facts). Identical targets report no change.
+    pub(crate) fn set_picker_hover(
+        &mut self,
+        picked_path: &str,
+        picked_key: Option<&str>,
+        facts: &[ElementFacts],
+    ) -> bool {
+        if !self.element_picker.active {
+            return false;
+        }
+        let resolved = resolve_hover_target(picked_path, picked_key, facts);
+        if resolved == self.element_picker.hover {
+            return false;
+        }
+        self.element_picker.hover = resolved;
+        true
+    }
+
+    /// Drop the framed hover target. Returns whether one was showing.
+    pub fn clear_picker_hover(&mut self) -> bool {
+        self.element_picker.hover.take().is_some()
     }
 
     /// Resolve a deferred pick against the presented elements, insert its
@@ -145,6 +225,7 @@ impl App {
         tx: &mut Tx,
     ) {
         self.element_picker.active = false;
+        self.element_picker.hover = None;
         let Some(picked) = picked else { return };
         if picked.key() == Some("element-picker-toggle") {
             return;
@@ -204,6 +285,7 @@ mod tests {
         label: Option<&str>,
         text: Option<&str>,
         parent: Option<usize>,
+        rect: [f32; 4],
     ) -> ElementFacts {
         ElementFacts {
             path: path.into(),
@@ -212,14 +294,15 @@ mod tests {
             label: label.map(str::to_owned),
             text: text.map(str::to_owned),
             parent,
+            rect,
         }
     }
 
     fn button_chain() -> Vec<ElementFacts> {
         vec![
-            fact("app-root", None, "group", None, None, None),
-            fact("app-root/header/settings", Some("open-settings"), "button", Some("Settings"), None, Some(0)),
-            fact("app-root/header/settings/icon", None, "group", None, None, Some(1)),
+            fact("app-root", None, "group", None, None, None, [0.0, 0.0, 800.0, 600.0]),
+            fact("app-root/header/settings", Some("open-settings"), "button", Some("Settings"), None, Some(0), [700.0, 8.0, 120.0, 32.0]),
+            fact("app-root/header/settings/icon", None, "group", None, None, Some(1), [760.0, 16.0, 24.0, 24.0]),
         ]
     }
 
@@ -234,8 +317,8 @@ mod tests {
     #[test]
     fn resolution_falls_back_to_picked_when_nothing_is_meaningful() {
         let facts = vec![
-            fact("root", None, "group", None, None, None),
-            fact("root/bare", None, "group", None, None, Some(0)),
+            fact("root", None, "group", None, None, None, [0.0, 0.0, 100.0, 100.0]),
+            fact("root/bare", None, "group", None, None, Some(0), [4.0, 4.0, 40.0, 16.0]),
         ];
         let target = resolve_picked("root/bare", None, &facts).expect("falls back");
         assert_eq!(target.path, "root/bare");
@@ -243,7 +326,7 @@ mod tests {
 
     #[test]
     fn payload_format_carries_path_key_role_and_label() {
-        let target = fact("app-root/header/settings", Some("open-settings"), "button", Some("Settings"), None, None);
+        let target = fact("app-root/header/settings", Some("open-settings"), "button", Some("Settings"), None, None, [700.0, 8.0, 120.0, 32.0]);
         let (payload, summary) = build_reference(&target);
         assert_eq!(payload, "[element app-root/header/settings#open-settings role=button] Settings");
         assert_eq!(summary.as_deref(), Some("Settings"));
@@ -251,7 +334,7 @@ mod tests {
 
     #[test]
     fn payload_without_key_uses_visible_text() {
-        let target = fact("app-root/title", None, "text", None, Some("Session title"), None);
+        let target = fact("app-root/title", None, "text", None, Some("Session title"), None, [8.0, 8.0, 200.0, 20.0]);
         let (payload, summary) = build_reference(&target);
         assert_eq!(payload, "[element app-root/title role=text] Session title");
         assert_eq!(summary.as_deref(), Some("Session title"));
@@ -261,7 +344,7 @@ mod tests {
     fn secure_none_text_yields_payload_without_text() {
         // Secure fields report `text: None` by construction; the reference
         // must carry no placeholder and no trailing words.
-        let target = fact("dialog/field", Some("api-key"), "button", None, None, None);
+        let target = fact("dialog/field", Some("api-key"), "button", None, None, None, [10.0, 20.0, 120.0, 24.0]);
         let (payload, summary) = build_reference(&target);
         assert_eq!(payload, "[element dialog/field#api-key role=button]");
         assert_eq!(summary, None);
@@ -272,7 +355,7 @@ mod tests {
         // Assembled at run time so the source holds no credential-format literal.
         let tail: String = "0123456789abcdef".repeat(2).chars().take(32).collect();
         let secret = format!("sk-{tail}");
-        let target = fact("dialog/field", Some("token"), "text", None, Some(&secret), None);
+        let target = fact("dialog/field", Some("token"), "text", None, Some(&secret), None, [10.0, 20.0, 120.0, 24.0]);
         let (payload, summary) = build_reference(&target);
         assert!(!payload.contains(&secret), "payload leaks the secret: {payload}");
         assert!(payload.contains("sk-01234"), "masked prefix stays readable: {payload}");
@@ -325,5 +408,70 @@ mod tests {
         assert!(app.element_picker.active);
         app.toggle_element_picker();
         assert!(!app.element_picker.active);
+    }
+
+    #[test]
+    fn hover_frames_the_same_target_a_click_would_reference() {
+        let mut app = App::default();
+        app.toggle_element_picker();
+        let facts = button_chain();
+        let clicked = resolve_picked("app-root/header/settings/icon", None, &facts).expect("click resolves");
+        assert!(app.set_picker_hover("app-root/header/settings/icon", None, &facts));
+        let hover = app.element_picker.hover.expect("hover set");
+        assert_eq!(hover.rect, clicked.rect);
+        assert_eq!(hover.rect, [700.0, 8.0, 120.0, 32.0]);
+        assert_eq!(hover.caption, "Settings");
+    }
+
+    #[test]
+    fn hover_update_dedupes_unchanged_target() {
+        let mut app = App::default();
+        app.toggle_element_picker();
+        let facts = button_chain();
+        assert!(app.set_picker_hover("app-root/header/settings/icon", None, &facts));
+        assert!(!app.set_picker_hover("app-root/header/settings/icon", None, &facts));
+    }
+
+    #[test]
+    fn none_pick_clears_hover_once() {
+        let mut app = App::default();
+        app.toggle_element_picker();
+        assert!(app.set_picker_hover("app-root/header/settings/icon", None, &button_chain()));
+        assert!(app.update_picker_hover(None, &[]));
+        assert!(app.element_picker.hover.is_none());
+        assert!(!app.update_picker_hover(None, &[]));
+    }
+
+    #[test]
+    fn toggle_off_clears_hover() {
+        let mut app = App::default();
+        app.toggle_element_picker();
+        assert!(app.set_picker_hover("app-root/header/settings/icon", None, &button_chain()));
+        app.toggle_element_picker();
+        assert!(app.element_picker.hover.is_none());
+    }
+
+    #[test]
+    fn hover_caption_redacts_secret_shaped_text() {
+        let tail: String = "0123456789abcdef".repeat(2).chars().take(32).collect();
+        let secret = format!("sk-{tail}");
+        let facts = vec![fact("dialog/field", Some("token"), "text", None, Some(&secret), None, [10.0, 20.0, 120.0, 24.0])];
+        let mut app = App::default();
+        app.toggle_element_picker();
+        assert!(app.set_picker_hover("dialog/field", None, &facts));
+        let hover = app.element_picker.hover.expect("hover set");
+        assert!(!hover.caption.contains(&secret), "caption leaks the secret: {}", hover.caption);
+        assert!(hover.caption.contains("sk-01234"), "masked prefix stays readable: {}", hover.caption);
+    }
+
+    #[test]
+    fn secure_none_text_keeps_hover_with_empty_caption() {
+        let facts = vec![fact("dialog/field", Some("api-key"), "button", None, None, None, [10.0, 20.0, 120.0, 24.0])];
+        let mut app = App::default();
+        app.toggle_element_picker();
+        assert!(app.set_picker_hover("dialog/field", None, &facts));
+        let hover = app.element_picker.hover.expect("hover set");
+        assert_eq!(hover.rect, [10.0, 20.0, 120.0, 24.0]);
+        assert_eq!(hover.caption, "");
     }
 }

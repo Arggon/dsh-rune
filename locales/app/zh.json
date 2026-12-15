@@ -584,6 +584,7 @@
   "header.toggle_inspector": "切换检查器",
   "header.toggle_element_picker": "在聊天中引用元素",
   "element_picker.banner": "点击任意界面元素将其添加到聊天，按 Esc 取消.",
+  "element_picker.banner_key": "点击任意界面元素将其添加到聊天，{binding} 关闭，按 Esc 取消.",
   "header.workspaces_label": "工作区 · {{workspace}}",
   "hunk.file_gone": "该文件已不在审查中",
   "hunk.hunk_gone": "该变更块已不在审查中",

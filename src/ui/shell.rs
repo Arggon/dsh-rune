@@ -183,16 +183,37 @@ pub fn view(
 
 /// Transparent full-window layer while element-pick mode is on: a click
 /// there picks the topmost interactive element under the pointer (within
-/// `app-root`) and references it in the chat draft. The banner strip is a
-/// child of the layer, so clicks on it still hit the layer's press.
+/// `app-root`) and references it in the chat draft. Moving the pointer
+/// frames the same element the click would reference. The banner strip is
+/// a child of the layer, so clicks on it still hit the layer's press.
 fn element_picker_layer(app: &App, t: &Theme) -> El {
-    let _ = app;
-    col()
+    let mut layer = col()
         .key("element-picker-layer")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .w_full()
         .h_full()
         .cursor(Cursor::Crosshair)
+        .on_pointer_move_local(|_app: &mut App, pointer, tx: &mut rune::Tx| {
+            let (x, y) = (pointer.window_x, pointer.window_y);
+            tx.element_at_in_with::<App>(
+                "app-root",
+                x,
+                y,
+                rune::Pick::new().interactive(true),
+                |_app: &mut App, picked, tx: &mut rune::Tx| {
+                    tx.read_elements::<App>(move |app: &mut App, elements, tx: &mut rune::Tx| {
+                        if app.update_picker_hover(picked, elements) {
+                            tx.instant();
+                        }
+                    });
+                },
+            );
+        })
+        .on_hover_change(|app: &mut App, inside, tx: &mut rune::Tx| {
+            if !inside && app.clear_picker_hover() {
+                tx.instant();
+            }
+        })
         .on_background_press(|_app: &mut App, tx: &mut rune::Tx| {
             let Some(point) = tx.press_point() else { return };
             tx.element_at_in_with::<App>(
@@ -216,10 +237,66 @@ fn element_picker_layer(app: &App, t: &Theme) -> El {
                 .center_y()
                 .fill(t.raised)
                 .child(
-                    text(crate::t!("element_picker.banner"))
+                    text(picker_banner_text(app))
                         .font(crate::theme::FONT_SMALL)
                         .color(t.text_secondary),
                 )
+        );
+    if let Some(target) = &app.element_picker.hover {
+        layer = layer.child(element_picker_hover_frame(t, target.rect));
+        if !target.caption.is_empty() {
+            layer = layer.child(element_picker_hover_caption(t, target.rect, &target.caption));
+        }
+    }
+    layer
+}
+
+/// Banner copy naming the effective toggle binding when one is bound.
+fn picker_banner_text(app: &App) -> String {
+    match app.session_state.shortcut_binding("toggle-element-picker") {
+        Some(binding) => crate::t!(
+            "element_picker.banner_key",
+            binding = binding.display()
+        )
+        .to_string(),
+        None => crate::t!("element_picker.banner").to_string(),
+    }
+}
+
+/// Inert frame around the hovered pick target, pinned at its window rect.
+/// Inert so it never becomes a hit target or swallows the press. Takes the
+/// rect by value because the target type lives in a private module.
+fn element_picker_hover_frame(t: &Theme, rect: [f32; 4]) -> El {
+    el()
+        .key("element-picker-hover")
+        .pin(Some(rect[0]), Some(rect[1]), None, None)
+        .w(rect[2])
+        .h(rect[3])
+        .border(2.0, t.accent)
+        .radius(4.0)
+        .fill(t.accent.alpha(0.12))
+        .inert()
+}
+
+/// Inert caption chip above the hover frame naming the picked element.
+fn element_picker_hover_caption(t: &Theme, rect: [f32; 4], caption: &str) -> El {
+    let top = (rect[1] - 22.0).max(0.0);
+    row()
+        .key("element-picker-hover-caption")
+        .pin(Some(rect[0]), Some(top), None, None)
+        .h(18.0)
+        .px(6.0)
+        .center_y()
+        .fill(t.raised)
+        .border(1.0, t.hairline)
+        .radius(4.0)
+        .inert()
+        .child(
+            text(caption.to_string())
+                .font(crate::theme::FONT_CAPTION)
+                .color(t.accent_text)
+                .single_line()
+                .truncate(),
         )
 }
 
