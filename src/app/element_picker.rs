@@ -1,6 +1,6 @@
 //! Element picker: clicking a UI element references it in the chat draft.
 
-use rune::{Tx};
+use rune::{TextEdit, Tx};
 
 use super::App;
 
@@ -11,12 +11,38 @@ pub struct HoverTarget {
     pub caption: String,
 }
 
+/// One picked element awaiting the optional comment prompt: the full wire
+/// note plus the short display line the draft shows for it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PendingPick {
+    /// Full one-line note (`[element <path>#<key> role=<role>] <words>`),
+    /// secret-redacted. Becomes `DraftQuote.summary` on confirm and expands
+    /// onto the wire at send time.
+    pub note: String,
+    /// Short single line shown in the draft and the quote pill.
+    pub short: String,
+}
+
 /// Whether the next click picks a UI element into the chat draft, and the
 /// element the pointer currently resolves to.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ElementPickerState {
     pub active: bool,
     pub hover: Option<HoverTarget>,
+    /// Picked element awaiting its optional comment; `None` outside the prompt.
+    pub pending: Option<PendingPick>,
+    /// Optional comment for the pending pick. Joins the wire note at send
+    /// time only; never enters the draft text.
+    pub comment: TextEdit,
+}
+
+impl ElementPickerState {
+    /// Mutable comment draft for the pending pick; callers bind `on_edit`
+    /// to this. Rendering reads `comment` directly (same pattern as the
+    /// composer draft).
+    pub fn comment_edit(&mut self) -> &mut TextEdit {
+        &mut self.comment
+    }
 }
 
 /// Owned facts copied from one presented element so resolution is testable
@@ -117,10 +143,11 @@ fn summary_for(target: &ElementFacts) -> Option<String> {
     (!tail.is_empty()).then_some(tail)
 }
 
-/// The readable reference inserted into the draft: `[element <path>#<key>
-/// role=<role>] <label-or-text>`, secret-shaped runs masked. Returns the
-/// payload text and the pill summary (the picked label or text, when any).
-fn build_reference(target: &ElementFacts) -> (String, Option<String>) {
+/// The full wire note for one resolved target: `[element <path>#<key>
+/// role=<role>] <words>`, secret-redacted and single-line. Stored in
+/// `DraftQuote.summary` and expanded onto the wire at send time; it never
+/// enters the draft text.
+fn build_reference(target: &ElementFacts) -> (String, String) {
     let mut head = format!("[element {}", target.path);
     if let Some(key) = &target.key {
         head.push('#');
@@ -138,12 +165,28 @@ fn build_reference(target: &ElementFacts) -> (String, Option<String>) {
         format!("{head} {tail}")
     };
     let payload = redact_secrets(&payload);
-    let summary = if tail.is_empty() {
-        None
-    } else {
-        Some(redact_secrets(&tail))
+    (payload, short_for(target))
+}
+
+/// The short display line for one target: its readable words when it shows
+/// any, else its key, else the last path segment. Single-lined and
+/// secret-redacted. This is what the draft and the pill show.
+fn short_for(target: &ElementFacts) -> String {
+    let words = summary_for(target);
+    let short = match words {
+        Some(words) if !words.trim().is_empty() => words,
+        _ => match target.key.as_deref().filter(|key| !key.trim().is_empty()) {
+            Some(key) => key.to_string(),
+            None => target
+                .path
+                .rsplit('/')
+                .next()
+                .filter(|segment| !segment.is_empty())
+                .unwrap_or(target.path.as_str())
+                .to_string(),
+        },
     };
-    (payload, summary)
+    redact_secrets(&single_line(&short))
 }
 
 /// What the picker frames for a hovered pick: the same resolved target a
@@ -215,10 +258,10 @@ impl App {
         self.element_picker.hover.take().is_some()
     }
 
-    /// Resolve a deferred pick against the presented elements, insert its
-    /// reference into the draft, and leave pick mode. A missing pick (or a
-    /// click on the picker toggle itself) inserts nothing.
-    pub fn insert_picked_element(
+    /// Resolve a deferred pick against the presented elements, open the
+    /// optional comment prompt for it, and leave pick mode. A missing pick
+    /// (or a click on the picker toggle itself) opens no prompt.
+    pub fn begin_picker_comment(
         &mut self,
         picked: Option<rune::Picked>,
         elements: &[rune::ElementInfo],
@@ -231,7 +274,7 @@ impl App {
             return;
         }
         let facts: Vec<ElementFacts> = elements.iter().map(ElementFacts::from_info).collect();
-        self.insert_element_reference(
+        self.begin_element_comment(
             picked.path(),
             picked.key().map(str::to_owned),
             &facts,
@@ -239,22 +282,67 @@ impl App {
         );
     }
 
-    /// Insert the reference for one picked element (given as owned facts)
-    /// into the draft at the cursor, mirroring `quote_turn_at`: the
-    /// formatted quote line is the draft text on the wire, and a
-    /// `DraftQuote` span annotates it atomically.
-    pub(crate) fn insert_element_reference(
+    /// Open the comment prompt for one picked element (given as owned
+    /// facts): resolve its target, store the full wire note plus the short
+    /// display line, clear any stale comment, and focus the comment field.
+    /// Nothing enters the draft yet; `confirm_element_comment` inserts the
+    /// short line. `rune::Picked` has no public constructor, so tests enter
+    /// the flow here. A click on the picker toggle opens no prompt.
+    pub(crate) fn begin_element_comment(
         &mut self,
         picked_path: &str,
         picked_key: Option<String>,
         facts: &[ElementFacts],
         tx: &mut Tx,
     ) {
+        if picked_key.as_deref() == Some("element-picker-toggle") {
+            return;
+        }
         let Some(target) = resolve_picked(picked_path, picked_key.as_deref(), facts) else {
             return;
         };
-        let (payload, summary) = build_reference(&target);
-        let quoted = crate::model::format_quote_text(&payload);
+        let (note, short) = build_reference(&target);
+        self.element_picker.pending = Some(PendingPick { note, short });
+        self.element_picker.comment = TextEdit::new("");
+        tx.focus("element-picker-comment", true);
+    }
+
+    /// Whether the comment mini-prompt is open.
+    pub fn element_picker_comment_open(&self) -> bool {
+        self.element_picker.pending.is_some()
+    }
+
+    /// The short display line of the pending pick, while the prompt is open.
+    pub fn picker_pending_short(&self) -> Option<&str> {
+        self.element_picker
+            .pending
+            .as_ref()
+            .map(|pending| pending.short.as_str())
+    }
+
+    /// Confirm the comment prompt: insert the pending element's short line
+    /// into the draft at the cursor with its full wire note (plus the
+    /// redacted comment, when typed) in `DraftQuote.summary`, close the
+    /// prompt, and focus the composer. Returns whether a pick was pending.
+    ///
+    /// RULE: the draft block is `"> " + short` and `DraftQuote.text` is that
+    /// same short line, so `matches()`/`valid_quotes`/span maintenance work
+    /// unchanged. The wire note lives only in `summary` (serde-persisted,
+    /// shifts with the span) and expands onto the wire at send time. The
+    /// comment likewise lives only in `summary`; editing the draft block
+    /// drops the span and loses both note and comment with it.
+    pub fn confirm_element_comment(&mut self, tx: &mut Tx) -> bool {
+        let Some(pending) = self.element_picker.pending.take() else {
+            return false;
+        };
+        let comment = redact_secrets(&single_line(&self.element_picker.comment.text));
+        self.element_picker.comment = TextEdit::new("");
+        let summary = if comment.trim().is_empty() {
+            pending.note
+        } else {
+            format!("{} — {comment}", pending.note)
+        };
+        let quoted = crate::model::format_quote_text(&pending.short);
         let (anchor, _focus) = self.draft.range();
         let byte_at = anchor.min(self.draft.text.len());
         let offset = crate::model::utf16_len(&self.draft.text[..byte_at]);
@@ -263,14 +351,34 @@ impl App {
         self.draft_quotes.push(crate::model::DraftQuote {
             offset,
             length,
-            text: payload,
-            summary,
+            text: pending.short,
+            summary: Some(summary),
         });
         self.draft_quotes.sort_by_key(|quote| quote.offset);
         // `draft_seen` is `sync_draft`'s diff baseline: rebase it to the
         // post-insert text, as `quote_turn_at` does.
         self.draft_seen = self.draft.text.clone();
         tx.focus("composer", true);
+        true
+    }
+
+    /// Cancel the comment prompt: drop the pending pick without touching
+    /// the draft and return focus to the composer.
+    pub fn cancel_element_comment(&mut self, tx: &mut Tx) {
+        self.element_picker.pending = None;
+        self.element_picker.comment = TextEdit::new("");
+        tx.focus("composer", true);
+    }
+
+    /// Backwards-compat alias for the pre-prompt pick entry point: now
+    /// opens the comment prompt instead of inserting the raw payload.
+    pub fn insert_picked_element(
+        &mut self,
+        picked: Option<rune::Picked>,
+        elements: &[rune::ElementInfo],
+        tx: &mut Tx,
+    ) {
+        self.begin_picker_comment(picked, elements, tx);
     }
 }
 
@@ -329,7 +437,7 @@ mod tests {
         let target = fact("app-root/header/settings", Some("open-settings"), "button", Some("Settings"), None, None, [700.0, 8.0, 120.0, 32.0]);
         let (payload, summary) = build_reference(&target);
         assert_eq!(payload, "[element app-root/header/settings#open-settings role=button] Settings");
-        assert_eq!(summary.as_deref(), Some("Settings"));
+        assert_eq!(summary, "Settings");
     }
 
     #[test]
@@ -337,17 +445,18 @@ mod tests {
         let target = fact("app-root/title", None, "text", None, Some("Session title"), None, [8.0, 8.0, 200.0, 20.0]);
         let (payload, summary) = build_reference(&target);
         assert_eq!(payload, "[element app-root/title role=text] Session title");
-        assert_eq!(summary.as_deref(), Some("Session title"));
+        assert_eq!(summary, "Session title");
     }
 
     #[test]
-    fn secure_none_text_yields_payload_without_text() {
+    fn secure_none_text_yields_note_without_text_and_key_as_short() {
         // Secure fields report `text: None` by construction; the reference
-        // must carry no placeholder and no trailing words.
+        // must carry no placeholder and no trailing words, and the short
+        // display line falls back to the key.
         let target = fact("dialog/field", Some("api-key"), "button", None, None, None, [10.0, 20.0, 120.0, 24.0]);
         let (payload, summary) = build_reference(&target);
         assert_eq!(payload, "[element dialog/field#api-key role=button]");
-        assert_eq!(summary, None);
+        assert_eq!(summary, "api-key");
     }
 
     #[test]
@@ -359,43 +468,143 @@ mod tests {
         let (payload, summary) = build_reference(&target);
         assert!(!payload.contains(&secret), "payload leaks the secret: {payload}");
         assert!(payload.contains("sk-01234"), "masked prefix stays readable: {payload}");
-        assert!(!summary.as_deref().unwrap_or_default().contains(&secret));
+        assert!(!summary.contains(&secret), "short line leaks the secret: {summary}");
     }
 
     #[test]
-    fn none_pick_inserts_nothing_and_leaves_pick_mode() {
+    fn none_pick_opens_no_prompt_and_leaves_pick_mode() {
         let mut app = App::default();
         app.element_picker.active = true;
         let mut tx = Tx::default();
-        app.insert_picked_element(None, &[], &mut tx);
+        app.begin_picker_comment(None, &[], &mut tx);
         assert!(app.draft.text.is_empty());
         assert!(app.draft_quotes.is_empty());
         assert!(!app.element_picker.active);
+        assert!(!app.element_picker_comment_open());
     }
 
     #[test]
-    fn insert_pushes_a_matching_draft_quote() {
+    fn begin_then_confirm_inserts_only_the_short_line() {
         let mut app = App::default();
         let mut tx = Tx::default();
-        app.insert_element_reference(
+        app.begin_element_comment(
             "app-root/header/settings/icon",
             None,
             &button_chain(),
             &mut tx,
         );
-        assert_eq!(app.draft.text, "> [element app-root/header/settings#open-settings role=button] Settings");
+        // The pick alone opens the prompt; nothing enters the draft yet.
+        assert!(app.draft.text.is_empty(), "pick must not insert the raw note: {}", app.draft.text);
+        assert!(app.draft_quotes.is_empty());
+        assert!(app.element_picker_comment_open());
+        assert_eq!(app.picker_pending_short(), Some("Settings"));
+        let pending = app.element_picker.pending.as_ref().expect("pending set");
+        assert!(pending.note.contains("app-root/header/settings#open-settings"), "{}", pending.note);
+        assert!(app.confirm_element_comment(&mut tx));
+        assert_eq!(app.draft.text, "> Settings");
+        assert!(!app.draft.text.contains("app-root"), "draft leaks the raw path: {}", app.draft.text);
         assert_eq!(app.draft_quotes.len(), 1);
         assert_eq!(app.draft_quotes[0].offset, 0);
+        assert_eq!(app.draft_quotes[0].text, "Settings");
         assert!(app.draft_quotes[0].matches(&app.draft.text));
-        assert_eq!(app.draft_quotes[0].summary.as_deref(), Some("Settings"));
+        assert_eq!(
+            app.draft_quotes[0].summary.as_deref(),
+            Some("[element app-root/header/settings#open-settings role=button] Settings")
+        );
         assert_eq!(app.live_draft_quotes().len(), 1);
+        assert!(!app.element_picker_comment_open());
     }
 
     #[test]
-    fn unknown_pick_inserts_nothing() {
+    fn confirm_with_comment_keeps_the_comment_out_of_the_draft() {
         let mut app = App::default();
         let mut tx = Tx::default();
-        app.insert_element_reference("missing/path", None, &button_chain(), &mut tx);
+        app.begin_element_comment("app-root/header/settings/icon", None, &button_chain(), &mut tx);
+        *app.element_picker.comment_edit() = TextEdit::new("make it blue");
+        assert!(app.confirm_element_comment(&mut tx));
+        assert_eq!(app.draft.text, "> Settings", "comment stays out of the draft");
+        let summary = app.draft_quotes[0].summary.as_deref().expect("wire note");
+        assert!(summary.ends_with("— make it blue"), "summary: {summary}");
+        assert_eq!(app.draft_quotes[0].text, "Settings", "text stays the short line");
+        assert!(app.draft_quotes[0].matches(&app.draft.text));
+    }
+
+    #[test]
+    fn cancel_drops_the_pick_and_leaves_the_draft_untouched() {
+        let mut app = App::default();
+        app.draft = TextEdit::new("keep me");
+        let mut tx = Tx::default();
+        app.begin_element_comment("app-root/header/settings/icon", None, &button_chain(), &mut tx);
+        *app.element_picker.comment_edit() = TextEdit::new("drafted but discarded");
+        app.cancel_element_comment(&mut tx);
+        assert_eq!(app.draft.text, "keep me");
+        assert!(app.draft_quotes.is_empty());
+        assert!(!app.element_picker_comment_open());
+        assert!(app.element_picker.comment.text.is_empty());
+    }
+
+    #[test]
+    fn confirm_without_a_pick_is_a_noop() {
+        let mut app = App::default();
+        let mut tx = Tx::default();
+        assert!(!app.confirm_element_comment(&mut tx));
+        assert!(app.draft.text.is_empty());
+        assert!(app.draft_quotes.is_empty());
+    }
+
+    #[test]
+    fn toggle_key_pick_opens_no_prompt() {
+        let mut app = App::default();
+        let mut tx = Tx::default();
+        app.begin_element_comment(
+            "app-root/header",
+            Some("element-picker-toggle".into()),
+            &button_chain(),
+            &mut tx,
+        );
+        assert!(!app.element_picker_comment_open());
+        assert!(app.draft.text.is_empty());
+        assert!(app.draft_quotes.is_empty());
+    }
+
+    #[test]
+    fn secure_field_short_falls_back_to_the_key() {
+        let facts = vec![fact("dialog/field", Some("api-key"), "button", None, None, None, [10.0, 20.0, 120.0, 24.0])];
+        let mut app = App::default();
+        let mut tx = Tx::default();
+        app.begin_element_comment("dialog/field", None, &facts, &mut tx);
+        assert_eq!(app.picker_pending_short(), Some("api-key"));
+        assert!(app.confirm_element_comment(&mut tx));
+        assert_eq!(app.draft.text, "> api-key");
+        assert_eq!(
+            app.draft_quotes[0].summary.as_deref(),
+            Some("[element dialog/field#api-key role=button]")
+        );
+        assert!(app.draft_quotes[0].matches(&app.draft.text));
+    }
+
+    #[test]
+    fn secret_shaped_comment_is_redacted_in_the_summary() {
+        // Assembled at run time so the source holds no credential-format literal.
+        let tail: String = "0123456789abcdef".repeat(2).chars().take(32).collect();
+        let secret = format!("sk-{tail}");
+        let mut app = App::default();
+        let mut tx = Tx::default();
+        app.begin_element_comment("app-root/header/settings/icon", None, &button_chain(), &mut tx);
+        *app.element_picker.comment_edit() = TextEdit::new(&secret);
+        assert!(app.confirm_element_comment(&mut tx));
+        let summary = app.draft_quotes[0].summary.as_deref().expect("wire note");
+        assert!(!summary.contains(&secret), "summary leaks the secret: {summary}");
+        assert!(summary.contains("sk-01234"), "masked prefix stays readable: {summary}");
+        assert!(!app.draft.text.contains(&secret));
+    }
+
+    #[test]
+    fn unknown_pick_opens_no_prompt() {
+        let mut app = App::default();
+        let mut tx = Tx::default();
+        app.begin_element_comment("missing/path", None, &button_chain(), &mut tx);
+        assert!(!app.element_picker_comment_open());
         assert!(app.draft.text.is_empty());
         assert!(app.draft_quotes.is_empty());
     }

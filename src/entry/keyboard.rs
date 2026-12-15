@@ -4,6 +4,10 @@ use crate::app::{App, InspectorTab, Overlay, View};
 
 /// Keyboard commands that are not owned by a focused control.
 pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    if app.element_picker_comment_open() && matches!(event.key, rune::Key::Escape) {
+        app.cancel_element_comment(tx);
+        return true;
+    }
     if app.element_picker.active && matches!(event.key, rune::Key::Escape) {
         app.element_picker.active = false;
         tx.instant();

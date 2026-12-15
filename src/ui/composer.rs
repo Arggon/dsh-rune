@@ -73,7 +73,9 @@ mod menus;
 mod waveform;
 
 use self::band::band_view;
-use self::menus::{attachment_chip, command_menu, quote_pills, reference_menu};
+use self::menus::{
+    attachment_chip, command_menu, element_comment_box, quote_pills, reference_menu,
+};
 use self::waveform::capture_waveform;
 
 fn composer_input_disabled(phase: &RuntimePhase) -> bool {
@@ -173,12 +175,15 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
     if app.band.visible() {
         dock = dock.child(band_view(app, t));
     }
-    dock.child(
-        card.child(quote_pills(app, t, tier))
-            .child(el().key("composer-field").w_full().child(field))
-            .child(attachment_chip(app, t, tier))
-            .child(bar),
-    )
+    if let Some(box_el) = element_comment_box(app, t) {
+        card = card.child(box_el);
+    }
+    card = card
+        .child(quote_pills(app, t, tier))
+        .child(el().key("composer-field").w_full().child(field))
+        .child(attachment_chip(app, t, tier))
+        .child(bar);
+    dock.child(card)
 }
 
 fn size_label(bytes: u64) -> String {
