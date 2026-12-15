@@ -126,9 +126,14 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
                         .push(notice(NoticeLevel::Error, message.clone()));
                 }
                 TurnStatus::Aborted(reason) if !reason.is_empty() => {
-                    entry
-                        .items
-                        .push(notice(NoticeLevel::Info, format!("Stopped · {reason}")));
+                    let interrupted_reply = entry.items.iter().any(|item| {
+                        matches!(item, Item::Assistant { interrupted: true, .. })
+                    });
+                    if !interrupted_reply {
+                        entry
+                            .items
+                            .push(notice(NoticeLevel::Info, format!("Stopped · {reason}")));
+                    }
                 }
                 TurnStatus::Blocked(reason) if !reason.is_empty() => {
                     entry

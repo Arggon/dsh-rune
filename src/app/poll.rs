@@ -28,9 +28,10 @@ impl App {
             self.toast = None;
             changed = true;
         }
-        if self.stop_request.is_some() && time - self.stop_since < super::prompt::STOP_WATCHDOG_SECS
+        if let Some(until) = self.stop_until
+            && time < until
         {
-            tx.wake_at(self.stop_since + super::prompt::STOP_WATCHDOG_SECS);
+            tx.wake_at(until);
         }
         if self.connector_auth.is_some() {
             tx.wake_at(self.connector_auth_poll_at.max(time + 1.0));
@@ -39,10 +40,10 @@ impl App {
                 changed |= self.request_connector_auth_refresh();
             }
         }
-        if self.stop_request.is_some()
-            && time - self.stop_since > super::prompt::STOP_WATCHDOG_SECS
+        if self.stop_until.is_some_and(|until| time > until)
             && self.session.status == RunStatus::Running
         {
+            self.stop_until = None;
             self.stop_request = None;
             for turn in &mut self.session.turns {
                 if turn.is_running() {

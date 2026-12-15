@@ -236,6 +236,55 @@ fn a_failed_turn_surfaces_its_message() {
 }
 
 #[test]
+fn aborted_turn_with_interrupted_assistant_does_not_add_a_stopped_notice() {
+    let mut session = Session::new("s", "/work");
+    apply_event(&mut session, &event("turn/start", json!({"turn": 1})));
+    apply_event(
+        &mut session,
+        &event(
+            "assistant/message",
+            json!({"turn": 1, "step": 1, "interrupted": true,
+                   "message": {"role": "assistant",
+                               "content": [{"type": "text", "text": "half a reply"}]}}),
+        ),
+    );
+    apply_event(
+        &mut session,
+        &event(
+            "turn/end",
+            json!({"turn": 1, "reason": {"kind": "aborted", "reason": {"kind": "user"}}}),
+        ),
+    );
+    let turn = &session.turns[0];
+    assert!(matches!(
+        &turn.items[0],
+        Item::Assistant { interrupted: true, .. }
+    ));
+    assert!(
+        turn.items.iter().all(|item| !matches!(item, Item::Notice { .. })),
+        "the interrupted reply already says stopped; the aborted notice duplicates it"
+    );
+}
+
+#[test]
+fn aborted_turn_without_assistant_keeps_the_stopped_notice() {
+    let mut session = Session::new("s", "/work");
+    apply_event(&mut session, &event("turn/start", json!({"turn": 1})));
+    apply_event(
+        &mut session,
+        &event(
+            "turn/end",
+            json!({"turn": 1, "reason": {"kind": "aborted", "reason": {"kind": "user"}}}),
+        ),
+    );
+    let turn = &session.turns[0];
+    assert!(matches!(
+        &turn.items[0],
+        Item::Notice { level: NoticeLevel::Info, text } if text == "Stopped · user"
+    ));
+}
+
+#[test]
 fn a_command_after_turn_end_keeps_running_until_done() {
     let mut session = Session::new("s", "/work");
     apply_event(&mut session, &event("turn/start", json!({"turn": 1})));

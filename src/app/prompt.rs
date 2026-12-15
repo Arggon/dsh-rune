@@ -525,6 +525,7 @@ impl App {
         attachments: Vec<StagedAttachment>,
         tx: &mut Tx,
     ) {
+        self.stop_until = None;
         let current_id = self.session.id.clone();
         if self.block_if_held(&current_id, tx) {
             return;
@@ -580,6 +581,7 @@ impl App {
         };
         self.stop_request = Some(bridge.cancel_session(&self.session.id));
         self.stop_since = tx.clock();
+        self.stop_until = Some(self.stop_since + STOP_WATCHDOG_SECS);
         tx.wake_at(self.stop_since + STOP_WATCHDOG_SECS);
         self.notify(crate::t!("notify.stopping_turn"), tx);
     }

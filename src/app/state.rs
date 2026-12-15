@@ -100,6 +100,7 @@ pub struct App {
     pub prompt_request: Option<u64>,
     pub stop_request: Option<u64>,
     pub stop_since: f64,
+    pub stop_until: Option<f64>,
     pub resume_request: Option<u64>,
     pub(super) pending_prompt: Option<String>,
     pub needs_resume: bool,

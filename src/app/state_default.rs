@@ -107,6 +107,7 @@ impl Default for App {
             prompt_request: None,
             stop_request: None,
             stop_since: 0.0,
+            stop_until: None,
             resume_request: None,
             pending_prompt: None,
             needs_resume: false,

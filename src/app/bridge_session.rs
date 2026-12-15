@@ -362,11 +362,13 @@ impl App {
             match result {
                 Ok(_) => {
                     if self.session.status != RunStatus::Running {
+                        self.stop_until = None;
                         self.awaiting_turn = false;
                         self.prompt_request = None;
                     }
                 }
                 Err(error) => {
+                    self.stop_until = None;
                     self.notify(crate::t!("notify.error.stop_failed", error = error), tx);
                     self.restart_runtime(tx);
                 }
