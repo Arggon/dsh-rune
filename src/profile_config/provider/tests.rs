@@ -267,19 +267,19 @@ fn merge_with_nothing_new_reports_already_connected() {
 
 #[test]
 fn merge_upgrades_a_reselected_plain_catalog_unknown_model() {
-    let text = "- id: llm-pi-ai\n  config:\n    providers:\n      opencode-go:\n        baseURL: \"https://opencode.ai/zen/go/v1\"\n        apiKeyEnv: \"OPENCODE_API_KEY\"\n        models:\n          - deepseek-v4.1-flash\n          - hy4-flash\n          - muse-ember-1.1-free\n";
+    let text = "- id: llm-pi-ai\n  config:\n    providers:\n      opencode-go:\n        baseURL: \"https://opencode.ai/zen/go/v1\"\n        apiKeyEnv: \"OPENCODE_API_KEY\"\n        models:\n          - deepseek-v4.1-flash\n          - hy4-flash-free\n          - some-model-with-no-catalog-entry\n";
     let (out, outcome) =
-        merge_provider(text, &go_template_spec(&["muse-ember-1.1-free"])).expect("merge");
+        merge_provider(text, &go_template_spec(&["some-model-with-no-catalog-entry"])).expect("merge");
     assert_eq!(
         outcome,
         ProviderMergeOutcome::Added {
             provider: "opencode-go".to_owned(),
-            added_models: vec!["muse-ember-1.1-free".to_owned()],
+            added_models: vec!["some-model-with-no-catalog-entry".to_owned()],
         }
     );
-    assert!(out.contains("          - id: \"muse-ember-1.1-free\"\n            api: \"openai-completions\"\n            baseURL: \"https://opencode.ai/inference/go/openai/v1\"\n"), "reselected plain model gains its per-model route:\n{out}");
+    assert!(out.contains("          - id: \"some-model-with-no-catalog-entry\"\n            api: \"openai-completions\"\n            baseURL: \"https://opencode.ai/inference/go/openai/v1\"\n"), "reselected plain model gains its per-model route:\n{out}");
     assert!(
-        !out.contains("- muse-ember-1.1-free\n"),
+        !out.contains("- some-model-with-no-catalog-entry\n"),
         "plain entry remains:\n{out}"
     );
     let parsed = parse_provider_block(&out, "opencode-go").expect("parse merged");
@@ -290,7 +290,7 @@ fn merge_upgrades_a_reselected_plain_catalog_unknown_model() {
     );
     assert_eq!(
         parsed.models,
-        ["deepseek-v4.1-flash", "hy4-flash", "muse-ember-1.1-free"]
+        ["deepseek-v4.1-flash", "hy4-flash-free", "some-model-with-no-catalog-entry"]
     );
 }
 
