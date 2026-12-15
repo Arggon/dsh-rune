@@ -4,6 +4,32 @@ use serde_json::Value;
 use super::App;
 
 impl App {
+    pub(super) fn fold_agent_team_response(
+        &mut self,
+        id: u64,
+        result: &Result<Value, crate::runtime::RpcError>,
+        tx: &mut Tx,
+    ) -> bool {
+        if Some(id) != self.agent_team_request {
+            return false;
+        }
+        self.agent_team_request = None;
+        match result {
+            Ok(_) => {
+                self.agent_team_error = None;
+            }
+            Err(error) => {
+                self.agent_team_enabled = self.agent_team_enabled.map(|v| !v);
+                self.agent_team_error = Some(error.to_string());
+                self.notify(
+                    crate::t!("notify.error.agent_teamwork", error = error.to_string()),
+                    tx,
+                );
+            }
+        }
+        true
+    }
+
     pub fn fetch_session_status(&mut self) {
         if self.session_status_request.is_none()
             && let Some(bridge) = &self.bridge

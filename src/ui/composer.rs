@@ -124,6 +124,7 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .gap(6.0)
         .child(add_button(t))
         .child(model_chip(app, t, tier))
+        .child(agent_team_chip(app, t, tier))
         .child(preset_chip(app, t, tier))
         .child(permission_chip(app, t, tier))
         .child(environment_chip(app, t, tier))
@@ -232,6 +233,48 @@ fn model_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
         );
     if tier != ComposerTier::Minimal {
         chip_el = chip_el.child(rune::icon(&icons::CHEVRON_DOWN, 11.0).color(t.text_faint));
+    }
+    chip_el
+}
+
+fn agent_team_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
+    if app.session.id.is_empty() {
+        return el();
+    }
+    let enabled = app.agent_team_enabled.unwrap_or(false);
+    let pending = app.agent_team_request.is_some();
+    let label = if enabled {
+        crate::t!("composer.agent_teamwork_on").to_string()
+    } else {
+        crate::t!("composer.agent_teamwork_off").to_string()
+    };
+    let session_id = app.session.id.clone();
+    let next = !enabled;
+    let mut chip_el = chip(t, crate::t!("composer.agent_teamwork_label"))
+        .key("composer-agent-team")
+        .min_w(0.0)
+        .on_press(move |app: &mut App| {
+            if !app.session.id.is_empty() && app.agent_team_request.is_none() {
+                app.agent_team_enabled = Some(next);
+                if let Some(bridge) = &app.bridge {
+                    app.agent_team_request =
+                        Some(bridge.agent_team_set_enabled(&session_id, next));
+                }
+            }
+        })
+        .child(rune::icon(&icons::BRAIN, 14.0).color(t.text_faint));
+    if !tier.secondary_icon_only() {
+        chip_el = chip_el.child(
+            text(label)
+                .font(FONT_UI)
+                .color(t.text_secondary)
+                .min_w(0.0)
+                .single_line()
+                .truncate(),
+        );
+    }
+    if pending {
+        chip_el = chip_el.child(rune::icon(&icons::OUTLINE_ROTATE_CLOCKWISE, 12.0).color(t.text_faint));
     }
     chip_el
 }

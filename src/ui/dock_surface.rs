@@ -38,6 +38,28 @@ fn files_tab_factory(id: TabId) -> TabRecord {
     inspector_tab(InspectorTab::Files, id)
 }
 
+fn environment_tab_factory(id: TabId) -> TabRecord {
+    inspector_tab(InspectorTab::Environment, id)
+}
+
+fn terminal_tab_factory(id: TabId) -> TabRecord {
+    inspector_tab(InspectorTab::Terminal, id)
+}
+
+pub fn tab_factory_for(kind: InspectorTab) -> crate::dockkit::initial::TabFactory {
+    match kind {
+        InspectorTab::Files => files_tab_factory,
+        InspectorTab::Environment => environment_tab_factory,
+        InspectorTab::Terminal => terminal_tab_factory,
+    }
+}
+
+pub const INSPECTOR_KINDS: [InspectorTab; 3] = [
+    InspectorTab::Files,
+    InspectorTab::Environment,
+    InspectorTab::Terminal,
+];
+
 pub fn inspector_tab(tab: InspectorTab, id: TabId) -> TabRecord {
     TabRecord {
         id,
@@ -352,15 +374,26 @@ pub fn resize_float_op(
 }
 
 pub fn split_pane_batch(layout: &LayoutState, pane_id: &PaneId) -> Option<Vec<LayoutOp>> {
+    split_pane_batch_with(layout, pane_id, InspectorTab::Files)
+}
+
+pub fn split_pane_batch_with(
+    layout: &LayoutState,
+    pane_id: &PaneId,
+    kind: InspectorTab,
+) -> Option<Vec<LayoutOp>> {
     crate::dockkit::get_pane_by_id(layout, pane_id).ok()?;
     let mut mint = mint_for(layout);
     let ops = plan_split_pane(
         layout,
         &mut mint,
         Some(pane_id.clone()),
-        Some(files_tab_factory),
+        Some(tab_factory_for(kind)),
     )
     .ok()?;
+    if ops.is_empty() {
+        return None;
+    }
     Some(ops)
 }
 
@@ -373,7 +406,7 @@ pub fn close_tab_batch(layout: &LayoutState, tab_id: &TabId) -> Option<Vec<Layou
     }];
     let after = replay(layout, &ops).ok()?;
     let mut mint = mint_for(&after);
-    ops.extend(plan_settle(&after, &mut mint, Some(files_tab_factory)).ok()?);
+    ops.extend(plan_settle(&after, &mut mint, None).ok()?);
     Some(ops)
 }
 
@@ -388,6 +421,24 @@ pub fn sync_inspector_tab(app: &mut crate::app::App, layout: &LayoutState) {
     let tab = pane.as_ref().and_then(|pane| pane.active_tab_id.as_ref());
     if let Some(kind) = tab.and_then(|tab| inspector_tab_kind(layout, tab)) {
         app.set_inspector_tab(kind);
+    }
+}
+
+pub fn sync_inspector_open(app: &mut crate::app::App, layout: &LayoutState) {
+    let has_tabs = layout.tabs.keys().any(|tab_id| {
+        crate::dockkit::get_pane_by_id(layout, &layout.active_pane_id)
+            .map(|pane| pane.tabs.contains(tab_id))
+            .unwrap_or(false)
+    }) || layout
+        .nodes
+        .values()
+        .any(|node| match node {
+            crate::dockkit::types::LayoutNode::Pane(pane) => !pane.tabs.is_empty(),
+            crate::dockkit::types::LayoutNode::Split(_) => false,
+        });
+    if !has_tabs {
+        app.inspector_open = false;
+        app.dock_split_picker = None;
     }
 }
 
