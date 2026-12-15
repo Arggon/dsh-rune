@@ -21,7 +21,7 @@ pub static CORE_B: &[Scene] = &[
         app.remote_profile_id = Some("scene-profile".into());
         app.remote_status = Some("Remote host http://127.0.0.1:8787".into());
         app.remote_doc_error = None;
-        app.overlay = Overlay::Settings;
+        app.view = crate::app::View::Settings;
         app.phase = RuntimePhase::Ready;
         app.stderr_tail = "host ready\nplugin loaded\nwarning: slow tool call".into();
     }),
@@ -32,7 +32,7 @@ pub static CORE_B: &[Scene] = &[
         app.sdk_presets = Some(fixtures::sdk_presets());
         app.settings_namespaces = Some(vec![fixtures::subagent_namespace()]);
         app.settings_tab = crate::app::SettingsTab::Models;
-        app.overlay = Overlay::Settings;
+        app.view = crate::app::View::Settings;
         app.phase = RuntimePhase::Idle;
     }),
     ("extensions-profile", |app| {

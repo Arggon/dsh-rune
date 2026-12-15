@@ -78,9 +78,9 @@ fn locked_shortcut_map_is_unchanged() {
     assert!(press(&mut app, rune::Key::Command('b'), false));
     assert!(!app.sidebar_open);
     assert!(press(&mut app, rune::Key::Command(','), false));
-    assert!(matches!(app.overlay, Overlay::Settings));
+    assert_eq!(app.view, crate::app::View::Settings);
     assert_eq!(app.settings_tab, crate::app::SettingsTab::General);
-    app.overlay = Overlay::None;
+    app.view = crate::app::View::Session;
     app.inspector_open = true;
     assert!(press(&mut app, rune::Key::Command('i'), false));
     assert!(!app.inspector_open);
@@ -160,7 +160,7 @@ fn press_key(rt: &mut rune::Runtime<App>, key: rune::Key) {
 #[test]
 fn settings_tabs_rove_with_arrow_keys_and_activate_on_enter() {
     let mut app = App::default();
-    app.overlay = Overlay::Settings;
+    app.view = crate::app::View::Settings;
     let mut rt = runtime_with(app);
     rt.try_click("settings-tab-General")
         .expect("general tab present");
@@ -182,9 +182,9 @@ fn escape_closes_settings_and_restores_focus_to_the_invoker() {
     rt.try_click("open-settings")
         .expect("settings gear present");
     rt.frame(0.1);
-    assert!(matches!(rt.state.overlay, Overlay::Settings));
+    assert_eq!(rt.state.view, crate::app::View::Settings);
     press_key(&mut rt, rune::Key::Escape);
-    assert!(matches!(rt.state.overlay, Overlay::None));
+    assert_eq!(rt.state.view, crate::app::View::Session);
     assert_eq!(rt.presented_focus_key(), Some("open-settings"));
 }
 

@@ -176,7 +176,7 @@ pub fn scenes() -> &'static [Scene] {
             app.settings_namespaces = Some(fixtures::general_namespaces());
             app.phase = RuntimePhase::Idle;
             app.settings_tab = crate::app::SettingsTab::General;
-            app.overlay = Overlay::Settings;
+            app.view = crate::app::View::Settings;
         }),
         ("settings-zh", |app| {
             app.session_state.language = Some("zh".into());
@@ -185,7 +185,7 @@ pub fn scenes() -> &'static [Scene] {
             app.settings_namespaces = Some(fixtures::general_namespaces());
             app.phase = RuntimePhase::Idle;
             app.settings_tab = crate::app::SettingsTab::General;
-            app.overlay = Overlay::Settings;
+            app.view = crate::app::View::Settings;
         }),
         ("offline", |app| {
             app.session = fixtures::chat();
@@ -584,7 +584,7 @@ pub fn scenes() -> &'static [Scene] {
                 }],
             }];
             app.settings_tab = crate::app::SettingsTab::Account;
-            app.overlay = Overlay::Settings;
+            app.view = crate::app::View::Settings;
             app.phase = RuntimePhase::Idle;
         }),
         ("settings-account-signin", |app| {
@@ -598,13 +598,13 @@ pub fn scenes() -> &'static [Scene] {
                 attempt_url: Some("https://platform.deepseek.com/sign_in?demo".into()),
             });
             app.settings_tab = crate::app::SettingsTab::Account;
-            app.overlay = Overlay::Settings;
+            app.view = crate::app::View::Settings;
             app.phase = RuntimePhase::Idle;
         }),
         ("settings-shortcuts", |app| {
             app.session = fixtures::chat();
             app.settings_tab = crate::app::SettingsTab::Shortcuts;
-            app.overlay = Overlay::Settings;
+            app.view = crate::app::View::Settings;
             app.phase = RuntimePhase::Idle;
         }),
     ];
