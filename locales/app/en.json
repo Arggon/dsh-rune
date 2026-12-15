@@ -582,6 +582,8 @@
   "header.settings_label": "Settings",
   "header.show_sidebar": "Show sidebar",
   "header.toggle_inspector": "Toggle inspector",
+  "header.toggle_element_picker": "Reference element in chat",
+  "element_picker.banner": "Click any element to add it to the chat. Esc to cancel.",
   "header.workspaces_label": "Workspaces · {{workspace}}",
   "hunk.file_gone": "That file is no longer in the review",
   "hunk.hunk_gone": "That hunk is no longer in the review",

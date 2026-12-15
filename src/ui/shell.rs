@@ -175,7 +175,52 @@ pub fn view(
         layer.push(inspector_overlay(app, t));
     }
     dialogs::mount(app, t, &mut layer);
+    if app.element_picker.active {
+        layer.push(element_picker_layer(app, t));
+    }
     rune_kit::root(body, layer)
+}
+
+/// Transparent full-window layer while element-pick mode is on: a click
+/// there picks the topmost interactive element under the pointer (within
+/// `app-root`) and references it in the chat draft. The banner strip is a
+/// child of the layer, so clicks on it still hit the layer's press.
+fn element_picker_layer(app: &App, t: &Theme) -> El {
+    let _ = app;
+    col()
+        .key("element-picker-layer")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .w_full()
+        .h_full()
+        .cursor(Cursor::Crosshair)
+        .on_background_press(|_app: &mut App, tx: &mut rune::Tx| {
+            let Some(point) = tx.press_point() else { return };
+            tx.element_at_in_with::<App>(
+                "app-root",
+                point.window_x,
+                point.window_y,
+                rune::Pick::new().interactive(true),
+                |_app: &mut App, picked, tx: &mut rune::Tx| {
+                    tx.read_elements::<App>(move |app: &mut App, elements, tx: &mut rune::Tx| {
+                        app.insert_picked_element(picked, elements, tx);
+                    });
+                },
+            );
+        })
+        .child(
+            row()
+                .key("element-picker-banner")
+                .w_full()
+                .h(32.0)
+                .px(12.0)
+                .center_y()
+                .fill(t.raised)
+                .child(
+                    text(crate::t!("element_picker.banner"))
+                        .font(crate::theme::FONT_SMALL)
+                        .color(t.text_secondary),
+                )
+        )
 }
 
 /// Drag handle on the docked sidebar's right edge, mirroring the inspector

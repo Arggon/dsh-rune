@@ -169,6 +169,7 @@ impl Default for App {
             session_tab: SessionTab::Chat,
             activity_drill_down: ActivityDrillDown::Overview,
             inspector_open: false,
+            element_picker: super::element_picker::ElementPickerState::default(),
             inspector_tab: InspectorTab::Files,
             files: Vec::new(),
             file_tree_expanded: BTreeSet::new(),

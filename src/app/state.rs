@@ -300,6 +300,8 @@ pub struct App {
     pub activity_drill_down: ActivityDrillDown,
     /// Whether the right inspector is open.
     pub inspector_open: bool,
+    /// Element-pick mode: the next click references a UI element in the chat.
+    pub element_picker: super::element_picker::ElementPickerState,
     /// Selected inspector tab.
     pub inspector_tab: InspectorTab,
     /// Workspace tree for the inspector.

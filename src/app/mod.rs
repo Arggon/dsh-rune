@@ -13,7 +13,7 @@ pub(crate) mod bundles;
 pub(crate) mod claude_code_mods;
 pub(crate) mod cot_translation;
 mod delete_workspace;
-mod diagnostics;
+mod diagnostics; mod element_picker;
 mod draft_sync;
 pub(crate) mod environment_selection;
 mod failure;
