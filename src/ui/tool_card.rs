@@ -141,7 +141,7 @@ pub fn tool_card(
         .w_full()
         .fill(t.panel)
         .radius(RADIUS_CARD)
-        .border(1.0, t.hairline_weak);
+        .border(crate::theme::HAIRLINE, t.hairline);
     let toggle_id = format!("tool-{call_id}");
     let mut header = row()
         .w_full()

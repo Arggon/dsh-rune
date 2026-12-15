@@ -3,7 +3,9 @@ use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::app::environment_selection::ENVIRONMENT_HERO_ANCHOR;
-use crate::theme::{CHIP_H, FONT_CAPTION, FONT_DISPLAY, FONT_SMALL, FONT_UI, RADIUS_MD, RHYTHM_M, Theme};
+use crate::theme::{
+    CHIP_H, FONT_CAPTION, FONT_HERO, FONT_SMALL, FONT_UI, RADIUS_MD, Theme,
+};
 use crate::ui::dialogs::button;
 
 fn starters() -> [&'static str; 3] {
@@ -64,16 +66,18 @@ pub fn view(app: &App, t: &Theme, reduced_motion: bool) -> El {
     let blank_play = move |app: &mut App, _tx: &mut rune::Tx| {
         crate::ui::home_whale::play(app.now, ink, crate::ui::home_whale::reduced_motion());
     };
-    let mut chips = row().wrap().justify_center().gap(8.0);
+    let mut chips = col().w_full().max_w(560.0).gap(6.0);
     for starter in starters() {
         let prompt = starter.to_string();
         let copy = prompt.clone();
         chips = chips.child(
             row()
+                .key(format!("starter-{starter}"))
+                .w_full()
                 .h(CHIP_H)
                 .px(12.0)
                 .center_y()
-                .gap(6.0)
+                .gap(8.0)
                 .radius(RADIUS_MD)
                 .fill(t.raised)
                 .border(1.0, t.hairline_weak)
@@ -87,8 +91,16 @@ pub fn view(app: &App, t: &Theme, reduced_motion: bool) -> El {
                     app.draft = TextEdit::new(copy.clone());
                     tx.focus("composer", true);
                 })
-                .child(rune::icon(&icons::PROMPT, 14.0).color(t.text_faint))
-                .child(text(starter).font(FONT_UI).color(t.text_secondary)),
+                .transition(
+                    rune::Transition::offset(0.0, 6.0)
+                        .combined(rune::Transition::opacity()),
+                )
+                .transition_motion(
+                    rune::Curve::tween(0.18, rune::Easing::EASE_OUT),
+                    rune::Curve::tween(0.12, rune::Easing::EASE_IN),
+                )
+                .child(rune::icon(&icons::PROMPT, 14.0).color(t.accent_text))
+                .child(text(starter).font(FONT_UI).color(t.text_secondary).grow(1.0)),
         );
     }
     let offline = matches!(app.phase, crate::app::RuntimePhase::Failed { .. });
@@ -112,7 +124,7 @@ pub fn view(app: &App, t: &Theme, reduced_motion: bool) -> El {
         .grow(1.0)
         .min_h(0.0)
         .center()
-        .gap(RHYTHM_M)
+        .gap(14.0)
         .focusable(true)
         .label(crate::t!("empty.brand_title"))
         .press_on_return()
@@ -148,20 +160,26 @@ pub fn view(app: &App, t: &Theme, reduced_motion: bool) -> El {
     }
     let env_chip = environment_chip(app, t);
     crate::ui::home_whale::redraw(t.text);
-    page.child(crate::brand::whale(t.text, 42.0))
+    page.child(crate::brand::whale(t.text, 64.0))
         .child(
             text(crate::t!("empty.brand_title"))
-                .font(FONT_DISPLAY)
-                .color(t.text),
+                .font(FONT_HERO)
+                .color(t.text)
+                .transition(
+                    rune::Transition::offset(0.0, 8.0)
+                        .combined(rune::Transition::opacity()),
+                )
+                .transition_motion(crate::theme::spring_reveal(), crate::theme::spring_settle()),
         )
         .child(
             text(subtitle)
                 .font(FONT_SMALL)
                 .color(t.text_tertiary)
-                .max_w(420.0)
-                .align(rune::Align::Center),
+                .max_w(560.0)
+                .align(rune::Align::Center)
+                .wrap(),
         )
-        .child(row().pt(6.0).child(chips))
-        .child(row().pt(6.0).child(env_chip))
-        .child(row().pt(18.0).child(hint))
+        .child(chips)
+        .child(env_chip)
+        .child(row().pt(14.0).child(hint))
 }
