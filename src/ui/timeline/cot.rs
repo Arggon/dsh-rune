@@ -1,5 +1,3 @@
-//! Expanded-reasoning translation chip and block (extracted for the line cap).
-
 use rune::{Cursor, El, col, row, text};
 
 use crate::app::App;

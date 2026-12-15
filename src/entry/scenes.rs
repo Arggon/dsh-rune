@@ -1,12 +1,8 @@
-//! Fixture scenes for headless snapshots and previews.
-
 use crate::app::{App, Overlay, RuntimePhase, View};
 use crate::model::{ColorScheme, RunStatus, Session, fixtures};
 
-/// One fixture scene: its name and the setup applied to a fresh [`App`].
 pub type Scene = (&'static str, fn(&mut App));
 
-/// Export the fixture scenes for `AppSpec::scenes`.
 pub fn scenes() -> &'static [Scene] {
     static CORE: &[Scene] = &[
         ("empty", |app| {

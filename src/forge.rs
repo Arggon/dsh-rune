@@ -1,23 +1,15 @@
-//! Forge readiness for the pull-request surface: GitHub via `gh` and GitLab via `glab`,
-//! probed as subprocesses (the recorded decision over mounting the experimental forge bundles),
-//! with the forge host read from the repository git remote.
-
 mod mr;
 pub mod threads;
 
 pub use mr::{mr_list_command, parse_glab_mr_list};
 
-/// Which forge CLI speaks for a repository, decided from its host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForgeKind {
-    /// GitHub, through the `gh` CLI.
     GitHub,
-    /// GitLab (gitlab.com or a self-hosted host naming gitlab), through `glab`.
     GitLab,
 }
 
 impl ForgeKind {
-    /// The CLI binary that probes and signs in to this forge.
     pub fn cli(self) -> &'static str {
         match self {
             ForgeKind::GitHub => "gh",
@@ -25,7 +17,6 @@ impl ForgeKind {
         }
     }
 
-    /// Display name used by badge labels.
     pub fn display_name(self) -> &'static str {
         match self {
             ForgeKind::GitHub => "GitHub",
@@ -34,9 +25,6 @@ impl ForgeKind {
     }
 }
 
-/// Decide the forge CLI from a remote host: a host naming gitlab (gitlab.com or a
-/// self-hosted `gitlab.*` / `*gitlab*` host) uses `glab`; every other host keeps the
-/// existing GitHub behavior.
 pub fn forge_kind_from_host(host: &str) -> ForgeKind {
     if host.to_ascii_lowercase().contains("gitlab") {
         ForgeKind::GitLab
@@ -45,36 +33,24 @@ pub fn forge_kind_from_host(host: &str) -> ForgeKind {
     }
 }
 
-/// Typed forge readiness for the pull-request surface, from the forge CLI auth status.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ForgeReadiness {
-    /// The CLI reports a logged-in account on `host`.
     Ready {
-        /// Forge the account belongs to.
         kind: ForgeKind,
-        /// Forge host the account belongs to.
         host: String,
-        /// Logged-in account name, empty when the output named none.
         user: String,
     },
-    /// The CLI is installed but no account is logged in on `host`.
     Unauthenticated {
-        /// Forge awaiting sign-in.
         kind: ForgeKind,
-        /// Forge host awaiting sign-in.
         host: String,
     },
-    /// Readiness could not be determined (no remote, no CLI, other failure).
     Unavailable {
-        /// Forge whose probe failed; GitHub when no host was ever known.
         kind: ForgeKind,
-        /// Human-readable reason.
         reason: String,
     },
 }
 
 impl ForgeReadiness {
-    /// Short badge label for the pull-request header.
     pub fn badge_label(&self) -> String {
         match self {
             ForgeReadiness::Ready { kind, host, user } if !user.is_empty() => {
@@ -92,7 +68,6 @@ impl ForgeReadiness {
         }
     }
 
-    /// Forge host named by the ready/unauthenticated states, for sign-in.
     pub fn host(&self) -> Option<&str> {
         match self {
             ForgeReadiness::Ready { host, .. } | ForgeReadiness::Unauthenticated { host, .. } => {
@@ -102,7 +77,6 @@ impl ForgeReadiness {
         }
     }
 
-    /// Forge CLI kind of this readiness state.
     pub fn kind(&self) -> ForgeKind {
         match self {
             ForgeReadiness::Ready { kind, .. }
@@ -112,11 +86,6 @@ impl ForgeReadiness {
     }
 }
 
-/// The terminal sign-in command for one readiness state.
-///
-/// GitHub signs in with the web flow (`gh auth login --hostname <host> --web`);
-/// GitLab signs in with `glab auth login --hostname <host>`, which opens the
-/// browser itself. Without a known host the command omits the hostname.
 pub fn sign_in_command(readiness: Option<&ForgeReadiness>) -> String {
     let kind = readiness
         .map(ForgeReadiness::kind)
@@ -130,11 +99,6 @@ pub fn sign_in_command(readiness: Option<&ForgeReadiness>) -> String {
     }
 }
 
-/// Extract the forge host from one git remote URL.
-///
-/// Accepts scp-like (`git@host:owner/repo`), `ssh://`, and `https://`
-/// remotes, with optional ports and userinfo. Returns `None` for local
-/// paths and anything without a plausible host.
 pub fn forge_host_from_remote(remote: &str) -> Option<String> {
     let remote = remote.trim();
     let host = if let Some(rest) = remote.split_once("://").map(|(_, rest)| rest) {
@@ -157,12 +121,6 @@ pub fn forge_host_from_remote(remote: &str) -> Option<String> {
     valid.then_some(host)
 }
 
-/// Classify one `gh auth status --hostname <host>` invocation.
-///
-/// `gh` prints the logged-in summary to stderr on some versions and stdout
-/// on others, so the account name is read from both streams. A failed run
-/// whose output talks about logging in is unauthenticated; any other
-/// failure is unavailable with the first output line as the reason.
 pub fn parse_gh_auth_status(
     stdout: &str,
     stderr: &str,
@@ -192,13 +150,6 @@ pub fn parse_gh_auth_status(
     unauthenticated_or_unavailable(stderr, ForgeKind::GitHub, host, "gh auth status failed")
 }
 
-/// Classify one `glab auth status --hostname <host>` invocation.
-///
-/// `glab` prints a per-host summary block naming the account as
-/// `Logged in to <host> as <user>`; the account name is read from both
-/// streams like the `gh` parser. A failed run whose output talks about
-/// logging in or missing credentials is unauthenticated; any other failure
-/// is unavailable with the first output line as the reason.
 pub fn parse_glab_auth_status(
     stdout: &str,
     stderr: &str,
@@ -233,29 +184,17 @@ pub fn parse_glab_auth_status(
     )
 }
 
-/// Pull-request title/body/head/base for one `pr create` / `mr create` call.
-///
-/// Title and body default from the head branch name when empty; `base`
-/// falls back to the repository default when empty. Field set mirrors the
-/// fields `parse_pull_requests` already reads (`title`, `headRefName`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CreateRequest {
-    /// Pull-request title; empty falls back to the head branch name.
     pub title: String,
-    /// Pull-request body.
     pub body: String,
-    /// Head branch; empty uses the current branch.
     pub head: String,
-    /// Base branch; empty omits `--base` (the CLI default applies).
     pub base: String,
 }
 
-/// Command line (`program` + `args`) for one local forge git write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForgeCommand {
-    /// Binary to run (`git`, `gh`, or `glab`).
     pub program: &'static str,
-    /// Arguments in invocation order, `--` before every pathspec.
     pub args: Vec<String>,
 }
 
@@ -263,7 +202,6 @@ fn argv<T: Into<String>>(items: impl IntoIterator<Item = T>) -> Vec<String> {
     items.into_iter().map(Into::into).collect()
 }
 
-/// `git add -- <paths>` — stage paths into the index.
 pub fn stage_command(paths: &[&str]) -> ForgeCommand {
     let mut args = argv(["add", "--"]);
     args.extend(paths.iter().map(|path| (*path).to_string()));
@@ -273,7 +211,6 @@ pub fn stage_command(paths: &[&str]) -> ForgeCommand {
     }
 }
 
-/// `git restore --staged -- <paths>` — unstage paths from the index.
 pub fn unstage_command(paths: &[&str]) -> ForgeCommand {
     let mut args = argv(["restore", "--staged", "--"]);
     args.extend(paths.iter().map(|path| (*path).to_string()));
@@ -283,7 +220,6 @@ pub fn unstage_command(paths: &[&str]) -> ForgeCommand {
     }
 }
 
-/// `git restore -- <paths>` — discard working-tree changes (destructive).
 pub fn discard_command(paths: &[&str]) -> ForgeCommand {
     let mut args = argv(["restore", "--"]);
     args.extend(paths.iter().map(|path| (*path).to_string()));
@@ -293,16 +229,6 @@ pub fn discard_command(paths: &[&str]) -> ForgeCommand {
     }
 }
 
-/// `gh pr create` / `glab mr create` for one request.
-///
-/// GitHub (`gh pr create --title <t> --body <b> [--head <h>] [--base <b>]`)
-/// was verified against `gh pr create --help` (gh 2.107). GitLab
-/// (`glab mr create --title <t> --description <b> --source-branch <h>
-/// --target-branch <b>`) is pinned from `glab mr create` documentation
-/// knowledge; `glab` is not installed in this environment, so its argv
-/// shape is builder-tested but not live-verified. Empty title falls back
-/// to the head branch (then the literal `Changes`); empty head/base omit
-/// their flags.
 pub fn create_command(kind: ForgeKind, request: &CreateRequest) -> ForgeCommand {
     let title = if !request.title.trim().is_empty() {
         request.title.trim().to_string()
@@ -351,12 +277,6 @@ pub fn create_command(kind: ForgeKind, request: &CreateRequest) -> ForgeCommand 
     }
 }
 
-/// `gh pr comment <n> --body <text>` / `glab mr note create <n> --message <text>`.
-///
-/// GitHub was verified against `gh pr comment --help` (usage
-/// `gh pr comment [<number>|<url>|<branch>]`, `-b/--body`); GitLab
-/// (`glab mr note create <iid> -m <message>`) is documentation-pinned and
-/// not live-verified (`glab` absent here).
 pub fn comment_command(kind: ForgeKind, number: u64, body: &str) -> ForgeCommand {
     match kind {
         ForgeKind::GitHub => ForgeCommand {
@@ -377,11 +297,6 @@ pub fn comment_command(kind: ForgeKind, number: u64, body: &str) -> ForgeCommand
     }
 }
 
-/// Extract the created pull/merge-request URL from a create command's output.
-///
-/// `gh pr create` prints the new PR URL on stdout; `glab mr create` prints
-/// the MR URL in its output. First `http(s)://` token with a `/pull/` or
-/// `/merge_requests/` path segment wins; `None` when no such token appears.
 pub fn parse_created_url(output: &str) -> Option<String> {
     output.split_whitespace().find_map(|token| {
         let token = token.trim_matches(|ch| matches!(ch, '"' | '\'' | '(' | ')' | '<' | '>' | ','));
@@ -391,9 +306,7 @@ pub fn parse_created_url(output: &str) -> Option<String> {
     })
 }
 
-/// Extract the pull/merge-request number from a created URL
-/// (`.../pull/42` or `.../merge_requests/7`).
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn number_from_created_url(url: &str) -> Option<u64> {
     for segment in ["pull", "merge_requests"] {
         if let Some(rest) = url.split(&format!("/{segment}/")).nth(1) {
@@ -406,8 +319,6 @@ pub fn number_from_created_url(url: &str) -> Option<u64> {
     None
 }
 
-/// Bounded first-line tail of a failed command's output (stderr, else
-/// stdout), matching the error shape used across forge/PR failures.
 pub fn stderr_tail(stderr: &str, stdout: &str) -> String {
     let source = if stderr.trim().is_empty() {
         stdout
@@ -422,7 +333,6 @@ pub fn stderr_tail(stderr: &str, stdout: &str) -> String {
         .to_string()
 }
 
-/// Shared failure classification for both forge CLIs.
 fn unauthenticated_or_unavailable(
     output: &str,
     kind: ForgeKind,
@@ -655,7 +565,6 @@ mod tests {
                 args: argv(["restore", "--", "src/a.rs"]),
             }
         );
-        // A leading-dash path can never become an option: `--` precedes it.
         assert_eq!(
             stage_command(&["--force"]).args,
             argv(["add", "--", "--force"])
@@ -706,7 +615,6 @@ mod tests {
                 ]),
             }
         );
-        // Empty head/base omit their flags; empty title falls back to head.
         let sparse = CreateRequest {
             title: String::new(),
             body: String::new(),

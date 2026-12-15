@@ -402,7 +402,9 @@ fn go_detail_add_of_a_catalog_unknown_model_writes_a_per_model_route() {
     let existing = go_spec(&["deepseek-v4.1-flash", "claude-haiku-5-5"]);
     let text = crate::profile_config::append_provider("[]\n", &existing).expect("append existing");
     let mut edited = existing.clone();
-    edited.models.push("some-model-with-no-catalog-entry".to_owned());
+    edited
+        .models
+        .push("some-model-with-no-catalog-entry".to_owned());
     let resolution = crate::profile_config::resolve_route(&edited, Some(&existing))
         .expect("the live derivation serves the new model");
     assert_eq!(

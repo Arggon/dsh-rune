@@ -1,15 +1,3 @@
-//! Intent planning: each interaction as a pure function from the current
-//! state to the operations that carry it out (port of `engine/planner.ts`).
-//!
-//! Planners mint the ids their operations create and enforce the interaction
-//! limits, but they hold no state and apply nothing. A planner returning no
-//! operations means the intent changes nothing.
-//!
-//! TS factories are closures `(id) => TabRecord`; Rust ports take
-//! `Option<TabFactory>` (a plain `fn` pointer), so callers that need captured
-//! state pre-build the record or pass a stateless factory. The fixtures'
-//! `seedTab`/`fileTab` are stateless and port directly.
-
 pub(crate) mod intents;
 pub(crate) mod settle;
 
@@ -19,7 +7,6 @@ pub use settle::plan_settle;
 use crate::dockkit::tree::LayoutResult;
 use crate::dockkit::types::{LayoutState, PaneId, PaneNode, TabId};
 
-/// Where a new tab should go and what it should say.
 #[derive(Clone, Debug)]
 pub struct OpenContentInput {
     pub content_id: String,
@@ -47,14 +34,12 @@ impl OpenContentInput {
     }
 }
 
-/// An intent that both acts and names the tab it settled on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlannedTab {
     pub ops: Vec<crate::dockkit::types::LayoutOp>,
     pub tab_id: TabId,
 }
 
-/// First tab in one pane carrying `content_id`, in strip order.
 pub fn find_pane_content_tab(
     state: &LayoutState,
     pane_id: &PaneId,
@@ -73,7 +58,6 @@ pub fn find_pane_content_tab(
     Ok(None)
 }
 
-/// First tab carrying `content_id`, docked panes first, in visual order.
 pub fn find_content_tab(
     state: &LayoutState,
     content_id: &str,
@@ -89,7 +73,6 @@ pub fn find_content_tab(
     Ok(None)
 }
 
-/// The pane a new tab lands in: the active pane when docked, else the first docked pane.
 pub fn active_dock_pane_id(state: &LayoutState) -> LayoutResult<PaneId> {
     let active = crate::dockkit::tree::get_pane_by_id(state, &state.active_pane_id)?;
     if active.host.is_dock() {

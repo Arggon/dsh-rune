@@ -1,5 +1,3 @@
-//! Session and prompt responses to runtime requests.
-
 use rune::Tx;
 use serde_json::Value;
 
@@ -10,7 +8,6 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Handle session, account, and prompt responses from the runtime.
     pub(super) fn handle_session_response(
         &mut self,
         id: u64,
@@ -283,11 +280,6 @@ impl App {
                         self.overlay = Overlay::None;
                         self.view = View::Session;
                         self.set_activity_drill_down(ActivityDrillDown::Overview);
-                        // The fork's agent already owns the child write handle
-                        // server-side; opening it from history would resume a
-                        // second time and collide. Just refresh the sidebar
-                        // and mark the child pending so the scan opens its
-                        // persisted prefix (remote mode resumes over follow).
                         self.pending_session = Some(child.clone());
                         self.start_history();
                         if let Some(prompt) = self.fork_prompt.take() {
@@ -482,8 +474,6 @@ impl App {
             self.prompt_request = None;
             match result {
                 Ok(value) => {
-                    // First prompt materialized the host record: apply any
-                    // queued execution-environment selection now.
                     self.apply_pending_environment_selection(tx);
                     if let Some(message_id) = value.get("messageId").and_then(Value::as_str) {
                         self.queued_id = Some(message_id.to_string());
@@ -509,12 +499,6 @@ impl App {
     }
 }
 
-/// Map a gateway session/list result onto sidebar summaries.
-///
-/// Gateway rows carry sessionId/updatedAt/cwd plus projection hints; title
-/// and createdAt live in projection values when the host computed them.
-/// Remote rows have no local log path: opening one follows the host journal
-/// instead of reading disk.
 fn remote_session_summaries(value: &Value) -> Vec<crate::history::SessionSummary> {
     let items = value
         .get("items")

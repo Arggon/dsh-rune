@@ -1,5 +1,3 @@
-//! Tab ops: openTab / insertTab / closeTab / moveTab / reorderTab.
-
 use crate::dockkit::operations::{assert_free_tab, focus_snapshot, pane_node, reseat_focus};
 use crate::dockkit::tree::{
     LayoutResult, find_tab_pane, float_index, get_pane_by_id, get_tab, insert_at, msg,

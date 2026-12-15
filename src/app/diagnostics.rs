@@ -1,7 +1,3 @@
-//! Diagnostics payload: explicit runtime facts only, redacted on the
-//! way out. Cookie pairs and launch tokens are never included because
-//! no field reads them; free-text fields pass through redaction.
-
 use rune::Tx;
 use serde_json::Value;
 
@@ -9,7 +5,6 @@ use super::App;
 use super::types::RuntimePhase;
 
 impl App {
-    /// Copy a redacted diagnostics report to the clipboard.
     pub fn copy_diagnostics(&mut self, tx: &mut Tx) {
         let diagnostics = self.diagnostics_json();
         let text = serde_json::to_string_pretty(&diagnostics)
@@ -18,7 +13,6 @@ impl App {
         self.notify(crate::t!("notify.diagnostics_copied"), tx);
     }
 
-    /// SDK profile patch path served by this build.
     fn sdk_profile_path(&self) -> String {
         self.config
             .repo_root
@@ -27,8 +21,6 @@ impl App {
             .to_string()
     }
 
-    /// Browser engine status: the embedded pane exists when this
-    /// process created its host; scene runs report headless.
     fn browser_engine_status(&self) -> &'static str {
         if self.browser.is_some() {
             "embedded pane"
@@ -37,9 +29,6 @@ impl App {
         }
     }
 
-    /// Diagnostics payload: explicit fields only. Remote origins are safe
-    /// to show; the stderr tail and failure message are redacted and
-    /// bounded before leaving the process.
     pub(super) fn diagnostics_json(&self) -> Value {
         let runtime_error = match &self.phase {
             RuntimePhase::Failed { message } => Some(crate::diagnostics::bounded_tail(

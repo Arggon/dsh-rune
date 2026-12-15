@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Enforce the 800-line cap on Rune Rust source files.
-
-Lists every apps/rune/src/**/*.rs file over the cap (path and line
-count), prints the maximum line count, and exits non-zero while any
-file exceeds the cap. Paths resolve from this script's location, so
-the checker runs from any working directory.
+"""Line cap: every src/**/*.rs at or under 800 lines (python3 scripts/check_line_cap.py [--cap N] [--src DIR]).
 """
 
 import argparse

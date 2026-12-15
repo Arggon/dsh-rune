@@ -1,12 +1,9 @@
-//! Turn-tail deliverables card: changed and presented files for one turn.
-
 use rune::{Cursor, El, col, el, row, text};
 
 use crate::app::App;
 use crate::model::Turn;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, RADIUS_MD, Theme};
 
-/// Entries shown before folding, mirroring the Web turn-tail card.
 const SHOWN: usize = 4;
 
 struct Entry {
@@ -16,7 +13,6 @@ struct Entry {
     removed: usize,
 }
 
-/// Render the deliverables card for a finished turn, when it produced files.
 pub fn view(app: &App, t: &Theme, turn: &Turn) -> Option<El> {
     let mut entries: Vec<Entry> = Vec::new();
     for path in &turn.changed_files {
@@ -151,7 +147,6 @@ fn file_row(t: &Theme, entry: &Entry) -> El {
     row_el
 }
 
-/// Lines added and removed for one path by this turn's own tool arguments.
 fn turn_diff_counts(turn: &Turn, path: &str) -> (usize, usize) {
     let mut added = 0;
     let mut removed = 0;

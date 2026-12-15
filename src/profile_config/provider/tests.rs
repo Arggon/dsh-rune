@@ -268,8 +268,11 @@ fn merge_with_nothing_new_reports_already_connected() {
 #[test]
 fn merge_upgrades_a_reselected_plain_catalog_unknown_model() {
     let text = "- id: llm-pi-ai\n  config:\n    providers:\n      opencode-go:\n        baseURL: \"https://opencode.ai/zen/go/v1\"\n        apiKeyEnv: \"OPENCODE_API_KEY\"\n        models:\n          - deepseek-v4.1-flash\n          - hy4-flash-free\n          - some-model-with-no-catalog-entry\n";
-    let (out, outcome) =
-        merge_provider(text, &go_template_spec(&["some-model-with-no-catalog-entry"])).expect("merge");
+    let (out, outcome) = merge_provider(
+        text,
+        &go_template_spec(&["some-model-with-no-catalog-entry"]),
+    )
+    .expect("merge");
     assert_eq!(
         outcome,
         ProviderMergeOutcome::Added {
@@ -290,7 +293,11 @@ fn merge_upgrades_a_reselected_plain_catalog_unknown_model() {
     );
     assert_eq!(
         parsed.models,
-        ["deepseek-v4.1-flash", "hy4-flash-free", "some-model-with-no-catalog-entry"]
+        [
+            "deepseek-v4.1-flash",
+            "hy4-flash-free",
+            "some-model-with-no-catalog-entry"
+        ]
     );
 }
 

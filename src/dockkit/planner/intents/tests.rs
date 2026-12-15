@@ -29,7 +29,6 @@ fn planner_is_deterministic_and_leaves_state_untouched() {
     assert_eq!(plan1, plan2);
     assert!(!plan1.is_empty());
     assert_eq!(format!("{:?}", state1), before);
-    // Other planners also leave input alone.
     let _ = plan_set_expanded(&state1, true);
     let _ = plan_open_content(
         &state1,
@@ -368,7 +367,6 @@ fn open_content_identity_and_reveal() {
     )
     .unwrap();
     assert_eq!(op_types(&other.ops), vec!["openTab"]);
-    // revealIfOpened=false opens a second tab
     let mut input = OpenContentInput::new("dsh-resource://file/session/s/a.txt", "a.txt", "file");
     input.reveal_if_opened = false;
     let copy = plan_open_content(&opened, &mut mint, &input).unwrap();

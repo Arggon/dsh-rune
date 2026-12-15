@@ -2,23 +2,6 @@ use super::helpers::*;
 use super::*;
 use crate::runtime::launch_bundle::resolve_aux_root;
 
-/// Validate a profile by composing it with the CLI config dump.
-///
-/// Runs `node --import tsx/esm apps/cli/src/bin.ts --profile <profile>
-/// --dump-config` with `repo_root` as the working directory and `DSH_HOME`
-/// pointing at the absolute form of `home`, exactly like
-/// `dsh_state::read_profile`. The dump carries the launch overlays (source
-/// patch, Rune patch, and the per-profile Rune overlay when present) so an
-/// edit is validated against the composition the runtime actually mounts.
-/// A missing checkout, CLI, or `node` is an error. A dump that exits
-/// successfully but reports a skipped patch in the profile patch or the
-/// Rune overlay is also an error, because the edit would silently have
-/// no effect.
-///
-/// # Errors
-///
-/// Returns an error when the command cannot start, exits unsuccessfully (with a
-/// bounded tail of its output), or reports a warning for the profile patch.
 pub fn validate(repo_root: &Path, home: &Path, profile: &str) -> Result<(), String> {
     let home = absolute(home);
     let user_patch = patch_path(&home, profile);
@@ -48,22 +31,6 @@ pub fn validate(repo_root: &Path, home: &Path, profile: &str) -> Result<(), Stri
     )
 }
 
-/// Write `text` to the patch, keep the previous contents as a backup, and
-/// validate the profile.
-///
-/// Parent directories are created. The new text is written to
-/// `cordis.patch.yml.tmp-<pid>` beside the patch and then renamed over it, so a
-/// reader never sees a partial file. When a patch already exists it is copied
-/// to `cordis.patch.yml.bak` before the rename, replacing any older backup. If
-/// validation fails the exact previous bytes are restored (or a newly created
-/// file is removed) and the validation message is returned.
-///
-/// # Errors
-///
-/// Returns an error when the text or an existing patch exceeds 4 MiB, when a
-/// directory, backup, temporary write, or rename fails, or when validation
-/// rejects the new text. A failed restore is reported alongside the validation
-/// error.
 pub fn apply(
     repo_root: &Path,
     home: &Path,
@@ -73,8 +40,6 @@ pub fn apply(
     apply_with(repo_root, home, profile, text, validate)
 }
 
-/// `apply` with its validator injected, so tests can exercise the write,
-/// backup, and rollback path without a Node checkout.
 pub(super) fn apply_with(
     repo_root: &Path,
     home: &Path,
@@ -92,8 +57,6 @@ pub(super) fn apply_with(
     )
 }
 
-/// `apply_with` writing to an explicit patch `path` instead of the profile
-/// user patch; the backup keeps the patch file's own name plus `.bak`.
 pub(super) fn apply_with_at(
     repo_root: &Path,
     home: &Path,

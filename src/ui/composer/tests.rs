@@ -4,7 +4,6 @@ use crate::app::{App, RuntimePhase};
 
 #[test]
 fn tier_thresholds_follow_main_width_boundaries() {
-    // Inner width is min(main, DOCK_W) - 48: main 648 is the Full floor.
     assert_eq!(ComposerTier::for_main_width(2_000.0), ComposerTier::Full);
     assert_eq!(ComposerTier::for_main_width(648.0), ComposerTier::Full);
     assert_eq!(ComposerTier::for_main_width(647.0), ComposerTier::Reduced);
@@ -17,9 +16,6 @@ fn tier_thresholds_follow_main_width_boundaries() {
 
 #[test]
 fn capture_waveform_gate_follows_recording() {
-    // The scrolling trace replaces the 8-segment meter while
-    // recording (Web VoiceInput recording phase); idle and finished
-    // captures render no trace.
     assert!(!capture_waveform_visible(false));
     assert!(capture_waveform_visible(true));
 }

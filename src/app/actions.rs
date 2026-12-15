@@ -1,7 +1,3 @@
-//! Navigation transitions (settings, extensions, activity, attach, and
-//! view-name routing), attachments, plugin and market actions, and
-//! diagnostics.
-
 use std::collections::BTreeMap;
 use std::sync::mpsc;
 
@@ -34,11 +30,6 @@ impl App {
         crate::app::actions::chat_import::request_chat_import_limits(self);
     }
 
-    /// Move the Activity drill-down to the given state.
-    ///
-    /// This is the one transition path for Activity selection. Selecting
-    /// a step also lands on the Activity tab. Returning to the overview
-    /// leaves the tab unchanged.
     pub fn set_activity_drill_down(&mut self, next: ActivityDrillDown) {
         self.activity_drill_down = next;
         if matches!(next, ActivityDrillDown::Step { .. }) {
@@ -64,7 +55,6 @@ impl App {
         }
     }
 
-    /// Load the official connector catalog once when the tab opens.
     pub fn request_official_connectors(&mut self) {
         if self.official_connectors.is_some() || self.official_catalog_request.is_some() {
             return;
@@ -73,11 +63,6 @@ impl App {
             self.official_catalog_request = Some(bridge.connectors_catalog());
         }
     }
-    /// Open a current or legacy view name.
-    ///
-    /// Legacy `plugin`, `plugins`, `discover`, `market`, `skill`, `skills`,
-    /// `connectors`, `connector`, and `profile` names land on the matching
-    /// Extensions tab. Returns false when the name is not a known view.
     pub fn open_view_name(&mut self, name: &str) -> bool {
         let Some((view, tab)) = View::from_legacy_name(name) else {
             return false;
@@ -92,7 +77,6 @@ impl App {
         true
     }
 
-    /// Open the generated configuration form for one plugin.
     pub fn open_plugin_config(&mut self, id: &str, package: &str) {
         let owner = crate::settings_form::PluginOwner {
             id: id.to_string(),
@@ -113,7 +97,6 @@ impl App {
         self.request_settings();
     }
 
-    /// Open one plugin configuration detail inside Extensions > Installed.
     pub fn open_plugin_detail(&mut self, title: &str, description: &str, namespaces: Vec<String>) {
         self.view = View::Extensions;
         self.extensions_tab = ExtensionsTab::Installed;
@@ -127,15 +110,10 @@ impl App {
         self.request_settings();
     }
 
-    /// Return from the plugin configuration detail to the Installed list.
-    ///
-    /// Draft edits stay in place, matching the old behavior of closing
-    /// the settings dialog without saving; opening a detail re-seeds them.
     pub fn close_plugin_detail(&mut self) {
         self.extensions_detail = None;
     }
 
-    /// Read one image path into a staged attachment.
     pub fn attach_image(&mut self, tx: &mut Tx) {
         let input = self.attachment_path.text.trim().to_string();
         if input.is_empty() {
@@ -146,7 +124,6 @@ impl App {
         self.attach_image_path(&path, tx);
     }
 
-    /// Pick one image with the native chooser and stage it.
     pub fn pick_attach_image(&mut self, tx: &mut Tx) {
         match pick_paths(true) {
             Ok(paths) if !paths.is_empty() => self.attach_image_path(&paths[0].clone(), tx),
@@ -155,7 +132,6 @@ impl App {
         }
     }
 
-    /// Stage one image file at `path`.
     pub fn attach_image_path(&mut self, path: &std::path::Path, tx: &mut Tx) {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
@@ -179,7 +155,6 @@ impl App {
         }
     }
 
-    /// Copy one workspace image file to the clipboard.
     pub fn copy_inspector_image(&mut self, relative: &str, tx: &mut Tx) {
         let Some(root) = self.inspector_root.clone() else {
             self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
@@ -199,7 +174,6 @@ impl App {
         }
     }
 
-    /// Stage files dropped on the composer: images inline, other files queued for upload.
     pub fn accept_dropped_paths(&mut self, paths: &[std::path::PathBuf], tx: &mut Tx) {
         let dropped = classify_dropped_paths(paths);
         for path in &dropped.images {
@@ -216,7 +190,6 @@ impl App {
         }
     }
 
-    /// Stage a pasted clipboard image by its PNG bytes.
     pub fn attach_pasted_image(&mut self, bytes: &[u8], tx: &mut Tx) {
         match stage_image_bytes(std::path::Path::new("pasted.png"), bytes) {
             Ok(image) => {
@@ -229,10 +202,6 @@ impl App {
         }
     }
 
-    /// Take a clipboard paste with an image or files; decline plain text.
-    ///
-    /// Returns whether the paste was consumed, so the composer can let
-    /// ordinary text pastes fall through to the default insertion.
     pub fn accept_pasted_content(&mut self, content: &rune::ClipboardContent, tx: &mut Tx) -> bool {
         if let Some(image) = content.image() {
             self.attach_pasted_image(image.png(), tx);
@@ -246,7 +215,6 @@ impl App {
         false
     }
 
-    /// Drop one staged attachment by position.
     pub fn remove_attachment(&mut self, index: usize, tx: &mut Tx) {
         if index < self.attachments.len() {
             self.attachments.remove(index);
@@ -254,7 +222,6 @@ impl App {
         tx.instant();
     }
 
-    /// Upload one non-image file for the next prompt.
     pub fn attach_file(&mut self, tx: &mut Tx) {
         let input = self.attach_file_path.text.trim().to_string();
         if input.is_empty() {
@@ -265,7 +232,6 @@ impl App {
         self.attach_file_path(&path, tx);
     }
 
-    /// Pick files with the native chooser and queue their uploads.
     pub fn pick_attach_files(&mut self, tx: &mut Tx) {
         match pick_paths(false) {
             Ok(paths) => {
@@ -277,7 +243,6 @@ impl App {
         }
     }
 
-    /// Queue one file at `path` for upload as a staged attachment.
     pub fn attach_file_path(&mut self, path: &std::path::Path, tx: &mut Tx) {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
@@ -315,7 +280,6 @@ impl App {
         self.start_next_file_upload();
     }
 
-    /// Start the next queued file upload when none is in flight.
     pub(super) fn start_next_file_upload(&mut self) {
         if self.file_upload_request.is_some() {
             return;
@@ -331,7 +295,6 @@ impl App {
         }
     }
 
-    /// Query the npm registry for the latest version of every installed plugin package.
     pub fn check_plugin_updates(&mut self) {
         if self.updates_busy {
             return;
@@ -382,7 +345,6 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             });
     }
 
-    /// Compare the checkout's CLI version with the npm registry latest.
     pub fn check_update(&mut self) {
         if self.update_busy || self.update_rx.is_some() {
             return;
@@ -431,7 +393,6 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
             });
     }
 
-    /// Install or repair a `dsh` launcher in the user's local bin directory.
     pub fn install_cli_command(&mut self, tx: &mut Tx) {
         let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
             self.notify(crate::t!("notify.home_dir_not_found"), tx);
@@ -448,7 +409,10 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                 text.contains("apps/cli/src/bin.ts") || text.contains("lib/bin.js")
             })
         {
-            self.notify(crate::t!("notify.launcher_exists", path = path.display()), tx);
+            self.notify(
+                crate::t!("notify.launcher_exists", path = path.display()),
+                tx,
+            );
             return;
         }
         let cwd = std::env::current_dir().unwrap_or_else(|_| self.config.repo_root.clone());
@@ -464,21 +428,23 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
                     use std::os::unix::fs::PermissionsExt;
                     let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
                 }
-                self.notify(crate::t!("notify.installed_path", path = path.display()), tx);
+                self.notify(
+                    crate::t!("notify.installed_path", path = path.display()),
+                    tx,
+                );
             }
-            Err(error) => {
-                self.notify(crate::t!("notify.error.cli_install", error = error.to_string()), tx)
-            }
+            Err(error) => self.notify(
+                crate::t!("notify.error.cli_install", error = error.to_string()),
+                tx,
+            ),
         }
     }
 
-    /// Copy the redacted stderr tail alone to the clipboard.
     pub fn copy_stderr(&mut self, tx: &mut Tx) {
         tx.copy(crate::diagnostics::redact(&self.stderr_tail));
         self.notify(crate::t!("notify.stderr_copied"), tx);
     }
 
-    /// Register Rune as the desktop handler for `dsh://` links.
     pub fn register_deep_links(&mut self, tx: &mut Tx) {
         let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
             self.notify(crate::t!("notify.home_dir_not_found"), tx);
@@ -516,7 +482,6 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
-    /// Load configured plugin market indexes.
     pub fn request_market_indexes(&mut self) {
         if self.market_indexes_request.is_some() {
             return;
@@ -528,8 +493,6 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
-    /// Clear the shared Extensions search text. On Discover the cleared
-    /// query searches again so the unfiltered index results return.
     pub fn clear_extensions_query(&mut self) {
         self.extensions_query = TextEdit::new("");
         if self.extensions_tab == ExtensionsTab::Discover {
@@ -537,7 +500,6 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
-    /// Search the selected index with the current query.
     pub fn request_market_search(&mut self) {
         let Some(url) = self.market_selected.clone() else {
             return;
@@ -559,20 +521,17 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
-    /// Select an index and search it.
     pub fn select_market_index(&mut self, url: &str) {
         self.market_selected = Some(url.to_string());
         self.market_category = None;
         self.request_market_search();
     }
 
-    /// Select or clear the category filter and search again.
     pub fn select_market_category(&mut self, category: Option<String>) {
         self.market_category = category;
         self.request_market_search();
     }
 
-    /// Open one market entry's long description.
     pub fn open_market_detail(&mut self, name: &str, version: &str, tx: &mut Tx) {
         let Some(url) = self.market_selected.clone() else {
             return;
@@ -586,7 +545,6 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
-    /// Add the drafted index URL to the configured sources.
     pub fn add_market_index(&mut self, tx: &mut Tx) {
         let url = self.market_index_draft.text.trim().to_string();
         if url.is_empty() {
@@ -620,7 +578,6 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
-    /// Remove one configured index source.
     pub fn remove_market_index(&mut self, url: &str, _tx: &mut Tx) {
         let mut urls: Vec<String> = self
             .market_indexes
@@ -652,7 +609,6 @@ await Promise.all(Array.from({length:8},()=>worker())); console.log(JSON.stringi
         }
     }
 
-    /// Install one market entry at its default version.
     pub fn install_market_entry(&mut self, spec: &str, tx: &mut Tx) {
         if self.phase.is_ready()
             && let Some(bridge) = &self.bridge
@@ -687,7 +643,6 @@ pub(super) fn market_snapshot_stale(
         || snapshot.category.as_deref() != category
 }
 
-/// Expand a leading ~/ in a user-typed path.
 fn expand_home(input: &str) -> std::path::PathBuf {
     input
         .strip_prefix("~/")
@@ -697,7 +652,6 @@ fn expand_home(input: &str) -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::PathBuf::from(input))
 }
 
-/// Pick one image or many files with the native chooser.
 fn pick_paths(single_image: bool) -> Result<Vec<std::path::PathBuf>, String> {
     let mut cmd = std::process::Command::new("zenity");
     cmd.args(["--file-selection", "--title=Attach"]);
@@ -721,7 +675,6 @@ fn pick_paths(single_image: bool) -> Result<Vec<std::path::PathBuf>, String> {
         .collect())
 }
 
-/// MIME type for an image path by extension, or None for other files.
 fn image_mime(path: &std::path::Path) -> Option<&'static str> {
     match path
         .extension()
@@ -737,18 +690,13 @@ fn image_mime(path: &std::path::Path) -> Option<&'static str> {
     }
 }
 
-/// Dropped paths split by how the attach handling treats them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct DroppedPaths {
-    /// Image files to stage inline.
     pub images: Vec<std::path::PathBuf>,
-    /// Other files to upload or copy.
     pub files: Vec<std::path::PathBuf>,
-    /// Directories, which attach handling skips.
     pub folders: Vec<std::path::PathBuf>,
 }
 
-/// Split dropped paths into images, other files, and folders.
 pub(super) fn classify_dropped_paths(paths: &[std::path::PathBuf]) -> DroppedPaths {
     let mut dropped = DroppedPaths::default();
     for path in paths {
@@ -763,7 +711,6 @@ pub(super) fn classify_dropped_paths(paths: &[std::path::PathBuf]) -> DroppedPat
     dropped
 }
 
-/// Validate and stage image bytes read from `path`.
 pub(super) fn stage_image_bytes(
     path: &std::path::Path,
     bytes: &[u8],

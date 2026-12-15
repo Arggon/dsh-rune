@@ -1,10 +1,7 @@
-//! Markdown export for one in-memory session transcript.
-
 use std::path::{Path, PathBuf};
 
 use crate::model::{Item, Session, Turn};
 
-/// Render one session as a printable Markdown transcript.
 pub fn markdown(session: &Session) -> String {
     let title = if session.title.trim().is_empty() {
         "Untitled session"
@@ -110,13 +107,11 @@ fn render_turn(turn: &Turn, out: &mut String) {
     }
 }
 
-/// Write a session export below `$DSH_HOME/rune/exports`.
 pub fn write(session: &Session) -> Result<PathBuf, String> {
     let home = crate::history::home().ok_or("DSH_HOME is not configured")?;
     write_in(&home.join("rune").join("exports"), session)
 }
 
-/// Copy one persisted session log into the export directory.
 pub fn archive(session_id: &str) -> Result<PathBuf, String> {
     let home = crate::history::home().ok_or("DSH_HOME is not configured")?;
     let summary = crate::history::scan(&home)

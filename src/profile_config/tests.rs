@@ -5,7 +5,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static NEXT_TEMP: AtomicUsize = AtomicUsize::new(0);
 
-/// Unique temp home, removed when the test ends.
 struct TempHome(PathBuf);
 
 impl TempHome {
@@ -578,9 +577,6 @@ fn apply_rejects_oversized_text_before_writing() {
 
 #[test]
 fn apply_reports_a_missing_checkout_and_leaves_no_file() {
-    // Hermetic: inject a validator that fails exactly like `validate` does
-    // when no checkout *and* no bundle resolves. (With a bundle present on
-    // the build host, `apply` itself correctly resolves one and validates.)
     let home = TempHome::new("apply-missing-repo");
     let missing = home.path().join("no-such-checkout");
     let result = apply_with(&missing, home.path(), "sdk", "[]\n", |_, _, _| {
@@ -590,7 +586,6 @@ fn apply_reports_a_missing_checkout_and_leaves_no_file() {
     assert!(!home.patch().exists());
     assert!(!home.backup().exists());
 }
-
 
 #[test]
 fn provider_fixture_round_trip_add_present_remove_gone_with_backup() {

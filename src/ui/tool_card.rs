@@ -1,5 +1,3 @@
-//! Tool call cards: variant rows, arguments, diffs, and results.
-
 use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -7,28 +5,19 @@ use crate::app::App;
 use crate::model::{SubCall, ToolStatus};
 use crate::theme::{FONT_CAPTION, FONT_UI_MED, RADIUS_LG, RADIUS_MD, Theme};
 
-/// Generic tool row variant, mirroring the Web TOOL_VARIANTS table.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolVariant {
-    /// Search tools (grep, glob, web_search).
     Search,
-    /// File read tools.
     Read,
-    /// Shell execution tools (bash, pwsh).
     Bash,
-    /// File write tools.
     Write,
-    /// File edit and patch tools.
     Edit,
-    /// Code execution tools.
     Code,
-    /// Anything else.
     #[default]
     Others,
 }
 
 impl ToolVariant {
-    /// Short row label for the variant chip.
     pub fn label(self) -> &'static str {
         match self {
             Self::Search => crate::t!("tool_card.variant_search"),
@@ -42,7 +31,6 @@ impl ToolVariant {
     }
 }
 
-/// Classify a wire tool name into its generic row variant.
 pub fn classify_tool(name: &str) -> ToolVariant {
     match name {
         "bash" | "pwsh" => ToolVariant::Bash,
@@ -59,18 +47,13 @@ pub fn classify_tool(name: &str) -> ToolVariant {
     }
 }
 
-/// One line of a derived file diff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DiffKind {
-    /// Line added by the change.
     Added,
-    /// Line removed by the change.
     Removed,
-    /// Unchanged context line.
     Context,
 }
 
-/// Derive diff lines from write, edit, or patch tool arguments.
 pub fn diff_lines(name: &str, arguments: &str) -> Vec<(DiffKind, String)> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(arguments) else {
         return Vec::new();
@@ -120,7 +103,6 @@ pub fn diff_lines(name: &str, arguments: &str) -> Vec<(DiffKind, String)> {
     lines
 }
 
-/// The workspace path a tool call names, when its arguments carry one.
 pub fn tool_path(arguments: &str) -> Option<String> {
     let value = serde_json::from_str::<serde_json::Value>(arguments).ok()?;
     ["file_path", "path", "filePath"].iter().find_map(|key| {
@@ -284,7 +266,6 @@ pub fn tool_card(
     card
 }
 
-/// Elapsed label for a settled call or sub-call, when both event times folded.
 fn duration_text(started_ms: Option<u64>, finished_ms: Option<u64>) -> Option<String> {
     match (started_ms, finished_ms) {
         (Some(started), Some(finished)) => Some(crate::ui::activity::ms_label(
@@ -294,7 +275,6 @@ fn duration_text(started_ms: Option<u64>, finished_ms: Option<u64>) -> Option<St
     }
 }
 
-/// One nested sub-call row: name, argument summary, status, duration, and result preview.
 fn sub_call_row(t: &Theme, sub: &SubCall, depth: usize) -> El {
     let (color, label) = match sub.status {
         ToolStatus::Running => (t.accent, crate::t!("tool_card.status_running")),

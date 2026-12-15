@@ -1,5 +1,3 @@
-//! Workflow run folding for tool-workflow session events.
-
 use serde_json::Value;
 
 use super::session::{Item, Session};

@@ -38,10 +38,6 @@ fn every_template_builds_a_valid_patch_entry() {
 #[test]
 fn catalog_templates_name_no_protocol_and_custom_does() {
     for template in provider_templates() {
-        // opencode-zen and opencode-zen-proxy declare a protocol
-        // because their route ids are not pi-ai catalog keys; a
-        // route pi-ai does not ship must name one (llm-pi-ai
-        // config). Catalog routes keep None.
         if template.custom || template.id == "opencode-zen" || template.id == "opencode-zen-proxy" {
             assert!(template.api.is_some(), "{}", template.id);
         } else {
@@ -227,12 +223,6 @@ fn catalog_ids_carry_a_protocol_and_an_endpoint() {
         catalog_model_base_url("opencode-go", "muse-ember-1.1-free"),
         Some("https://opencode.ai/inference/go/openai/v1")
     );
-    // The table mirrors the installed pi-ai catalog (opencode.json) at the
-    // current pin: every id resolves, ids are unique and in name order, and
-    // ids the catalog does not describe resolve to None. Drift from the
-    // installed catalog is the failure this test exists to catch; refresh
-    // the table from opencode.json when the pin moves (see the 2026-12-15
-    // master re-pin, which found 16 stale ids and 58 missing ones).
     let mut sorted = ids.to_vec();
     sorted.sort_unstable();
     assert_eq!(ids, sorted.as_slice(), "catalog ids in name order");
@@ -288,7 +278,9 @@ fn added_go_model_writes_a_per_model_route() {
         "shipped entry carries no route protocol"
     );
     let mut edited = shipped.clone();
-    edited.models.push("some-model-with-no-catalog-entry".to_owned());
+    edited
+        .models
+        .push("some-model-with-no-catalog-entry".to_owned());
     let out =
         replace_provider(&text, "opencode-go", &edited).expect("replace writes per-model route");
     assert!(
@@ -320,7 +312,9 @@ fn mixed_siblings_write_the_unaccounted_model_per_model() {
     );
     let text = append_provider("[]\n", &shipped).expect("append shipped entry");
     let mut edited = shipped.clone();
-    edited.models.push("some-model-with-no-catalog-entry".to_owned());
+    edited
+        .models
+        .push("some-model-with-no-catalog-entry".to_owned());
     let resolution =
         resolve_route(&edited, Some(&shipped)).expect("mixed entry resolves per model");
     assert_eq!(
@@ -469,8 +463,6 @@ fn catalog_unknown_go_model_resolves_via_the_live_derivation() {
 
 #[test]
 fn templates_stay_inside_the_pi_ai_repertoire() {
-    // OAuth-only and multi-env providers the profile shape cannot
-    // express must never be listed as addable.
     for walled in [
         "azure",
         "amazon-bedrock",

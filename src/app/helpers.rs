@@ -1,5 +1,3 @@
-//! Small pure helpers shared by app modules.
-
 use serde_json::Value;
 
 use super::types::{Question, QuestionOption};

@@ -1,21 +1,3 @@
-//! DSH session history: discovery and loading for the session list.
-//!
-//! A persisted session lives at
-//! `<home>/sessions/<workspace-slug>/<session-id>/session.v4.jsonl.zstd`
-//! (a plain `session.v4.jsonl` is also accepted). The first line is the session
-//! header — `{"type":"session","version":4,"id":…,"createdAt":…,"cwd":…}` — and
-//! every following line is one `SessionEvent` envelope, replayed through
-//! [`crate::model::events::apply_event`] to rebuild the transcript.
-//!
-//! The JSONL writer appends one Zstandard frame per flush, so a log is a
-//! concatenation of hundreds of frames rather than a single frame; the reader
-//! decodes them in sequence.
-//!
-//! Both entry points are safe to call from a background thread: they only read
-//! the paths they are given, never write, never print, and never panic on a
-//! corrupt file. All decoding is bounded so one damaged session cannot stall the
-//! UI (see the constants below).
-
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -25,94 +7,49 @@ use serde_json::Value;
 use crate::model::events::apply_event;
 use crate::model::{RunStatus, Session};
 
-/// Session format this reader understands; every other version is skipped.
 const SESSION_FORMAT_VERSION: u64 = 4;
-/// Zstandard-compressed log file name inside a session directory.
 const LOG_NAME_ZSTD: &str = "session.v4.jsonl.zstd";
-/// Plain JSONL log file name, accepted for uncompressed deployments and tests.
 const LOG_NAME_PLAIN: &str = "session.v4.jsonl";
-/// Decompressed bytes a [`scan`] may read per session (header plus title probe).
 const SCAN_BYTE_BUDGET: u64 = 8 * 1024 * 1024;
-/// Lines a [`scan`] may read per session.
 const SCAN_LINE_BUDGET: usize = 400;
-/// Decompressed bytes [`load`] may read per session.
 const LOAD_BYTE_BUDGET: u64 = 64 * 1024 * 1024;
-/// Event lines [`load`] may apply per session.
 const LOAD_LINE_BUDGET: usize = 200_000;
-/// Longest logical line accepted; longer lines are skipped without buffering.
 const MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
-/// Clip length for a title derived from the first prompt.
 const TITLE_FALLBACK_CHARS: usize = 80;
-/// Largest compressed log accepted; larger files are rejected instead of being
-/// read into memory before the decompressed-byte budget can apply.
 const MAX_COMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
 
-/// One persisted session discovered by [`scan`], newest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionSummary {
-    /// Durable session id from the log header.
     pub id: String,
-    /// Best available title: a `session/title` event, else the first prompt.
-    ///
-    /// Empty when the session has neither; the UI falls back to other labels.
     pub title: String,
-    /// Working directory recorded on the header, or empty when absent.
     pub workspace: String,
-    /// Header `createdAt` in Unix epoch milliseconds, or `0` when absent.
     pub created_at: u64,
-    /// Log modification time in Unix epoch milliseconds, or `0` when unavailable.
     pub modified_at: u64,
-    /// Log file to pass to [`load`].
     pub path: PathBuf,
 }
 
-/// Why a session could not be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum HistoryError {
-    /// The log file does not exist.
     #[error("session log not found: {0}")]
     NotFound(PathBuf),
-    /// The file exists but could not be read.
     #[error("cannot read session log {path}: {source}")]
     Io {
-        /// Log file that failed.
         path: PathBuf,
-        /// Underlying I/O failure.
         #[source]
         source: std::io::Error,
     },
-    /// The file is empty or its first line is not a session header.
     #[error("session log {0} has no readable header")]
     MissingHeader(PathBuf),
-    /// The header declares a format this reader does not understand.
     #[error("session log {path} uses unsupported format version {version}")]
-    UnsupportedVersion {
-        /// Log file that was rejected.
-        path: PathBuf,
-        /// Version found in the header.
-        version: u64,
-    },
-    /// The container could not be decoded (for example, not a Zstandard frame).
+    UnsupportedVersion { path: PathBuf, version: u64 },
     #[error("session log {path} is corrupt: {message}")]
-    Corrupt {
-        /// Log file that failed.
-        path: PathBuf,
-        /// Decoder detail, already user-readable.
-        message: String,
-    },
+    Corrupt { path: PathBuf, message: String },
 }
 
-/// Resolve the Harness home directory.
-///
-/// `DSH_HOME` wins when it is set and non-empty; otherwise `$HOME/.dsh` is
-/// used. Returns `None` when neither is available, which leaves the UI with an
-/// empty history.
 pub fn home() -> Option<PathBuf> {
     home_from(std::env::var_os("DSH_HOME"), std::env::var_os("HOME"))
 }
 
-/// Pure [`home`] resolution, separated so it is testable without touching the
-/// process environment.
 fn home_from(
     dsh_home: Option<std::ffi::OsString>,
     user_home: Option<std::ffi::OsString>,
@@ -123,11 +60,6 @@ fn home_from(
     non_empty(dsh_home).or_else(|| non_empty(user_home).map(|home| home.join(".dsh")))
 }
 
-/// List every persisted v4 session under `<home>/sessions`, newest first.
-///
-/// Corrupt, unreadable, or unsupported-version logs are skipped rather than
-/// reported: the session list must always render. Timestamps come from each
-/// header's `createdAt`; ties break by id so the order is deterministic.
 pub fn scan(home: &Path) -> Vec<SessionSummary> {
     let mut found: Vec<SessionSummary> = Vec::new();
     let Ok(entries) = fs::read_dir(home.join("sessions")) else {
@@ -138,11 +70,9 @@ pub fn scan(home: &Path) -> Vec<SessionSummary> {
         if !workspace_dir.is_dir() {
             continue;
         }
-        // `<sessions>/<session-id>/log` (flattened layout).
         if let Some(summary) = summarize(&workspace_dir) {
             found.push(summary);
         }
-        // `<sessions>/<workspace-slug>/<session-id>/log` (the shipped layout).
         let Ok(sessions) = fs::read_dir(&workspace_dir) else {
             continue;
         };
@@ -167,8 +97,6 @@ pub fn scan(home: &Path) -> Vec<SessionSummary> {
     found
 }
 
-/// Build a summary from one session directory, or `None` when it holds no
-/// readable v4 log.
 fn summarize(dir: &Path) -> Option<SessionSummary> {
     let path = session_log(dir)?;
     let mut reader = LogReader::open(&path, SCAN_BYTE_BUDGET, SCAN_LINE_BUDGET).ok()?;
@@ -190,7 +118,6 @@ fn summarize(dir: &Path) -> Option<SessionSummary> {
     })
 }
 
-/// Log file inside a session directory, preferring the compressed encoding.
 fn session_log(dir: &Path) -> Option<PathBuf> {
     let zstd = dir.join(LOG_NAME_ZSTD);
     if zstd.is_file() {
@@ -237,7 +164,6 @@ mod tests {
         ]
     }
 
-    /// Write a plain JSONL log at `<home>/sessions/<slug>/<id>/<name>`.
     fn write_log(home: &Path, slug: &str, id: &str, name: &str, lines: &[String]) -> PathBuf {
         let dir = home.join("sessions").join(slug).join(id);
         std::fs::create_dir_all(&dir).expect("create session dir");
@@ -412,8 +338,6 @@ mod tests {
         let dir = home.path().join("sessions").join("slug").join("session-a");
         std::fs::create_dir_all(&dir).expect("create session dir");
         let path = dir.join(LOG_NAME_PLAIN);
-        // A crash mid-write leaves a final line without its newline: that tail
-        // must be dropped without losing the turns before it.
         let mut text = lines.join("\n");
         text.push('\n');
         text.push_str(r#"{"type":"assistant/message","seq":8,"data":{"turn":2,"#);
@@ -506,8 +430,6 @@ mod tests {
 
     #[test]
     fn load_reads_a_multi_frame_log() {
-        // The runtime appends one Zstandard frame per flush, so the header is
-        // its own frame and every batch of events follows as more frames.
         let home = TempDir::new("history");
         home.dir("sessions");
         let lines = two_turn_lines();

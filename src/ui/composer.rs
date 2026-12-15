@@ -1,5 +1,3 @@
-//! Composer dock: prompt field, route chips, send/stop.
-
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -10,14 +8,6 @@ use crate::theme::{
     Theme,
 };
 
-/// Width tier for the composer bar, derived from the real main-column
-/// width the shell hands down (window minus sidebar and docked
-/// inspector). Priority items (attach, model, permission, send) render
-/// at every tier and send never wraps off the first row: secondary
-/// chips degrade from full label to icon-only, then hidden at
-/// Minimal when the action stays reachable by typing its slash
-/// command (compact), and the plan chip label truncates instead of
-/// hiding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComposerTier {
     Full,
@@ -27,8 +17,6 @@ pub enum ComposerTier {
 }
 
 impl ComposerTier {
-    /// Tier for one main-column width. The dock caps at DOCK_W, less
-    /// the dock padding and card padding, so inner width saturates.
     pub fn for_main_width(main_width: f32) -> Self {
         let inner = (main_width.min(DOCK_W) - 48.0).max(0.0);
         if inner >= 600.0 {
@@ -65,9 +53,6 @@ impl ComposerTier {
     }
 }
 
-/// Whether the composer input is disabled. Only the offline phase
-/// disables it: Idle is the preview phase and Starting is transient,
-/// so both keep the input enabled.
 mod band;
 mod menus;
 mod waveform;
@@ -82,7 +67,6 @@ fn composer_input_disabled(phase: &RuntimePhase) -> bool {
     matches!(phase, RuntimePhase::Failed { .. })
 }
 
-/// The bottom dock. It stays a sibling below the transcript so it never covers rows.
 pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
     let mut dock = col()
         .w_full()
@@ -699,9 +683,6 @@ fn mic_control(app: &App, t: &Theme, tier: ComposerTier) -> El {
     control
 }
 
-/// Voice-setup entry beside the mic chip: opens the provider /
-/// preparation dialog. Always rendered with the mic control so the
-/// manual setup path is reachable before the first dictation.
 fn mic_setup_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
     let needs_prepare = app
         .voice
@@ -749,9 +730,7 @@ fn mic_error_line(app: &App, t: &Theme) -> Option<El> {
         crate::voice::RecordingError::Unavailable => {
             crate::t!("composer.mic_unavailable").to_string()
         }
-        crate::voice::RecordingError::Cancelled | crate::voice::RecordingError::Interrupted => {
-            crate::t!("composer.mic_no_audio").to_string()
-        }
+        crate::voice::RecordingError::Cancelled => crate::t!("composer.mic_no_audio").to_string(),
     };
     let _ = denied;
     Some(

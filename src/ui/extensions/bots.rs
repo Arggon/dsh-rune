@@ -1,6 +1,3 @@
-//! Bots tab: IM connector bots with per-bot readiness checks and the
-//! credential write actions (add, edit, replace secret, remove).
-
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_theme_opencode::icons;
 

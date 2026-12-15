@@ -1,6 +1,5 @@
 use super::*;
 
-/// Sample live SDK plugin rows for the Plugins scene.
 pub fn sdk_plugins() -> Vec<crate::host_state::SdkPlugin> {
     vec![
         crate::host_state::SdkPlugin {
@@ -30,7 +29,6 @@ pub fn sdk_plugins() -> Vec<crate::host_state::SdkPlugin> {
     ]
 }
 
-/// Sample live SDK connector rows for the Plugins scene.
 pub fn sdk_connectors() -> Vec<crate::host_state::SdkConnector> {
     vec![
         crate::host_state::SdkConnector {
@@ -60,7 +58,6 @@ pub fn sdk_connectors() -> Vec<crate::host_state::SdkConnector> {
     ]
 }
 
-/// Sample live bundle rows for the Plugins scene.
 pub fn sdk_bundles() -> Vec<crate::host_state::SdkBundle> {
     vec![
         crate::host_state::SdkBundle {
@@ -111,7 +108,6 @@ pub fn sdk_bundles() -> Vec<crate::host_state::SdkBundle> {
     ]
 }
 
-/// Sample agent preset roster for the Models settings scene.
 pub fn sdk_presets() -> Vec<crate::host_state::SdkPreset> {
     vec![
         crate::host_state::SdkPreset {
@@ -138,7 +134,6 @@ pub fn sdk_presets() -> Vec<crate::host_state::SdkPreset> {
     ]
 }
 
-/// Sample subagent model selection namespace for the Models settings scene.
 pub fn subagent_namespace() -> crate::settings_form::SettingsNamespace {
     crate::settings_form::SettingsNamespace {
         ns: crate::settings_form::SUBAGENT_MODEL_SELECTION_NS.into(),
@@ -155,7 +150,6 @@ pub fn subagent_namespace() -> crate::settings_form::SettingsNamespace {
     }
 }
 
-/// Sample permission namespace for the permission dropdown scene.
 pub fn permission_namespace() -> crate::settings_form::SettingsNamespace {
     let presets = json!({
         "read-only": {"sandbox": "read-only", "approval": "ask"},
@@ -172,7 +166,6 @@ pub fn permission_namespace() -> crate::settings_form::SettingsNamespace {
         schema: json!({}),
     }
 }
-/// Sample preset document for the composition editor scene.
 pub fn preset_document() -> crate::host_state::SdkPresetDocument {
     crate::host_state::SdkPresetDocument {
         agent_preset: "minimal".into(),
@@ -182,7 +175,6 @@ pub fn preset_document() -> crate::host_state::SdkPresetDocument {
     }
 }
 
-/// Sample preset composition rows for the composition editor scene.
 pub fn preset_composition() -> Vec<crate::host_state::SdkPresetComposition> {
     vec![crate::host_state::SdkPresetComposition {
         id: "minimal".into(),
@@ -224,7 +216,6 @@ fn general_row(
     }
 }
 
-/// Sample General-preference namespaces for the settings scene.
 pub fn general_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
     vec![
         general_row(
@@ -250,7 +241,6 @@ pub fn general_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
     ]
 }
 
-/// Sample settings namespaces for the configuration scene.
 pub fn settings_namespaces() -> Vec<crate::settings_form::SettingsNamespace> {
     vec![
         crate::settings_form::SettingsNamespace {

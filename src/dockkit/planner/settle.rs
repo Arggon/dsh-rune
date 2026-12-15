@@ -1,12 +1,8 @@
-//! `planSettle`: keep the docked area populated after an intent.
-
 use crate::dockkit::initial::{IdMinter, TabFactory};
 use crate::dockkit::operations::apply_op;
 use crate::dockkit::tree::{LayoutResult, dock_pane_ids, get_node, get_pane_by_id};
 use crate::dockkit::types::{LayoutNode, LayoutOp, LayoutState};
 
-/// Drop every docked pane the intent left empty, innermost first; reseed an
-/// emptied root pane through the factory when one is supplied.
 pub fn plan_settle(
     state: &LayoutState,
     mint: &mut IdMinter,
@@ -40,8 +36,6 @@ pub fn plan_settle(
     Ok(ops)
 }
 
-// `root_id` as a `PaneId` when the root is a pane; used only for the emptied
-// loop's "not the root" guard, matching TS's `id !== current.rootId`.
 trait RootPane {
     fn root_id_as_pane(&self) -> crate::dockkit::types::PaneId;
 }
@@ -97,7 +91,6 @@ mod tests {
             &state,
             &plan_split_pane(&state, &mut mint, Some(right.clone()), Some(seed_tab)).unwrap(),
         );
-        // Empty every pane except the leftmost by closing their tabs.
         let mut emptied = third.clone();
         let to_close: Vec<_> = dock_pane_ids(&third)
             .unwrap()

@@ -1,14 +1,3 @@
-//! Provider route entries in the profile patch: add, edit, remove, and
-//! parse one pi-ai `providers` dict route under the `llm-pi-ai` entry.
-//!
-//! The pi-ai adapter mounts dormant in the base profile and registers a
-//! route for every entry of its `providers` dict (the dict key IS the
-//! route; see `packages/llm/llm-pi-ai/src/config.ts`). Rune writes those
-//! entries through the same targeted-override patch shape the shipped
-//! fixtures use (`- id: llm-pi-ai` plus `config.providers`), so every
-//! write still goes through [`super::apply`] with dump validation,
-//! backup, and rollback.
-
 use super::entries::{duplicate_message, scalar_value, valid_env_key, validate_label};
 
 mod upgrade;
@@ -22,16 +11,10 @@ pub(super) use self::yaml::{
 
 use upgrade::models_needing_route_upgrade;
 
-/// Loader id of the pi-ai adapter entry targeted by provider overrides.
 const PI_AI_ENTRY_ID: &str = "llm-pi-ai";
-/// Longest accepted provider route id.
 const MAX_PROVIDER_CHARS: usize = 64;
-/// Longest accepted provider display name.
 const MAX_DISPLAY_CHARS: usize = 120;
 
-/// Wire protocols a hand-declared pi-ai route may name, in the adapter's
-/// offered order (`supportedProtocols` in
-/// `packages/llm/llm-pi-ai/src/provider.ts`).
 pub const SUPPORTED_APIS: [&str; 4] = [
     "openai-completions",
     "openai-responses",
@@ -39,32 +22,17 @@ pub const SUPPORTED_APIS: [&str; 4] = [
     "google-generative-ai",
 ];
 
-/// One pi-ai provider route to write into the patch.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProviderSpec {
-    /// Route id; the `providers` dict key a request selects.
     pub provider: String,
-    /// Display name; empty omits `displayName` (the route id is the label).
     pub display_name: String,
-    /// Wire protocol for a hand-declared route; `None` keeps the catalog's.
     pub api: Option<String>,
-    /// Endpoint override; `None` keeps the catalog endpoint.
     pub base_url: Option<String>,
-    /// Credential reference name (environment-style key); empty omits it.
     pub api_key_env: String,
-    /// Model ids served by the route; at least one is required.
     pub models: Vec<String>,
 }
 
 impl ProviderSpec {
-    /// Validate this spec at the profile boundary, before any patch text
-    /// is built. Mirrors the connector spec checks: names are bounded
-    /// tokens, scalars carry no control characters, and the model list
-    /// is non-empty without duplicates.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error naming the first invalid field.
     pub fn validate(&self) -> Result<(), String> {
         if !valid_provider(&self.provider) {
             return Err(
@@ -130,7 +98,6 @@ impl ProviderSpec {
     }
 }
 
-/// Whether `provider` is a usable pi-ai route id.
 pub fn valid_provider(provider: &str) -> bool {
     let count = provider.chars().count();
     (1..=MAX_PROVIDER_CHARS).contains(&count)
@@ -143,50 +110,19 @@ pub fn valid_provider(provider: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.'))
 }
 
-/// Whether removing `target` must be refused because it is the current
-/// route's provider. The caller renders the localized refusal; this is
-/// the pure decision both the detail page and tests share.
 pub fn removal_refused(current_provider: &str, target: &str) -> bool {
     !target.is_empty() && current_provider == target
 }
 
-/// A model a written provider entry cannot serve: the installed
-/// catalog does not describe it and no route protocol is derivable,
-/// so llm-pi-ai would refuse the route at initialize. The caller
-/// renders the localized refusal; this is the pure decision both the
-/// add form and the detail save share.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteApiRefusal {
-    /// Provider route the entry would be written under.
     pub provider: String,
-    /// First model with no derivable route protocol.
     pub model: String,
 }
 
-/// The protocol and endpoint a written entry must carry so every
-/// model on it resolves at initialize, or the refusal naming the
-/// model it cannot serve. An `api` of `None` keeps the catalog's
-/// per-model protocols; a `base_url` of `None` writes no endpoint
-/// beyond the spec's own. Derivation order: the spec's protocol,
-/// the replaced entry's protocol, the provider template's protocol,
-/// then sibling evidence: the protocol every catalog-described
-/// model on the entry agrees on, else the template's evidenced
-/// model, with the endpoint that sibling's catalog entry records
-/// when the spec carries none. Sibling evidence rescues a
-/// catalog-unknown model only for a provider whose catalog Rune
-/// describes completely.
-///
-/// # Errors
-///
-/// Returns a refusal when a catalog-unknown model on a completely
-/// described provider has no derivable protocol, or has one but no
-/// endpoint any source supplies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteResolution {
-    /// Route protocol to write, when the entry must name one.
     pub api: Option<String>,
-    /// Endpoint to write when the spec carries none and a model the
-    /// catalog does not describe needs one; `None` writes no endpoint.
     pub base_url: Option<String>,
 }
 
@@ -323,12 +259,6 @@ fn effective_spec(
     Ok(effective)
 }
 
-/// Append provider `spec` to the patch's pi-ai `providers` dict.
-///
-/// # Errors
-///
-/// Returns an error when the spec is invalid (see
-/// [`ProviderSpec::validate`]) or the route is already present.
 pub fn append_provider(text: &str, spec: &ProviderSpec) -> Result<String, String> {
     spec.validate()?;
     if provider_present(text, spec.provider.trim()) {
@@ -338,46 +268,17 @@ pub fn append_provider(text: &str, spec: &ProviderSpec) -> Result<String, String
     Ok(insert_route(text, provider_lines(&effective)))
 }
 
-/// What a merge-add of one provider into the patch did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProviderMergeOutcome {
-    /// The route was absent and appended, the existing entry gained
-    /// the listed models, or a listed model already present gained the
-    /// per-model route it lacked. The patch text changed.
     Added {
-        /// Route id that was merged under.
         provider: String,
-        /// Model ids newly joined or newly given a per-model route, in
-        /// form order.
         added_models: Vec<String>,
     },
-    /// The existing entry already carried every submitted model, so
-    /// the patch text is unchanged and nothing needs applying.
     AlreadyConnected {
-        /// Route id that was already configured.
         provider: String,
     },
 }
 
-/// Merge `spec` models into the patch entry for the same route,
-/// appending a new route when the patch carries none. An existing
-/// entry keeps every field it already declares (display name, route
-/// protocol, endpoint, credential reference) and every model the
-/// submission did not name; submitted models the entry lacks join in
-/// form order. A catalog-unknown model is written with the per-model
-/// protocol and endpoint `crate::provider_templates::live_model_route`
-/// derives, so a mixed-protocol entry initializes with each model on
-/// its own protocol. A submitted catalog-unknown model the entry
-/// already carries without a route is rewritten with that per-model
-/// route instead of reporting already-connected.
-///
-/// # Errors
-///
-/// Returns an error when the spec is invalid, when the existing entry
-/// declares one route protocol for all its models and a submitted
-/// model speaks another (the two kinds cannot merge without rewriting
-/// the declared protocol), or when the existing block cannot be parsed
-/// as a provider entry.
 pub fn merge_provider(
     text: &str,
     spec: &ProviderSpec,
@@ -472,14 +373,6 @@ pub fn merge_provider(
         },
     ))
 }
-/// Replace the patch block for `original` with `spec`, preserving every
-/// surrounding line. Renaming onto a route the dict already has is
-/// refused.
-///
-/// # Errors
-///
-/// Returns an error when the original route is absent, the spec is
-/// invalid, or the new route id collides.
 pub fn replace_provider(text: &str, original: &str, spec: &ProviderSpec) -> Result<String, String> {
     spec.validate()?;
     if !valid_provider(original) {
@@ -504,13 +397,6 @@ pub fn replace_provider(text: &str, original: &str, spec: &ProviderSpec) -> Resu
     Ok(splice(text, route, &provider_lines(&effective)))
 }
 
-/// Remove provider `provider` from the patch, preserving surrounding
-/// lines. Removing the last route collapses the mapping to
-/// `providers: {}` so the entry stays schema-valid.
-///
-/// # Errors
-///
-/// Returns an error when the patch has no such provider.
 pub fn remove_provider(text: &str, provider: &str) -> Result<String, String> {
     if !valid_provider(provider) {
         return Err("The provider id is invalid".to_string());
@@ -547,15 +433,6 @@ pub fn remove_provider(text: &str, provider: &str) -> Result<String, String> {
     ))
 }
 
-/// Parse the patch block for `provider` into a spec. Only the fields the
-/// provider form edits are read; a hand-written block carrying more
-/// (headers, retry policy) parses but a later replace rewrites it to
-/// the form's fields, exactly like the connector edit form.
-///
-/// # Errors
-///
-/// Returns an error when the patch has no such provider, or the block
-/// lacks fields a valid spec requires.
 pub fn parse_provider_block(text: &str, provider: &str) -> Result<ProviderSpec, String> {
     if !valid_provider(provider) {
         return Err("The provider id is invalid".to_string());

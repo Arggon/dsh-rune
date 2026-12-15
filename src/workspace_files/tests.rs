@@ -54,8 +54,6 @@ fn scan_skips_noise_and_orders_depth_first() {
         .iter()
         .map(|entry| entry.relative.as_str())
         .collect();
-    // Depth-first pre-order: the src children sit directly beneath src,
-    // before the root files that follow it.
     assert_eq!(
         relatives,
         vec![
@@ -88,9 +86,6 @@ fn scan_places_nested_children_directly_beneath_their_folder() {
         .iter()
         .map(|entry| entry.relative.as_str())
         .collect();
-    // Folders before files only among siblings: b-dir and c-dir precede
-    // a-file.txt at the root, but c-dir waits below b-dir's whole subtree,
-    // and b-dir/sub precedes b-dir/a.txt inside b-dir.
     assert_eq!(
         relatives,
         vec![
@@ -154,7 +149,6 @@ fn flatten_expand_reveals_children_directly_beneath_folder() {
         .iter()
         .map(|row| row.entry.relative.as_str())
         .collect();
-    // sub is revealed beneath b-dir; deep.txt stays hidden under sub.
     assert_eq!(
         relatives,
         vec!["b-dir", "b-dir/sub", "b-dir/a.txt", "c-dir", "a-file.txt"]
@@ -505,14 +499,12 @@ fn restore_guards_path_exists_locked_and_pool() {
         &locked,
         Path::new("/repo/.agents/worktrees/other")
     ));
-    // Record-on-remove capture: list parse yields head+branch for the record.
     let entries = super::environment::parse_worktree_list(
         "worktree /repo/.agents/worktrees/fx\nHEAD deadbeefcafe\nbranch refs/heads/fx\n",
     );
     assert_eq!(entries[0].head, "deadbeefcafe");
     assert_eq!(entries[0].branch, "fx");
     assert_eq!(entries[0].path, path);
-    // Pool containment for restore targets.
     assert!(path.starts_with(Path::new("/repo").join(WORKTREE_POOL)));
     assert!(!Path::new("/tmp/fx").starts_with(Path::new("/repo").join(WORKTREE_POOL)));
 }

@@ -1,5 +1,3 @@
-//! Model picker and plugin install dialogs.
-
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, RADIUS_MD, Theme};
 use rune::{Cursor, El, col, el, row, text};

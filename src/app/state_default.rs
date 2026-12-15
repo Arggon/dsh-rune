@@ -1,5 +1,3 @@
-//! Default construction for [`App`], split from `state.rs` for the line cap.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use rune::TextEdit;

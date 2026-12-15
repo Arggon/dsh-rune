@@ -1,5 +1,3 @@
-//! Session feedback rating and skill inventory requests.
-
 use rune::{TextEdit, Tx};
 
 use super::types::*;
@@ -7,7 +5,6 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Refresh feedback for the current session.
     pub fn request_feedback(&mut self) {
         if self.feedback_list_request.is_some() {
             return;
@@ -17,7 +14,6 @@ impl App {
         }
     }
 
-    /// Load the Host skill inventory for the active workspace.
     pub fn request_skills(&mut self) {
         if self.skills_request.is_some() || self.skills.is_some() {
             return;
@@ -32,14 +28,12 @@ impl App {
         }
     }
 
-    /// Drop the cached skill inventory and fetch it again.
     pub fn refresh_skills(&mut self) {
         self.skills = None;
         self.skills_request = None;
         self.request_skills();
     }
 
-    /// Rate one assistant message, or remove the rating when it is already active.
     pub fn rate_message(&mut self, message_id: &str, rating: &str, tx: &mut Tx) {
         if self.bridge.is_none() {
             self.notify(crate::t!("notify.feedback_needs_runtime"), tx);
@@ -63,7 +57,6 @@ impl App {
         tx.focus("feedback-note", true);
     }
 
-    /// Save the pending rating, optionally with a note and category.
     pub fn submit_feedback(&mut self, details: bool) {
         let Some((message_id, rating)) = self.feedback_target.clone() else {
             return;

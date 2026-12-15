@@ -1,31 +1,13 @@
-//! Stored remote connection profiles and launch selection.
-//!
-//! Profiles live in <home>/rune/remote-profiles.json (parent 0700, file
-//! 0600, following the host credential-store precedent). The file holds the
-//! signed API cookie pair per host; it never holds a launch token (tokens
-//! are exchanged once and discarded) and it is never the session-state file.
-//! A unix load refuses a file or directory carrying group/other permission
-//! bits instead of trusting a world-readable cookie jar.
-//!
-//! Launch precedence in start_runtime: DSH_RUNE_REMOTE_URL wins for that
-//! launch (DSH_RUNE_REMOTE_TOKEN triggers one exchange, never persisted);
-//! otherwise the stored active profile; otherwise the local stdio runtime.
-
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// One stored host connection: origin plus the signed cookie pair for it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteProfile {
-    /// Stable profile identity (uuid).
     pub id: String,
-    /// Operator-facing name (host authority by default).
     pub name: String,
-    /// Validated origin, for example http://127.0.0.1:8787.
     pub origin: String,
-    /// Whole Cookie header pair (name=value) from the /connect exchange.
     #[serde(skip_serializing_if = "String::is_empty", default)]
     pub cookie_pair: String,
 }
@@ -42,27 +24,21 @@ impl std::fmt::Debug for RemoteProfile {
     }
 }
 
-/// On-disk profile document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ProfileDocument {
-    /// Document format version.
     pub version: u32,
-    /// All stored profiles.
     #[serde(default)]
     pub profiles: Vec<RemoteProfile>,
-    /// Active profile id, when one is selected.
     #[serde(default)]
     pub active_id: Option<String>,
 }
 
 impl ProfileDocument {
-    /// The active profile, if set and present.
     pub fn active(&self) -> Option<&RemoteProfile> {
         let id = self.active_id.as_deref()?;
         self.profiles.iter().find(|profile| profile.id == id)
     }
 
-    /// Insert or replace one profile by origin (one cookie jar per host).
     pub fn upsert(&mut self, profile: RemoteProfile) {
         if let Some(existing) = self
             .profiles
@@ -77,7 +53,6 @@ impl ProfileDocument {
         self.profiles.push(profile);
     }
 
-    /// Remove a profile by id; clears the active marker when it pointed there.
     pub fn remove(&mut self, id: &str) {
         self.profiles.retain(|profile| profile.id != id);
         if self.active_id.as_deref() == Some(id) {
@@ -86,13 +61,9 @@ impl ProfileDocument {
     }
 }
 
-/// Why an origin string is not an acceptable remote host origin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OriginError {
-    /// Malformed origin (userinfo, fragment, query, path, bad port, ...).
     BadOrigin(String),
-    /// Plain http/ws to a non-loopback host would expose the cookie and
-    /// every prompt in clear text; https/wss is required there.
     PlaintextNonLoopback,
 }
 
@@ -112,12 +83,6 @@ impl std::fmt::Display for OriginError {
 
 impl std::error::Error for OriginError {}
 
-/// Validate and normalize a host origin.
-///
-/// Accepts scheme://authority with an optional single trailing slash. ws/wss
-/// spellings normalize to http/https. http/ws are loopback-only (localhost,
-/// any 127.0.0.0/8 address, or ::1); every other host requires https/wss.
-/// Userinfo, query, fragment, and non-root paths are rejected.
 pub fn validate_origin(raw: &str) -> Result<String, OriginError> {
     let raw = raw.trim();
     let (scheme, rest) = raw
@@ -220,9 +185,6 @@ fn is_loopback_host(host: &str) -> bool {
         .is_ok_and(|address| address.is_loopback())
 }
 
-/// Parse an operator-pasted host URL: the validated origin plus the launch
-/// token when the pasted URL carries one (the printed dsh web URL does).
-/// The token is returned for one exchange and must not be persisted.
 pub fn parse_pasted_url(raw: &str) -> Result<(String, Option<String>), OriginError> {
     let raw = raw.trim();
     let token = raw.split('?').nth(1).and_then(|query| {
@@ -260,33 +222,22 @@ fn percent_decode(value: &str) -> String {
     String::from_utf8_lossy(&decoded).into_owned()
 }
 
-/// How this launch attaches: env exchange, stored profile, or local stdio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchPlan {
-    /// Exchange env token against origin once (never persisted by env path).
     Exchange {
-        /// Validated host origin.
         origin: String,
-        /// One-time launch token.
         token: String,
     },
-    /// Use the stored active profile's cookie as-is.
     Stored {
-        /// Stored profile id.
         profile_id: String,
-        /// Stored origin.
         origin: String,
-        /// Stored cookie pair.
         cookie_pair: String,
     },
 }
 
-/// Why launch selection cannot produce a plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SelectionError {
-    /// The origin failed validation.
     Origin(OriginError),
-    /// An env origin was named but no token or stored cookie covers it.
     MissingToken,
 }
 
@@ -306,9 +257,6 @@ impl std::fmt::Display for SelectionError {
 
 impl std::error::Error for SelectionError {}
 
-/// Pure launch precedence: env URL wins this launch; env token exchanges
-/// once against the env origin (or the active profile origin when no env
-/// URL is set); otherwise the stored active profile; otherwise local.
 pub fn select_launch(
     env_url: Option<&str>,
     env_token: Option<&str>,
@@ -355,25 +303,16 @@ pub fn select_launch(
     }))
 }
 
-/// Why profile storage failed. Messages never carry cookie material.
 #[derive(Debug, thiserror::Error)]
 pub enum ProfileError {
-    /// The file or its directory carries group/other permission bits.
     #[error("remote profile store at {path} has loose permissions; refusing to trust it")]
-    LoosePermissions {
-        /// Offending path.
-        path: PathBuf,
-    },
-    /// The document is not valid profile JSON.
+    LoosePermissions { path: PathBuf },
     #[error("remote profile store is corrupt: {0}")]
     Corrupt(String),
-    /// A filesystem operation failed.
     #[error("remote profile store: {0}")]
     Io(String),
 }
 
-/// Load the local document for app startup: (document, load error) where an
-/// error leaves an empty version-1 document. Startup never fails on this.
 pub fn load_local() -> (ProfileDocument, Option<String>) {
     let Some(store) = ProfileStore::from_local_home() else {
         return (
@@ -398,33 +337,22 @@ pub fn load_local() -> (ProfileDocument, Option<String>) {
     }
 }
 
-/// File-backed profile document at <home>/rune/remote-profiles.json.
 #[derive(Debug, Clone)]
 pub struct ProfileStore {
     path: PathBuf,
 }
 
 impl ProfileStore {
-    /// Store rooted at a harness home directory.
     pub fn new(home: &Path) -> Self {
         Self {
             path: home.join("rune").join("remote-profiles.json"),
         }
     }
 
-    /// Store at the resolved local home, when one exists.
     pub fn from_local_home() -> Option<Self> {
         crate::history::home().map(|home| Self::new(&home))
     }
 
-    /// Load the document; a missing file is an empty document. On unix a
-    /// file with group/other bits is refused. The shared rune/ parent is
-    /// tightened to 0700 on save but not policed on load: session-state
-    /// already lives there under older permissions, and the cookie file's
-    /// own mode is the secret boundary.
-    ///
-    /// # Errors
-    /// ProfileError for loose permissions, corrupt JSON, or io failures.
     pub fn load(&self) -> Result<ProfileDocument, ProfileError> {
         check_permissions(&self.path)?;
         match std::fs::read(&self.path) {
@@ -446,10 +374,6 @@ impl ProfileStore {
         }
     }
 
-    /// Persist the document: parent directory 0700, file 0600 (unix).
-    ///
-    /// # Errors
-    /// ProfileError when the directory or file cannot be created or written.
     pub fn save(&self, document: &ProfileDocument) -> Result<(), ProfileError> {
         let parent = self
             .path

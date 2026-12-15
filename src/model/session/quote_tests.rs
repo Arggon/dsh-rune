@@ -105,20 +105,14 @@ fn quote_preview_is_the_clipped_first_nonempty_line() {
 
 #[test]
 fn shift_quotes_shifts_after_and_drops_overlapping() {
-    // Draft: "> a" (0..3) then " mid " then "> b" (8..11).
     let mut quotes = vec![draft_quote(0, "a"), draft_quote(8, "b")];
-    // Insert two chars at offset 3 (right after the first quote):
-    // the first span ends exactly at the edit start and survives;
-    // the second shifts by +2.
     shift_quotes(&mut quotes, 3, 3, 2);
     assert_eq!(quotes.len(), 2);
     assert_eq!(quotes[0].offset, 0);
     assert_eq!(quotes[1].offset, 10);
-    // Deleting inside the first span drops it; the second shifts -1.
     shift_quotes(&mut quotes, 1, 2, -1);
     let remaining: Vec<u32> = quotes.iter().map(|q| q.offset).collect();
     assert_eq!(remaining, [9], "overlap dropped, later span shifted");
-    // An edit covering a span wholesale drops it too.
     shift_quotes(&mut quotes, 0, 20, -20);
     assert!(quotes.is_empty());
 }

@@ -1,40 +1,27 @@
-//! Shared enums and value types for application state.
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::model::Session;
 
-/// Review page surfaces.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ReviewTab {
-    /// Local session changes.
     #[default]
     Changes,
-    /// GitHub pull requests from the workspace repository.
     PullRequests,
 }
 
-/// The main surface shown inside the content card.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {
-    /// The active session transcript and composer.
     #[default]
     Session,
-    /// Host workspace registry.
     Workspaces,
-    /// Host automation (schedule) tasks.
     Automation,
-    /// Installed plugins, market discovery, connectors, skills, and profile.
     Extensions,
-    /// File changes announced by the active session.
     Review,
-    /// Embedded Chromium browser.
     Browser,
 }
 
 impl View {
-    /// Sentence-case title for the panel header.
     pub fn title(self) -> &'static str {
         match self {
             Self::Session => crate::t!("app.view.session"),
@@ -46,7 +33,6 @@ impl View {
         }
     }
 
-    /// Locale-independent name for element keys (never shown).
     pub fn stable_name(self) -> &'static str {
         match self {
             Self::Session => "Session",
@@ -59,21 +45,14 @@ impl View {
     }
 }
 
-/// Internal tab of the Extensions view.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ExtensionsTab {
-    /// Composed plugins and bundles.
     #[default]
     Installed,
-    /// Configured plugin market indexes and search.
     Discover,
-    /// Configured MCP connectors.
     Connectors,
-    /// Host skill inventory.
     Skills,
-    /// IM connector bots (read-only list + readiness checks).
     Bots,
-    /// Profile patch and connector forms.
     Profile,
 }
 
@@ -89,7 +68,6 @@ impl ExtensionsTab {
         }
     }
 
-    /// Locale-independent name for element keys (never shown).
     pub fn stable_name(self) -> &'static str {
         match self {
             Self::Installed => "Installed",
@@ -101,7 +79,6 @@ impl ExtensionsTab {
         }
     }
 
-    /// Parse a current or legacy Extensions tab name.
     pub fn from_legacy_name(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
             "installed" | "plugins" | "plugin" => Some(Self::Installed),
@@ -116,11 +93,6 @@ impl ExtensionsTab {
 }
 
 impl View {
-    /// Parse a current or legacy top-level view name.
-    ///
-    /// Legacy `plugin`, `plugins`, `discover`, `market`, `skill`, `skills`,
-    /// `connectors`, `connector`, and `profile` names map to
-    /// `View::Extensions` with the matching Extensions tab.
     pub fn from_legacy_name(name: &str) -> Option<(Self, Option<ExtensionsTab>)> {
         let key = name.trim().to_ascii_lowercase();
         let tab = ExtensionsTab::from_legacy_name(&key);
@@ -139,18 +111,14 @@ impl View {
     }
 }
 
-/// Body shown under the session tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SessionTab {
-    /// Transcript and composer.
     #[default]
     Chat,
-    /// Turns, steps, tool calls, and per-turn statistics.
     Activity,
 }
 
 impl SessionTab {
-    /// Tab label.
     pub fn label(self) -> &'static str {
         match self {
             Self::Chat => crate::t!("app.session_tab.chat"),
@@ -158,7 +126,6 @@ impl SessionTab {
         }
     }
 
-    /// Locale-independent name for element keys (never shown).
     pub fn stable_name(self) -> &'static str {
         match self {
             Self::Chat => "Chat",
@@ -167,14 +134,8 @@ impl SessionTab {
     }
 }
 
-/// Selected step inside the Activity tab.
-///
-/// `Overview` lists every turn with its statistics. `Step` drills into one
-/// step and shows its tool calls and the raw session-log events covering
-/// it. Change it only through the App activity transition.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ActivityDrillDown {
-    /// Turn list and statistics table.
     #[default]
     Overview,
     Step {
@@ -183,20 +144,15 @@ pub enum ActivityDrillDown {
     },
 }
 
-/// Panel selected inside the right inspector.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InspectorTab {
-    /// Workspace file tree and preview.
     #[default]
     Files,
-    /// Git facts, goals, timeline reports, subagents, team tasks, and jobs.
     Environment,
-    /// Interactive shell in the session workspace.
     Terminal,
 }
 
 impl InspectorTab {
-    /// Tab label.
     pub fn label(self) -> &'static str {
         match self {
             Self::Files => crate::t!("app.inspector_tab.files"),
@@ -205,7 +161,6 @@ impl InspectorTab {
         }
     }
 
-    /// Locale-independent name for element keys (never shown).
     pub fn stable_name(self) -> &'static str {
         match self {
             Self::Files => "Files",
@@ -215,24 +170,17 @@ impl InspectorTab {
     }
 }
 
-/// Selected page in the Settings dialog.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsTab {
-    /// Appearance and paths.
     #[default]
     General,
-    /// Provider routes and reasoning.
     Models,
-    /// DeepSeek account state and profile.
     Account,
-    /// Runtime and launch details.
     Runtime,
-    /// Keyboard shortcut assignments.
     Shortcuts,
 }
 
 impl SettingsTab {
-    /// Tab label.
     pub fn label(self) -> &'static str {
         match self {
             Self::General => crate::t!("app.settings_tab.general"),
@@ -243,7 +191,6 @@ impl SettingsTab {
         }
     }
 
-    /// Locale-independent name for element keys (never shown).
     pub fn stable_name(self) -> &'static str {
         match self {
             Self::General => "General",
@@ -255,37 +202,22 @@ impl SettingsTab {
     }
 }
 
-/// Plugin configuration detail open inside Extensions > Installed.
-///
-/// Holds the namespaces shown on the detail page in describe order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginDetail {
-    /// Display title for the detail header.
     pub title: String,
-    /// One-line description under the title (package or inventory text).
     pub description: String,
-    /// Namespace names this detail edits.
     pub namespaces: Vec<String>,
 }
 
-/// Bundle detail open inside Extensions > Installed.
-///
-/// Holds the bundle row as reported when the detail opened; the view
-/// prefers the live row by name so an install refresh flips its state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BundleDetail {
-    /// Bundle row snapshot from `plugins/bundles`.
     pub bundle: crate::host_state::SdkBundle,
 }
 
-/// One loaded file preview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilePreview {
-    /// Workspace-relative path.
     pub relative: String,
-    /// Decoded text.
     pub text: String,
-    /// Whether the preview was cut at the size cap.
     pub truncated: bool,
 }
 
@@ -312,14 +244,12 @@ pub struct FilePreviewError {
     pub message: String,
 }
 
-/// Results produced by the background session-history reader.
 pub(super) enum HistoryEvent {
     Scanned(Vec<crate::history::SessionSummary>),
     Loaded(Box<Session>),
     Failed(String),
 }
 
-/// One preview result: the bounded preview plus optional image bytes.
 pub(super) type PreviewResult = Result<
     (
         crate::workspace_files::Preview,
@@ -328,7 +258,6 @@ pub(super) type PreviewResult = Result<
     String,
 >;
 
-/// Results produced by the inspector reader.
 pub(super) enum InspectorEvent {
     Loaded {
         root: PathBuf,
@@ -339,13 +268,14 @@ pub(super) enum InspectorEvent {
         relative: String,
         result: PreviewResult,
     },
-    /// Workspace upload copies finished; carries the copied count.
-    Uploaded { result: Result<usize, String> },
-    /// A document conversion for rendered preview finished.
-    Rendered { result: Result<PathBuf, String> },
+    Uploaded {
+        result: Result<usize, String>,
+    },
+    Rendered {
+        result: Result<PathBuf, String>,
+    },
 }
 
-/// The panel reader's loaded inventory, boxed inside [`PanelEvent::Loaded`].
 pub(super) struct PanelLoaded {
     pub(super) workspaces: Vec<crate::dsh_state::Workspace>,
     pub(super) automation: Vec<crate::dsh_state::AutomationTask>,
@@ -355,7 +285,6 @@ pub(super) struct PanelLoaded {
     pub(super) profile_files: Option<crate::connectors::ProfileFiles>,
 }
 
-/// Results produced by the background panel reader and plugin commands.
 pub(super) enum PanelEvent {
     Loaded(Box<PanelLoaded>),
     PluginFinished {
@@ -363,69 +292,42 @@ pub(super) enum PanelEvent {
         package: String,
         result: Result<String, String>,
     },
-    /// The profile inventory could not be read.
     Failed(String),
 }
 
-/// Results produced by profile patch workers.
 pub(super) enum ProfileEvent {
     Loaded(Result<crate::profile_config::Patch, String>),
     Applied(Result<Option<PathBuf>, String>),
-    /// Load one connector block for editing.
     ConnectorLoaded(Result<EditableConnector, String>),
-    /// Load one provider block for the Models detail edit form.
     ProviderLoaded(ProviderLoad),
-    /// A provider add, edit, or remove patch job finished.
     ProviderApplied(Result<ProviderApplyOutcome, String>),
 }
 
-/// What a finished provider job did to the patch.
 pub(super) enum ProviderApplyOutcome {
-    /// The patch was applied through the validated path.
     Applied,
-    /// A merge-add found every submitted model already on the entry,
-    /// so the patch is unchanged and nothing was applied.
     AlreadyConnected(String),
 }
 
-/// One provider-block load, tagged with the provider it was read for
-/// so a late completion cannot seed the detail page of another
-/// provider the user has since opened.
 pub(super) struct ProviderLoad {
-    /// Provider route the load was requested for.
     pub provider: String,
-    /// Parsed block, or the read failure for that provider.
     pub result: Result<EditableProvider, String>,
 }
 
-/// One provider block parsed from the patch for the edit form.
 pub(super) struct EditableProvider {
-    /// Parsed provider spec.
     pub spec: crate::profile_config::ProviderSpec,
 }
 
-/// One provider profile patch operation executed on a worker thread.
 pub(super) enum ProviderJob {
-    /// Append one provider route, optionally enabling the llm-zen-proxy
-    /// plugin in the same validated patch write (Zen proxy template).
     Add {
-        /// Route spec from the form.
         spec: crate::profile_config::ProviderSpec,
         enable_zen_proxy: bool,
-        /// Merge into an existing route entry instead of refusing a
-        /// duplicate (catalog templates, today OpenCode Go).
         merge: bool,
     },
-    /// Replace one provider route block.
     Edit {
-        /// Route id the block was written under.
         original: String,
-        /// Replacement spec from the form.
         spec: crate::profile_config::ProviderSpec,
     },
-    /// Remove one provider route block.
     Remove {
-        /// Route id to remove.
         provider: String,
     },
 }
@@ -438,26 +340,18 @@ pub(crate) enum ModelDetectionState {
     Failed(crate::model_detection::ModelDetectionError),
 }
 
-/// Which provider job outcome the next `ProviderApplied` settles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ProviderPending {
-    /// An Integrations add; success returns to the picker or Settings.
     Add,
-    /// A Models detail edit; success stays on the detail page.
     Edit,
-    /// A Models detail removal; success closes the detail page.
     Remove,
 }
 
-/// One connector block parsed from the patch for the edit form.
 pub(super) struct EditableConnector {
-    /// Loader entry id (`mcp-<server>`).
     pub id: String,
-    /// Parsed connector spec.
     pub spec: crate::profile_config::ConnectorSpec,
 }
 
-/// One profile patch operation executed on a worker thread.
 pub(super) enum ProfileJob {
     Save(String),
     Override {
@@ -466,63 +360,42 @@ pub(super) enum ProfileJob {
         enabled: bool,
     },
     Connector(crate::profile_config::ConnectorSpec),
-    /// Replace one inserted connector block in place.
     ConnectorEdit {
-        /// Server name the block was inserted under.
         original_server: String,
-        /// Replacement spec from the form.
         spec: crate::profile_config::ConnectorSpec,
     },
-    /// Remove one inserted connector block.
     ConnectorRemove {
-        /// Server name of the block to remove.
         server: String,
     },
-    /// Enable or disable one inserted connector block.
     ConnectorEnabled {
-        /// Server name of the block to update.
         server: String,
-        /// Requested enablement.
         enabled: bool,
     },
-    /// Replace one preset declaration's plugins list in the profile patch.
     Preset {
-        /// Preset identity the override row targets (`preset-<id>`).
         id: String,
-        /// Edited entry-list YAML for the declaration's plugins.
         plugins: String,
     },
 }
 
-/// Transport selected in the connector dialog.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ConnectorTransport {
-    /// Local command over stdio.
     #[default]
     Stdio,
-    /// Streamable HTTP endpoint.
     Http,
 }
 
-/// Lifecycle of the SDK runtime process.
 #[derive(Clone, Debug, Default)]
 pub enum RuntimePhase {
-    /// No runtime was started (scenes, or a headless run).
     #[default]
     Idle,
-    /// The process is spawning or completing `initialize`.
     Starting,
-    /// The handshake succeeded; requests may be sent.
     Ready,
-    /// The process could not start, or the transport closed.
     Failed {
-        /// User-facing reason, including the stderr tail when available.
         message: String,
     },
 }
 
 impl RuntimePhase {
-    /// Whether prompts can be sent.
     pub fn is_ready(&self) -> bool {
         matches!(self, Self::Ready)
     }
@@ -532,18 +405,12 @@ mod types_overlay;
 
 pub use self::types_overlay::*;
 
-/// The resolved runtime launch configuration.
 #[derive(Clone, Debug)]
 pub struct RuntimeConfig {
-    /// Repository root that contains `apps/cli` and `node_modules`.
     pub repo_root: PathBuf,
-    /// Provider route id.
     pub provider: String,
-    /// Model id.
     pub model: String,
-    /// Session working directory.
     pub workspace: PathBuf,
-    /// Provider-owned reasoning effort, when selected.
     pub effort: Option<String>,
 }
 

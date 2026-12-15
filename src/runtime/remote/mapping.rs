@@ -1,136 +1,62 @@
-//! Bridge method -> gateway endpoint plans for session-scoped methods.
-//!
-//! Pure translation: SDK-shaped params become gateway wire args keyed by the
-//! endpoint's TypertRemoteMap parameter names (generated remote-client
-//! tables under packages/*/lib). Result reshaping happens in backend.rs
-//! where the SDK-shaped result the UI parses is synthesized.
-//!
-//! Session scope: session/query (prompt and native commands), resume via
-//! follow, rename, fork, retry, queue mutations, files/upload, and
-//! session/list. Admin scope: plugins, market, settings, credentials,
-//! schedule, account, feedback, presets, connectors, commands, action
-//! cards, cotTranslation, sidechat, imConnector, and forgePanel, with
-//! result reshaping in apply_shape. Anything unmapped is typed-unsupported,
-//! never a silent local fallback. DeepSeek chat import limits
-//! (deepseekChatImport/limits) rides the same unary arm; the raw archive
-//! upload itself is not a gateway envelope and travels the plain POST in rpc.rs.
-
 use serde_json::{Value, json};
 
 use crate::runtime::protocol::{opt_str, str_or};
 
-/// What the remote backend should do for one Bridge dispatch.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Plan {
-    /// One unary gateway call; the result passes through reshaped by caller.
     Unary {
-        /// TypertRemoteMap endpoint, for example session/rename.
         endpoint: String,
-        /// Wire args object keyed by endpoint parameter names.
         args: Value,
     },
-    /// One unary gateway call whose result needs reshaping into the
-    /// SDK-shaped value the UI parses (see apply_shape).
     Shaped {
-        /// TypertRemoteMap endpoint.
         endpoint: String,
-        /// Wire args object keyed by endpoint parameter names.
         args: Value,
-        /// Result reshape to apply on success.
         shape: Shape,
     },
-    /// Take the first item of a gateway stream as a unary result
-    /// (connectors/list has no unary remote; mcpManager/watch opens with
-    /// the full managed-server list).
     WatchFirst {
-        /// Stream endpoint to open.
         endpoint: String,
-        /// Wire args object for the open frame.
         args: Value,
-        /// Result reshape to apply to the first item.
         shape: Shape,
     },
-    /// session/query as a prompt (gateway session/prompt).
     Prompt {
-        /// Target session.
         session_id: String,
-        /// Client-minted prompt request id (gateway SessionRequestId).
         request_id: String,
-        /// Optional preset to select on the session before prompting.
         agent_preset: Option<String>,
-        /// Gateway prompt request object (without the args wrapper).
         request: Value,
     },
-    /// session/query as a native command line (gateway commands/execute).
-    /// The gateway prompt endpoint does not route slash commands; the Web
-    /// client calls commands/execute directly, and so does this mapper.
     Command {
-        /// Target session (the Agent identity).
         session_id: String,
-        /// Optional preset to select before executing.
         agent_preset: Option<String>,
-        /// Full command line including the leading slash.
         line: String,
-        /// Submitted attachments in gateway command shape.
         attachments: Value,
     },
-    /// session/resume composed from a session/follow stream.
     Resume {
-        /// Session to follow and activate.
         session_id: String,
     },
-    /// One gateway stream whose items arrive as successive unary results
-    /// under the Bridge request id (readAloud/synthesize, readAloud/sample).
-    /// Each item becomes `Event::Response { id, Ok(value) }`, `End` becomes
-    /// the terminal `Ok({streamEnded: true})` marker, and `Error` becomes
-    /// the terminal `Err`. The app folds frames in arrival order; stop
-    /// cancels by dispatching `readAloud/cancel` with this id (see dispatch).
     Stream {
-        /// Stream endpoint to open.
         endpoint: String,
-        /// Wire args object for the open frame.
         args: Value,
-        /// Session scope for the stream resource, when session-scoped.
         session_id: Option<String>,
     },
-    /// No gateway equivalent in remote mode: the backend answers a typed
-    /// remoteUnsupported error for this method.
     Unsupported,
 }
 
-/// SDK-shaped result synthesis for gateway values that differ by wrapper.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Shape {
-    /// Wrap a bare value as {key: value} unless already wrapped.
     Wrap { key: &'static str },
-    /// bare array -> {commands: [...]}
     CommandList,
-    /// watch rows -> {connectors: [{name, configured, state, authorization{phase,url}}]}
     ConnectorList,
-    /// gateway mutation result -> ensure bundle mirrors target for toasts.
     PluginChange,
-    /// waitForInstall result (change or null) -> {result} with the PluginChange mirror.
     PluginInstallWait,
-    /// preset selection string -> {agentPreset}.
     PresetSelection,
-    /// account profile object|null -> {status, value?} envelope.
     AccountProfile,
-    /// account balance object|null -> {status, value, bonusWallets} envelope.
     AccountBalance,
-    /// account notification batch|null -> {notifications: [...]}.
     AccountNotifications,
-    /// feedback list -> {value: {...}} (the SDK result wrapper).
     FeedbackValue,
-    /// OAuth attempt view -> {id, phase, url?, error?} (the SDK connector authorization).
     ConnectorAuthorization,
-    /// preset composition rows -> {presets: [...]} with fiber-state names (the SDK composition wire form).
     PresetComposition,
-    /// sessionStatus baseline frame -> {items: [...]} (the SDK session-status list).
     SessionStatusList,
-    /// session projections value -> the contextPressure entry (the SDK session/context-pressure result).
     ContextPressure,
-    /// imConnector snapshot passes through untouched (the wire shape is the
-    /// SDK-shaped value the Bots view parses).
     Passthrough,
 }
 
@@ -138,22 +64,16 @@ fn text_field(params: &Value, key: &str) -> String {
     str_or(params, key, "").to_string()
 }
 
-/// Translate one Bridge method plus SDK params into a gateway plan.
 #[cfg(test)]
 pub(super) fn plan(method: &str, params: &Value) -> Plan {
     plan_with_origin(method, params, "")
 }
 
-/// Like plan, with the host origin for endpoints that must echo it back
-/// (account sign-in callbackOrigin).
 #[cfg(test)]
 pub(super) fn plan_with_origin(method: &str, params: &Value, origin: &str) -> Plan {
     plan_with_context(method, params, origin, None)
 }
 
-/// Like plan_with_origin, with the active remote session for cwd-form
-/// session-scoped adaptations (skills/list derives its workspace host-side
-/// from the session; the local cwd param is ignored in remote mode).
 pub(super) fn plan_with_context(
     method: &str,
     params: &Value,
@@ -472,10 +392,6 @@ pub(super) fn plan_with_context(
             endpoint: "cotTranslation/translate".to_owned(),
             args: cot_translation_args(params),
         },
-        // DeepSeek chat import limits: the generated table is
-        // deepseekChatImport/limits with empty args and a bare
-        // {maxUploadBytes} result (the browser checks file size against
-        // it before uploading; owner-only on the host).
         "deepseekChatImport/limits" => Plan::Unary {
             endpoint: "deepseekChatImport/limits".to_owned(),
             args: json!({}),
@@ -503,10 +419,7 @@ pub(super) fn plan_with_context(
             args: sample_args(params),
             session_id: None,
         },
-        // readAloud/cancel is intercepted in dispatch (cancels a local stream sink).
         "readAloud/cancel" => Plan::Unsupported,
-        // Claude Code mods band: watchBand is a live snapshot stream (Plan::Stream);
-        // pressBand is unary. Flat Typert args keyed by agentId (= SessionId).
         "claudeCodeMods/watchBand" => Plan::Stream {
             endpoint: "claudeCodeMods/watchBand".to_owned(),
             args: claude_code_mods_watch_args(params),
@@ -532,9 +445,6 @@ pub(super) fn plan_with_context(
             endpoint: "environmentOption/clearSelection".to_owned(),
             args: json!({ "sessionId": text_field(params, "sessionId") }),
         },
-        // IM bots: watch is a snapshot stream whose first yield is the full
-        // ImConnectorSnapshot (changed=true on open), so WatchFirst +
-        // re-dispatch on Refresh fits; check is unary with flat {id} args.
         "imConnector/watch" => Plan::WatchFirst {
             endpoint: "imConnector/watch".to_owned(),
             args: json!({}),
@@ -544,9 +454,6 @@ pub(super) fn plan_with_context(
             endpoint: "imConnector/check".to_owned(),
             args: json!({ "id": text_field(params, "id") }),
         },
-        // IM bot writes (unary): the wire args are keyed by the generated
-        // remote-client table — create nests the request, update carries
-        // {id, patch}. provision is a Plan::Stream (readAloud shape).
         "imConnector/provision" => Plan::Stream {
             endpoint: "imConnector/provision".to_owned(),
             args: im_bot_provision_args(params),
@@ -568,11 +475,6 @@ pub(super) fn plan_with_context(
             endpoint: "imConnector/removeBot".to_owned(),
             args: im_bot_remove_args(params),
         },
-        // Forge review threads (review-page + session-scoped twins, all unary):
-        // thread list keyed flat by {url, headSha, fresh} (+ {sessionId} on the
-        // session twin); writes/submit carry nested write/request. A cold host
-        // snapshot answers a typed stale/review failure and the app degrades to
-        // the CLI path. track binds (sessionId, url) -> void (see dispatch).
         "forgePanel/reviewThreads" => Plan::Unary {
             endpoint: "forgePanel/reviewThreads".to_owned(),
             args: forge_review_threads_args(params),
@@ -597,13 +499,6 @@ pub(super) fn plan_with_context(
             endpoint: "forgePanel/changeRequestReviewWrite".to_owned(),
             args: forge_change_review_write_args(params),
         },
-        // Host worktree writes (registered service key `worktrees`):
-        // create/enter/restore carry flat {sessionId, request} (the
-        // forgePanel session-scoped precedent; the Host has no generated
-        // table yet — see the builders in plans.rs); exit is {sessionId}
-        // only. The app dispatches host-first and falls back locally only
-        // on the typed-unavailable class; remove stays local (no Host
-        // remove Remote exists).
         "worktrees/createRemote" => Plan::Unary {
             endpoint: "worktrees/createRemote".to_owned(),
             args: worktree_create_args(params),
@@ -620,7 +515,6 @@ pub(super) fn plan_with_context(
             endpoint: "worktrees/exitRemote".to_owned(),
             args: worktree_exit_args(params),
         },
-        // Forge panel follow stream: opening registers the host forge watch.
         "forgePanel/follow" => Plan::Stream {
             endpoint: "forgePanel/follow".to_owned(),
             args: forge_panel_follow_args(params),

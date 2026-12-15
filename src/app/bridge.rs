@@ -1,5 +1,3 @@
-//! Runtime bridge event handling.
-
 use rune::Tx;
 use serde_json::Value;
 
@@ -13,7 +11,6 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Apply one runtime event.
     pub(super) fn handle_bridge(&mut self, event: Event, tx: &mut Tx) -> bool {
         match event {
             Event::Ready { .. } => {
@@ -68,9 +65,6 @@ impl App {
                     return false;
                 }
                 let changed = crate::model::events::apply_event(&mut self.session, &event);
-                // A rename appends its title event before the RPC response
-                // lands; close the dialog in that same transition, but only
-                // while the submitted title is still what the field shows.
                 let rename_overlay_open = matches!(&self.overlay, Overlay::RenameSession { id } if id == &self.session.id);
                 let mut rename_applied = false;
                 if event.get("type").and_then(Value::as_str) == Some("session/title")
@@ -290,8 +284,6 @@ impl App {
         }
     }
 
-    /// Refetch the automation catalog after a Host schedule change; when a
-    /// catalog request is already in flight, refetch again when it lands.
     pub(super) fn invalidate_schedule_catalog(&mut self) {
         if !self.phase.is_ready() {
             return;
@@ -303,7 +295,6 @@ impl App {
         self.request_host_state();
     }
 
-    /// Refresh the surfaces visible now, mirroring the Ready-arm gating.
     fn gated_settings_refresh(&mut self) -> bool {
         let mut dispatched = false;
         if self.settings_tab == SettingsTab::General
@@ -321,7 +312,6 @@ impl App {
         dispatched
     }
 
-    /// HostEmit dispatch detection: a request slot newly occupied.
     fn host_state_routed(&self) -> bool {
         self.plugins_request.is_some()
             || self.connectors_request.is_some()
@@ -330,15 +320,12 @@ impl App {
             || self.schedule_catalog_request.is_some()
     }
 
-    /// Refresh host state when no part of it is already in flight.
     fn refresh_host_state_once(&mut self) -> bool {
         let before = self.host_state_routed();
         self.request_host_state();
         self.host_state_routed() && !before
     }
 
-    /// Map one $events emit to existing refreshes. Unknown or deliberately
-    /// unhandled names are a silent no-op.
     fn handle_host_emit(&mut self, name: &str, tx: &mut Tx) -> bool {
         let cot = matches!(
             name,
@@ -391,8 +378,6 @@ impl App {
         }
     }
 
-    /// Record a session/writer-held failure: the session stays readable but
-    /// prompt, rename, and queue actions refuse locally from now on.
     pub(super) fn note_writer_held(&mut self, error: &crate::runtime::RpcError, tx: &mut Tx) {
         let Some(session_id) = writer_held_session(error, &self.session.id) else {
             return;
@@ -404,13 +389,10 @@ impl App {
         self.notify(crate::t!("notify.session_held_prompting_disabled"), tx);
     }
 
-    /// Whether session_id is writer-held on a remote host.
     pub(super) fn session_held(&self, session_id: &str) -> bool {
         self.held_sessions.iter().any(|held| held == session_id)
     }
 
-    /// Refuse a mutating action on a held session with an explanation.
-    /// Returns true when the action was refused.
     pub(super) fn block_if_held(&mut self, session_id: &str, tx: &mut Tx) -> bool {
         if self.session_held(session_id) {
             self.notify(crate::t!("notify.session_held_reading"), tx);
@@ -426,9 +408,6 @@ impl App {
     }
 }
 
-/// The delivered prompt text when `event` is a schedule-sourced user
-/// message, else `None`. Schedule deliveries arrive as user messages with
-/// `source.kind == "schedule"` carrying text content blocks.
 pub(super) fn schedule_delivery_text(event: &Value) -> Option<String> {
     if event.get("type").and_then(Value::as_str) != Some("user/message") {
         return None;
@@ -453,40 +432,17 @@ pub(super) fn schedule_delivery_text(event: &Value) -> Option<String> {
     if text.is_empty() { None } else { Some(text) }
 }
 
-/// What a host `$events` emit invalidates. Pure mapping; unknown and
-/// deliberately unhandled names are `NoOp`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum HostEmitInvalidation {
-    /// Settings surfaces visible now (Ready-arm gating).
     Settings,
-    /// Settings surfaces plus host state (plugins/presets/schedule).
     SettingsAndHost,
-    /// Host state only.
     Host,
-    /// Automation catalog refetch via `invalidate_schedule_catalog`.
     Schedule,
-    /// Deliberate no-op (see `host_emit_invalidation`).
     NoOp,
 }
 
-/// Map a Cordis `$events` name to the refreshes Rune already owns.
-///
-/// No-op groups, deliberately: `approval/request` and
-/// `user-questions/request` arrive as waterfall frames (never emits);
-/// `plugin-manager/install-*`, `schedule/changed`, and `jobs.changed`
-/// are already typed for stdio and names differ on the remote path;
-/// `agent-preset/selected`, `commands/change`, `goal/activation-changed`,
-/// `web/providers-changed`, `api-session/*`, and `cordis/inspect-query*` /
-/// `cordis/request-run*` have no single existing refresh callable here
-/// (their Web handlers re-read bespoke stores Rune folds from responses
-/// and polls).
 pub(super) fn host_emit_invalidation(name: &str) -> HostEmitInvalidation {
     match name {
-        // The six CoT events: the handler invalidates cot limits first,
-        // then applies the surface refresh. `settings/document-updated`
-        // also refreshes settings; the LLM/account/credentials five
-        // (`llm/models-updated` is not one of the six) refresh settings
-        // surfaces plus host state when visible.
         "settings/document-updated" => HostEmitInvalidation::Settings,
         "llm/adapters-updated"
         | "credentials/record-updated"
@@ -500,8 +456,6 @@ pub(super) fn host_emit_invalidation(name: &str) -> HostEmitInvalidation {
         | "cordis/dynamic-retract" => HostEmitInvalidation::Host,
         "permission-presets/catalog-changed" => HostEmitInvalidation::SettingsAndHost,
         "schedule/changed" => HostEmitInvalidation::Schedule,
-        // Already typed on stdio / already waterfall-handled / bespoke Web
-        // store with no single existing refresh: deliberate no-op.
         "approval/request"
         | "user-questions/request"
         | "schedule.changed"
@@ -524,9 +478,6 @@ pub(super) fn host_emit_invalidation(name: &str) -> HostEmitInvalidation {
     }
 }
 
-/// Extract the held session id from a writer-held Response error, if any.
-/// Gateway failures carry data.remoteCode=session/writer-held (plus
-/// data.sessionId); follow-stream failures carry the code as message prefix.
 pub(super) fn writer_held_session(
     error: &crate::runtime::RpcError,
     current: &str,

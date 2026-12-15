@@ -1,66 +1,41 @@
-//! Agent preset document and composition wire types.
-
 use serde_json::Value;
 
 use crate::runtime::{bool_or, opt_str, req_str, rows_req};
 
-/// One preset declaration returned by `presets/read`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkPresetDocument {
-    /// Stable preset id.
     pub agent_preset: String,
-    /// Declared child plugin list as entry-list YAML.
     pub content: String,
-    /// Published display name.
     pub name: Option<String>,
-    /// One-sentence description.
     pub description: Option<String>,
 }
 
-/// Effective enablement of one composition row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PresetRowEnabled {
-    /// The row mounts (including under an enabled group).
     Enabled,
-    /// The row or an ancestor group disables it.
     Disabled,
-    /// A `!!js` condition decides at mount time.
     Conditional,
 }
 
-/// One plugin row returned by `presets/composition`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkPresetCompositionRow {
-    /// Entry id relative to the preset, when declared or mounted.
     pub entry_id: Option<String>,
-    /// Module specifier the row names.
     pub module_name: String,
-    /// Effective enablement including ancestor groups.
     pub enabled: PresetRowEnabled,
-    /// The row's own `!!js` disabled expression, as text.
     pub condition: Option<String>,
-    /// Root-fiber state name for a mounted revision row.
     pub fiber_state: Option<String>,
 }
 
-/// One preset beside its composition rows, returned by `presets/composition`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkPresetComposition {
-    /// Stable preset id.
     pub id: String,
-    /// Published display name.
     pub name: Option<String>,
-    /// One-sentence description.
     pub description: Option<String>,
-    /// Whether a session naming no preset composes this one.
     pub is_default: bool,
-    /// Why the preset's rows cannot be read.
     pub broken: Option<String>,
-    /// Composition rows in composition order.
     pub rows: Vec<SdkPresetCompositionRow>,
 }
 
-/// Parse the `presets/read` result.
 pub fn parse_preset_document(value: &Value) -> Result<SdkPresetDocument, String> {
     let agent_preset = req_str(value, "agentPreset")
         .ok_or_else(|| "presets/read returned no agentPreset".to_string())?;
@@ -83,7 +58,6 @@ fn parse_row_enabled(value: Option<&Value>) -> Result<PresetRowEnabled, String> 
     }
 }
 
-/// Parse the `presets/composition` result.
 pub fn parse_preset_composition(value: &Value) -> Result<Vec<SdkPresetComposition>, String> {
     let rows = rows_req(
         value,

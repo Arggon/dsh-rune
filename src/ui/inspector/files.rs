@@ -1,5 +1,3 @@
-//! Workspace files and preview.
-
 use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};
 use rune::{Cursor, El, ScrollSpec, col, el, row, text};
@@ -136,12 +134,6 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                 }
                 row_el = row_el.child(actions);
             }
-            // Every visible row is a focus-group item: arrows land on
-            // folders too, and focus-follows presses the landed row, so a
-            // folder press selects it (clearing any preview) and a file
-            // press loads its preview. A pointer press is the exception:
-            // press_point is Some only for pointer activation, so a click
-            // toggles a folder while keyboard activation only selects it.
             row_el = row_el
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -222,7 +214,6 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
         .child(preview(app, t))
 }
 
-/// Whether a workspace-relative path names a raster image the clipboard can take.
 fn is_image_relative(relative: &str) -> bool {
     let extension = std::path::Path::new(relative)
         .extension()
@@ -490,10 +481,6 @@ fn preview(app: &App, t: &Theme) -> El {
             crate::t!("inspector.files.image_unavailable"),
         ));
     } else if fallback.is_none() {
-        // min_w(0) lets the text take the pane width instead of its
-        // intrinsic longest-token width, and wrap_anywhere breaks inside
-        // a token that alone would overflow, so long tokens wrap at the
-        // pane edge instead of clipping (D4).
         body = body.child(
             text(preview.text.clone())
                 .font(FONT_CODE)

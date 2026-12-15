@@ -1,15 +1,8 @@
-//! Pure tree helpers over `LayoutState` (port of `engine/tree.ts`).
-//!
-//! TS throws `Error("layout: ...")` on a dangling id; Rust ports return
-//! `Result<_, LayoutStaticError>`? No — `Result<_, LayoutError>` with the same
-//! message text, so tests asserting the message keep their meaning.
-
 use crate::dockkit::types::{
     FloatRect, LayoutNode, LayoutState, NodeId, PaneId, PaneNode, SplitAxis, SplitNode, TabId,
     TabRecord,
 };
 
-/// Typed engine error. `Display` preserves the TS `"layout: ..."` messages.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LayoutError {
     UnknownNode(String),
@@ -59,7 +52,6 @@ pub fn msg(text: impl Into<String>) -> LayoutError {
     LayoutError::Message(text.into())
 }
 
-/// Read any node.
 pub fn get_node<'a>(state: &'a LayoutState, id: &NodeId) -> LayoutResult<&'a LayoutNode> {
     state
         .nodes
@@ -67,7 +59,6 @@ pub fn get_node<'a>(state: &'a LayoutState, id: &NodeId) -> LayoutResult<&'a Lay
         .ok_or_else(|| LayoutError::UnknownNode(id.to_string()))
 }
 
-/// Read a pane.
 pub fn get_pane(state: &LayoutState, id: &NodeId) -> LayoutResult<PaneNode> {
     match get_node(state, id)? {
         LayoutNode::Pane(pane) => Ok((**pane).clone()),
@@ -75,12 +66,10 @@ pub fn get_pane(state: &LayoutState, id: &NodeId) -> LayoutResult<PaneNode> {
     }
 }
 
-/// Read a pane by `PaneId`.
 pub fn get_pane_by_id(state: &LayoutState, id: &PaneId) -> LayoutResult<PaneNode> {
     get_pane(state, &NodeId::pane(id.clone()))
 }
 
-/// Read a split.
 pub fn get_split(state: &LayoutState, id: &NodeId) -> LayoutResult<SplitNode> {
     match get_node(state, id)? {
         LayoutNode::Split(split) => Ok((**split).clone()),
@@ -88,7 +77,6 @@ pub fn get_split(state: &LayoutState, id: &NodeId) -> LayoutResult<SplitNode> {
     }
 }
 
-/// Read a split by `SplitId`.
 pub fn get_split_by_id(
     state: &LayoutState,
     id: &crate::dockkit::types::SplitId,
@@ -96,7 +84,6 @@ pub fn get_split_by_id(
     get_split(state, &NodeId::split(id.clone()))
 }
 
-/// Read a tab record.
 pub fn get_tab(state: &LayoutState, id: &TabId) -> LayoutResult<TabRecord> {
     state
         .tabs
@@ -105,7 +92,6 @@ pub fn get_tab(state: &LayoutState, id: &TabId) -> LayoutResult<TabRecord> {
         .ok_or_else(|| LayoutError::UnknownTab(id.to_string()))
 }
 
-/// A floating pane's rectangle.
 pub fn float_rect(pane: &PaneNode) -> LayoutResult<FloatRect> {
     match (pane.host.is_float(), pane.rect) {
         (true, Some(rect)) => Ok(rect),
@@ -113,7 +99,6 @@ pub fn float_rect(pane: &PaneNode) -> LayoutResult<FloatRect> {
     }
 }
 
-/// A floating pane's position in the z order.
 pub fn float_index(state: &LayoutState, id: &PaneId) -> LayoutResult<usize> {
     state
         .floats
@@ -122,7 +107,6 @@ pub fn float_index(state: &LayoutState, id: &PaneId) -> LayoutResult<usize> {
         .ok_or_else(|| LayoutError::NotInZOrder(id.to_string()))
 }
 
-/// The one tab a pane holds.
 pub fn only_tab_id(pane: &PaneNode) -> LayoutResult<TabId> {
     if pane.tabs.len() == 1
         && let Some(tab) = pane.tabs.first()
@@ -132,7 +116,6 @@ pub fn only_tab_id(pane: &PaneNode) -> LayoutResult<TabId> {
     Err(LayoutError::NotExactlyOneTab(pane.id.to_string()))
 }
 
-/// The split holding a node.
 pub fn find_parent(state: &LayoutState, id: &NodeId) -> Option<SplitNode> {
     for node in state.nodes.values() {
         if let LayoutNode::Split(split) = node
@@ -144,7 +127,6 @@ pub fn find_parent(state: &LayoutState, id: &NodeId) -> Option<SplitNode> {
     None
 }
 
-/// The pane holding a tab.
 pub fn find_tab_pane(state: &LayoutState, tab_id: &TabId) -> LayoutResult<PaneNode> {
     for node in state.nodes.values() {
         if let LayoutNode::Pane(pane) = node
@@ -156,7 +138,6 @@ pub fn find_tab_pane(state: &LayoutState, tab_id: &TabId) -> LayoutResult<PaneNo
     Err(LayoutError::TabHasNoPane(tab_id.to_string()))
 }
 
-/// Docked pane ids in visual order (depth-first through the split tree).
 pub fn dock_pane_ids(state: &LayoutState) -> LayoutResult<Vec<PaneId>> {
     let mut out = Vec::new();
     fn walk(state: &LayoutState, id: &NodeId, out: &mut Vec<PaneId>) -> LayoutResult<()> {
@@ -177,7 +158,6 @@ pub fn dock_pane_ids(state: &LayoutState) -> LayoutResult<Vec<PaneId>> {
     Ok(out)
 }
 
-/// Scale `sizes` so they sum to 1; input already summing to 1 is copied unchanged.
 pub fn normalize_sizes(sizes: &[f64]) -> LayoutResult<Vec<f64>> {
     let total: f64 = sizes.iter().sum();
     if total.is_nan() || total <= 0.0 {
@@ -189,7 +169,6 @@ pub fn normalize_sizes(sizes: &[f64]) -> LayoutResult<Vec<f64>> {
     Ok(sizes.iter().map(|size| size / total).collect())
 }
 
-/// Insert a value into a list, clamped to the list's bounds.
 pub fn insert_at<T: Clone>(items: &[T], index: usize, value: T) -> Vec<T> {
     let at = index.min(items.len());
     let mut out = Vec::with_capacity(items.len() + 1);
@@ -199,7 +178,6 @@ pub fn insert_at<T: Clone>(items: &[T], index: usize, value: T) -> Vec<T> {
     out
 }
 
-/// Remove one entry from a list.
 pub fn remove_at<T: Clone>(items: &[T], index: usize) -> Vec<T> {
     let mut out = Vec::with_capacity(items.len().saturating_sub(1));
     out.extend_from_slice(&items[..index]);
@@ -209,7 +187,6 @@ pub fn remove_at<T: Clone>(items: &[T], index: usize) -> Vec<T> {
     out
 }
 
-/// Which tab a pane focuses after one leaves it.
 pub fn neighbour_tab_id(tabs: &[TabId], removed_index: usize) -> Option<TabId> {
     let remaining = remove_at(tabs, removed_index);
     if remaining.is_empty() {
@@ -219,7 +196,6 @@ pub fn neighbour_tab_id(tabs: &[TabId], removed_index: usize) -> Option<TabId> {
     remaining.get(at).cloned()
 }
 
-/// Copy a pane with a new tab list.
 pub fn pane_with_tabs(pane: &PaneNode, tabs: Vec<TabId>, active_tab_id: Option<TabId>) -> PaneNode {
     PaneNode {
         tabs,
@@ -228,7 +204,6 @@ pub fn pane_with_tabs(pane: &PaneNode, tabs: Vec<TabId>, active_tab_id: Option<T
     }
 }
 
-/// Swap a node for another in its parent's slot, or make the replacement the root.
 pub fn replace_in_parent(
     state: &LayoutState,
     target_id: &NodeId,
@@ -284,12 +259,10 @@ fn descend(
     }
 }
 
-/// The first docked pane in visual order.
 pub fn first_dock_pane_id(state: &LayoutState) -> LayoutResult<PaneId> {
     descend(state, |split| split.children.first().cloned())
 }
 
-/// The docked pane in the top-right corner.
 pub fn top_right_pane_id(state: &LayoutState) -> LayoutResult<PaneId> {
     descend(state, |split| match split.axis {
         SplitAxis::Row => split.children.last().cloned(),
@@ -297,7 +270,6 @@ pub fn top_right_pane_id(state: &LayoutState) -> LayoutResult<PaneId> {
     })
 }
 
-/// Replace or delete nodes (`None` in the update list deletes that id).
 pub fn with_node_updates(state: &LayoutState, updates: Vec<(NodeId, LayoutNode)>) -> LayoutState {
     let mut next = state.clone();
     for (id, node) in updates {
@@ -306,7 +278,6 @@ pub fn with_node_updates(state: &LayoutState, updates: Vec<(NodeId, LayoutNode)>
     next
 }
 
-/// Replace or delete nodes by id; `None` deletes.
 pub fn with_nodes(state: &LayoutState, updates: Vec<(NodeId, Option<LayoutNode>)>) -> LayoutState {
     let mut next = state.clone();
     for (id, update) in updates {
@@ -322,7 +293,6 @@ pub fn with_nodes(state: &LayoutState, updates: Vec<(NodeId, Option<LayoutNode>)
     next
 }
 
-/// Replace or delete tab records; `None` deletes.
 pub fn with_tabs(state: &LayoutState, updates: Vec<(TabId, Option<TabRecord>)>) -> LayoutState {
     let mut next = state.clone();
     for (id, update) in updates {

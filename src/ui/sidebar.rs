@@ -1,15 +1,11 @@
-//! Session rail on the page background.
-
 use rune::{Cursor, El, ScrollSpec, col, el, row};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, SettingsTab, View, runtime_presentation};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
-/// Indexed history summaries shown as the recent-sessions rail.
 type RecentSessions<'a> = Vec<(usize, &'a crate::history::SessionSummary)>;
 
-/// Sidebar column, 256 points wide.
 pub fn view(app: &App, t: &Theme) -> El {
     let mut rows = col().w_full().gap(2.0);
     rows = rows.child(session_row(app, t, None, true));

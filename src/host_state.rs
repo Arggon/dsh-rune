@@ -1,76 +1,46 @@
-//! Host-management records returned by the SDK `plugins/*` and `connectors/*` methods.
-
 use std::collections::BTreeMap;
 
 use serde_json::Value;
 
 use crate::runtime::{bool_or, opt_str, req_str, rows_req, str_or};
 
-/// One live loader entry returned by `plugins/list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkPlugin {
-    /// Loader entry identity used by `plugins/set-enabled`.
     pub id: String,
-    /// Module specifier, matching the profile package name.
     pub module: String,
-    /// Effective enablement.
     pub enabled: bool,
-    /// Root fiber phase.
     pub phase: String,
-    /// Why the entry cannot be patched, when reported.
     pub read_only: Option<String>,
-    /// Startup diagnostic, when reported.
     pub diagnostic: Option<String>,
 }
 
-/// One managed MCP server returned by `connectors/list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkConnector {
-    /// Server key.
     pub name: String,
-    /// Whether the entry still exists.
     pub configured: bool,
-    /// Runtime connection state.
     pub state: String,
-    /// Diagnostic detail, when reported.
     pub detail: Option<String>,
-    /// Authorization phase, when an OAuth attempt exists.
     pub authorization: Option<String>,
-    /// Authorization page, when waiting for the browser.
     pub url: Option<String>,
 }
 
-/// One bundle returned by `plugins/bundles`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkBundle {
-    /// Package name.
     pub name: String,
-    /// Whether the bundle's patch layer is selected.
     pub enabled: bool,
-    /// Whether the profile declares the dependency.
     pub installed: bool,
-    /// Manifest version, when reported.
     pub version: Option<String>,
-    /// Package description, when reported.
     pub description: Option<String>,
-    /// Whether removal is available.
     pub removable: bool,
-    /// Whether the installation offers it as an optional bundle.
     pub optional: bool,
 }
 
-/// One agent preset returned by `presets/list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkPreset {
-    /// Stable preset id.
     pub id: String,
-    /// Whether a session naming no preset composes this one.
     pub is_default: bool,
-    /// Published display name.
     pub name: Option<String>,
-    /// One-sentence description.
     pub description: Option<String>,
-    /// Why the preset cannot compose a session.
     pub broken: Option<String>,
 }
 
@@ -87,7 +57,6 @@ pub use self::presets::{
     parse_preset_document,
 };
 
-/// Display label for one preset identity, falling back to the id itself.
 pub fn preset_label(id: &str) -> String {
     match id {
         "standard" => "Standard",
@@ -99,141 +68,88 @@ pub fn preset_label(id: &str) -> String {
     .to_string()
 }
 
-/// One scheduled task returned by `schedule/catalog`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkScheduleTask {
-    /// Durable task identity.
     pub id: String,
-    /// Stored title.
     pub title: String,
-    /// Instruction delivered on each occurrence.
     pub prompt: String,
-    /// Delivery state.
     pub status: String,
-    /// Timing kind.
     pub kind: String,
-    /// Next occurrence as a canonical UTC instant.
     pub scheduled_at: Option<String>,
-    /// Destination kind.
     pub target: Option<String>,
-    /// Latest stored change.
     pub updated_at: Option<String>,
 }
 
-/// DeepSeek account status returned by `account/state`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountState {
-    /// `signed-out` or `credential-stored`.
     pub status: String,
-    /// Billing usage page.
     pub usage_url: String,
-    /// Top-up page.
     pub top_up_url: String,
-    /// Latest sign-in attempt phase, when one exists.
     pub attempt: Option<String>,
-    /// Attempt identity for cancellation.
     pub attempt_id: Option<String>,
-    /// Browser authorization page.
     pub attempt_url: Option<String>,
 }
 
-/// Account profile fields returned by `account/profile`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountProfile {
-    /// Display name.
     pub name: Option<String>,
-    /// Masked contact.
     pub contact: Option<String>,
-    /// Avatar URL.
     pub avatar: Option<String>,
 }
 
-/// Wallet balances returned by `account/balance`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountBalance {
-    /// Recharge wallet labels.
     pub wallets: Vec<String>,
-    /// Bonus wallet labels.
     pub bonus: Vec<String>,
 }
 
-/// One account notification action.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountNotificationAction {
-    /// Button label.
     pub label: String,
-    /// `account` for the account route, `dismiss` to dismiss.
     pub target: String,
 }
 
-/// One unconsumed account notification.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountNotification {
-    /// Stable notification id.
     pub id: String,
-    /// Headline.
     pub title: String,
-    /// Plain-text body.
     pub body: String,
-    /// Server-provided actions.
     pub actions: Vec<AccountNotificationAction>,
 }
 
-/// One slash command returned by `commands/list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommandInfo {
-    /// Command name without the slash.
     pub name: String,
-    /// Human-readable summary.
     pub description: String,
-    /// Input hint, when the command takes free-form input.
     pub hint: Option<String>,
 }
 
-/// One message-feedback item.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FeedbackItem {
-    /// Message identity.
     pub message_id: String,
-    /// `positive` or `negative`.
     pub rating: String,
-    /// Compare-and-set token.
     pub version: String,
 }
 
-/// One available skill.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkillInfo {
-    /// Kebab-case identifier.
     pub name: String,
-    /// Routing description.
     pub description: String,
-    /// Extra routing guidance.
     pub when_to_use: Option<String>,
-    /// Discovery source label.
     pub source: String,
-    /// Owning provider.
     pub provider: String,
-    /// Whether model-facing catalogs include it.
     pub model_invocable: bool,
-    /// Whether user-facing catalogs include it.
     pub user_invocable: bool,
 }
 
-/// One credential reference's presence and write status.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CredentialStatus {
-    /// Whether the reference currently resolves.
     pub configured: bool,
-    /// Whether the provider can write it.
     pub writable: bool,
-    /// Supplying layer, when configured.
     pub source: Option<String>,
-    /// Provider-masked preview.
     pub masked: Option<String>,
 }
 
-/// Parse the `plugins/list` result.
 pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     let rows = rows_req(value, "plugins", "plugins/list returned no plugins array")?;
     let mut plugins = Vec::with_capacity(rows.len());
@@ -256,7 +172,6 @@ pub fn parse_plugins(value: &Value) -> Result<Vec<SdkPlugin>, String> {
     Ok(plugins)
 }
 
-/// Parse the `connectors/list` result.
 pub fn parse_connectors(value: &Value) -> Result<Vec<SdkConnector>, String> {
     let rows = rows_req(
         value,
@@ -281,7 +196,6 @@ pub fn parse_connectors(value: &Value) -> Result<Vec<SdkConnector>, String> {
     Ok(connectors)
 }
 
-/// Parse the `plugins/bundles` result.
 pub fn parse_bundles(value: &Value) -> Result<Vec<SdkBundle>, String> {
     let rows = rows_req(
         value,
@@ -306,7 +220,6 @@ pub fn parse_bundles(value: &Value) -> Result<Vec<SdkBundle>, String> {
     Ok(bundles)
 }
 
-/// Parse the `presets/list` result.
 pub fn parse_presets(value: &Value) -> Result<Vec<SdkPreset>, String> {
     let rows = rows_req(value, "presets", "presets/list returned no presets array")?;
     let mut presets = Vec::with_capacity(rows.len());
@@ -334,13 +247,11 @@ pub fn parse_presets(value: &Value) -> Result<Vec<SdkPreset>, String> {
     Ok(presets)
 }
 
-/// Parse the `presets/select` or `presets/set-default` result: the committed preset id.
 pub fn parse_preset_selection(value: &Value) -> Result<String, String> {
     req_str(value, "agentPreset")
         .ok_or_else(|| "preset selection returned no agentPreset".to_string())
 }
 
-/// Parse the `schedule/catalog` result.
 pub fn parse_schedule(value: &Value) -> Result<Vec<SdkScheduleTask>, String> {
     let rows = rows_req(value, "tasks", "schedule/catalog returned no tasks array")?;
     let mut tasks = Vec::with_capacity(rows.len());
@@ -362,7 +273,6 @@ pub fn parse_schedule(value: &Value) -> Result<Vec<SdkScheduleTask>, String> {
     Ok(tasks)
 }
 
-/// Parse the `account/state` result.
 pub fn parse_account_state(value: &Value) -> Option<AccountState> {
     let status = req_str(value, "status")?;
     let links = value.get("links")?;
@@ -382,7 +292,6 @@ pub fn parse_account_state(value: &Value) -> Option<AccountState> {
     })
 }
 
-/// Parse the `account/profile` result.
 pub fn parse_account_profile(value: &Value) -> Option<AccountProfile> {
     if value.get("status").and_then(Value::as_str) != Some("ready") {
         return None;
@@ -395,7 +304,6 @@ pub fn parse_account_profile(value: &Value) -> Option<AccountProfile> {
     })
 }
 
-/// Parse the `account/balance` result.
 pub fn parse_account_balance(value: &Value) -> Option<AccountBalance> {
     fn wallets(value: Option<&Value>) -> Vec<String> {
         value
@@ -425,7 +333,6 @@ pub fn parse_account_balance(value: &Value) -> Option<AccountBalance> {
     })
 }
 
-/// Parse the `account/notifications` result.
 pub fn parse_account_notifications(value: &Value) -> Vec<AccountNotification> {
     value
         .get("notifications")
@@ -467,7 +374,6 @@ pub fn parse_account_notifications(value: &Value) -> Vec<AccountNotification> {
         .unwrap_or_default()
 }
 
-/// Parse the `commands/list` result.
 pub fn parse_commands(value: &Value) -> Vec<CommandInfo> {
     value
         .get("commands")
@@ -486,7 +392,6 @@ pub fn parse_commands(value: &Value) -> Vec<CommandInfo> {
         .unwrap_or_default()
 }
 
-/// Parse a `feedback/list` result.
 pub fn parse_feedback_list(value: &Value) -> Vec<FeedbackItem> {
     value
         .get("value")
@@ -496,7 +401,6 @@ pub fn parse_feedback_list(value: &Value) -> Vec<FeedbackItem> {
         .unwrap_or_default()
 }
 
-/// Parse a `feedback/put` result.
 pub fn parse_feedback_item(value: &Value) -> Option<FeedbackItem> {
     let item = value.get("value").unwrap_or(value);
     Some(FeedbackItem {
@@ -506,7 +410,6 @@ pub fn parse_feedback_item(value: &Value) -> Option<FeedbackItem> {
     })
 }
 
-/// Parse the `skills/list` result.
 pub fn parse_skills(value: &Value) -> Vec<SkillInfo> {
     value
         .get("skills")
@@ -529,7 +432,6 @@ pub fn parse_skills(value: &Value) -> Vec<SkillInfo> {
         .unwrap_or_default()
 }
 
-/// Parse a `credentials/describe` result.
 pub fn parse_credentials(value: &Value) -> BTreeMap<String, CredentialStatus> {
     value
         .get("credentials")

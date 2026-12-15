@@ -1,5 +1,3 @@
-//! Environment panel.
-
 use crate::app::App;
 use crate::app::environment_selection::ENVIRONMENT_PANEL_ANCHOR;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, Theme};
@@ -45,11 +43,6 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
                 &format!("+{} −{}", env.added, env.removed),
             )),
     );
-    // Per-session panel mount (`conversation.session.panel.environment.row`,
-    // order 10): committed pick or local, opens the same picker popover,
-    // clear returns tools to the local machine. Hidden until hosts are
-    // known (same gating as the composer chip); a queued hero pick keeps
-    // it visible so the next session's target stays legible.
     body = body.child(environment_row(app, t));
     body = body.child(goals(app, t));
     body = body.child(list_section(
@@ -103,9 +96,6 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
     scroll_body(t, body)
 }
 
-/// The panel environment row: host + cwd of the effective selection, or
-/// the local-machine copy. Click opens the shared picker popover; Clear
-/// (only with a selection) dispatches the existing clear flow.
 fn environment_row(app: &App, t: &Theme) -> El {
     if !app.environment_chip_visible() {
         return el().size(0.0, 0.0);
@@ -183,7 +173,6 @@ fn environment_row(app: &App, t: &Theme) -> El {
     card
 }
 
-/// Goals and plugin timeline reports for this session.
 fn goals(app: &App, t: &Theme) -> El {
     let trajectory = &app.session.trajectory;
     let mut card = col()
@@ -450,19 +439,13 @@ fn jobs(app: &App, t: &Theme) -> El {
     list_section(t, crate::t!("inspector.environment.jobs"), jobs.len(), rows)
 }
 
-/// What a job-row control does and how it is styled.
 enum JobControl {
-    /// Toggle the output panel.
     Output,
-    /// Kill press while the job is running.
     KillStop,
-    /// Confirming kill press while armed.
     KillConfirm,
-    /// Kill in flight; the control is disabled.
     KillPending,
 }
 
-/// One small text control in a job row, following the fold-toggle pattern.
 fn job_control(
     t: &Theme,
     key: String,
@@ -634,7 +617,6 @@ fn job_row(app: &App, t: &Theme, job: &crate::trajectory::JobRecord) -> El {
     block
 }
 
-/// The expanded live-output viewer for one job: last lines, gap and error notices.
 fn job_output(app: &App, t: &Theme, job_id: &str) -> El {
     let mut out = col().w_full().gap(1.0).pl(12.0).pt(2.0);
     let observed = app

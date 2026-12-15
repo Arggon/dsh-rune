@@ -1,11 +1,6 @@
-//! Diagnostics reports: credential redaction, bounded stderr tails, and
-//! the fatal-report file written once per runtime failure.
-
 use std::path::PathBuf;
 
-/// Maximum bytes kept from the end of a diagnostics text field.
 pub const REPORT_TAIL_BYTES: usize = 64 * 1024;
-/// Fatal report files retained under the diagnostics directory.
 pub const REPORT_KEEP: usize = 10;
 
 const SECRET_KEYS: &[&str] = &[
@@ -36,8 +31,6 @@ const SECRET_FILES: &[&str] = &[
     ".env",
 ];
 
-/// Redact credential-bearing values from free text: secret key values,
-/// bearer tokens, credential-store paths, and long opaque tokens.
 pub fn redact(text: &str) -> String {
     redact_secret_schemes(&redact_paths(&redact_key_values(text)))
 }
@@ -148,7 +141,6 @@ fn redact_paths(text: &str) -> String {
                     }
                     break;
                 }
-                // Walk back over path segments to the first separator.
                 let mut seg = at;
                 while seg > 0 {
                     let c = rest[..seg].chars().last().unwrap();
@@ -206,8 +198,6 @@ fn push_token(out: &mut String, token: &str) {
     }
 }
 
-/// Keep at most the last REPORT_TAIL_BYTES bytes, aligned to a UTF-8
-/// boundary, with an explicit truncation notice when text was dropped.
 pub fn bounded_tail(text: &str) -> String {
     if text.len() <= REPORT_TAIL_BYTES {
         return text.to_string();
@@ -223,7 +213,6 @@ pub fn bounded_tail(text: &str) -> String {
     )
 }
 
-/// Civil date-time from days since the Unix epoch (proleptic Gregorian).
 fn civil(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -238,8 +227,6 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (year, m as u32, d as u32)
 }
 
-/// Format epoch milliseconds as a UTC timestamp for report file names
-/// and report bodies. Pure, so golden tests pin it.
 pub fn fmt_utc(ms: u64) -> String {
     let seconds = (ms / 1_000) as i64;
     let days = seconds.div_euclid(86_400);
@@ -253,18 +240,15 @@ pub fn fmt_utc(ms: u64) -> String {
     )
 }
 
-/// File name for one fatal report: crash-<UTC>-<source>.log.
 pub fn report_file_name(ms: u64, source: &str) -> String {
     let stamp = fmt_utc(ms).replace(':', "-");
     format!("crash-{stamp}-{source}.log")
 }
 
-/// The diagnostics directory under the Harness home.
 pub fn diagnostics_dir() -> Option<PathBuf> {
     crate::history::home().map(|home| home.join("rune").join("diagnostics"))
 }
 
-/// Write one fatal report file, then prune to the newest REPORT_KEEP.
 pub fn write_fatal_report(ms: u64, source: &str, body: &str) -> Result<PathBuf, String> {
     let dir = diagnostics_dir().ok_or("DSH home is unavailable")?;
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;

@@ -1,5 +1,3 @@
-//! Right inspector: workspace files, environment, and terminal.
-
 pub mod environment;
 pub mod files;
 pub mod shared;
@@ -15,7 +13,6 @@ use self::environment::environment;
 use self::files::files;
 use self::terminal::terminal;
 
-/// The inspector column inside the session card.
 pub fn view(app: &App, t: &Theme) -> El {
     let mut header = row()
         .w_full()
@@ -113,11 +110,6 @@ fn tabs(app: &App, t: &Theme) -> El {
     bar
 }
 
-/// One inspector kind's body, for dock panes rendering a tab.
-///
-/// When the current session has side conversations, the section
-/// listing them is appended under the body (hidden entirely when
-/// there are none, mirroring the Web session-panel section).
 pub(crate) fn tab_body(app: &App, t: &Theme, kind: InspectorTab) -> El {
     let body = match kind {
         InspectorTab::Files => files(app, t),

@@ -2,7 +2,6 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// A completed turn with two steps: a successful tool and a failed one, plus usage.
 fn completed_turn() -> Trajectory {
     let mut trajectory = Trajectory::default();
     trajectory.push("turn/start", 1_000, &json!({"turn": 1}));

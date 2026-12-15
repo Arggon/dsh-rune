@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::mapping::*;
 
@@ -108,9 +108,11 @@ fn maps_plain_prompt_with_media_type_reshape() {
         request["content"][2],
         json!({ "type": "file", "receiptId": "r1" })
     );
-    assert!(request["requestId"]
-        .as_str()
-        .is_some_and(|id| !id.is_empty()));
+    assert!(
+        request["requestId"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty())
+    );
 }
 
 #[test]
@@ -680,7 +682,6 @@ fn maps_claude_code_mods_watch_and_press() {
             session_id: Some("s1".to_owned()),
         }
     );
-    // sessionId alias resolves to agentId (SessionId).
     assert_eq!(
         plan(
             "claudeCodeMods/pressBand",
@@ -730,7 +731,6 @@ fn maps_read_aloud_synthesize_and_sample_streams() {
         }
     );
     assert_eq!(plan("readAloud/unknown", &json!({})), Plan::Unsupported);
-    // readAloud/cancel is intercepted in dispatch, never a gateway unary.
     assert_eq!(
         plan("readAloud/cancel", &json!({ "id": 7 })),
         Plan::Unsupported
@@ -754,8 +754,6 @@ fn maps_im_connector_watch_first_and_check() {
             args: json!({ "id": "bot-1" })
         }
     );
-    // Provision is a stream (notice/created frames), not unary: the
-    // empty-params golden lives in plans.rs tests.
     assert!(matches!(
         plan("imConnector/provision", &json!({})),
         Plan::Stream { .. }

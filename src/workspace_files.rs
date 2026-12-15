@@ -1,8 +1,3 @@
-//! Workspace file tree, bounded text previews, and git environment facts.
-//!
-//! All filesystem and `git` access lives in this module. Callers run these
-//! functions on worker threads and hand the returned values to the UI thread.
-
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
@@ -10,7 +5,6 @@ use std::process::{Command, Stdio};
 
 use ignore::{DirEntry, WalkBuilder};
 
-/// Directory names that are never walked, whatever the ignore files say.
 const PRUNED_DIR_NAMES: &[&str] = &[
     ".git",
     "node_modules",
@@ -23,28 +17,16 @@ const PRUNED_DIR_NAMES: &[&str] = &[
     "venv",
 ];
 
-/// Candidate entries collected before sorting. The walk is depth-first, so
-/// extra candidates are needed in case a deep first branch fills the window
-/// before following siblings appear.
 const SCAN_OVERSAMPLE: usize = 8;
 
-/// Hard ceiling on collected candidates, so a massive tree cannot stall a scan
-/// that only needs a few hundred rows. `max` above this returns fewer entries.
 const SCAN_COLLECTION_CEILING: usize = 20_000;
 
-/// Bytes inspected for NUL content when deciding whether a file is binary.
 const BINARY_SNIFF_BYTES: usize = 8 * 1024;
 
-/// Maximum bytes captured from a `git` command's standard output.
 const GIT_OUTPUT_LIMIT: usize = 64 * 1024;
 
-/// Maximum lines consumed from a `git` command's standard output.
 const GIT_LINE_LIMIT: usize = 200;
 
-/// Copy uploaded files into the workspace root by file name.
-///
-/// Returns how many files were copied. Fails on the first source that is
-/// missing, is not a regular file, or has no file name.
 pub fn copy_uploads(root: &Path, sources: &[PathBuf]) -> Result<usize, String> {
     let mut copied = 0;
     for source in sources {
@@ -61,10 +43,6 @@ pub fn copy_uploads(root: &Path, sources: &[PathBuf]) -> Result<usize, String> {
     Ok(copied)
 }
 
-/// Join a workspace-relative path onto root without touching the filesystem.
-///
-/// Rejects empty, absolute, and parent-traversing paths so callers can show a
-/// validated absolute path (for example the tree row copy-path action).
 pub fn join_inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let requested = Path::new(relative);
     if relative.is_empty()
@@ -81,10 +59,6 @@ pub fn join_inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
     Ok(root.join(requested))
 }
 
-/// File names from sources whose copy target already exists under root.
-///
-/// Returns each conflicting name once, in first-seen order, so the caller can
-/// ask before overwriting.
 pub fn upload_conflicts(root: &Path, sources: &[PathBuf]) -> Vec<String> {
     let mut conflicts: Vec<String> = Vec::new();
     for source in sources {
@@ -98,10 +72,6 @@ pub fn upload_conflicts(root: &Path, sources: &[PathBuf]) -> Vec<String> {
     conflicts
 }
 
-/// Ask before replacing existing workspace files during an upload.
-///
-/// Returns whether the user confirmed; a dialog that cannot open is an
-/// error so the caller can abort instead of overwriting silently.
 pub fn confirm_overwrite(names: &[String]) -> Result<bool, String> {
     let listed: Vec<String> = names.iter().take(6).cloned().collect();
     let mut text = format!(
@@ -136,16 +106,12 @@ pub fn confirm_overwrite(names: &[String]) -> Result<bool, String> {
     }
 }
 
-/// How a document preview can be rendered at full fidelity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RenderKind {
-    /// Open the file itself through a file tab.
     Direct,
-    /// Convert to PDF first, then open the conversion.
     Convert,
 }
 
-/// Classify a path by extension for rendered browser preview.
 pub fn render_kind(path: &Path) -> Option<RenderKind> {
     let extension = path
         .extension()
@@ -162,7 +128,6 @@ pub fn render_kind(path: &Path) -> Option<RenderKind> {
     }
 }
 
-/// Resolve a workspace-relative render source inside `root`.
 pub fn render_source(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let requested = Path::new(relative);
     if relative.is_empty()
@@ -192,7 +157,6 @@ pub fn render_source(root: &Path, relative: &str) -> Result<PathBuf, String> {
     Ok(target)
 }
 
-/// Build a file URL for `path`, percent-encoding unsafe bytes.
 pub fn file_url(path: &Path) -> String {
     let mut url = String::from("file://");
     for byte in path.to_string_lossy().bytes() {
@@ -206,9 +170,6 @@ pub fn file_url(path: &Path) -> String {
     url
 }
 
-/// Convert a document to PDF in a fresh temp directory and return its path.
-///
-/// The caller owns the temp directory and removes it when done with the file.
 pub fn converted_pdf(path: &Path) -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join(format!(
         "dsh-rune-render-{}-{}",
@@ -238,44 +199,28 @@ pub fn converted_pdf(path: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| "LibreOffice produced no PDF".to_string())
 }
 
-/// One flattened tree row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileEntry {
-    /// Final path component.
     pub name: String,
-    /// Path below the scan root, slash-separated, without a leading slash.
     pub relative: String,
-    /// Whether the entry is a directory.
     pub dir: bool,
-    /// Nesting below the root: root children are depth 0.
     pub depth: usize,
-    /// File size in bytes; 0 for directories and unreadable files.
     pub bytes: u64,
 }
 
-/// Bounded preview of one text file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preview {
-    /// Decoded UTF-8 content, without a leading byte-order mark.
     pub text: String,
-    /// Full file size in bytes, not the preview length.
     pub bytes: u64,
-    /// Whether the content was cut at the byte cap.
     pub truncated: bool,
 }
 
-/// Git facts shown beside the workspace tree.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Environment {
-    /// Current branch, or `detached HEAD`; empty outside a repository.
     pub branch: String,
-    /// Basename of the git worktree root, or the directory name without git.
     pub worktree: String,
-    /// Changed paths reported by `git status --porcelain`.
     pub changes: u32,
-    /// Total insertions across unstaged and staged diffs; 0 when unavailable.
     pub added: u32,
-    /// Total deletions across unstaged and staged diffs; 0 when unavailable.
     pub removed: u32,
 }
 
@@ -298,7 +243,6 @@ pub(crate) mod test_support {
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-    /// Self-cleaning temporary directory for tests.
     pub(crate) struct TempDir {
         path: PathBuf,
     }

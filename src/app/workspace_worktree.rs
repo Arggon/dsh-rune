@@ -1,30 +1,3 @@
-//! Local git worktree lifecycle for a Host workspace row, plus the
-//! Host-first dispatch for worktree writes.
-//!
-//! Creating a worktree of the row's repository mirrors the DSH Web
-//! worktree service (`packages/experimental/worktree`): the checkout
-//! lands in the `.agents/worktrees` pool under the repository root,
-//! is named `dsh-…` by default, and the active session's working
-//! directory switches into it. Removing runs `git worktree remove`
-//! without `--force` after a native Zenity confirmation and records
-//! the checkout in the local session state so it can be restored at
-//! the same directory; restoring never moves the calling session.
-//!
-//! Writes dispatch Host-first in remote mode with an active session
-//! (`worktrees/createRemote` / `enterRemote` / `restoreRemote` /
-//! `exitRemote`, service key `worktrees`): the Host performs the git
-//! operation under the session's sandbox policy, records the creation
-//! or entry in the session log (folded by follow — never appended
-//! here), and returns the checkout, which this module registers and
-//! switches to exactly like the local path. A typed unavailable
-//! answer (namespace/method absent, gateway unavailable) falls back
-//! ONCE to the local git operation below (the forge-twin precedent);
-//! a concrete `worktrees/operation-failed` carrying a `WORKTREE_*`
-//! prefix surfaces as a typed toast with NO local retry, because the
-//! Host may already have retained branch/filesystem artifacts and a
-//! local retry could double-create. Removal stays local: the Host
-//! has no remove Remote (removal is archive reclamation).
-
 use std::path::{Path, PathBuf};
 
 use rune::Tx;
@@ -32,44 +5,28 @@ use serde_json::Value;
 
 use super::App;
 
-/// What one in-flight Host worktree request was for, so its response
-/// folds into registration/switching (or the one local fallback).
-/// Carries everything the local fallback needs, since the fallback
-/// runs later, from the fold, without the original call frame.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum WorktreeRemoteOp {
-    /// `worktrees/createRemote` for `session_id` in `repo_root`:
-    /// `name` is the prompted/generated name, `new_branch` whether the
-    /// local fallback creates it. Fallback replays the local create.
     Create {
         session_id: String,
         repo_root: PathBuf,
         name: String,
         new_branch: bool,
     },
-    /// `worktrees/restoreRemote` for the local removal record:
-    /// `base_commit` is what the Host request carried (the recorded
-    /// head, else the resolved repo HEAD). Fallback replays the local
-    /// restore, which itself drops the record on success.
     Restore {
         session_id: String,
         record: crate::session_state::RemovedWorktree,
         base_commit: String,
     },
-    /// `worktrees/enterRemote` of pool-relative `name`: the entered
-    /// checkout folds into registration/switching only; there is no
-    /// pre-existing local enter path to fall back to, so an
-    /// unavailable answer registers locally via the pool listing.
-    Enter { session_id: String, name: String },
-    /// `worktrees/exitRemote`: the left worktree's `repositoryRoot`
-    /// is the new working directory. `App::exit_worktree` dispatches
-    /// it (no local fallback: an error toasts, never switches).
-    Exit { session_id: String },
+    Enter {
+        session_id: String,
+        name: String,
+    },
+    Exit {
+        session_id: String,
+    },
 }
 
-/// The `code` half of a `worktrees/operation-failed` message
-/// (`WORKTREE_ALREADY_EXISTS: …`): the Host prefix that marks a
-/// concrete refusal (no local fallback).
 fn worktree_error_prefix(message: &str) -> Option<&str> {
     let prefix = message.split_once(": ").map(|(prefix, _)| prefix)?;
     prefix
@@ -82,11 +39,6 @@ fn worktree_error_prefix(message: &str) -> Option<&str> {
         })
 }
 
-/// Whether an error on a Host worktree call reads as the typed
-/// unavailable class (absent namespace/method, gateway unavailable)
-/// that the local git operation may still answer, versus a concrete
-/// Host refusal. Gateway errors carry `data.remoteCode` (fallback:
-/// the `{code}: {message}` prefix; see `forge_unavailable`).
 fn worktree_remote_unavailable(error: &crate::runtime::RpcError) -> bool {
     let code = error
         .data
@@ -99,9 +51,6 @@ fn worktree_remote_unavailable(error: &crate::runtime::RpcError) -> bool {
                 .and_then(|data| data.get("remoteUnsupported"))
         });
     if let Some(code) = code.and_then(Value::as_str) {
-        // `worktrees/session-not-loaded` and
-        // `worktrees/operation-failed` are concrete Host answers about
-        // this request, never the absent-namespace class.
         let tail = code.rsplit('/').next().unwrap_or_default();
         if matches!(tail, "unavailable" | "unknown" | "unsupported")
             || code.contains("unknown namespace")
@@ -113,9 +62,6 @@ fn worktree_remote_unavailable(error: &crate::runtime::RpcError) -> bool {
             return false;
         }
     }
-    // No structured code: local gateway errors carry the code as a
-    // message prefix (`{code}: {message}`), where a concrete
-    // `WORKTREE_*` prefix always wins over the unavailable reading.
     if worktree_error_prefix(&error.message).is_some() {
         return false;
     }
@@ -129,8 +75,6 @@ fn worktree_remote_unavailable(error: &crate::runtime::RpcError) -> bool {
         || message.contains(": unavailable")
 }
 
-/// zenity `--entry` prompt for a worktree name; `None` when the user
-/// cancels, zenity cannot open, or the entry is empty.
 fn prompt_worktree_name(default_name: &str) -> Option<String> {
     let entry = format!("--entry-text={default_name}");
     let output = std::process::Command::new("zenity")
@@ -150,10 +94,6 @@ fn prompt_worktree_name(default_name: &str) -> Option<String> {
     (!typed.is_empty()).then_some(typed)
 }
 
-/// zenity `--question` confirmation for worktree removal, mirroring
-/// the overwrite confirmation in `workspace_files::confirm_overwrite`:
-/// the user must confirm explicitly; any failure to open the dialog
-/// aborts. Never a silent removal.
 fn confirm_remove_worktree(branch: &str, path: &Path) -> Result<bool, String> {
     let text = format!(
         "Remove worktree {branch}?\n\n{}\n\nThe branch is kept. Only a clean worktree can be removed.",
@@ -184,24 +124,17 @@ fn confirm_remove_worktree(branch: &str, path: &Path) -> Result<bool, String> {
 }
 
 impl App {
-    /// Host-recorded worktree creations of the active session, in
-    /// creation order, folded from `plugin:worktree/created` records.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn host_worktree_creations(&self) -> &[crate::model::session::WorktreeCreation] {
         &self.session.worktree_creations
     }
 
-    /// Existing checkouts the active session entered, one per
-    /// directory, folded from `plugin:worktree/entered` records.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn host_worktree_entered(&self) -> &[crate::model::session::EnteredWorktree] {
         &self.session.worktree_entered
     }
 
-    /// Host-recorded creations whose checkout no longer exists on
-    /// disk: the restore candidates from the session log. The fold
-    /// stays IO-free; existence is the call-site filter.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn host_worktree_restore_candidates(
         &self,
     ) -> Vec<&crate::model::session::WorktreeCreation> {
@@ -212,10 +145,6 @@ impl App {
             .collect()
     }
 
-    /// Whether a Host worktree write may dispatch: a bridge is present
-    /// (remote backend), the runtime is ready, and an active session
-    /// id is known. Local mode (or a session-less launch) never
-    /// dispatches and goes straight to the local git operation.
     fn worktree_remote_dispatchable(&self) -> Option<String> {
         if !self.phase.is_ready() || self.bridge.is_none() || self.remote_origin().is_none() {
             return None;
@@ -224,20 +153,6 @@ impl App {
         (!session_id.is_empty()).then_some(session_id)
     }
 
-    /// Create a worktree of `workspace_path`'s repository and switch
-    /// the active session into it.
-    ///
-    /// The name comes from a native entry dialog seeded with a
-    /// generated `dsh-` name; an empty entry (or a cancelled dialog)
-    /// keeps the generated name. In remote mode with an active
-    /// session the Host creates first; validation, pool placement,
-    /// and the git run for the local fallback live in the pure layer.
-    /// On success the checkout is registered as a Host workspace when
-    /// it is not already listed, and the session working directory
-    /// switches through the existing `session/working-directory/set`
-    /// path (`pending_cwd`, consumed before the next prompt). Without
-    /// a live session the checkout and registration still land; only
-    /// the switch is skipped.
     pub fn create_worktree_for(&mut self, workspace_path: &str, tx: &mut Tx) {
         let source = PathBuf::from(workspace_path);
         let Some(repo_root) = crate::workspace_files::repo_toplevel(&source) else {
@@ -271,8 +186,6 @@ impl App {
         self.create_worktree_local(&repo_root, &name, new_branch, tx);
     }
 
-    /// The local git create (and its registration/switch/toast), shared
-    /// by the direct path and the one Host-unavailable fallback.
     fn create_worktree_local(
         &mut self,
         repo_root: &Path,
@@ -303,15 +216,6 @@ impl App {
         }
     }
 
-    /// Remove the worktree checkout at `path`, after confirmation.
-    ///
-    /// Only checkouts inside the pool of their repository may be
-    /// removed from here, and only clean, unlocked, non-prunable
-    /// entries: git itself also refuses a dirty worktree without
-    /// `--force`, and that refusal surfaces as a typed error. The
-    /// branch is kept. `entry_branch` is the display name for the
-    /// confirmation and the success toast. Removal always stays
-    /// local (the Host has no remove Remote).
     pub fn remove_worktree_path(&mut self, path: &Path, entry_branch: &str, tx: &mut Tx) {
         let Some(repo_root) = crate::workspace_files::repo_toplevel(path) else {
             self.notify(
@@ -340,9 +244,6 @@ impl App {
                 return;
             }
         }
-        // Capture the restore record before removal: the list entry
-        // carries the HEAD the checkout was at; the branch comes from
-        // the display name the confirmation used.
         let head = crate::workspace_files::list_worktrees(&repo_root)
             .into_iter()
             .find(|entry| entry.path == path)
@@ -369,18 +270,6 @@ impl App {
         }
     }
 
-    /// Restore a locally removed worktree at its recorded directory.
-    ///
-    /// The recorded repository root must still be the top level of
-    /// the repository the record belongs to. In remote mode with an
-    /// active session the Host restores first (`baseCommit` is the
-    /// recorded head, else the repository HEAD the local path would
-    /// use); the branch is attached when it still exists, otherwise
-    /// a new branch of the same name is created at the base commit.
-    /// Uncommitted changes from before the removal are not recovered,
-    /// and the calling session's working directory does not change.
-    /// On success the record is dropped and the checkout registered;
-    /// on failure the record is kept for a retry.
     pub fn restore_worktree_path(
         &mut self,
         record: &crate::session_state::RemovedWorktree,
@@ -411,10 +300,6 @@ impl App {
         } else {
             record.head.clone()
         };
-        // The Host requires a full base commit; resolve the recorded
-        // head, else the repository HEAD from the local listing. An
-        // unresolvable base stays on the local path (which accepts
-        // `HEAD` directly).
         let base_commit = if !record.head.is_empty() {
             record.head.clone()
         } else {
@@ -453,8 +338,6 @@ impl App {
         self.restore_worktree_local(&repo_root, record, &base, tx);
     }
 
-    /// The local git restore (and its record-drop/toast), shared by
-    /// the direct path and the one Host-unavailable fallback.
     fn restore_worktree_local(
         &mut self,
         repo_root: &Path,
@@ -485,13 +368,6 @@ impl App {
         }
     }
 
-    /// Enter an existing pool worktree by name: registers it and
-    /// switches the active session into it. Remote mode dispatches
-    /// `worktrees/enterRemote` first (see the module docs); with no
-    /// dispatchable remote this registers the pool checkout locally.
-    /// The workspaces panel calls this from a pool row's Enter
-    /// action; entering through the workspace picker instead starts
-    /// a new session via `start_in_workspace`.
     pub fn enter_worktree_named(&mut self, name: &str, tx: &mut Tx) {
         if let Some(session_id) = self.worktree_remote_dispatchable() {
             if self.worktree_remote_request.is_some() {
@@ -512,8 +388,6 @@ impl App {
         self.enter_worktree_named_local(name, tx);
     }
 
-    /// The local enter fallback (pool join + register/switch), shared
-    /// by the non-remote path and the one Host-unavailable fallback.
     fn enter_worktree_named_local(&mut self, name: &str, tx: &mut Tx) {
         let source = PathBuf::from(self.session.workspace.clone());
         let Some(repo_root) = crate::workspace_files::repo_toplevel(&source) else {
@@ -536,13 +410,6 @@ impl App {
         }
     }
 
-    /// Leave the worktree the active session is in
-    /// (`worktrees/exitRemote`): the Host returns the checkout the
-    /// session entered from, and the fold switches the session
-    /// there. There is no local exit equivalent, so without a
-    /// dispatchable remote this is a typed refusal — never a git
-    /// operation. While another worktree request is pending this
-    /// is a no-op (mirrors the enter guard).
     pub fn exit_worktree(&mut self, tx: &mut Tx) {
         if self.worktree_remote_request.is_some() {
             return;
@@ -563,11 +430,6 @@ impl App {
         tx.instant();
     }
 
-    /// Fold one Host worktree response. Returns `Err(result)`
-    /// untouched when the id belongs to another request. A typed
-    /// unavailable answer falls back ONCE to the local operation
-    /// (silent: no toast); a concrete `WORKTREE_*` refusal toasts
-    /// with no local retry.
     pub(crate) fn fold_worktree_remote_response(
         &mut self,
         id: u64,
@@ -611,10 +473,6 @@ impl App {
             (WorktreeRemoteOp::Enter { name, .. }, Err(error))
                 if worktree_remote_unavailable(&error) =>
             {
-                // No pre-existing local enter path exists to replay;
-                // register the pool checkout locally (name only — the
-                // pool resolves from the active session root), once,
-                // without re-dispatching to the Host.
                 let name = name.clone();
                 self.enter_worktree_named_local(&name, tx);
             }
@@ -625,11 +483,6 @@ impl App {
         Ok(())
     }
 
-    /// Fold a successful Host worktree value: register the returned
-    /// checkout and switch the session like the local path. The
-    /// session-log record folds via follow — never appended here.
-    /// Restore forgets the local removal record (mirroring the local
-    /// restore) and never moves the caller.
     fn fold_worktree_remote_ok(&mut self, op: &WorktreeRemoteOp, value: &Value, tx: &mut Tx) {
         let path = value
             .get("path")
@@ -681,9 +534,6 @@ impl App {
         }
     }
 
-    /// Register a worktree checkout in the Host workspace store when
-    /// no row already names its canonical path. `create_workspace`
-    /// always inserts a new row, so the dedup guard lives here.
     fn register_worktree_workspace(&mut self, checkout: &Path) {
         let target = checkout
             .canonicalize()
@@ -706,16 +556,6 @@ impl App {
         }
     }
 
-    /// Point the active session at a new worktree checkout.
-    ///
-    /// Only when a session is live (`session.id` set): the validated
-    /// path goes through `pending_cwd`, which the send path applies
-    /// with `session/working-directory/set` before the next prompt —
-    /// the same path the workspace picker uses. The local session
-    /// workspace string follows immediately so the inspector retargets,
-    /// and the host event (`working-directory/change`) reconciles it.
-    /// Without a live session the switch is skipped; the registration
-    /// still stands.
     fn switch_session_to_worktree(&mut self, checkout: &Path) {
         if self.session.id.is_empty() {
             return;
@@ -734,11 +574,6 @@ impl App {
 #[cfg(test)]
 mod tests;
 
-/// Pool-relative name of a checkout inside a repository's worktree
-/// pool: the first component below `<root>/.agents/worktrees/`.
-/// Returns `None` outside the pool (including the pool root itself).
-/// Pure and IO-free; the same detection the workspaces panel uses
-/// for its Enter/Exit gating.
 pub(crate) fn pool_relative_name(path: &std::path::Path) -> Option<String> {
     let pool = Path::new(crate::workspace_files::WORKTREE_POOL);
     let components: Vec<_> = path.components().collect();

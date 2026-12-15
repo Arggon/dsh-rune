@@ -1,10 +1,6 @@
 use super::*;
 use std::sync::mpsc;
 
-/// App with an inspector channel installed and selection already landed,
-/// as open_file leaves it before the worker thread reports back. The
-/// first poll drains unrelated sync state so later change flags belong
-/// to the preview event alone.
 fn preview_app(selected: &str) -> (App, mpsc::Sender<InspectorEvent>) {
     let mut app = App::default();
     let (tx, rx) = mpsc::channel();

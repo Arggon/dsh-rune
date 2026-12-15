@@ -1,6 +1,3 @@
-//! Composer execution-environment dropdown: hosts, a typed cwd field,
-//! a minimal `listDirectories` browser, and the local-machine clear.
-
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::{Placement, Popover};
 use rune_theme_opencode::icons;
@@ -11,8 +8,6 @@ use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Th
 
 use super::button;
 
-/// Mount the environment dropdown popover anchored at the mount that
-/// opened it (composer chip, new-session hero, or inspector panel row).
 pub(super) fn environment_menu(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let anchor = if app.environment_store.menu_anchor.is_empty() {
         ENVIRONMENT_COMPOSER_ANCHOR
@@ -43,8 +38,6 @@ fn body(app: &App, t: &Theme) -> El {
             .single_line()
             .truncate(),
     );
-    // A hero-queued pick for the next session shows here too: the
-    // committed selection is still empty until the first prompt lands.
     let effective = app.environment_effective_selection();
     if let Some(selection) = &effective
         && app.environment_store.pending_for_next.is_some()
@@ -271,10 +264,6 @@ fn cwd_section(app: &App, t: &Theme, handle: &str) -> El {
     section
 }
 
-/// Up affordance after a `not-a-directory` list failure: enabled only
-/// when the error named a parent, disabled at the environment root, and
-/// absent otherwise. Lives in the cwd section so it also appears when
-/// the very first listing failed (no stale listing to host it).
 fn up_button(app: &App, t: &Theme) -> El {
     match &app.environment_store.list_error_parent {
         Some(parent) => {
@@ -370,10 +359,6 @@ fn listing_rows(
     section
 }
 
-/// Breadcrumb trail from the listing's crumbs (root to the listed level,
-/// inclusive): each crumb navigates to its own path, mirroring the Web
-/// browser dialog's crumb buttons. The Up affordance appears only after a
-/// `not-a-directory` failure named a parent; at the root it disables.
 fn crumb_row(t: &Theme, listing: &crate::app::environment_selection::EnvironmentListing) -> El {
     let mut crumbs = row().w_full().gap(4.0).px(8.0).pt(4.0).center_y();
     for crumb in &listing.crumbs {

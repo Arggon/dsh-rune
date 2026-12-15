@@ -1,5 +1,3 @@
-//! Per-reply feedback chips (extracted from timeline.rs for the line cap).
-
 use rune::{Cursor, El, row, text};
 
 use crate::app::App;

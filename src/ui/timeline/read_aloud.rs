@@ -1,21 +1,9 @@
-//! Read-aloud Listen/Stop chip in the assistant action row (extracted
-//! from timeline.rs for the line cap, mirroring feedback.rs).
-//!
-//! The Web control shows a speaker while idle, pulsing bars while loading,
-//! and a waveform while audio plays (`ReadControl.tsx`); Rune keeps one
-//! chip whose label is the next action: Listen while idle, Stop while a
-//! reading loads or plays. The chip renders only for a committed assistant
-//! message with a durable id; an empty id (a message the host never
-//! identified) cannot be planned and shows no control.
-
 use rune::{Cursor, El, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::theme::{FONT_CAPTION, Theme};
 
-/// The Listen/Stop chip for one assistant message, or an empty row when
-/// the message carries no durable id to read aloud.
 pub(crate) fn read_aloud_button(
     app: &App,
     t: &Theme,

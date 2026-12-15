@@ -1,5 +1,3 @@
-//! Plugin configuration detail inside Extensions > Installed.
-
 use rune::{El, col, el, row, text};
 
 use crate::app::App;

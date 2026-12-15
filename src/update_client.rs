@@ -1,11 +1,3 @@
-//! Single-binary update client: static JSON feed, scheduled checks,
-//! verified download, atomic replace, and restart-with-session.
-//!
-//! The feed origin is build/env configuration (DSH_RUNE_UPDATE_URL).
-//! Unconfigured means silent polling and a fail-loud "not configured"
-//! row — no origin is ever guessed. Production hosting and publish
-//! credentials are the recorded owner wall for row 107.
-
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -13,30 +5,20 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-/// Base poll interval (mirrors the Desktop 600 s schedule).
 pub const INTERVAL: Duration = Duration::from_secs(600);
-/// Maximum backoff between checks.
 pub const MAX_BACKOFF: Duration = Duration::from_secs(3600);
-/// Jitter fraction applied to every delay.
 pub const JITTER: f64 = 0.2;
 
-/// One channel feed document.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct UpdateFeed {
-    /// Available binary version.
     pub version: String,
-    /// Download URL for the binary.
     pub url: String,
-    /// Expected SHA-256 hex of the download.
     pub sha256: String,
-    /// Expected download size in bytes.
     pub size: u64,
-    /// Mandatory minimum version, when the origin enforces one.
     #[serde(default)]
     pub mandatory_min: Option<String>,
 }
 
-/// Parse and validate one feed document.
 pub fn parse_feed(text: &str) -> Result<UpdateFeed, String> {
     let feed: UpdateFeed = serde_json::from_str(text).map_err(|e| format!("feed parse: {e}"))?;
     if feed.version.trim().is_empty() {
@@ -51,7 +33,6 @@ pub fn parse_feed(text: &str) -> Result<UpdateFeed, String> {
     Ok(feed)
 }
 
-/// Compare dotted versions numerically; non-numeric tails compare lexically per segment.
 pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
     let parse = |s: &str| -> Vec<(u64, String)> {
         s.split('.')
@@ -77,12 +58,10 @@ pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
     std::cmp::Ordering::Equal
 }
 
-/// Whether the feed offers a newer binary than `current`.
 pub fn is_newer(feed: &UpdateFeed, current: &str) -> bool {
     compare_versions(&feed.version, current) == std::cmp::Ordering::Greater
 }
 
-/// Exponential backoff with jitter: delay = min(cap, base * 2^failures) jittered by fraction.
 pub fn backoff_delay(failures: u32, jitter_seed: f64) -> Duration {
     let base = INTERVAL.as_secs_f64() * 2f64.powi(failures.min(10) as i32);
     let capped = base.min(MAX_BACKOFF.as_secs_f64());
@@ -90,42 +69,38 @@ pub fn backoff_delay(failures: u32, jitter_seed: f64) -> Duration {
     Duration::from_secs_f64((capped * (1.0 + jitter)).max(1.0))
 }
 
-/// Update machine state shown in Settings > Runtime.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum UpdateState {
-    /// No origin configured (default when DSH_RUNE_UPDATE_URL is unset).
     #[default]
     NotConfigured,
-    /// Polling configured; no check result yet.
     Idle,
-    /// A feed document was fetched.
     Checked,
-    /// A newer binary is available.
-    Available { version: String, size: u64 },
-    /// Download/verify in progress, with bytes fetched.
-    Downloading { fetched: u64, total: u64 },
-    /// Verified replacement ready to install.
-    Ready { version: String },
-    /// Mandatory minimum not met: blocking state.
-    Mandatory { minimum: String },
-    /// Last attempt failed; known blocks are never erased by failures.
-    Failed { message: String },
+    Available {
+        version: String,
+        size: u64,
+    },
+    Downloading {
+        fetched: u64,
+        total: u64,
+    },
+    Ready {
+        version: String,
+    },
+    Mandatory {
+        minimum: String,
+    },
+    Failed {
+        message: String,
+    },
 }
 
-/// Client-side update state beside the CLI-version check (row 88).
 #[derive(Clone, Debug)]
 pub struct UpdateClient {
-    /// Feed origin base (empty = not configured).
     pub origin: String,
-    /// Selected channel segment in the feed path.
     pub channel: String,
-    /// Current machine state.
     pub state: UpdateState,
-    /// Consecutive check failures driving backoff.
     pub failures: u32,
-    /// Last successful check instant.
     pub last_check: Option<Instant>,
-    /// Fetched feed when available.
     pub feed: Option<UpdateFeed>,
 }
 
@@ -149,7 +124,6 @@ impl Default for UpdateClient {
 }
 
 impl UpdateClient {
-    /// Whether a poll is due now.
     pub fn due(&self, now: Instant, seed: f64) -> bool {
         if self.origin.is_empty() {
             return false;
@@ -160,8 +134,6 @@ impl UpdateClient {
         }
     }
 
-    /// Fold one fetched feed: availability and mandatory blocking.
-    /// A failure never clears a known mandatory block.
     pub fn fold_feed(&mut self, feed: UpdateFeed, current: &str) {
         self.failures = 0;
         self.last_check = Some(Instant::now());
@@ -182,7 +154,6 @@ impl UpdateClient {
         };
     }
 
-    /// Record one failed check/install attempt.
     pub fn fold_failure(&mut self, message: String) {
         self.failures = self.failures.saturating_add(1);
         self.last_check = Some(Instant::now());
@@ -192,13 +163,11 @@ impl UpdateClient {
     }
 }
 
-/// SHA-256 hex of a byte slice.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Verify downloaded bytes against feed size and hash.
 pub fn verify_bytes(bytes: &[u8], feed: &UpdateFeed) -> Result<(), String> {
     if bytes.len() as u64 != feed.size {
         return Err(format!(
@@ -214,7 +183,6 @@ pub fn verify_bytes(bytes: &[u8], feed: &UpdateFeed) -> Result<(), String> {
     Ok(())
 }
 
-/// Temp path beside the running executable for the staged download.
 pub fn staging_path(exe: &Path) -> PathBuf {
     let dir = exe.parent().unwrap_or_else(|| Path::new("."));
     dir.join(format!(
@@ -225,8 +193,6 @@ pub fn staging_path(exe: &Path) -> PathBuf {
     ))
 }
 
-/// Atomically replace `exe` with the staged file (same directory rename)
-/// and fsync the file before the swap.
 pub fn replace_executable(staged: &Path, exe: &Path) -> Result<(), String> {
     use std::io::Write;
     let file = std::fs::OpenOptions::new()
@@ -244,7 +210,6 @@ pub fn replace_executable(staged: &Path, exe: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Replacement argv: original args, plus --session <id> when active.
 pub fn replacement_argv(original: &[String], session_id: Option<&str>) -> Vec<String> {
     let mut argv = original.to_vec();
     if let Some(id) = session_id.filter(|s| !s.is_empty()) {
@@ -254,9 +219,6 @@ pub fn replacement_argv(original: &[String], session_id: Option<&str>) -> Vec<St
     argv
 }
 
-/// Fetch over HTTP(S) with the pinned ureq agent (rustls roots).
-/// Raw bytes: real binaries are not UTF-8 text, so the body is read
-/// untouched (a text read would fail or corrupt the download).
 pub fn fetch_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
     use std::io::Read as _;
     let mut response = agent.get(url).call().map_err(|e| format!("fetch: {e}"))?;
@@ -269,8 +231,6 @@ pub fn fetch_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Default ureq agent for update fetches: no redirect surprises beyond
-/// the library default, one call bounded by a generous timeout (binary downloads on slow links must not be cut at 30 s).
 pub fn update_agent() -> ureq::Agent {
     ureq::Agent::new_with_config(
         ureq::config::Config::builder()
@@ -279,17 +239,12 @@ pub fn update_agent() -> ureq::Agent {
     )
 }
 
-/// Outcome of one background check/download job landed by poll.
 pub enum UpdateOutcome {
-    /// Feed fetched and folded.
     Feed(UpdateFeed),
-    /// Download bytes fetched (unverified here; verification is pure).
     Downloaded { bytes: Vec<u8> },
-    /// Job failed with a display message.
     Failed(String),
 }
 
-/// Spawn one feed fetch on a worker thread.
 pub fn spawn_feed_fetch(
     origin: String,
     channel: String,
@@ -315,7 +270,6 @@ pub fn spawn_feed_fetch(
     rx
 }
 
-/// Spawn one binary download on a worker thread.
 pub fn spawn_download(
     url: String,
     wake: impl Fn() + Send + 'static,
@@ -351,9 +305,6 @@ mod tests {
     #[test]
     fn fetch_bytes_preserves_non_utf8_binary() {
         use std::io::Read as _;
-        // Serve non-UTF8 bytes (invalid UTF-8 sequence) over a local socket;
-        // fetch_bytes must return them untouched (a read_to_string path would
-        // error or corrupt). Mirrors the live-feed test server shape.
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let payload: Vec<u8> = (0u8..=255).collect();
@@ -372,8 +323,10 @@ mod tests {
         let agent = update_agent();
         let got = fetch_bytes(&agent, &format!("http://127.0.0.1:{port}/bin")).unwrap();
         server.join().unwrap();
-        assert_eq!(got, expected, "binary bytes must survive the fetch untouched");
-        // And the verified-download path agrees on the same bytes.
+        assert_eq!(
+            got, expected,
+            "binary bytes must survive the fetch untouched"
+        );
         let sha = sha256_hex(&expected);
         let feed = parse_feed(&feed_json("0.2.0", expected.len() as u64, &sha)).unwrap();
         verify_bytes(&got, &feed).unwrap();

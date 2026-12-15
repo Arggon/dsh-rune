@@ -1,17 +1,8 @@
-//! PTC nested sub-call folding for `tool/ptc-dispatch-start` and `tool/ptc-dispatch` events.
-//!
-//! Mirrors the Web conversation fold: dispatch events route to the root tool call named by
-//! `rootCallId`, edges key by `parentCallId` to `subCallId`, a settle replaces the started
-//! sub-call in place, and a settle without a start still lands as a settled sub-call.
-
 use serde_json::Value;
 
 use super::events::{MAX_ARGUMENT_CHARS, MAX_RESULT_CHARS, text_blocks};
 use super::session::{Item, Session, SubCall, ToolStatus, clip};
 
-/// Fold one `tool/ptc-dispatch-start`: attach a running sub-call under its parent.
-///
-/// Returns false for an unknown root, an unknown parent, a duplicate start, or a self-edge.
 pub fn apply_dispatch_start(session: &mut Session, data: &Value, at: u64) -> bool {
     let Some((root_id, parent_id, sub_id, name)) = dispatch_ids(data) else {
         return false;
@@ -42,9 +33,6 @@ pub fn apply_dispatch_start(session: &mut Session, data: &Value, at: u64) -> boo
     .unwrap_or(false)
 }
 
-/// Fold one `tool/ptc-dispatch` settlement onto its started sub-call, or attach it settled.
-///
-/// Returns false for an unknown root or an unknown parent on the settle-only path.
 pub fn apply_dispatch(session: &mut Session, data: &Value, at: u64) -> bool {
     let Some((root_id, parent_id, sub_id, name)) = dispatch_ids(data) else {
         return false;
@@ -84,7 +72,6 @@ pub fn apply_dispatch(session: &mut Session, data: &Value, at: u64) -> bool {
     .unwrap_or(false)
 }
 
-/// Apply one settlement outcome to a sub-call record.
 fn settle(sub: &mut SubCall, is_error: bool, result: &str, error: Option<String>, at: u64) {
     sub.status = if is_error {
         ToolStatus::Error
@@ -96,7 +83,6 @@ fn settle(sub: &mut SubCall, is_error: bool, result: &str, error: Option<String>
     sub.finished_ms = (at > 0).then_some(at);
 }
 
-/// The routing and display fields every dispatch event carries.
 fn dispatch_ids(data: &Value) -> Option<(&str, &str, &str, &str)> {
     let root = non_empty(data, "rootCallId")?;
     let parent = non_empty(data, "parentCallId")?;
@@ -111,7 +97,6 @@ fn non_empty<'a>(data: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|value| !value.is_empty())
 }
 
-/// The dispatched arguments as one JSON string, clipped like root call arguments.
 fn dispatch_arguments(data: &Value) -> String {
     let text = data
         .get("arguments")
@@ -120,7 +105,6 @@ fn dispatch_arguments(data: &Value) -> String {
     clip(&text, MAX_ARGUMENT_CHARS)
 }
 
-/// The failure text of a settled dispatch: its reason, else its error name.
 fn dispatch_error(data: &Value) -> Option<String> {
     let error = data.get("error")?;
     error
@@ -131,7 +115,6 @@ fn dispatch_error(data: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Run `action` over the root tool call's sub-call list, when that root is folded.
 fn with_root_subs<R>(
     session: &mut Session,
     root_id: &str,
@@ -151,7 +134,6 @@ fn with_root_subs<R>(
     None
 }
 
-/// The child list of `parent_id` (the root list itself when the parent is the root call).
 fn parent_list_mut<'a>(
     subs: &'a mut Vec<SubCall>,
     root_id: &str,
@@ -163,7 +145,6 @@ fn parent_list_mut<'a>(
     find_sub_mut(subs, parent_id).map(|parent| &mut parent.sub_calls)
 }
 
-/// Find one sub-call by id, searching nested lists depth-first.
 fn find_sub_mut<'a>(subs: &'a mut [SubCall], id: &str) -> Option<&'a mut SubCall> {
     for sub in subs.iter_mut() {
         if sub.call_id == id {
@@ -176,7 +157,6 @@ fn find_sub_mut<'a>(subs: &'a mut [SubCall], id: &str) -> Option<&'a mut SubCall
     None
 }
 
-/// Whether a sub-call id already exists anywhere in the tree.
 fn contains_sub(subs: &[SubCall], id: &str) -> bool {
     subs.iter()
         .any(|sub| sub.call_id == id || contains_sub(&sub.sub_calls, id))

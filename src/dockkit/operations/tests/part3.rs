@@ -1,5 +1,3 @@
-//! Mirrored TS spec imports; several names are exercised only by
-//! sibling modules in this test suite.
 #![allow(unused_imports)]
 
 use super::common::*;
@@ -52,7 +50,6 @@ fn tree_readers_refuse_dangling_and_wrong_kind() {
         .contains("unknown node nope")
     );
     assert!(get_pane(&after_state, &after_state.root_id).is_ok());
-    // get_pane on a split root refuses
     let mut g = fixture();
     let (split_state, _) = split_helper(
         &f.state,
@@ -340,7 +337,6 @@ fn ops_refuse_duplicate_node_creation() {
         },
     ));
     assert!(text.contains("already exists"), "{text}");
-    // newSplitId colliding with the root split id
     let root_split = get_split(&f.state, &f.state.root_id).unwrap();
     let text = err_text(apply_op(
         &f.state,
@@ -554,7 +550,6 @@ fn insert_tab_round_trips() {
     );
     let pane = get_pane_by_id(&after, &f.pane_id).unwrap();
     assert_eq!(pane.tabs, vec![f.guide_tab_id.clone(), tab.id.clone()]);
-    // insertTab keeps existing active tab (guide) rather than stealing focus
     assert_eq!(pane.active_tab_id, Some(f.guide_tab_id.clone()));
 }
 

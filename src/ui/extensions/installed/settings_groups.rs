@@ -1,5 +1,3 @@
-//! Installed extensions: composed profile plugins and bundles.
-
 use rune::{Cursor, El, col, el, row, text};
 
 use crate::app::App;
@@ -271,8 +269,6 @@ pub(super) fn api_keys_group(app: &App, t: &Theme) -> (El, usize) {
         return (el(), 0);
     };
     let query = app.extensions_query.text.trim();
-    // Provider-tied references live on the provider detail page in
-    // Settings > Models; only untied references stay in this group.
     let tied = crate::settings_form::provider_tied_refs(rows);
     let mut refs: Vec<String> = crate::settings_form::credential_refs(rows)
         .into_iter()

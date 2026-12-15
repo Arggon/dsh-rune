@@ -1,8 +1,3 @@
-//! Provider detail page inside Settings > Models: models with their
-//! picker state, the provider-tied credential reference, and — for
-//! patch-managed pi-ai routes — the edit and remove controls. Shipped
-//! DeepSeek routes show their facts read-only.
-
 use rune::{El, Tx, col, el, row, text};
 
 use crate::app::App;
@@ -11,7 +6,6 @@ use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RA
 use crate::ui::dialogs::button;
 use crate::ui::settings::shared::{back_row, detail_row, field};
 
-/// The detail page for `app.provider_detail`.
 pub(super) fn view(app: &App, t: &Theme) -> El {
     let provider = app.provider_detail.clone().unwrap_or_default();
     let route = app.profile.as_ref().and_then(|profile| {

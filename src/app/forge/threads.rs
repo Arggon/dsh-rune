@@ -1,35 +1,3 @@
-//! Remote forge review-thread actions and response fold.
-//!
-//! Dispatches the session-scoped twins (`forgePanel/track`,
-//! `forgePanel/changeRequestReview`, `forgePanel/changeRequestReviewWrite`)
-//! first when an active session id is known, falling back once to the
-//! review-page twins (`forgePanel/reviewThreads` / `reviewThreadWrite` /
-//! `reviewSubmit`) on a typed unavailable answer, and folds each response
-//! back into the per-request thread cache (`App::forge_threads`); the
-//! `forgePanel/follow` panel-state stream keeps the head-sha fences warm.
-//!
-//! The head-sha fence comes from the CLI listing seed, the last
-//! successful host read, or a follow item — never fabricated. The
-//! session-scoped reads require a `forgePanel/track` binding (once per
-//! (session,url), [`track_forge_binding`]) and a warm host snapshot, and
-//! no unary call warms one, so the first thread request for the active
-//! session lazily opens `forgePanel/follow` (flat `{sessionId}`): opening
-//! it registers the host's `forge.watch(ref, …, {maxAgeMs})` per bound
-//! change request, and each panel item's `changeRequests[].snapshot.headSha`
-//! reseeds the matching fence ([`seed_follow_fences`]). A cold or absent
-//! host answers a typed failure: the session-scoped call falls back once
-//! to its review-page twin (no double error), and if that also fails the
-//! entry goes unavailable with the CLI comment path as the fallback.
-//! Local sessions without the namespace fail the same way (typed-unsupported
-//! / unknown-namespace, never a hang).
-//!
-//! Stream precedent is the mods band (`claudeCodeMods/watchBand`):
-//! items fold as successive `Event::Response`s under the Bridge id,
-//! cancellation rides the generic `readAloud/cancel` intercept, a
-//! stream error marks the surface unavailable for this session
-//! activation (never reopened — one open per activation), and foreign
-//! ids pass through untouched to later handlers.
-
 use rune::{TextEdit, Tx};
 use serde_json::Value;
 
@@ -40,27 +8,18 @@ use crate::forge::threads::{
 
 use super::super::App;
 
-/// What one in-flight forge thread request was for, so its response
-/// folds into the right cache entry and refreshes after mutations.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ForgeThreadOp {
-    /// Thread list read for `number`; `fresh` replays on the review-page
-    /// fallback after a typed unavailable on the session twin.
-    /// `fell_back` marks the replay so it never falls back twice.
     List {
         number: u64,
         fresh: bool,
         fell_back: bool,
     },
-    /// Thread write (reply/resolve) for `number`; refresh after success.
-    /// `write` replays verbatim on the review-page fallback.
     Write {
         number: u64,
         write: Value,
         fell_back: bool,
     },
-    /// Review submission for `number`; refresh after success.
-    /// `request` replays verbatim on the review-page fallback.
     Submit {
         number: u64,
         request: Value,
@@ -88,8 +47,6 @@ fn forge_remote_code(error: &crate::runtime::RpcError) -> Option<String> {
     if let Some(code) = code {
         return Some(code.to_string());
     }
-    // Local gateway errors carry the code as message prefix
-    // (`{code}: {message}`); the field classifies the fallback.
     let prefix = error.message.split(": ").next().unwrap_or_default();
     let relayed = error
         .message
@@ -116,9 +73,6 @@ fn forge_remote_code(error: &crate::runtime::RpcError) -> Option<String> {
 }
 
 impl App {
-    /// Seed thread fences from the freshly loaded pull-request list
-    /// (`headRefOid`/`sha` per row), so the threads section can read
-    /// without fabricating a head commit.
     pub(crate) fn seed_forge_thread_heads(&mut self) {
         let Some(prs) = self.pull_requests.clone() else {
             return;
@@ -128,17 +82,10 @@ impl App {
         }
     }
 
-    /// Cached thread entry for one request, including its fence.
     pub(crate) fn forge_thread_entry(&self, number: u64) -> Option<&ThreadEntry> {
         self.forge_threads.get(number)
     }
 
-    /// Open the forge follow stream for the active session, unless one
-    /// is already open or already errored for this activation.
-    /// Refuses locally without a ready runtime, a bridge, or a session
-    /// id — a local session never spams opens, and the typed
-    /// unsupported/unknown-namespace answer marks it unavailable for
-    /// good (one open per session activation, no retry loop).
     pub(crate) fn open_forge_follow(&mut self, tx: &mut Tx) {
         if self.forge_follow_request.is_some() || self.forge_follow_unavailable {
             return;
@@ -158,12 +105,6 @@ impl App {
         tx.instant();
     }
 
-    /// Cancel the open follow stream and reset its activation state
-    /// (session switch/new session, mirroring the mods band). The
-    /// cancel rides the generic stream-cancel shim; the pending cancel
-    /// id is kept so its own ack folds silently instead of surfacing.
-    /// Track bindings are session-scoped, so they reset with it: a later
-    /// activation rebinds before its first session-scoped read.
     pub(crate) fn close_forge_follow(&mut self, tx: &mut Tx) {
         if let Some((_, id)) = self.forge_follow_request.take()
             && let Some(bridge) = &self.bridge
@@ -175,12 +116,6 @@ impl App {
         tx.instant();
     }
 
-    /// Bind `(session, url)` on the host once per activation: dispatch
-    /// `forgePanel/track` before the first session-scoped read of that
-    /// pair, and never redispatch while the binding (or its in-flight
-    /// call) is known. Fire-and-forget with no pending slot: a binding
-    /// failure leaves the session-scoped read to answer typed, and the
-    /// fold's unavailable fallback reaches the review-page twin anyway.
     fn track_forge_binding(&mut self, session_id: &str, url: &str) {
         if session_id.is_empty() || url.is_empty() {
             return;
@@ -194,11 +129,6 @@ impl App {
         self.forge_tracked.insert(key);
     }
 
-    /// Whether an error on a session-scoped forge call reads as the
-    /// typed unavailable class (cold snapshot, absent namespace, gateway
-    /// unavailable) that the review-page twin may still answer, versus a
-    /// concrete refusal the user must see. Gateway errors carry
-    /// `data.remoteCode` (fallback: the `{code}: {message}` prefix).
     fn forge_unavailable(error: &crate::runtime::RpcError) -> bool {
         let Some(code) = forge_remote_code(error) else {
             return false;
@@ -212,11 +142,6 @@ impl App {
             || error.message.contains("review-failed")
     }
 
-    /// Dispatch the review-page fallback for an in-flight session-scoped
-    /// op after a typed unavailable error (silent, once): no toast and no
-    /// unavailable mark — the twin's own answer folds normally. `None`
-    /// when the fallback cannot dispatch (no bridge, no URL/fence, or the
-    /// op was already the review-page twin).
     fn forge_fallback_dispatch(&mut self, op: &ForgeThreadOp) -> Option<(u64, ForgeThreadOp)> {
         let number = match op {
             ForgeThreadOp::List { number, .. } => *number,
@@ -259,12 +184,6 @@ impl App {
         Some((request, replay))
     }
 
-    /// Reseed thread fences from one follow panel item. Bindings join
-    /// CLI listing rows by URL string equality (no normalization: the
-    /// host records the binding URL as first recorded and `gh`/`glab`
-    /// spell the same page URL, so an exact match is the honest join;
-    /// a missed join simply leaves the CLI-seeded fence). Panels for
-    /// a non-active session drop.
     fn seed_follow_fences(&mut self, panel: &Value) {
         if self
             .forge_follow_request
@@ -285,11 +204,6 @@ impl App {
         }
     }
 
-    /// Fold one follow-stream / follow-cancel response. Panel items
-    /// seed fences; `{streamEnded: true}` (host half-close) clears the
-    /// watch id only, keeping those seeds; any stream error marks the
-    /// follow unavailable for this activation (no reopen). Foreign ids
-    /// pass through untouched.
     pub(crate) fn fold_forge_follow_response(
         &mut self,
         id: u64,
@@ -325,7 +239,6 @@ impl App {
         Ok(())
     }
 
-    /// URL of one listed request, from the CLI listing.
     fn forge_request_url(&self, number: u64) -> Option<String> {
         self.pull_requests
             .as_ref()?
@@ -335,9 +248,6 @@ impl App {
             .filter(|url| !url.is_empty())
     }
 
-    /// Whether a Remote thread action can dispatch for one request:
-    /// runtime ready, a bridge present, a URL and a head-sha fence
-    /// known. Anything else leaves the CLI path untouched.
     fn forge_thread_dispatchable(&self, number: u64) -> bool {
         self.phase.is_ready()
             && self.bridge.is_some()
@@ -348,17 +258,8 @@ impl App {
                 .is_some_and(|entry| !entry.head_sha.is_empty())
     }
 
-    /// Load (or reload, with `fresh`) the Remote review threads of one
-    /// pull/merge request. Refusals (cold host, absent namespace, one
-    /// already in flight) dispatch nothing and leave the CLI fallback
-    /// untouched; a typed unavailable state is marked by the fold.
     pub fn load_forge_threads(&mut self, number: u64, fresh: bool, tx: &mut Tx) {
         self.seed_forge_thread_heads();
-        // First threads use for this session opens the follow stream so
-        // its polls warm the host snapshot ahead of the fence-gated read
-        // below (and keep later fences current); the read itself still
-        // needs a known fence, so a cold first click stays on the CLI
-        // path until a panel item or the listing seeds one.
         self.open_forge_follow(tx);
         if !self.forge_thread_dispatchable(number) {
             return;
@@ -378,9 +279,6 @@ impl App {
         ) else {
             return;
         };
-        // Session-scoped first when an active session id is known: bind
-        // the (session,url) pair, then read its twin. A typed unavailable
-        // answer falls back once to the review-page twin in the fold.
         let session_id = self.session.id.clone();
         if session_id.is_empty() {
             let Some(bridge) = &self.bridge else { return };
@@ -411,9 +309,6 @@ impl App {
         tx.instant();
     }
 
-    /// Dispatch one thread write through the session twin when a session
-    /// id is known (after binding), else the review-page twin; the write
-    /// value replays verbatim on fallback.
     fn dispatch_forge_write(&mut self, number: u64, url: &str, write: &Value, tx: &mut Tx) {
         let session_id = self.session.id.clone();
         if session_id.is_empty() {
@@ -443,9 +338,6 @@ impl App {
         tx.instant();
     }
 
-    /// Reply to one thread through the wire. `pending` joins the
-    /// signed-in user's pending review when one exists; otherwise the
-    /// reply publishes at once. Refusals dispatch nothing.
     pub fn forge_thread_reply(&mut self, number: u64, thread_id: &str, body: String, tx: &mut Tx) {
         if body.trim().is_empty() {
             self.notify(crate::t!("notify.enter_review_comment"), tx);
@@ -458,7 +350,6 @@ impl App {
         self.dispatch_forge_write(number, &url, &write, tx);
     }
 
-    /// Resolve or unresolve one thread through the wire.
     pub fn forge_thread_resolve(
         &mut self,
         number: u64,
@@ -473,10 +364,6 @@ impl App {
         self.dispatch_forge_write(number, &url, &write, tx);
     }
 
-    /// Submit one completed review (comment/approve/request-changes
-    /// with a summary body, no inline line comments) through the wire.
-    /// The caller two-step arms first; this runs only after the second
-    /// tap. Refusals dispatch nothing.
     pub fn forge_submit_review(&mut self, number: u64, event: &str, body: String, tx: &mut Tx) {
         if event == "request-changes" && body.trim().is_empty() {
             self.notify(crate::t!("notify.enter_review_comment"), tx);
@@ -486,9 +373,6 @@ impl App {
             return;
         };
         let request_value = submit_review_request(&head_sha, event, &body);
-        // No session-scoped submit twin exists; the review-page submit
-        // stays the single dispatch (track is still bound so later
-        // session-scoped reads of this pair can use it).
         let session_id = self.session.id.clone();
         if !session_id.is_empty() {
             self.track_forge_binding(&session_id, &url);
@@ -506,7 +390,6 @@ impl App {
         tx.instant();
     }
 
-    /// (url, head-sha fence, has-pending-review) for a thread write.
     fn forge_write_context(&self, number: u64) -> Option<(String, String, bool)> {
         if !self.phase.is_ready() || self.bridge.is_none() {
             return None;
@@ -526,11 +409,6 @@ impl App {
         ))
     }
 
-    /// Fold one forge thread response. Returns `Err(result)` untouched
-    /// when the id belongs to another request, mirroring
-    /// [`App::fold_sidechat_response`]. A failed list marks the entry
-    /// unavailable (typed degradation; the CLI path is unaffected); a
-    /// successful write/submit refreshes the thread list.
     pub(crate) fn fold_forge_thread_response(
         &mut self,
         id: u64,
@@ -545,10 +423,6 @@ impl App {
         }
         let op = op.clone();
         self.forge_thread_request.take();
-        // A typed unavailable on the session-scoped twin falls back once
-        // to the review-page twin (silent: no toast, no unavailable mark)
-        // — the session twin needs a binding the CLI list may not have
-        // warmed, while the review-page twin serves any provider URL.
         let scope = if self.session.id.is_empty() {
             ForgeScope::ReviewPage
         } else {

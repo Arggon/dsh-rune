@@ -1,5 +1,3 @@
-//! Review changes: a file list and unified line diffs from write/edit metadata.
-
 use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -13,16 +11,12 @@ mod threads;
 
 use threads::pr_threads_section;
 
-/// Inline two-step confirm keys live in `app.expanded` (permission-dropdown
-/// precedent): first tap arms, second tap executes; disarm happens on
-/// proceed/cancel only, exactly like `permission_confirm_danger`.
 const ARM_PREFIX: &str = "forge-arm:";
 
 fn arm_key(kind: &str, target: &str) -> String {
     format!("{ARM_PREFIX}{kind}:{target}")
 }
 
-/// Arm (or toggle off) one inline two-step confirm.
 fn toggle_arm(app: &mut App, key: &str) -> bool {
     if app.expanded.remove(key) {
         false
@@ -41,7 +35,6 @@ fn disarm(app: &mut App, key: &str) {
     app.expanded.remove(key);
 }
 
-/// Full-page review view.
 pub fn view(app: &App, t: &Theme) -> El {
     let review = &app.session.review;
     let subtitle = if app.review_tab == ReviewTab::PullRequests {
@@ -435,9 +428,6 @@ fn pull_requests(app: &App, t: &Theme) -> El {
         .child(rows)
 }
 
-/// Two-step create-PR/MR: first tap arms with a confirm label, second tap
-/// creates from the current branch (title derived from the session title,
-/// never the draft; body stays empty, editable via the repo afterwards).
 fn create_pr_button(app: &App, t: &Theme) -> El {
     let gitlab = app
         .forge_readiness
@@ -469,9 +459,6 @@ fn create_pr_button(app: &App, t: &Theme) -> El {
     })
 }
 
-/// Plain comment composer for one PR row. Reuses the review-dialog draft
-/// field (`pr_review_body`); posting runs the comment builder, not the
-/// review-submit path (which would send a review instead).
 fn pr_comment_row(app: &App, t: &Theme, number: u64, _head_ref: &str) -> El {
     let open_key = format!("forge-comment-open:{number}");
     if !app.expanded.contains(&open_key) {
@@ -607,8 +594,6 @@ fn diff_line_text(prefix: &str, line: &str) -> String {
     format!("{prefix}{line}")
 }
 
-/// Two-step discard: first tap arms (label flips to the tap-to-confirm
-/// string), second tap runs `git restore`. Danger styling throughout.
 fn discard_button(app: &App, t: &Theme, path: &str) -> El {
     let key = arm_key("discard", path);
     let armed = is_armed(app, &key);

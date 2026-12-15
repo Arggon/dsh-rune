@@ -1,24 +1,13 @@
-//! Action-card fences embedded in assistant answers.
-
 use serde_json::Value;
 
-/// Fields of one valid `action-card` fence.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActionCard {
-    /// Action id the Host registered for the card.
     pub action: String,
-    /// Card title.
     pub title: String,
-    /// One-line brief.
     pub brief: String,
-    /// Kind-specific details.
     pub details: Value,
 }
 
-/// Split assistant prose from its `action-card` fences.
-///
-/// Only fences whose info string is exactly `action-card` are consumed; other
-/// code blocks remain in the prose for Markdown rendering.
 pub fn split_cards(text: &str) -> (String, Vec<ActionCard>) {
     let mut prose = Vec::new();
     let mut cards = Vec::new();
@@ -45,7 +34,6 @@ pub fn split_cards(text: &str) -> (String, Vec<ActionCard>) {
     (prose.join("\n").trim().to_string(), cards)
 }
 
-/// Recognize an `action-card` opening fence.
 fn opening_fence(line: &str) -> Option<(char, usize)> {
     let trimmed = line.trim_start();
     let marker = trimmed.chars().next()?;
@@ -63,7 +51,6 @@ fn opening_fence(line: &str) -> Option<(char, usize)> {
     (info == "action-card").then_some((marker, width))
 }
 
-/// Parse one fence body as a card object.
 fn parse_card(body: &str) -> Option<ActionCard> {
     let value: Value = serde_json::from_str(body).ok()?;
     let action = value.get("action")?.as_str()?.to_string();

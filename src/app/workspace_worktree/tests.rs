@@ -32,9 +32,6 @@ fn app_with_workspace(id: &str, path: &str) -> App {
     }
 }
 
-/// A recording-bridge app in remote mode: ready runtime, active
-/// session `s1`, and an active remote profile matching the attached
-/// origin (so `remote_origin()` reads Some).
 fn app_with_recording_bridge() -> (App, SentFrames) {
     let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let (_tx, rx) = std::sync::mpsc::channel();
@@ -93,7 +90,6 @@ fn operation_failed_error(prefix: &str) -> crate::runtime::RpcError {
 
 #[test]
 fn unavailable_classification_matches_the_forge_twin_rules() {
-    // Absent namespace / gateway unavailable classes fall back.
     assert!(worktree_remote_unavailable(&unavailable_error(
         "worktrees/unknown"
     )));
@@ -110,8 +106,6 @@ fn unavailable_classification_matches_the_forge_twin_rules() {
     assert!(worktree_remote_unavailable(
         &crate::runtime::RpcError::local("worktrees/createRemote: unknown namespace",)
     ));
-    // Concrete Host refusals never fall back, whatever else the
-    // message mentions.
     assert!(!worktree_remote_unavailable(&operation_failed_error(
         "WORKTREE_ALREADY_EXISTS"
     )));
@@ -137,8 +131,6 @@ fn host_create_dispatches_first_and_the_response_switches_the_session() {
     let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
     crate::i18n::set_locale("en");
     let (mut app, sent) = app_with_recording_bridge();
-    // Seeded checkout row: registration already stands, so the fold
-    // reaches the store-free path only (no DSH_HOME writes in tests).
     app.workspaces.push(crate::dsh_state::Workspace {
         id: "ws-wt".to_string(),
         title: "fx".to_string(),
@@ -181,10 +173,7 @@ fn host_create_dispatches_first_and_the_response_switches_the_session() {
         Some("/repo/.agents/worktrees/fx")
     );
     assert_eq!(app.session.workspace, "/repo/.agents/worktrees/fx");
-    // The log record folds via follow; the response fold never
-    // appends to the read model itself.
     assert!(app.session.worktree_creations.is_empty());
-    // A foreign id passes through untouched.
     app.worktree_remote_request = Some((
         99,
         WorktreeRemoteOp::Create {
@@ -207,9 +196,6 @@ fn unavailable_falls_back_once_to_the_local_create() {
     let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
     crate::i18n::set_locale("en");
     let (mut app, sent) = app_with_recording_bridge();
-    // A non-repository root: the one local fallback answers its own
-    // git failure — proving the local op ran (and only once: no
-    // second Host dispatch, no pending op afterwards).
     let op = WorktreeRemoteOp::Create {
         session_id: "s1".to_string(),
         repo_root: PathBuf::from("/definitely/not/a/git/repo"),
@@ -341,14 +327,11 @@ fn host_restore_success_forgets_the_local_record_without_moving_cwd() {
 fn remote_gate_needs_bridge_ready_session_and_origin() {
     let (mut app, _sent) = app_with_recording_bridge();
     assert_eq!(app.worktree_remote_dispatchable().as_deref(), Some("s1"));
-    // No active session id: local only.
     app.session.id = String::new();
     assert_eq!(app.worktree_remote_dispatchable(), None);
-    // Not ready: local only.
     app.session.id = "s1".to_string();
     app.phase = super::super::types::RuntimePhase::Idle;
     assert_eq!(app.worktree_remote_dispatchable(), None);
-    // Local mode (no attached origin / no matching profile): local only.
     app.phase = super::super::types::RuntimePhase::Ready;
     app.remote_origin = None;
     assert_eq!(app.worktree_remote_dispatchable(), None);
@@ -356,19 +339,15 @@ fn remote_gate_needs_bridge_ready_session_and_origin() {
 
 #[test]
 fn create_worktree_refuses_a_non_repository_without_touching_the_draft() {
-    // The harness session exports TMPDIR inside this worktree (the /tmp-quota
-    // workaround), so temp_dir() can land inside a repository and git discovery
-    // would find it. The fixture needs a genuinely repo-free root: prefer the
-    // system /tmp when the session TMPDIR resolves into a checkout.
-    let tmp_root = if crate::workspace_files::repo_toplevel(&std::env::temp_dir()).is_some()
-        && std::path::Path::new("/tmp").exists()
-    {
-        std::path::PathBuf::from("/tmp")
-    } else {
-        std::env::temp_dir()
-    };
-    let dir = tmp_root.join(format!("dsh-rune-wt-norepo-{}", std::process::id()));
+    let dir =
+        std::path::Path::new("/tmp").join(format!("dsh-rune-wt-norepo-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
+    let canonical = std::fs::canonicalize(&dir).expect("canonical temp dir");
+    assert!(
+        crate::workspace_files::repo_toplevel(&canonical).is_none(),
+        "temp dir must be repo-free: {}",
+        canonical.display()
+    );
     let mut app = app_with_workspace("ws-1", dir.to_str().expect("utf8 path"));
     app.draft = rune::TextEdit::new("keep me");
     let mut tx = Tx::default();
@@ -406,8 +385,6 @@ fn remove_refuses_a_path_outside_the_pool() {
 
 #[test]
 fn registration_deduplicates_by_canonical_path() {
-    // Seeded row already names the checkout: registration is a no-op
-    // and never reaches the store.
     let mut app = app_with_workspace("ws-1", "/repo/.agents/worktrees/fx");
     app.register_worktree_workspace(Path::new("/repo/.agents/worktrees/fx"));
     assert_eq!(app.workspaces.len(), 1);
@@ -465,8 +442,6 @@ fn host_read_model_exposes_folded_creations_and_entered() {
     }];
     assert_eq!(app.host_worktree_creations().len(), 2);
     assert_eq!(app.host_worktree_entered().len(), 1);
-    // Only the creation whose path does not exist is a restore
-    // candidate; the present one stays out.
     let candidates = app.host_worktree_restore_candidates();
     assert_eq!(candidates.len(), 1);
     assert_eq!(candidates[0].worktree.path, gone);
@@ -508,7 +483,6 @@ fn exit_dispatches_and_the_fold_switches_to_repository_root() {
 fn exit_without_a_dispatchable_remote_refuses_by_toast() {
     let _guard = crate::i18n::TEST_LOCK.lock().expect("locale test lock");
     crate::i18n::set_locale("en");
-    // Local mode: no bridge, no origin — typed refusal, slot empty.
     let mut app = app_with_workspace("ws-1", "/repo/.agents/worktrees/fx");
     app.session.id = "s1".to_string();
     app.session.workspace = "/repo/.agents/worktrees/fx".to_string();
@@ -524,7 +498,6 @@ fn exit_without_a_dispatchable_remote_refuses_by_toast() {
         app.toast
     );
     assert_eq!(app.session.workspace, "/repo/.agents/worktrees/fx");
-    // Already-pending request: exit is a no-op (no toast, no dispatch).
     let (mut app, sent) = app_with_recording_bridge();
     app.worktree_remote_request = Some((
         7,
@@ -564,4 +537,3 @@ fn pool_relative_name_cases() {
         None
     );
 }
-

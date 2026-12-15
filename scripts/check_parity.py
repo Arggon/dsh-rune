@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the Rune parity ledger and the counts stated in the READMEs.
-
-Parses docs/parity.md, checks every data row has exactly six columns
-(#, Feature, Web, Desktop, Rune, Wave), that Web and Desktop hold
-Yes/Partial/No/n/a, that Rune holds Yes/Partial/No, and that Wave is
-non-empty. Prints the computed Yes/Partial/No counts and exits
-non-zero on any malformed row or when the counts stated in a README
-differ from the computed counts. By default both README.md and
-README.zh.md are validated; --readme PATH validates a single file.
-"""
+"""Parity ledger guard: docs/parity.md shape + README counts (python3 scripts/check_parity.py)."""
 
 import argparse
 import re
@@ -21,6 +12,9 @@ RUNE_STATUSES = {"Yes", "Partial", "No"}
 SOURCE_STATUSES = {"Yes", "Partial", "No", "n/a"}
 ROW_NUMBER = re.compile(r"^\d+[a-z]?$")
 COUNTS = re.compile(r"(\d+)\s+Yes\s*/\s*(\d+)\s+Partial\s*/\s*(\d+)\s+No")
+REV_RE = re.compile(r'rev\s*=\s*"([0-9a-f]+)"')
+IMAGE_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
+STALE_PATH = "apps" + "/rune/"
 
 
 def parity_rows(path):
@@ -66,6 +60,52 @@ def readme_counts(path):
     return tuple(int(value) for value in found[0]), None
 
 
+def rune_rev_errors(cargo_path):
+    """Every git dep except browser-pane must pin one Rune rev."""
+    if not cargo_path.is_file():
+        return [f"missing file: {cargo_path}"]
+    revs = set()
+    for line in cargo_path.read_text(encoding="utf-8").splitlines():
+        if "browser-pane" in line:
+            continue
+        match = REV_RE.search(line)
+        if match:
+            revs.add(match.group(1))
+    if len(revs) != 1:
+        return [
+            f"{cargo_path}: expected exactly one Rune rev across git deps "
+            f"(browser-pane excluded), found {len(revs)}: {sorted(revs)}"
+        ]
+    return []
+
+
+def stale_path_errors(paths):
+    errors = []
+    for path in paths:
+        if not path.is_file():
+            continue
+        for lineno, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), 1
+        ):
+            if STALE_PATH in line:
+                errors.append(f"{path}:{lineno}: stale path {STALE_PATH!r} (repo root is .)")
+    return errors
+
+
+def image_ref_errors(readme_paths, repo_root):
+    errors = []
+    for readme_path in readme_paths:
+        if not readme_path.is_file():
+            continue
+        text = readme_path.read_text(encoding="utf-8")
+        for ref in IMAGE_RE.findall(text):
+            if ref.startswith(("http://", "https://", "data:")):
+                continue
+            if not (repo_root / ref).is_file():
+                errors.append(f"{readme_path}: missing local image {ref!r}")
+    return errors
+
+
 def main(argv=None):
     script_dir = Path(__file__).resolve().parent
     rune_dir = script_dir.parent
@@ -83,6 +123,7 @@ def main(argv=None):
         if args.readme is not None
         else [rune_dir / "README.md", rune_dir / "README.zh.md"]
     )
+    checker_paths = sorted(script_dir.glob("check_*.py"))
 
     errors = []
     for path in (args.parity, *readme_paths):
@@ -109,6 +150,12 @@ def main(argv=None):
                 f"{readme_path}: README counts {stated[0]} Yes / {stated[1]} Partial / {stated[2]} No "
                 f"differ from parity counts {computed[0]} Yes / {computed[1]} Partial / {computed[2]} No"
             )
+
+    # Encoding checks replacing formerly-prose claims. Relative refs resolve
+    # against the repo root regardless of --readme pointing elsewhere.
+    errors.extend(rune_rev_errors(rune_dir / "Cargo.toml"))
+    errors.extend(stale_path_errors([*readme_paths, *checker_paths]))
+    errors.extend(image_ref_errors(readme_paths, rune_dir))
 
     print(f"{computed[0]} Yes / {computed[1]} Partial / {computed[2]} No across {len(rows)} rows")
     for readme_path, stated in stated_by_readme.items():

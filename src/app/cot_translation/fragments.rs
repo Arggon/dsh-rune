@@ -1,21 +1,3 @@
-//! Paragraph fragmentation for CoT translation (Web `reasoningFragments`).
-//!
-//! Faithful port of
-//! `packages/experimental/client-ui-cot-translation/src/client/translation.ts:20-42`:
-//! split at blank-line paragraph separators, then cut over-long paragraphs
-//! at `maxTextChars` with whitespace backtracking. Every emitted fragment
-//! keeps its original trailing whitespace in `suffix` so the display text
-//! is fragments joined back with original separators.
-//!
-//! UTF-16 mapping: TS measures `maxTextChars` in UTF-16 code units and
-//! cuts by UTF-16 index (trimming a trailing high surrogate so a pair is
-//! never split). Rune strings are UTF-8, so lengths and cuts here track
-//! UTF-16 code units while slicing only on char boundaries: a char counts
-//! 1 unit when its code point is below U+10000 and 2 otherwise (surrogate
-//! pair). The surrogate guard becomes "do not end a cut when its UTF-16
-//! length would land inside a pair", which is exactly the boundary rule.
-
-/// One source fragment and its untranslated separator whitespace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Fragment {
     pub text: String,
@@ -29,8 +11,6 @@ fn utf16_len(text: &str) -> usize {
         .sum()
 }
 
-/// Byte index ending the longest char-boundary prefix of `text` whose
-/// UTF-16 length is <= `units`, plus the unit position of the next char.
 fn prefix_byte_upto_units(text: &str, units: usize) -> (usize, usize) {
     let mut spent = 0usize;
     for (byte, ch) in text.char_indices() {
@@ -47,7 +27,6 @@ fn is_whitespace(ch: char) -> bool {
     ch.is_whitespace()
 }
 
-/// End of the leading whitespace run of `text` (byte index).
 fn leading_ws_end(text: &str) -> usize {
     text.char_indices()
         .find(|(_, ch)| !is_whitespace(*ch))
@@ -55,10 +34,6 @@ fn leading_ws_end(text: &str) -> usize {
         .unwrap_or(text.len())
 }
 
-/// Start of the last whitespace run within `prefix`, mirroring the JS
-/// `/\s+\S*$/` search: the earliest index of a whitespace run from which
-/// only non-whitespace follows to the end. `None` when there is none or
-/// it starts at 0 (JS returns 0 and the `> 0` guard keeps the hard cut).
 fn last_ws_run_start(prefix: &str) -> Option<usize> {
     let mut last: Option<usize> = None;
     let mut in_run = false;
@@ -78,8 +53,6 @@ fn last_ws_run_start(prefix: &str) -> Option<usize> {
 fn cut_oversize<'a>(remaining: &'a str, max_units: usize, out: &mut Vec<Fragment>) -> &'a str {
     let mut rest = remaining;
     while utf16_len(rest) > max_units {
-        // Char-boundary cut at max_units: a pair straddling the limit is
-        // excluded whole, matching the JS high-surrogate trim.
         let (byte, _) = prefix_byte_upto_units(rest, max_units);
         let prefix = &rest[..byte];
         let cut_byte = last_ws_run_start(prefix).unwrap_or(byte);
@@ -94,14 +67,10 @@ fn cut_oversize<'a>(remaining: &'a str, max_units: usize, out: &mut Vec<Fragment
     rest
 }
 
-/// Paragraph separator: a blank line, CRLF-tolerant
-/// (`/\r?\n(?:[\t ]*\r?\n)+/`). Returns the absolute `(index, len)` of
-/// the first match at or after `start`.
 fn find_separator(text: &str, start: usize) -> Option<(usize, usize)> {
     let bytes = text.as_bytes();
     let mut i = start;
     while i < bytes.len() {
-        // Match start: optional CR immediately before the first LF.
         let lf = if bytes[i] == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
             i + 1
         } else if bytes[i] == b'\n' {
@@ -110,7 +79,6 @@ fn find_separator(text: &str, start: usize) -> Option<(usize, usize)> {
             i += 1;
             continue;
         };
-        // One or more tab/space-only lines, each ending in LF (CRLF ok).
         let mut j = lf + 1;
         let mut lines = 0usize;
         loop {
@@ -136,11 +104,6 @@ fn find_separator(text: &str, start: usize) -> Option<(usize, usize)> {
     None
 }
 
-/// Split reasoning into completed paragraphs and request-sized fragments.
-///
-/// `running` marks a still-streaming reasoning: its last paragraph is
-/// incomplete and never translated until the turn settles. `max_text_chars`
-/// is the Host limit in UTF-16 code units (see module docs).
 pub(crate) fn reasoning_fragments(text: &str, running: bool, max_text_chars: u64) -> Vec<Fragment> {
     let max_units = max_text_chars.max(1) as usize;
     let mut result: Vec<Fragment> = Vec::new();
@@ -161,8 +124,6 @@ pub(crate) fn reasoning_fragments(text: &str, running: bool, max_text_chars: u64
     }
 }
 
-/// Display text: translated fragments substituted where cached, original
-/// text otherwise, suffixes always original (Web `emit` mapping).
 pub(crate) fn emit_text(
     fragments: &[Fragment],
     cache: &std::collections::HashMap<String, String>,
@@ -201,12 +162,10 @@ mod tests {
                 f("three", "", true),
             ]
         );
-        // Multi-blank-line and tab/space-padded separators stay whole.
         assert_eq!(
             reasoning_fragments("a\n\n\n \t\nb", false, 4_000),
             vec![f("a", "\n\n\n \t\n", true), f("b", "", true)]
         );
-        // Single newlines are not paragraph breaks.
         assert_eq!(
             reasoning_fragments("a\nb\nc", false, 4_000),
             vec![f("a\nb\nc", "", true)]
@@ -219,7 +178,6 @@ mod tests {
             reasoning_fragments("one\r\n\r\ntwo", false, 4_000),
             vec![f("one", "\r\n\r\n", true), f("two", "", true)]
         );
-        // Mixed line endings inside the separator run.
         assert_eq!(
             reasoning_fragments("one\r\n\n \r\ntwo", false, 4_000),
             vec![f("one", "\r\n\n \r\n", true), f("two", "", true)]
@@ -240,7 +198,6 @@ mod tests {
             reasoning_fragments("done\n\nstill going", false, 4_000),
             vec![f("done", "\n\n", true), f("still going", "", true)]
         );
-        // A separator-terminated tail is complete even while running.
         assert_eq!(
             reasoning_fragments("done\n\n", true, 4_000),
             vec![f("done", "\n\n", true), f("", "", false)]
@@ -258,13 +215,10 @@ mod tests {
                 f("delta", "", true),
             ]
         );
-        // No whitespace in window: hard cut at the limit.
         assert_eq!(
             reasoning_fragments("abcdefghijklmno", false, 10),
             vec![f("abcdefghij", "", true), f("klmno", "", true)]
         );
-        // Whitespace at position 0 does not backtrack (JS `> 0` guard):
-        // the leading space stays inside the fragment text.
         assert_eq!(
             reasoning_fragments(" abcdefghijkl", false, 10),
             vec![f(" abcdefghi", "", true), f("jkl", "", true)]
@@ -273,8 +227,6 @@ mod tests {
 
     #[test]
     fn astral_chars_count_two_units_and_never_split() {
-        // 6 emoji = 12 UTF-16 units; limit 10 cuts after 5 (JS trims the
-        // high surrogate at unit 10, leaving 5 whole pairs).
         let text = "\u{1F600}".repeat(6);
         let frags = reasoning_fragments(&text, false, 10);
         assert_eq!(frags.len(), 2);
@@ -282,9 +234,6 @@ mod tests {
         assert_eq!(frags[0].suffix, "");
         assert!(frags[0].complete);
         assert_eq!(frags[1].text.chars().count(), 1);
-        // Backtrack with astral text (JS golden, limit 8 units): prefix
-        // "😀😀 ab" backtracks to the last whitespace run, source
-        // "😀😀 ab", suffix " ".
         assert_eq!(
             reasoning_fragments("\u{1F600}\u{1F600} ab cd", false, 8),
             vec![f("\u{1F600}\u{1F600} ab", " ", true), f("cd", "", true)]

@@ -1,5 +1,3 @@
-//! Model settings.
-
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;

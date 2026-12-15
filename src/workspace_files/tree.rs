@@ -2,26 +2,6 @@ use std::collections::BTreeSet;
 
 use super::*;
 
-/// Walk `root`, respecting `.gitignore`, `.ignore`, global git excludes, and
-/// skipping hidden entries. The names in [`PRUNED_DIR_NAMES`] are never
-/// descended into, and symlinks are reported neither as entries nor followed.
-/// Rows are in depth-first pre-order: a directory's children render directly
-/// beneath it, indented by depth. Directories sort before files only among
-/// siblings under the same parent, and each level sorts case-insensitively
-/// by name.
-///
-/// At most `max` entries are returned. Collection stops after `max * 8`
-/// candidates, capped at 20_000, so a huge tree costs bounded work. A missing or
-/// unreadable root yields an empty vector; ignore-file errors are skipped.
-///
-/// # Arguments
-///
-/// * `root` - directory whose contents are listed.
-/// * `max` - hard cap on returned rows.
-///
-/// # Returns
-///
-/// Tree rows in display order, or empty when nothing can be listed.
 pub fn scan(root: &Path, max: usize) -> Vec<FileEntry> {
     if max == 0 || !root.is_dir() {
         return Vec::new();
@@ -83,29 +63,12 @@ pub fn scan(root: &Path, max: usize) -> Vec<FileEntry> {
     entries
 }
 
-/// One row the inspector tree shows for an expanded folder set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VisibleEntry<'a> {
-    /// The underlying tree row.
     pub entry: &'a FileEntry,
-    /// Whether this row is a folder in the expanded set.
     pub expanded: bool,
 }
 
-/// Flatten scanned entries to the rows visible for an expanded folder set.
-///
-/// Entries arrive in depth-first pre-order from scan. A row is visible
-/// when every ancestor folder is in the expanded set, so the empty set
-/// shows only root-level rows. Visible order is the input order.
-///
-/// # Arguments
-///
-/// * entries - scanned rows in display order.
-/// * expanded - relative paths of expanded folders.
-///
-/// # Returns
-///
-/// Visible rows with their expansion state, in display order.
 pub fn visible_entries<'a>(
     entries: &'a [FileEntry],
     expanded: &BTreeSet<String>,
@@ -120,7 +83,6 @@ pub fn visible_entries<'a>(
         .collect()
 }
 
-/// Whether every ancestor folder of relative is expanded.
 fn ancestors_expanded(relative: &str, expanded: &BTreeSet<String>) -> bool {
     let mut prefix = String::new();
     let parts: Vec<&str> = relative.split('/').collect();
@@ -136,16 +98,6 @@ fn ancestors_expanded(relative: &str, expanded: &BTreeSet<String>) -> bool {
     true
 }
 
-/// Depth-first pre-order comparison of two tree rows.
-///
-/// Path segments are compared from the root down. At the first segment that
-/// differs, the segment naming a directory wins over a sibling file, then
-/// names compare case-insensitively (exact name breaks ties). A segment is a
-/// directory when it is not the row's last segment or the row itself is a
-/// directory, so a file inside a folder sorts with that folder's sibling
-/// group. When every shared segment matches, the shorter path is the ancestor
-/// directory and comes first, which places a folder's children directly
-/// beneath it and pushes following siblings below the whole subtree.
 fn display_order(a: &FileEntry, b: &FileEntry) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     let a_parts: Vec<&str> = a.relative.split('/').collect();
@@ -173,7 +125,6 @@ fn display_order(a: &FileEntry, b: &FileEntry) -> std::cmp::Ordering {
         .then_with(|| a.relative.cmp(&b.relative))
 }
 
-/// Ignore-crate entry filter: prune configured directory names and symlinks.
 pub(super) fn skip_entry(entry: &DirEntry) -> bool {
     if entry.depth() == 0 {
         return true;
@@ -193,7 +144,6 @@ pub(super) fn skip_entry(entry: &DirEntry) -> bool {
         .any(|pruned| name.eq_ignore_ascii_case(pruned))
 }
 
-/// Join path components with `/`, rejecting anything that is not relative.
 pub(super) fn slash_path(path: &Path) -> Option<String> {
     let mut segments: Vec<std::borrow::Cow<'_, str>> = Vec::new();
     for component in path.components() {

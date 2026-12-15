@@ -1,12 +1,3 @@
-//! Side conversations section: the current session's forked children.
-//!
-//! The Web client mounts this listing as a section of the floating
-//! Session panel in the Chat view's aside
-//! (`conversation.session.panel.section`, `section.tsx`), which
-//! renders nothing while the session has no side conversations.
-//! Rune's per-session right-hand surface is this inspector, so the
-//! section lives here, appended under whichever tab body is active.
-
 use rune::{Cursor, El, col, row, text};
 use rune_theme_opencode::icons;
 
@@ -15,20 +6,13 @@ use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, Theme};
 
 use super::shared::{clock, section as section_label};
 
-/// One listed side conversation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct SidechatRow {
-    /// Child session id; clicking opens it.
     pub(super) child_id: String,
-    /// Display title, or the truncated id when no title resolves.
     pub(super) label: String,
-    /// Child creation time in milliseconds, `0` when unknown.
     pub(super) created_at: u64,
 }
 
-/// Derive the section rows from app state: each folded (or locally
-/// registered) child of the current session, titled from the current
-/// session, saved tabs, or history summaries when resolvable.
 pub(super) fn sidechat_rows(app: &App) -> Vec<SidechatRow> {
     app.sidechat_children()
         .iter()
@@ -41,7 +25,6 @@ pub(super) fn sidechat_rows(app: &App) -> Vec<SidechatRow> {
         .collect()
 }
 
-/// Resolve a child's title from live session state, if any.
 fn child_title(app: &App, child_id: &str) -> Option<String> {
     let title = if app.session.id == child_id {
         &app.session.title
@@ -58,8 +41,6 @@ fn child_title(app: &App, child_id: &str) -> Option<String> {
     (!title.is_empty()).then(|| title.clone())
 }
 
-/// The section element, or an empty element when the current session
-/// has no side conversations (the Web section renders nothing then).
 pub(super) fn section(app: &App, t: &Theme) -> El {
     let rows = sidechat_rows(app);
     if rows.is_empty() {
@@ -75,12 +56,7 @@ pub(super) fn section(app: &App, t: &Theme) -> El {
         .child(
             row()
                 .w_full()
-                .child(section_label(
-                    t,
-                    // Web's plural `section.title`; the singular menu
-                    // key stands in until the plural key lands.
-                    crate::t!("inspector.sidechat.title"),
-                ))
+                .child(section_label(t, crate::t!("inspector.sidechat.title")))
                 .child(rune::el().grow(1.0))
                 .child(
                     text(rows.len().to_string())
@@ -187,7 +163,6 @@ mod tests {
         assert_eq!(rows[0].created_at, 3_661_000);
         assert_eq!(rows[1].label, "History child");
         assert_eq!(rows[1].created_at, 0);
-        // Unresolvable id: truncated label, creation order preserved.
         assert_eq!(rows[2].label, "session-0123456789abcdef…");
         assert_eq!(rows[2].child_id, "session-0123456789abcdef0123456789");
     }

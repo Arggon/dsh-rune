@@ -1,5 +1,3 @@
-//! The one Extensions search field and the pure predicates behind it.
-
 use rune::{Cursor, El, row};
 use rune_theme_opencode::icons;
 
@@ -7,7 +5,6 @@ use crate::app::{App, ExtensionsTab};
 use crate::theme::{FONT_SMALL, RADIUS_MD, Theme};
 use crate::ui::panel;
 
-/// Case-insensitive substring match over `haystacks`. A blank query matches all.
 pub(super) fn matches_query(query: &str, haystacks: &[&str]) -> bool {
     let needle = query.trim().to_lowercase();
     needle.is_empty()
@@ -27,9 +24,6 @@ pub(super) fn placeholder_for(tab: ExtensionsTab) -> Option<&'static str> {
     }
 }
 
-/// The shared search field below the Extensions tab bar. On Discover it also
-/// carries the market query: editing or submitting it searches the selected
-/// index, and the Search button repeats that search.
 pub(super) fn search_row(app: &App, t: &Theme) -> El {
     let discover = app.extensions_tab == ExtensionsTab::Discover;
     let input = rune::text_input(&app.extensions_query, FONT_SMALL)
@@ -105,7 +99,6 @@ pub(super) fn search_row(app: &App, t: &Theme) -> El {
     bar
 }
 
-/// The shared no-match empty state for a non-empty query with no rows left.
 pub(super) fn no_matches(app: &App, t: &Theme) -> El {
     panel::empty(
         t,
@@ -140,8 +133,6 @@ pub(super) fn plugin_matches_query(
     )
 }
 
-/// Composed plugins matching `query`, grouped by section in first-appearance
-/// order. Sections with no matching plugin are dropped.
 pub(super) fn plugin_sections<'a>(
     plugins: &'a [crate::dsh_state::PluginRow],
     query: &str,

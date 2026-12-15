@@ -1,11 +1,3 @@
-//! Expanded-reasoning (CoT) translation: limits-gated fragments and folds.
-//!
-//! Port of Web `ReasoningTranslation` (`client/translation.ts`): reasoning
-//! is split into paragraph fragments, translated sequentially one request
-//! at a time, and published progressively — translated fragments appear in
-//! place while the rest (and the original block above) stays original.
-//! Rune keeps the always-visible original above the translation append.
-
 pub(crate) mod fragments;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -16,11 +8,9 @@ use serde_json::Value;
 use super::App;
 pub(crate) use fragments::{Fragment, reasoning_fragments};
 
-/// Default UTF-16 limit used until a limits snapshot lands (Host default).
 pub(crate) const DEFAULT_MAX_TEXT_CHARS: u64 = 4_000;
 
 fn text_hash(text: &str) -> u64 {
-    // FNV-1a 64: stable across runs, enough to key the block cache.
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in text.as_bytes() {
         hash ^= u64::from(*byte);
@@ -29,7 +19,6 @@ fn text_hash(text: &str) -> u64 {
     hash
 }
 
-/// Cache key: session, turn, and a hash of the exact reasoning text.
 #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct CotKey {
     pub session_id: String,
@@ -47,18 +36,12 @@ impl CotKey {
     }
 }
 
-/// Per-block run state (Web `ReasoningTranslation` fields).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CotBlock {
-    /// Fragments of the snapshot this run translates.
     pub fragments: Vec<Fragment>,
-    /// Original text of that snapshot (identity guard on fold).
     pub source: String,
-    /// Whether the source tail may still grow (running reasoning).
     pub running: bool,
-    /// A fragment request for this block is in flight.
     pub pending: bool,
-    /// The last request failed; `retry` resumes the loop.
     pub failed: bool,
 }
 
@@ -74,9 +57,6 @@ impl CotBlock {
     }
 }
 
-/// Per-block translation outcome shown under the original reasoning.
-/// `Ready` carries the Web emit text (cached fragments substituted,
-/// the rest original), rebuilt after every fragment lands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum CotState {
     Loading,
@@ -84,14 +64,12 @@ pub(crate) enum CotState {
     Failed,
 }
 
-/// Which block one in-flight translate request belongs to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CotPending {
     pub key: CotKey,
     pub fragment_text: String,
 }
 
-/// Parsed `cotTranslation/limits` snapshot (Host preferences + limit).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CotLimits {
     pub provider: String,
@@ -111,25 +89,18 @@ impl Default for CotLimits {
     }
 }
 
-/// Translate-state owned by the App: limits, caches, pending, view toggles.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct CotTranslationState {
     pub limits: CotLimits,
     pub limits_request: Option<u64>,
-    /// Blocks opted into translation view (rendering key includes text hash).
     pub shown: BTreeSet<String>,
     pub cache: BTreeMap<CotKey, CotState>,
-    /// Per-block sequential-run state.
     pub blocks: BTreeMap<CotKey, CotBlock>,
-    /// Translation by exact fragment text, shared across blocks (Web cache).
     pub fragment_cache: HashMap<String, String>,
-    /// Request id -> the fragment it was issued for.
     pub pending: HashMap<u64, CotPending>,
-    /// Newest request id per block; older ids are dropped on arrival.
     pub latest: HashMap<CotKey, u64>,
 }
 
-/// Parse the Host limits snapshot; `None` on any missing required field.
 pub(crate) fn parse_cot_limits(value: &Value) -> Option<CotLimits> {
     let preferences = value.get("preferences")?;
     let provider = preferences.get("provider")?.as_str()?.to_string();
@@ -154,20 +125,15 @@ pub(crate) fn parse_cot_limits(value: &Value) -> Option<CotLimits> {
     })
 }
 
-/// Parse a translate result: the Host returns the translated string bare.
 pub(crate) fn parse_cot_translation(value: &Value) -> Option<String> {
     value.as_str().map(str::to_string)
 }
 
 impl App {
-    /// View key for one block; embeds the text hash so edited reasoning
-    /// never shows a stale translation or toggle.
     pub(crate) fn cot_view_key(session_id: &str, turn_index: u32, text: &str) -> String {
         format!("{session_id}:{turn_index}:{}", text_hash(text))
     }
 
-    /// Fetch limits once per toggle when none is in flight (refresh-based
-    /// invalidation, no subscription — mirrors the row-8 precedent).
     pub(crate) fn request_cot_limits(&mut self, tx: &mut Tx) {
         if self.cot.limits_request.is_some() {
             return;
@@ -179,11 +145,6 @@ impl App {
         tx.instant();
     }
 
-    /// Web `invalidate()` minimal mirror: mark limits stale by clearing
-    /// them, then refetch once when an expanded or pending block needs
-    /// them. An in-flight limits request is left alone — its fold lands
-    /// fresh limits and drives waiting blocks. Returns true when limits
-    /// were cleared or a refetch is (now) in flight.
     pub(crate) fn invalidate_cot_limits(&mut self, tx: &mut Tx) -> bool {
         let had_limits = self.cot.limits != CotLimits::default();
         let in_flight = self.cot.limits_request.is_some();
@@ -197,10 +158,6 @@ impl App {
         had_limits || dispatched || (in_flight && wants)
     }
 
-    /// The `sessionId` rides every fragment translate (Host durable reuse
-    /// + paid routes require it); empty session ids refuse before dispatch.
-    ///   `running` marks a still-streaming turn: its last paragraph stays
-    ///   incomplete and is never sent (Web `running` semantics).
     pub(crate) fn toggle_cot_translation(
         &mut self,
         session_id: &str,
@@ -218,16 +175,10 @@ impl App {
         }
         self.cot.shown.insert(view);
         if self.cot.cache.contains_key(&key) {
-            // Settle adoption: the text is identical, but `running` may
-            // have flipped since the snapshot (no-op when unchanged).
             self.update_cot_block(key, text, running, tx);
             tx.instant();
             return;
         }
-        // Growth adoption: an older snapshot of this turn's reasoning is
-        // a strict prefix of the current text (append-only streaming).
-        // Adopt it instead of starting a fresh block so an in-flight
-        // fragment and the failed state survive the toggle.
         let adoptable = self
             .cot
             .blocks
@@ -250,8 +201,6 @@ impl App {
             key.clone(),
             CotBlock::new(text, running, self.cot.limits.max_text_chars),
         );
-        // Toggle on: refresh limits first; the fold dispatches the first
-        // fragment once limits land (same shape as the speech catalog).
         if self.cot.limits.provider.is_empty() {
             self.request_cot_limits(tx);
             if self.cot.limits_request.is_some() {
@@ -262,17 +211,6 @@ impl App {
         self.drive_cot_block(key, tx);
     }
 
-    /// Web `ReasoningTranslation.update`: re-adopt the current source for
-    /// a block whose text grew or whose turn settled since its snapshot.
-    /// Fragments are rebuilt at the current limits; the fragment-text
-    /// cache is shared, so completed fragments keep their translations
-    /// and only newly completed ones dispatch. An unchanged
-    /// `(source, running)` is a no-op. A failed block stays failed (Web
-    /// `run` early-returns on `failed`) until `retry_cot_translation`;
-    /// newly completed fragments meanwhile stay original. A fragment
-    /// already in flight keeps its request: its pending entry is
-    /// re-keyed so the fold lands on the adopted block (Web caches the
-    /// awaited translation by text and re-scans the new fragments).
     pub(crate) fn update_cot_block(
         &mut self,
         key: CotKey,
@@ -323,8 +261,6 @@ impl App {
             return;
         }
         if pending {
-            // Publish the adopted emit now; the fold drives the next
-            // fragment when the in-flight request lands.
             if self.cot.fragment_cache.is_empty() {
                 self.cot.cache.insert(adopted, CotState::Loading);
             } else {
@@ -337,14 +273,6 @@ impl App {
         self.drive_cot_block(adopted, tx);
     }
 
-    /// Poll-time adoption sweep (Web `useEffect(update)` analogue): for
-    /// every toggled block whose turn still exists, re-adopt when the
-    /// reasoning text or running flag moved since the snapshot. While the
-    /// turn streams, the current source is the provisional (uncommitted)
-    /// reasoning with `running = true` — only completed fragments dispatch
-    /// and the tail stays incomplete (Web `update` semantics); at settle
-    /// the committed item takes over with `running = false` and the tail
-    /// completes exactly once. Unchanged text is a no-op.
     pub(crate) fn sync_cot_live_blocks(&mut self, tx: &mut Tx) -> bool {
         let session_id = self.session.id.clone();
         if session_id.is_empty() {
@@ -377,8 +305,6 @@ impl App {
             else {
                 continue;
             };
-            // Provisional streaming reasoning is the current source while
-            // it runs; the committed item takes over at settle.
             let provisional = self
                 .session
                 .provisional
@@ -411,9 +337,6 @@ impl App {
         changed
     }
 
-    /// Web `run` loop step: dispatch the first complete, non-blank,
-    /// uncached fragment of `key`, or settle its cache state when none
-    /// remain. One request in flight per block (`pending` guard).
     fn drive_cot_block(&mut self, key: CotKey, tx: &mut Tx) {
         let Some(block) = self.cot.blocks.get(&key) else {
             return;
@@ -436,8 +359,6 @@ impl App {
             })
             .map(|fragment| fragment.text.clone());
         let Some(fragment_text) = next else {
-            // Nothing left to send: publish the emit text (covers the
-            // all-cached and no-eligible-fragment cases).
             let text = self.cot_emit_text(&key);
             self.cot.cache.insert(key, CotState::Ready(text));
             tx.instant();
@@ -483,10 +404,6 @@ impl App {
         if let Some(block) = self.cot.blocks.get_mut(&key) {
             block.pending = true;
         }
-        // Progressive publish only once something is cached: before the
-        // first fragment lands the block stays Loading (Web publishes
-        // `pending: true` with the original text in that window; Rune's
-        // Loading slot carries the same "Translating…" copy).
         if !self.cot.fragment_cache.is_empty() {
             let text = self.cot_emit_text(&key);
             self.cot.cache.insert(key.clone(), CotState::Ready(text));
@@ -511,9 +428,6 @@ impl App {
         }
     }
 
-    /// Retry one failed block (Web `retry`): clears `failed` and resumes
-    /// the sequential loop from the first uncached fragment. `running`
-    /// re-fragments the block when the turn settled since the failure.
     pub(crate) fn retry_cot_translation(
         &mut self,
         session_id: &str,
@@ -523,10 +437,6 @@ impl App {
         tx: &mut Tx,
     ) {
         let key = CotKey::new(session_id, turn_index, text);
-        // Growth/settle adoption first: a block that failed on an older
-        // snapshot of this turn's reasoning still governs the current
-        // text, so adopt it (keeping `failed`) and let the retry clear
-        // the flag below under the adopted key.
         let adoptable = self
             .cot
             .blocks
@@ -571,8 +481,6 @@ impl App {
         self.drive_cot_block(key, tx);
     }
 
-    /// Fold one `cotTranslation/*` response. Returns `Err(result)`
-    /// untouched when the id belongs to neither limits nor translate.
     pub(crate) fn fold_cot_translation_response(
         &mut self,
         id: u64,
@@ -585,9 +493,6 @@ impl App {
                 Ok(value) => match parse_cot_limits(&value) {
                     Some(limits) => {
                         self.cot.limits = limits;
-                        // Re-fragment waiting blocks at the landed limit,
-                        // then dispatch every block that has nothing in
-                        // flight (Loading with no pending fragment).
                         let waiting: Vec<CotKey> = self
                             .cot
                             .cache
@@ -639,9 +544,6 @@ impl App {
         };
         let key = pending.key.clone();
         if self.cot.latest.get(&key) != Some(&id) {
-            // Stale id (a newer request superseded it): drop silently.
-            // The response still ends that request, so clear the block's
-            // in-flight flag like a disposed Web controller would.
             if let Some(block) = self.cot.blocks.get_mut(&key) {
                 block.pending = false;
             }
@@ -658,7 +560,6 @@ impl App {
                     self.cot
                         .fragment_cache
                         .insert(pending.fragment_text, translated);
-                    // Publish progress, then dispatch the next fragment.
                     let text = self.cot_emit_text(&key);
                     self.cot.cache.insert(key.clone(), CotState::Ready(text));
                     self.drive_cot_block(key, tx);

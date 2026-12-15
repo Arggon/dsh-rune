@@ -1,31 +1,12 @@
-//! Live OpenCode Go model listing helpers: the listing endpoint, the
-//! per-model route derivation for catalog-unknown Go models, the
-//! catalog/live merge, and the merge-instead-of-refuse submit rule.
-//! Kept apart from the template and catalog tables it reads.
-
 use super::{
     ProviderTemplate, already_configured, catalog_model_api, catalog_model_base_url,
     is_catalog_template,
 };
 use crate::dsh_state::ProviderRoute;
 
-/// OpenAI-compatible endpoint the live OpenCode Go model listing answers
-/// on, and the endpoint catalog-unknown Go models are served from. The
-/// listing endpoint is the same shape the shipped Go route speaks; a
-/// bearer credential alone lists the workspace models.
 pub const GO_LIVE_BASE_URL: &str = "https://opencode.ai/inference/go/openai/v1";
-/// Full URL of the live OpenCode Go model listing.
 pub const GO_LIVE_MODELS_URL: &str = "https://opencode.ai/inference/go/openai/v1/models";
 
-/// The wire protocol and endpoint one model resolves to when the
-/// written entry must name them: the installed catalog fact when the
-/// catalog describes the model, else the live-listing derivation for
-/// opencode-go (the OpenAI-compatible Go endpoint above, proven live
-/// for muse-ember-1.1-free). None when no source derives a route, so a
-/// caller refuses the model inline instead of writing an entry
-/// llm-pi-ai would refuse at initialize. (The derivation was proven live
-/// for muse-ember-1.1-free before the pi-ai 1.10 catalog described it;
-/// catalog-unknown ids now exercise it in tests.)
 pub fn live_model_route(provider: &str, model: &str) -> Option<(&'static str, &'static str)> {
     if let Some(api) = catalog_model_api(provider, model) {
         return catalog_model_base_url(provider, model).map(|base| (api, base));
@@ -36,17 +17,10 @@ pub fn live_model_route(provider: &str, model: &str) -> Option<(&'static str, &'
     None
 }
 
-/// Whether a template's model list is also refreshed from a live
-/// listing endpoint: the catalog Go template today.
 pub fn has_live_model_list(template: &ProviderTemplate) -> bool {
     is_catalog_template(template) && template.provider == "opencode-go"
 }
 
-/// Union of the currently offered model ids and a live listing, in
-/// offered order first and then live-only ids in listing order. Blank
-/// and duplicate ids are dropped, so the checklist never lists one id
-/// twice and a live-only model (one the installed catalog has not
-/// caught up with) joins the catalog ids instead of replacing them.
 pub fn merge_live_model_ids(current: &[String], live: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for id in current.iter().chain(live.iter()) {
@@ -58,10 +32,6 @@ pub fn merge_live_model_ids(current: &[String], live: &[String]) -> Vec<String> 
     out
 }
 
-/// Whether submitting a template must refuse because its route is
-/// already configured. Catalog templates merge into the existing entry
-/// instead (see profile_config merge), so only a hand-declared route
-/// refuses on an existing route id.
 pub fn submit_refused_as_configured(routes: &[ProviderRoute], template: &ProviderTemplate) -> bool {
     already_configured(routes, template) && !is_catalog_template(template)
 }

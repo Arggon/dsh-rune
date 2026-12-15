@@ -1,5 +1,3 @@
-//! Installed extensions: composed profile plugins and bundles.
-
 use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -406,9 +404,6 @@ fn plugin_row(
         PluginState::Conditional => (crate::t!("extensions.state.conditional"), t.warning),
     };
     let enable = plugin.state != PluginState::Enabled;
-    // A Rune-patch entry toggles through the profile overlay path: the
-    // live manager writes its override below the Rune patch, where the
-    // composer skips it.
     let entry_id = if plugin.rune_patch {
         None
     } else {

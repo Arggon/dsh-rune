@@ -1,6 +1,3 @@
-//! IM bot create/edit dialog: platform, credentials, access lists, and
-//! the dispatcher fields, submitting through `App::submit_im_bot`.
-
 use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -85,7 +82,6 @@ fn check_row(
         .child(text(label.to_string()).font(FONT_UI).color(t.text).wrap())
 }
 
-/// Mount the IM bot dialog into the modal layer.
 pub(super) fn im_bot(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let edit = matches!(app.im_bots.draft.mode, ImBotDraftMode::Edit { .. });
     let draft = &app.im_bots.draft;
@@ -266,10 +262,6 @@ pub(super) fn im_bot(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .build(t.kit(), layer);
 }
 
-/// Provision-by-QR/link section (create mode only): reuses the platform,
-/// label, and access fields above (no secret field — the Host provisions
-/// the credentials itself). The latest notice replaces earlier ones; the
-/// Open button appears only for an http/https page.
 fn provision_section(app: &App, t: &Theme) -> El {
     let draft = &app.im_bots.draft;
     let provision = &app.im_bots.provision;

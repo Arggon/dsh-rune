@@ -1,9 +1,3 @@
-//! Voice setup dialog: provider rows from the speech catalog with
-//! preparation state, explicit prepare/cancel, and configure-on-select.
-//! Condensed from the Web `PreparationCard` / `VoicePreparation` /
-//! `MicrophonePicker` surfaces: provider rows plus the microphone
-//! device section with a live level preview while the dialog is open.
-
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -16,7 +10,6 @@ use crate::voice::{
 
 use super::{button, footer_row, modal};
 
-/// Mount the voice-setup modal.
 pub(super) fn voice_setup(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let gate = voice_setup_gate(
         app.bridge.is_some(),
@@ -89,11 +82,6 @@ pub(super) fn voice_setup(app: &App, t: &Theme, layer: &mut Vec<El>) {
     .build(t.kit(), layer);
 }
 
-/// Microphone section: enumerated devices with the system-default mark,
-/// the selected check, and the live level meter under the selection.
-/// An empty enumeration (headless/no devices) reads as the honest
-/// "no microphones found" row with no preview; a failed preview open
-/// shows typed failure text and no meter.
 fn mic_section(app: &App, t: &Theme) -> El {
     let mut section = col().w_full().gap(6.0);
     section = section.child(
@@ -174,9 +162,6 @@ fn mic_device_row(_app: &App, t: &Theme, device: &MicDeviceRow) -> El {
     line.on_press(move |app: &mut App, tx: &mut Tx| app.select_mic_device(&device_id, tx))
 }
 
-/// Eight-segment level meter: the active count comes from the pure
-/// dB mapping over the poll-folded RMS amplitude; the dialog render
-/// itself only reads state.
 fn level_meter(app: &App, t: &Theme) -> El {
     let active = level_bars(app.voice.preview_level);
     let mut bars = row()

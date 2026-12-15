@@ -1,13 +1,8 @@
-//! Phase D PART 1 fixture scenes, merged into the registry by `scenes`.
-
 use crate::app::{App, Overlay, RuntimePhase, View};
 use crate::model::fixtures;
 
 use super::scenes::Scene;
 
-/// Worst-case composer fixture: every chip the bar can show at once,
-/// with the longest permission preset, the longest catalog model id,
-/// a context-pressure meter, and several staged attachments.
 fn worst_case_composer(app: &mut App, inspector: bool) {
     app.session = fixtures::chat();
     app.session.permission = Some("danger-full-access".into());
@@ -22,15 +17,11 @@ fn worst_case_composer(app: &mut App, inspector: bool) {
         context_window: Some(128_000),
     });
     app.sdk_presets = Some(fixtures::sdk_presets());
-    // The draft sync restores the saved draft for the session id on the
-    // first tick, so seed the saved draft as well as the live edit.
     let draft = "Fix the flaky reconnect and keep the sidebar updating";
     app.session_state
         .drafts
         .insert(app.session.id.clone(), draft.to_string());
     app.draft = rune::TextEdit::new(draft);
-    // Keep the sidebar drawer from dimming the narrow render; the
-    // inspector variant keeps the sidebar the tier math expects.
     app.sidebar_open = inspector;
     for name in [
         "quarterly-reconnect-report.pdf",
@@ -55,8 +46,6 @@ fn worst_case_composer(app: &mut App, inspector: bool) {
     app.phase = RuntimePhase::Idle;
 }
 
-/// Installed Extensions with the Extensions search prefilled; the profile
-/// carries the disabled Rune-patch `llm-zen-proxy` row the search finds.
 fn extensions_search_scene(app: &mut App, query: &str) {
     app.settings_namespaces = Some(fixtures::settings_namespaces());
     app.credential_info = Some(std::collections::BTreeMap::from([(
@@ -86,10 +75,6 @@ fn extensions_search_scene(app: &mut App, query: &str) {
     app.phase = RuntimePhase::Idle;
 }
 
-/// Additional fixture scenes.
-/// Inspector Files with a nested tree in depth-first pre-order (folders
-/// before files among siblings, children directly beneath their folder) and
-/// a nested file selected with its preview showing.
 fn inspector_files_tree_scene(app: &mut App) {
     app.session = fixtures::chat();
     app.inspector_open = true;
@@ -135,8 +120,6 @@ fn inspector_files_tree_scene(app: &mut App) {
     app.phase = RuntimePhase::Idle;
 }
 
-/// Inspector Files tree over a root-level mix, for the collapsed and
-/// one-folder-expanded states. The expanded set is seeded explicitly.
 fn inspector_files_tree_roots_scene(app: &mut App, expanded: &[&str]) {
     app.session = fixtures::chat();
     app.inspector_open = true;
@@ -172,8 +155,6 @@ fn inspector_files_tree_expanded_scene(app: &mut App) {
     inspector_files_tree_roots_scene(app, &["apps"]);
 }
 
-/// Inspector narrowed to about 180pt with a preview whose long tokens have
-/// no spaces to wrap at: the pane must break them inside its own width.
 fn inspector_preview_narrow_scene(app: &mut App) {
     app.session = fixtures::chat();
     app.inspector_open = true;
@@ -190,9 +171,6 @@ fn inspector_preview_narrow_scene(app: &mut App) {
     });
     app.phase = RuntimePhase::Idle;
 }
-/// Inspector at its 280pt minimum width with a PNG selected: the
-/// selected row's actions wrap onto their own sub-row inside the pane
-/// and the decoded image fills the preview pane.
 fn inspector_image_narrow_scene(app: &mut App) {
     app.session = fixtures::chat();
     app.inspector_open = true;

@@ -1,12 +1,7 @@
-//! SDK-shaped result synthesis for gateway values that differ by wrapper.
-//! Extracted from mapping.rs (line cap); `apply_shape` is re-exported there.
-
 use serde_json::{Value, json};
 
 use super::Shape;
 
-/// Reshape one successful gateway result into the value the corresponding
-/// Bridge response handler parses. Unknown shapes pass through untouched.
 pub(crate) fn apply_shape(shape: Shape, value: Value) -> Value {
     match shape {
         Shape::Passthrough => value,

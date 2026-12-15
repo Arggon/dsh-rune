@@ -1,25 +1,9 @@
-//! Claude Code mods band rendering above the composer card.
-//!
-//! Mirrors the Web `Band.tsx` prop mapping (see
-//! `packages/experimental/client-ui-claude-code-mods/src/client/Band.tsx`):
-//! `Box` -> column/row container (`flexDirection`, `paddingX/Y`/`padding`,
-//! `gap` at host unit x4, `border` presence, `borderColor` palette),
-//! `Text` -> styled text run (`color` palette, `bold` weight,
-//! `dimColor` tertiary, `italic` style, `underline` as solid span
-//! decoration), `Button` -> clickable chip
-//! (`label`, `[hotkey]` hint, `disabled`; a button without an `actionId`
-//! is drawn but never pressable). Unknown props/colors are ignored.
-//! Strings draw as plain text runs. The band is hidden when there is no
-//! snapshot, a null tree, or a namespace error (state in
-//! `crate::app::claude_code_mods`).
-
 use rune::{Cursor, El, TextDecoration, col, el, row, text};
 
 use crate::app::App;
 use crate::app::claude_code_mods::BandNode;
 use crate::theme::{FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
-/// The band above the composer card, or an empty el when hidden.
 pub(super) fn band_view(app: &App, t: &Theme) -> El {
     if !app.band.visible() {
         return el();
@@ -79,11 +63,6 @@ fn band_node(t: &Theme, node: &BandNode, generation: u64, pending: bool, key: &s
     band_node_underlined(t, node, generation, pending, key, false)
 }
 
-/// [`band_node`] with an inherited `Text` underline (CSS `text-decoration`
-/// inherits through nested spans): a plain run inherits it, a nested
-/// `Styled` ORs it with its own prop, descendants through a `Box` keep it,
-/// and a `Button` label/hotkey inherit it (the decoration also paints
-/// through a nested button, as on Web).
 fn band_node_underlined(
     t: &Theme,
     node: &BandNode,
@@ -245,8 +224,6 @@ fn band_node_underlined(
     }
 }
 
-/// Style a `Text` element passes to its string children (nested elements
-/// keep their own styling; the underline ORs in the ancestors').
 #[derive(Clone, Copy)]
 struct StyledRun {
     style: rune::TextStyle,
@@ -254,9 +231,6 @@ struct StyledRun {
     underlined: bool,
 }
 
-/// Render one node inside a `Text` element: string children take the
-/// element's color/weight/italic; nested elements keep their own styling
-/// (Web renders nested `Text` spans with their own attributes).
 fn styled_node(
     t: &Theme,
     node: &BandNode,
@@ -278,19 +252,10 @@ fn styled_node(
     band_node_underlined(t, node, generation, pending, key, run_style.underlined)
 }
 
-/// Solid underline over the full byte range of `content` (Web CSS
-/// `text-decoration: underline`): an empty run draws nothing. Color stays
-/// `None`, so the decoration inherits the text el's color, matching CSS.
-/// Ancestor `Text` underlines propagate through [`styled_node`] and
-/// [`band_node_underlined`] (including across `Box` boundaries), as CSS
-/// `text-decoration` does.
 fn underline_decoration(content: &str, underline: bool) -> Option<TextDecoration> {
     (underline && !content.is_empty()).then(|| TextDecoration::underline(0..content.len()))
 }
 
-/// Map a Claude Code color name to a theme token (Web `colorOf` palette:
-/// yellow/red/green/cyan/blue/magenta/gray/grey/white/black; unknown
-/// names ignored). `cyan` and `blue` share the info fill on Web.
 fn palette_color(t: &Theme, name: Option<&str>) -> Option<rune::Color> {
     match name {
         Some("yellow") => Some(t.warning),
@@ -327,10 +292,8 @@ mod tests {
     fn band_hidden_without_snapshot_and_renders_tree() {
         let app = App::default();
         let t = Theme::new(true);
-        // No snapshot: empty band.
         let _hidden = band_view(&app, &t);
         assert!(!app.band.visible(), "hidden band carries no tree");
-        // Snapshot with a tree: band carries its key.
         let mut app = App::default();
         app.session.id = "s1".to_string();
         app.band.fold_for_test("s1", &json!({
@@ -366,9 +329,6 @@ mod tests {
 
     #[test]
     fn effective_underline_ors_ancestor_with_own_prop() {
-        // band_node_underlined only ORs the inherited flag into the plain
-        // decoration derivation; exercise the full inherited path (nested
-        // Styled + string child + Button label all render without panic).
         let t = Theme::new(true);
         let node = BandNode::Styled {
             color: None,

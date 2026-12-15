@@ -1,5 +1,3 @@
-//! Shared inspector helpers.
-
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, Theme};
 use rune::{El, ScrollSpec, col, el, row, text};
 

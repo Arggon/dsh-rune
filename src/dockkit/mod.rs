@@ -1,16 +1,3 @@
-//! Dockkit pure engine (port of `ui-dockkit` contract + engine).
-//!
-//! Unit 1: types, tree helpers, operation engine with exact inverses,
-//! planner intents, constraints, geometry, spring, and the sequencer.
-//! The shell integration (persistence, seeding, and rendering) lives in
-//! `crate::ui::dock_surface` and `crate::ui::dock_panel::dock_area`.
-
-//! The engine is ported whole for spec parity; a few surface areas have no
-//! shell caller yet and stay compiled + spec-tested: the spring integrator
-//! (`spring`, used by the Web float-return animation), the remaining planner
-//! intents beyond split/float/unfloat/resize/settle, geometry zone helpers,
-//! and the sliver/dist-outside helpers. `dead_code` is therefore allowed at
-//! module scope with this justification; `unused_imports` is not.
 #![allow(dead_code)]
 
 pub mod constraints;

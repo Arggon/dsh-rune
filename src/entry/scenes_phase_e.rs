@@ -1,11 +1,8 @@
-//! Phase E scene fixtures: diagnostics, microphone, and update states.
-
 use crate::app::{Overlay, RuntimePhase};
 use crate::model::fixtures;
 
 use super::scenes::Scene;
 
-/// Phase E fixture scenes.
 pub static SCENES: &[Scene] = &[
     ("diagnostics", |app| {
         app.session = fixtures::chat();

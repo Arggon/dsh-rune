@@ -1,5 +1,3 @@
-//! Forge readiness probing and sign-in for the pull-request surface.
-
 pub(super) mod threads;
 
 use std::sync::mpsc;
@@ -10,13 +8,6 @@ use super::App;
 use super::types::InspectorTab;
 
 impl App {
-    /// Probe forge readiness on a worker thread.
-    ///
-    /// The forge host comes from the repository's git remote (`origin`
-    /// first, then the first configured remote); a host naming gitlab
-    /// probes `glab auth status --hostname <host>` and every other host
-    /// probes `gh auth status --hostname <host>`. No network is required
-    /// beyond what the CLI itself does for the status check.
     pub fn load_forge_readiness(&mut self) {
         if self.forge_rx.is_some() {
             return;
@@ -104,8 +95,6 @@ impl App {
             .unwrap_or(crate::forge::ForgeKind::GitHub)
     }
 
-    /// Run one local forge command synchronously in the repository root.
-    /// Stdin is nulled so a CLI prompt fails fast instead of hanging.
     fn run_forge_sync(&self, command: &crate::forge::ForgeCommand) -> Result<String, String> {
         let output = std::process::Command::new(command.program)
             .args(&command.args)
@@ -129,13 +118,11 @@ impl App {
         }
     }
 
-    /// Stage one reviewed path (`git add -- <path>`). Non-destructive.
     pub fn stage_review_file(&mut self, path: &str, tx: &mut Tx) {
         let command = crate::forge::stage_command(&[path]);
         self.run_forge_write(command, tx, &crate::t!("notify.forge_staged", path = path));
     }
 
-    /// Unstage one reviewed path (`git restore --staged -- <path>`).
     pub fn unstage_review_file(&mut self, path: &str, tx: &mut Tx) {
         let command = crate::forge::unstage_command(&[path]);
         self.run_forge_write(
@@ -145,8 +132,6 @@ impl App {
         );
     }
 
-    /// Discard working-tree changes for one path. The caller two-step arms
-    /// first; this runs only after the second tap.
     pub fn discard_review_file(&mut self, path: &str, tx: &mut Tx) {
         let command = crate::forge::discard_command(&[path]);
         self.run_forge_write(
@@ -156,11 +141,6 @@ impl App {
         );
     }
 
-    /// Create a pull/merge request from the current branch. Synchronous
-    /// like the git writes: stdin is nulled so an interactive `gh` prompt
-    /// (e.g. pushing an unpushed branch) fails fast with its error instead
-    /// of hanging the UI thread. Title/body/head come from the caller,
-    /// never the draft; a created URL refreshes the PR list in place.
     pub fn create_pull_request(&mut self, title: String, body: String, head: String, tx: &mut Tx) {
         let command = crate::forge::create_command(
             self.forge_kind(),
@@ -183,7 +163,6 @@ impl App {
         }
     }
 
-    /// Post a plain comment on one pull/merge request.
     pub fn comment_pull_request(&mut self, number: u64, body: String, tx: &mut Tx) {
         if body.trim().is_empty() {
             self.notify(crate::t!("notify.enter_review_comment"), tx);
@@ -197,7 +176,6 @@ impl App {
         );
     }
 
-    /// Start the forge CLI sign-in flow in a terminal tab.
     pub fn forge_sign_in(&mut self, tx: &mut Tx) {
         let command = crate::forge::sign_in_command(self.forge_readiness.as_ref());
         let gitlab = self

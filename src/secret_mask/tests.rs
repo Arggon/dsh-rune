@@ -1,6 +1,5 @@
 use super::*;
 
-// Samples are assembled at run time so the source holds no literal in a credential format.
 fn hex(length: usize) -> String {
     "0123456789abcdef".repeat(8).chars().take(length).collect()
 }
@@ -105,9 +104,7 @@ fn leaves_text_without_credentials_unchanged() {
         format!("a://u:{}@h", "p4ss".to_string()),
         format!("postgres://{}:{}@db", "u".repeat(257), "p4ss"),
         format!("postgres://u:{}@db", "p?ss"),
-        // Seventeen upper-alnum characters after AKIA: over the bounded length.
         format!("AKIA{} ", "ABCDEFGHIJ2345678"),
-        // Sixteen, but a word character follows, so there is no boundary.
         format!("AKIA{}a", "ABCDEFGHIJ234567"),
         format!("AKID{} ", mixed(40)),
     ];
@@ -123,7 +120,6 @@ fn masks_a_key_and_keeps_eight_characters() {
         mask_secrets(&format!("{key}用这个")),
         format!("{}用这个", masked_prefixed(&key))
     );
-    // The e2e golden shape: a seeded user message carrying one credential.
     let prompt = format!("{key} is the key for this task.");
     assert_eq!(
         mask_secrets(&prompt),
@@ -139,13 +135,11 @@ fn masks_only_the_password_of_an_address() {
         mask_secrets(&text),
         format!("postgres://admin:{}@db.internal:5432/app", stars(9))
     );
-    // No user name at all.
     let text = format!("redis://:{password}@cache:6379/0");
     assert_eq!(
         mask_secrets(&text),
         format!("redis://:{}@cache:6379/0", stars(9))
     );
-    // A token used as the password is masked completely, not to eight characters.
     let token = format!("ghp_{}", mixed(36));
     let text = format!("git clone https://x-access-token:{token}@github.com/o/r.git");
     assert_eq!(
@@ -155,10 +149,8 @@ fn masks_only_the_password_of_an_address() {
             stars(token.chars().count())
         )
     );
-    // One mark per code point: an astral character is one mark.
     let text = format!("postgres://u:p{}x@db", "🙂");
     assert_eq!(mask_secrets(&text), format!("postgres://u:{}@db", stars(3)));
-    // A 256-character user name is still an address; 257 is not (covered above).
     let text = format!("postgres://{}:p4ss@db", "u".repeat(256));
     assert_eq!(
         mask_secrets(&text),
@@ -189,7 +181,6 @@ fn joins_overlapping_matches_under_the_earliest_mask() {
         mask_secrets(&format!("{merged} 完")),
         format!("{} 完", masked_prefixed(&merged))
     );
-    // LTAI bounded run swallows the following AIza text at a word boundary.
     let text = format!("LTAI{} ", "zaa1B2c3D4e5F6");
     assert_eq!(
         mask_secrets(&text),
@@ -226,7 +217,6 @@ fn masks_private_key_bodies_and_keeps_header_and_footer_lines() {
         format!("私钥在这\n{expected_masked}\n帮我配一下")
     );
 
-    // CRLF line endings keep their carriage returns.
     let begin = begin_line("");
     let end = end_line("");
     let text = [begin.clone(), "MIIEvQIBADANBgkq".into(), end.clone()].join("\r\n");
@@ -235,12 +225,10 @@ fn masks_private_key_bodies_and_keeps_header_and_footer_lines() {
         [begin.clone(), stars(16), end.clone()].join("\r\n")
     );
 
-    // A block cut off before its END line masks to the end of the text.
     let begin = begin_line("RSA");
     let text = format!("{begin}\nMIIEowIBAAKCAQEA");
     assert_eq!(mask_secrets(&text), format!("{begin}\n{}", stars(16)));
 
-    // Body lines count one mark per code point.
     let body: String = ["a", "🙂", "b", "🙂", "c", "🙂", "x", "🙂"].concat();
     let text = [begin_line(""), body, end_line("")].join("\n");
     assert_eq!(
@@ -260,7 +248,6 @@ fn masks_one_line_and_long_private_key_blocks() {
         mask_secrets(&format!("{block} {block} 完")),
         format!("{masked_block} {masked_block} 完")
     );
-    // Body lines longer than four thousand characters, before either line break.
     let text = format!(
         "{begin}\n{}\r\n{}\nC\n{end}",
         "A".repeat(5_000),
@@ -307,7 +294,6 @@ fn joins_a_private_key_block_inside_a_key_and_hides_addresses_in_blocks() {
     let head: String = text.chars().take(8).collect();
     assert_eq!(mask_secrets(&text), format!("{head}{tail}"));
 
-    // An address inside a block is masked as part of the block.
     let inner_key = format!("sk-{}", hex(32));
     let block = [
         begin_line(""),
@@ -354,7 +340,10 @@ fn segments_split_each_credential_kind_and_rebuild_the_input() {
     let token = format!("ghp_{}", mixed(36));
     let block = [begin_line("RSA"), "MIIE".into(), end_line("RSA")].join("\n");
     let cases: Vec<(String, Vec<MaskSegment>)> = vec![
-        ("plain only".into(), vec![MaskSegment::Plain("plain only".into())]),
+        (
+            "plain only".into(),
+            vec![MaskSegment::Plain("plain only".into())],
+        ),
         (String::new(), vec![MaskSegment::Plain(String::new())]),
         (
             format!("use {key} now"),
@@ -402,7 +391,6 @@ fn segments_split_each_credential_kind_and_rebuild_the_input() {
                 },
             ],
         ),
-        // Overlapping candidates join into one secret segment.
         (
             format!("xoxb-1234567890-sk-abc_{}", mixed(20)),
             vec![MaskSegment::Secret {
@@ -421,11 +409,7 @@ fn segments_split_each_credential_kind_and_rebuild_the_input() {
 fn segments_match_the_masked_string() {
     for text in [
         format!("sk-{} 是密钥", hex(32)),
-        format!(
-            "postgres://{}:p4ss@db ghp_{}",
-            "u".repeat(256),
-            mixed(36)
-        ),
+        format!("postgres://{}:p4ss@db ghp_{}", "u".repeat(256), mixed(36)),
         [begin_line(""), "MIIEowIBAAKCAQEA".into()].join("\n"),
         "no credentials at all".to_string(),
     ] {

@@ -1,16 +1,7 @@
-//! Configured MCP connectors and profile configuration paths.
-//!
-//! The connector inventory comes from the same composed `--dump-config` text
-//! `dsh_state` parses for the plugin panel, restricted here to the entries that
-//! mount `@deepseek-ai/dsh-mcp-manager/server` or `@deepseek-ai/dsh-mcp-client`. The parser is deliberately line-oriented
-//! so reading a profile never needs a YAML dependency, and an empty or
-//! connector-free dump reports no connectors instead of failing.
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-// Every bound keeps one damaged dump from stalling the panel thread.
 const MAX_DUMP_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ENTRIES: usize = 200;
 const MAX_DETAIL_CHARS: usize = 120;
@@ -20,41 +11,28 @@ const MCP_CLIENT_PACKAGE: &str = "@deepseek-ai/dsh-mcp-client";
 const MCP_CLIENT_PREFIX: &str = "@deepseek-ai/dsh-mcp-client/";
 const MCP_MANAGER_SERVER_PACKAGE: &str = "@deepseek-ai/dsh-mcp-manager/server";
 
-/// One configured MCP server discovered in a composed profile dump.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Connector {
-    /// Loader entry id, for example `mcp-github`.
     pub id: String,
-    /// `config.serverName`, the namespace the server's tools are published under.
     pub server: String,
-    /// Declared transport: `stdio`, `streamable-http`, or `unknown`.
     pub transport: String,
-    /// Command plus arguments, or the URL for HTTP servers, at most 120 characters.
     pub detail: String,
-    /// Whether the entry can load; `disabled: true` turns it off.
     pub enabled: bool,
 }
 
-/// Configuration files that exist for one profile under `<home>/profiles/<profile>`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileFiles {
-    /// The profile directory itself, whether or not any file exists.
     pub dir: PathBuf,
-    /// `cordis.patch.yml` when that file exists.
     pub patch: Option<PathBuf>,
-    /// `cordis.yml` when that file exists.
     pub config: Option<PathBuf>,
-    /// `package.json` when that file exists.
     pub package: Option<PathBuf>,
 }
 
-/// One `- id:` entry and the lines that follow it before the next entry.
 struct DumpEntry {
     id: String,
     lines: Vec<String>,
 }
 
-/// Return a path only when it names an existing file.
 fn existing_file(path: PathBuf) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }

@@ -1,28 +1,18 @@
-//! Background-job records from the SDK jobs methods, kept out of the capped
-//! host_state.rs following the presets submodule pattern.
-
 use serde_json::Value;
 
 use crate::runtime::{bool_or, req_str, rows_req, str_or, u64_field, u64_or};
 
 use crate::trajectory::JobRecord;
 
-/// Live output accumulated for one observed job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobObservation {
-    /// Observed job id.
     pub job_id: String,
-    /// Concatenated chunk text in offset order.
     pub text: String,
-    /// Resume offset for the next observe read.
     pub next: u64,
-    /// Whether any part of the stream was lost to retention or a chunk gap.
     pub lossy: bool,
-    /// Host error from the latest failed observe read, when shown in the panel.
     pub error: Option<String>,
 }
 
-/// Parse one `jobs/list` row; rows without an id are dropped.
 fn job_row(row: &Value) -> Option<JobRecord> {
     let id = req_str(row, "id")?;
     if id.is_empty() {
@@ -47,16 +37,11 @@ fn job_row(row: &Value) -> Option<JobRecord> {
     })
 }
 
-/// Parse the `jobs/list` result: the visible roster in registration order.
 pub fn parse_jobs_list(value: &Value) -> Result<Vec<JobRecord>, String> {
     let rows = rows_req(value, "jobs", "jobs/list returned no jobs array")?;
     Ok(rows.iter().filter_map(job_row).collect())
 }
 
-/// Parse one `jobs/observe` result onto the accumulated observation.
-///
-/// A result for the observed job appends its chunks; any other job starts a
-/// fresh accumulation. A lossy read or a chunk gap marks the stream lossy.
 pub fn parse_job_observe(
     value: &Value,
     prior: Option<&JobObservation>,
@@ -88,10 +73,6 @@ pub fn parse_job_observe(
     })
 }
 
-/// Overlay live roster rows on the session-log fold, by job id.
-///
-/// Folded order is registration order; a live row replaces the folded record
-/// with the same id in place, and live-only rows (unowned jobs) append.
 pub fn merge_jobs(folded: &[JobRecord], live: &[JobRecord]) -> Vec<JobRecord> {
     let mut merged = folded.to_vec();
     for row in live {

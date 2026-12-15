@@ -1,10 +1,3 @@
-//! Worker threads behind [`super::Bridge`]: frame I/O, stderr capture, timers,
-//! and process reaping.
-//!
-//! Everything here is internal to the runtime module. The public surface is
-//! [`super::Bridge`]; this file exists so the transport stays readable and each
-//! file stays small.
-
 use std::collections::{HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
@@ -22,65 +15,46 @@ use super::protocol::{
     self, Frame, LineRead, MAX_FRAME_BYTES, RpcId, request_frame, response_frame,
 };
 
-/// Number of stderr lines retained for diagnostics.
 pub const STDERR_RING_LINES: usize = 200;
-/// Grace for the runtime to exit after its stdin closes.
 const EOF_GRACE: Duration = Duration::from_secs(6);
-/// Grace after `SIGTERM` before forcing termination.
 const TERM_GRACE: Duration = Duration::from_secs(3);
-/// Grace after `SIGKILL` before giving up on the exit edge.
 const KILL_GRACE: Duration = Duration::from_secs(3);
-/// Exit polling interval during the shutdown ladder.
 const POLL: Duration = Duration::from_millis(25);
-/// Idle poll interval while the runtime is healthy. Reaping latency is not
-/// user-visible: the reader reports a disconnect on stdout EOF.
 const IDLE_POLL: Duration = Duration::from_millis(250);
 
-/// A frame queued for the writer thread.
 pub(super) enum WriteJob {
-    /// One JSON-RPC frame.
     Frame(Value),
-    /// Close the child's stdin so the runtime observes EOF.
     Close,
 }
 
-/// A timer request.
 pub(super) enum TimerMsg {
-    /// Fail this request id if its response has not arrived within `after`.
     Arm { id: u64, after: Duration },
 }
 
-/// State shared by the bridge threads.
 pub(super) struct Shared {
     pub(super) events: Sender<Event>,
     pub(super) wake: Arc<dyn Fn() + Send + Sync>,
     pub(super) stderr: Arc<Mutex<VecDeque<String>>>,
     pub(super) dead: Arc<AtomicBool>,
-    /// Id of the in-flight `initialize`, or `0` when none is pending.
     pub(super) initialize_id: Arc<AtomicU64>,
-    /// Signals the owner thread to reap the child.
     pub(super) shutdown: Sender<()>,
 }
 
 impl Shared {
-    /// Enqueue one event and wake the UI exactly once per event.
     pub(super) fn emit(&self, event: Event) {
         if self.events.send(event).is_ok() {
             (self.wake)();
         }
     }
 
-    /// Mark the transport dead once; later calls are no-ops.
     fn mark_dead(&self) -> bool {
         self.dead
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     }
 
-    /// Emit a single [`Event::Disconnected`] carrying the stderr tail.
     pub(super) fn disconnect(&self, message: impl Into<String>) {
         if self.mark_dead() {
-            // A handshake that can no longer be answered must not time out later.
             self.initialize_id.store(0, Ordering::SeqCst);
             self.emit(Event::Disconnected {
                 message: message.into(),
@@ -94,18 +68,10 @@ impl Shared {
     }
 }
 
-/// The stdio backend: five worker threads around one spawned child.
-///
-/// The reader and writer loops are generic over their byte streams. The
-/// child owner and stderr loops stay concrete here because only a local
-/// child process has a pid to reap and a stderr pipe to drain.
 pub(super) struct StdioBackend {
     writer: Sender<WriteJob>,
     timers: Sender<TimerMsg>,
     owner: Sender<()>,
-    /// Clone of the shared stderr ring, read by `stderr_tail` (Backend trait).
-    #[allow(dead_code)]
-    stderr: Arc<Mutex<VecDeque<String>>>,
     initialize_id: Arc<AtomicU64>,
     dead: Arc<AtomicBool>,
     ignored_ids: Arc<Mutex<HashSet<u64>>>,
@@ -113,13 +79,6 @@ pub(super) struct StdioBackend {
 }
 
 impl StdioBackend {
-    /// Start every worker thread around an already-spawned child.
-    ///
-    /// Returns the backend plus the event receiver Bridge owns.
-    ///
-    /// # Errors
-    /// Returns the first thread-spawn failure; a child that was already spawned is
-    /// left for the caller's error path.
     pub(super) fn start(
         child: Child,
         stdin: ChildStdin,
@@ -173,7 +132,6 @@ impl StdioBackend {
             writer: writer_tx,
             timers: timer_tx,
             owner: shutdown_tx,
-            stderr: Arc::clone(&shared.stderr),
             initialize_id: Arc::clone(&shared.initialize_id),
             dead: Arc::clone(&shared.dead),
             ignored_ids,
@@ -209,8 +167,6 @@ impl Backend for StdioBackend {
         }
         self.initialize_id.store(id, Ordering::SeqCst);
         if self.dead.load(Ordering::SeqCst) {
-            // The transport already reported its disconnect; do not arm a timer
-            // that would report a second, misleading failure ten seconds later.
             self.initialize_id.store(0, Ordering::SeqCst);
             return;
         }
@@ -231,7 +187,6 @@ impl Backend for StdioBackend {
     }
 }
 
-/// Read loop: classify frames, emit events, fail closed on violations.
 fn reader_loop<R: Read + Send + 'static>(
     stdout: R,
     shared: Arc<Shared>,
@@ -273,13 +228,10 @@ fn reader_loop<R: Read + Send + 'static>(
             }
         }
     }
-    // Stop the child if the stream ended for any reason; the owner thread reaps.
     let _ = writer.send(WriteJob::Close);
     let _ = shared.shutdown.send(());
 }
 
-/// Handle one frame: answer server requests, map notifications, correlate
-/// responses. Never blocks on the UI.
 fn handle_frame(
     frame: Frame,
     shared: &Shared,
@@ -352,7 +304,6 @@ fn handle_frame(
     }
 }
 
-/// Writer loop: serialize frames, drop stdin on close so the runtime sees EOF.
 fn writer_loop<W: Write + Send + 'static>(mut stdin: W, jobs: Receiver<WriteJob>) {
     while let Ok(job) = jobs.recv() {
         match job {
@@ -371,7 +322,6 @@ fn writer_loop<W: Write + Send + 'static>(mut stdin: W, jobs: Receiver<WriteJob>
     // Dropping stdin closes the pipe: the runtime treats EOF as shutdown.
 }
 
-/// Stderr loop: keep a bounded ring of diagnostic lines.
 fn stderr_loop(stderr: ChildStderr, ring: Arc<Mutex<VecDeque<String>>>) {
     let mut reader = BufReader::new(stderr);
     let mut line = String::new();
@@ -389,7 +339,6 @@ fn stderr_loop(stderr: ChildStderr, ring: Arc<Mutex<VecDeque<String>>>) {
     }
 }
 
-/// Timer loop: fail a silent `initialize` after its deadline.
 fn timer_loop(timers: Receiver<TimerMsg>, shared: Arc<Shared>) {
     let mut entries: Vec<(u64, Instant)> = Vec::new();
     loop {
@@ -431,7 +380,6 @@ fn timer_loop(timers: Receiver<TimerMsg>, shared: Arc<Shared>) {
     }
 }
 
-/// Ids whose deadline has passed.
 fn due_ids(now: Instant, entries: &[(u64, Instant)]) -> Vec<u64> {
     entries
         .iter()
@@ -440,7 +388,6 @@ fn due_ids(now: Instant, entries: &[(u64, Instant)]) -> Vec<u64> {
         .collect()
 }
 
-/// Append to a ring, dropping the oldest entries past `capacity`.
 fn push_bounded(ring: &mut VecDeque<String>, line: String, capacity: usize) {
     if capacity == 0 {
         return;
@@ -451,7 +398,6 @@ fn push_bounded(ring: &mut VecDeque<String>, line: String, capacity: usize) {
     ring.push_back(line);
 }
 
-/// Owner loop: reap the child and run the shutdown ladder on request.
 fn owner_loop(mut child: Child, shutdown: Receiver<()>, shared: Arc<Shared>) {
     let mut requested = false;
     loop {
@@ -495,7 +441,6 @@ fn owner_loop(mut child: Child, shutdown: Receiver<()>, shared: Arc<Shared>) {
     shared.disconnect("runtime did not exit after SIGKILL");
 }
 
-/// Poll for the exit edge within `grace`.
 fn wait_exit(child: &mut Child, grace: Duration) -> bool {
     let deadline = Instant::now() + grace;
     while Instant::now() < deadline {
@@ -508,7 +453,6 @@ fn wait_exit(child: &mut Child, grace: Duration) -> bool {
     false
 }
 
-/// Send `SIGTERM` without `unsafe`: the POSIX `kill` utility, no shell.
 #[cfg(unix)]
 fn signal(child: &Child, signal: &str) {
     let _ = Command::new("kill")
@@ -519,8 +463,6 @@ fn signal(child: &Child, signal: &str) {
         .status();
 }
 
-/// Non-Unix hosts have no portable graceful signal; the ladder falls through to
-/// forced termination.
 #[cfg(not(unix))]
 fn signal(_child: &Child, _signal: &str) {}
 
@@ -590,8 +532,6 @@ mod tests {
 
     #[test]
     fn classifies_handled_frames_without_a_process() {
-        // The dispatch helpers are exercised by protocol tests; this covers the
-        // correlation rule that routes a response by numeric id only.
         assert!(matches!(
             protocol::classify(r#"{"id":3,"result":{}}"#),
             Ok(Frame::Response {

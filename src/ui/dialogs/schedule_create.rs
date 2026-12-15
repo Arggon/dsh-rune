@@ -1,6 +1,3 @@
-//! Structured schedule-create dialog: timing and target selectors over
-//! the draft fields on App, submitting through App::submit_schedule_create.
-
 use rune::{El, col, row, text};
 
 use crate::app::{App, Overlay};
@@ -41,7 +38,6 @@ fn set_target_kind(app: &mut App, target: String) {
     app.schedule_create_target = target;
 }
 
-/// Mount the schedule-create dialog into the modal layer.
 pub(super) fn schedule_create(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let text_field = |_app: &App,
                       edit: &rune::TextEdit,

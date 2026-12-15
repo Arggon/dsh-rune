@@ -1,5 +1,3 @@
-//! Tool-call rows in the Activity overview and step drill-down.
-
 use rune::{Cursor, El, col, row, text};
 use rune_theme_opencode::icons;
 
@@ -9,12 +7,10 @@ use crate::trajectory::ToolRecord;
 
 use super::ms_label;
 
-/// Expansion-store key for one Activity tool row.
 pub(crate) fn tool_expansion_key(call_id: &str) -> String {
     format!("activity-tool-{call_id}")
 }
 
-/// One tool-call row; pressing it expands or collapses the recorded output.
 pub(crate) fn tool_row(app: &App, t: &Theme, tool: &ToolRecord) -> El {
     let expanded = app.expanded.contains(&tool_expansion_key(&tool.call_id));
     let duration = tool
@@ -85,7 +81,6 @@ pub(crate) fn tool_row(app: &App, t: &Theme, tool: &ToolRecord) -> El {
     body
 }
 
-/// Recorded result text for one expanded tool row.
 fn tool_output(t: &Theme, tool: &ToolRecord) -> El {
     let has_output = !tool.output.trim().is_empty();
     let body = if !has_output {
@@ -135,7 +130,6 @@ fn tool_detail(tool: &ToolRecord) -> String {
     }
 }
 
-/// Read one string field from a (possibly clipped) compact JSON argument line.
 fn json_string_field(raw: &str, key: &str) -> Option<String> {
     let needle = format!("\"{key}\":\"");
     let start = raw.find(&needle)? + needle.len();

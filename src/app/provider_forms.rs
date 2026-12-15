@@ -1,8 +1,3 @@
-//! Provider form actions: the integrations add form, the Settings >
-//! Models provider detail page, and their profile patch jobs. Spec
-//! building and validation stay in `profile_config::provider`; this
-//! module only moves form state in and out and spawns the job.
-
 use std::sync::mpsc;
 
 use rune::{TextEdit, Tx};
@@ -18,7 +13,6 @@ pub(super) const ZEN_PROXY_PLUGIN_ID: &str = "llm-zen-proxy";
 pub(super) const ZEN_PROXY_PACKAGE: &str = "@deepseek-ai/dsh-llm-zen-proxy";
 
 impl App {
-    /// Open the integrations dialog from the model picker.
     pub fn open_integrations_from_picker(&mut self) {
         self.close_provider_detail();
         self.integrations_from_settings = false;
@@ -27,8 +21,6 @@ impl App {
         self.overlay = Overlay::Integrations;
     }
 
-    /// Open the integrations dialog from Settings > Models; Back and a
-    /// successful add return to Settings instead of the picker.
     pub fn open_integrations_from_settings(&mut self) {
         self.close_provider_detail();
         self.integrations_from_settings = true;
@@ -37,7 +29,6 @@ impl App {
         self.overlay = Overlay::Integrations;
     }
 
-    /// Open one template's add form, seeded from the template facts.
     pub fn open_integrations_template(&mut self, template_id: &str) {
         let Some(template) = crate::provider_templates::template_by_id(template_id) else {
             return;
@@ -75,15 +66,12 @@ impl App {
         self.provider_form_enable_zen_proxy = true;
     }
 
-    /// Leave the add form for the template catalog, staying in the dialog.
     pub fn close_integrations_template(&mut self) {
         self.integrations_template = None;
         self.integrations_error = None;
         self.reset_model_detection();
     }
 
-    /// Whether the open integrations template takes its model list
-    /// from the installed provider catalog instead of endpoint detection.
     pub(crate) fn is_catalog_form_template(&self) -> bool {
         self.integrations_template
             .as_deref()
@@ -91,8 +79,6 @@ impl App {
             .is_some_and(crate::provider_templates::is_catalog_template)
     }
 
-    /// Whether the open catalog template also refreshes its model
-    /// list from the live listing endpoint (OpenCode Go).
     pub(crate) fn is_live_catalog_form_template(&self) -> bool {
         self.integrations_template
             .as_deref()
@@ -100,9 +86,6 @@ impl App {
             .is_some_and(crate::provider_templates::has_live_model_list)
     }
 
-    /// Whether a live listing request is in flight for the Go form.
-    /// The catalog checklist stays visible meanwhile, unlike endpoint
-    /// detection which replaces the offered list only on completion.
     pub(crate) fn live_detection_pending(&self) -> bool {
         self.provider_form_detection_rx.is_some()
     }
@@ -122,11 +105,6 @@ impl App {
         }
     }
 
-    /// Start one detection against the current form values, unless one
-    /// is already in flight. Returns whether a request started. The
-    /// credential snapshot is the typed key when present, else the
-    /// process environment value named by the credential reference;
-    /// it travels only into the request, never into app state.
     pub fn start_model_detection(&mut self, zen_auto: bool) -> bool {
         if matches!(self.provider_form_detection, ModelDetectionState::Detecting)
             || self.provider_form_detection_rx.is_some()
@@ -137,12 +115,6 @@ impl App {
             if !self.is_live_catalog_form_template() {
                 return false;
             }
-            // Live Go listing against the canonical Go models endpoint.
-            // The catalog checklist stays offered while it runs; the
-            // drain unions the live ids into it or keeps it beside a
-            // warning. The credential is the typed key when present,
-            // else the environment value named by the credential
-            // reference (the stored-ref path detection_key resolves).
             let request = crate::model_detection::ModelDetectionRequest {
                 protocol: "openai-completions".to_string(),
                 base_url: crate::provider_templates::GO_LIVE_MODELS_URL.to_string(),
@@ -399,12 +371,6 @@ impl App {
         }
     }
 
-    /// The spec described by the provider form fields.
-    ///
-    /// # Errors
-    ///
-    /// Returns the builder validation message when the form is invalid;
-    /// callers show it in place and write nothing.
     pub fn provider_form_spec(&self) -> Result<crate::profile_config::ProviderSpec, String> {
         let models = parse_model_ids(&self.provider_form_models.text);
         let spec = crate::profile_config::ProviderSpec {
@@ -425,9 +391,6 @@ impl App {
             && self.provider_form_enable_zen_proxy
     }
 
-    /// Validate and submit the integrations add form. An invalid form
-    /// writes nothing: the error stays in the dialog and no profile job
-    /// or credential write starts.
     pub fn submit_provider_form(&mut self, tx: &mut Tx) {
         let Some(template_id) = self.integrations_template.clone() else {
             return;
@@ -517,9 +480,6 @@ impl App {
         );
     }
 
-    /// Open one provider's detail page inside Settings > Models. For a
-    /// pi-ai route the edit form is seeded from the patch block on a
-    /// worker thread; shipped DeepSeek routes open read-only.
     pub fn open_provider_detail(&mut self, provider: &str) {
         self.provider_detail = Some(provider.to_string());
         self.provider_detail_spec = None;
@@ -557,9 +517,6 @@ impl App {
             });
     }
 
-    /// Close the provider detail page, returning to the provider list.
-    /// The shared provider form fields reset with it, so a later
-    /// surface never shows this provider's fields under another header.
     pub fn close_provider_detail(&mut self) {
         self.provider_detail = None;
         self.provider_detail_spec = None;
@@ -568,10 +525,6 @@ impl App {
         self.provider_error = None;
     }
 
-    /// Clear every shared provider form field. The integrations add
-    /// form and the detail edit form share these fields, so leaving a
-    /// provider's values behind mixes that provider's header with
-    /// another provider's edit fields.
     pub(super) fn reset_provider_form(&mut self) {
         self.provider_form_provider = TextEdit::new("");
         self.provider_form_display_name = TextEdit::new("");
@@ -582,8 +535,6 @@ impl App {
         self.provider_form_api = None;
     }
 
-    /// Save the provider detail edit form through the profile patch.
-    /// An invalid form writes nothing and reports in place.
     pub fn save_provider_detail(&mut self, tx: &mut Tx) {
         let Some(original) = self.provider_detail.clone() else {
             return;
@@ -630,9 +581,6 @@ impl App {
         self.spawn_provider_job(ProviderJob::Edit { original, spec }, tx);
     }
 
-    /// Remove the detail provider: the first click arms confirmation,
-    /// the second removes it. Removing the current route's provider is
-    /// refused with a message to switch models first.
     pub fn request_remove_provider(&mut self, tx: &mut Tx) {
         let Some(provider) = self.provider_detail.clone() else {
             return;
@@ -659,7 +607,6 @@ impl App {
         self.spawn_provider_job(ProviderJob::Remove { provider }, tx);
     }
 
-    /// Seed the shared provider form fields from a parsed patch spec.
     pub(super) fn seed_provider_form(&mut self, spec: &crate::profile_config::ProviderSpec) {
         self.provider_form_provider = TextEdit::new(spec.provider.clone());
         self.provider_form_display_name = TextEdit::new(spec.display_name.clone());
@@ -670,8 +617,6 @@ impl App {
         self.provider_form_api = spec.api.clone();
     }
 
-    /// Run one provider patch job on a worker through the profile
-    /// apply path (backup, dump validation, rollback on failure).
     pub(super) fn spawn_provider_job(&mut self, job: ProviderJob, _tx: &mut Tx) {
         if self.profile_rx.is_none() {
             let (tx, rx) = mpsc::channel();
@@ -758,13 +703,10 @@ impl App {
     }
 }
 
-/// Whether `provider` is a shipped DeepSeek route the base profile
-/// mounts, as opposed to a patch-managed pi-ai route.
 pub(crate) fn is_shipped_provider(provider: &str) -> bool {
     matches!(provider, "deepseek-official" | "deepseek-account")
 }
 
-/// Model ids from the form field: comma- and whitespace-separated.
 pub(super) fn parse_model_ids(text: &str) -> Vec<String> {
     text.split(|ch: char| ch == ',' || ch.is_whitespace())
         .filter(|token| !token.is_empty())

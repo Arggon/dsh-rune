@@ -1,23 +1,12 @@
-//! Reducer from raw DSH session events to [`Session`] state.
-//!
-//! The reducer reads `serde_json::Value` rather than deserializing strict types: the event map
-//! is merge-extensible across DSH versions, and unknown contributors must not break the client.
-
 use serde_json::Value;
 
 use super::session::{
     Item, LogEntry, NoticeLevel, Route, RunStatus, Session, ToolStatus, TurnStatus, Usage, clip,
 };
 mod worktree;
-#[allow(unused_imports)]
-pub use worktree::fold_worktree_records;
-
 pub(super) const MAX_RESULT_CHARS: usize = 64_000;
 pub(super) const MAX_ARGUMENT_CHARS: usize = 8_000;
 
-/// Apply one `session.event` payload (the event object, not the notification envelope).
-///
-/// Returns whether visible state changed.
 pub fn apply_event(session: &mut Session, event: &Value) -> bool {
     let kind = event
         .get("type")
@@ -494,13 +483,6 @@ pub fn apply_event(session: &mut Session, event: &Value) -> bool {
     }
 }
 
-/// Parse one `plugin:client-ui-sidechat/forked` record payload for
-/// `session_id`. Mirrors the Host projection (`projection.ts`): the
-/// payload must be exactly `{sourceId, childId, childCreatedAt}` with
-/// non-empty string ids and a numeric creation time, and only records
-/// naming `session_id` itself as source count — a fork of this
-/// session inherits the records with the rest of the log, and they
-/// name the parent, so the fork lists none of them.
 pub(crate) fn parse_sidechat_record(
     data: &Value,
     session_id: &str,
@@ -512,7 +494,6 @@ pub(crate) fn parse_sidechat_record(
     let source = object.get("sourceId")?.as_str()?;
     let child = object.get("childId")?.as_str()?;
     let created_at = object.get("childCreatedAt")?;
-    // z.number() accepts floats; the Host writes integer epoch ms.
     let created_at = created_at
         .as_u64()
         .or_else(|| {
@@ -536,14 +517,7 @@ pub(crate) fn parse_sidechat_record(
     })
 }
 
-/// Fold a slice of `plugin:client-ui-sidechat/forked` record payloads
-/// (in log order) into the side-conversation list for `session_id`:
-/// creation order preserved, first record per child wins.
-///
-/// The live fold in [`apply_event`] is incremental (one record at a
-/// time); this batch form is the golden-testable statement of the
-/// same rules.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn sidechat_children(records: &[Value], session_id: &str) -> Vec<super::session::SideChild> {
     let mut children: Vec<super::session::SideChild> = Vec::new();
     for data in records {
@@ -557,7 +531,6 @@ pub fn sidechat_children(records: &[Value], session_id: &str) -> Vec<super::sess
     children
 }
 
-/// Apply a `session.status` notification (`running` or `idle`).
 pub fn apply_status(session: &mut Session, status: &str) -> bool {
     let next = match status {
         "running" => RunStatus::Running,

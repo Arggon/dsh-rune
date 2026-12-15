@@ -98,7 +98,6 @@ fn font_roles_clamp_to_web_ranges_and_cycle_families() {
         state.cycle_font_family(FontRole::Terminal);
     }
     assert_eq!(state.font_family(FontRole::Terminal), "");
-    // Persisted bumps above wrote the real state file; restore defaults.
     state.font_text_size = FontRole::Text.default_size();
     state.font_code_size = FontRole::Code.default_size();
     state.font_terminal_size = FontRole::Terminal.default_size();
@@ -194,7 +193,6 @@ fn model_picker_methods_toggle_record_and_normalize() {
     );
     state.set_model_reasoning(&key, "MAX");
     assert_eq!(state.model_reasoning_level(&key), Some("max".to_string()));
-    // Methods above persisted to the real state file; restore defaults.
     state.model_favorites.clear();
     state.model_recents.clear();
     state.model_hidden.clear();
@@ -276,7 +274,6 @@ fn mic_device_id_defaults_to_system_default_and_roundtrips() {
     let text = serde_json::to_string(&state).expect("serialize");
     let back: SessionState = serde_json::from_str(&text).expect("parse");
     assert_eq!(back.mic_device_id.as_deref(), Some("mic-usb"));
-    // A state file written before the field existed loads as default.
     let legacy: SessionState = serde_json::from_str(r#"{}"#).expect("legacy parse");
     assert_eq!(legacy.mic_device_id, None);
 }
@@ -296,13 +293,11 @@ fn removed_worktree_records_dedup_cap_and_forget() {
     assert_eq!(state.removed_worktrees.len(), MAX_REMOVED_WORKTREES);
     assert_eq!(state.removed_worktrees[0].branch, "w5");
     assert_eq!(state.removed_worktrees.last().unwrap().head, "head24");
-    // Dedup by path: re-recording moves it to the newest slot.
     state.record_removed_worktree(rec(10));
     assert_eq!(state.removed_worktrees.len(), MAX_REMOVED_WORKTREES);
     assert_eq!(state.removed_worktrees.last().unwrap().branch, "w10");
     state.forget_removed_worktree(&rec(10).path);
     assert_eq!(state.removed_worktrees.len(), MAX_REMOVED_WORKTREES - 1);
-    // Legacy JSON without the field loads empty.
     let legacy: SessionState = serde_json::from_str("{}").expect("legacy");
     assert!(legacy.removed_worktrees.is_empty());
     let text = serde_json::to_string(&state).expect("ser");

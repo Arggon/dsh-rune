@@ -1,9 +1,6 @@
-//! Connector block parsing for the profile patch edit form.
-
 use super::ConnectorSpec;
 use super::entries::{double_quoted, scalar_value};
 
-/// Parse one connector block's lines into a spec plus its enabled flag.
 pub(super) fn parse_block_lines(
     lines: &[&str],
     server: &str,
@@ -66,7 +63,6 @@ pub(super) fn parse_block_lines(
     Ok((spec, enabled))
 }
 
-/// Parse `args:` in flow (`["-y", ...]`) or block (`- item`) form.
 fn parse_args(lines: &[&str]) -> Vec<String> {
     let Some(at) = lines
         .iter()
@@ -96,7 +92,6 @@ fn parse_args(lines: &[&str]) -> Vec<String> {
     args
 }
 
-/// Parse a YAML flow sequence body of double-quoted JSON strings.
 fn flow_args(body: &str) -> Vec<String> {
     let mut args = Vec::new();
     let mut rest = body.trim_start();
@@ -124,7 +119,6 @@ fn flow_args(body: &str) -> Vec<String> {
     args
 }
 
-/// Parse the `env:` mapping entries nested under the config block.
 fn parse_env(lines: &[&str]) -> Vec<(String, String)> {
     let Some(at) = lines.iter().position(|line| line.trim() == "env:") else {
         return Vec::new();

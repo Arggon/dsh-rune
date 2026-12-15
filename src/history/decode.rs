@@ -1,16 +1,5 @@
 use super::*;
 
-/// Load one session log into a transcript ready to render.
-///
-/// Events replay through [`apply_event`]; unknown event types are counted by
-/// the reducer rather than failing the load, and malformed or truncated tail
-/// lines are skipped (a crashed runtime can leave a partial frame). The result
-/// always reports [`RunStatus::Idle`] with `id`, `workspace`, and a derived
-/// title filled in.
-///
-/// # Errors
-/// [`HistoryError`] when the file is missing, unreadable, not a session header,
-/// of another format version, or not a decodable frame.
 pub fn load(path: &Path) -> Result<Session, HistoryError> {
     let mut reader = LogReader::open(path, LOAD_BYTE_BUDGET, LOAD_LINE_BUDGET)?;
     let header = read_header(&mut reader, path)?;
@@ -22,8 +11,6 @@ pub fn load(path: &Path) -> Result<Session, HistoryError> {
     };
 
     while let NextLine::Line(line) = reader.next_line() {
-        // A single bad line (or a truncated tail) must not lose the
-        // rest of the transcript.
         if let Ok(event) = serde_json::from_str::<Value>(&line)
             && event.is_object()
         {
@@ -41,14 +28,12 @@ pub fn load(path: &Path) -> Result<Session, HistoryError> {
     Ok(session)
 }
 
-/// Parsed session header.
 pub(super) struct Header {
     pub(super) id: String,
     pub(super) workspace: String,
     pub(super) created_at: u64,
 }
 
-/// Read the first non-blank line and validate it as a v4 session header.
 pub(super) fn read_header(reader: &mut LogReader, path: &Path) -> Result<Header, HistoryError> {
     match reader.next_line() {
         NextLine::Line(line) => {
@@ -87,9 +72,6 @@ pub(super) fn read_header(reader: &mut LogReader, path: &Path) -> Result<Header,
     }
 }
 
-/// Find a title for the session list: the latest `session/title` inside the
-/// scan budget (renames append new title events), else the first human
-/// prompt's first line.
 pub(super) fn probe_title(reader: &mut LogReader) -> Option<String> {
     let mut latest: Option<String> = None;
     loop {
@@ -140,7 +122,6 @@ pub(super) fn probe_title(reader: &mut LogReader) -> Option<String> {
     }
 }
 
-/// First non-empty `text` block of a content-block array.
 pub(super) fn first_text_block(content: Option<&Value>) -> Option<String> {
     content?
         .as_array()?
@@ -151,7 +132,6 @@ pub(super) fn first_text_block(content: Option<&Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Clip to `max` characters, appending an ellipsis when shortened.
 pub(super) fn clip(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_owned();
@@ -161,20 +141,12 @@ pub(super) fn clip(text: &str, max: usize) -> String {
     clipped
 }
 
-/// One bounded read attempt from a session log.
 pub(super) enum NextLine {
-    /// A non-blank line, without its terminator.
     Line(String),
-    /// The budget or the file ended, or only a truncated tail remained.
     End,
-    /// Reading failed; callers decide whether that is fatal.
     Failed(std::io::Error),
 }
 
-/// Bounded line reader over a decoded session log.
-///
-/// The byte budget is enforced on decompressed bytes, so a small compressed
-/// file cannot expand into unbounded work.
 pub(super) struct LogReader {
     pub(super) reader: BufReader<CappedReader<Box<dyn Read>>>,
     pub(super) lines_read: usize,
@@ -182,7 +154,6 @@ pub(super) struct LogReader {
 }
 
 impl LogReader {
-    /// Open a log, selecting Zstandard or plain decoding by file name.
     pub(super) fn open(
         path: &Path,
         byte_budget: u64,
@@ -195,7 +166,6 @@ impl LogReader {
         let inner: Box<dyn Read> = if compressed {
             let bytes = read_compressed(path)?;
             if bytes.is_empty() {
-                // No header and no frame; the header reader reports it.
                 Box::new(Cursor::new(bytes))
             } else {
                 let mut frames = Frames::new(bytes);
@@ -229,7 +199,6 @@ impl LogReader {
         })
     }
 
-    /// Read the next non-blank line within the budgets.
     pub(super) fn next_line(&mut self) -> NextLine {
         loop {
             if self.lines_read >= self.line_budget {
@@ -249,9 +218,6 @@ impl LogReader {
         }
     }
 
-    /// Read one newline-terminated line. `Ok(None)` means the stream ended; a
-    /// final line without a newline is a truncated tail and is dropped.
-    /// Oversized lines are skipped and returned as empty strings.
     pub(super) fn read_one(&mut self) -> std::io::Result<Option<String>> {
         let mut line: Vec<u8> = Vec::new();
         let mut oversized = false;
@@ -287,7 +253,6 @@ impl LogReader {
     }
 }
 
-/// Read a compressed log's bytes, bounded before allocation.
 pub(super) fn read_compressed(path: &Path) -> Result<Vec<u8>, HistoryError> {
     let file = File::open(path).map_err(|source| {
         if source.kind() == std::io::ErrorKind::NotFound {
@@ -316,12 +281,6 @@ pub(super) fn read_compressed(path: &Path) -> Result<Vec<u8>, HistoryError> {
     Ok(bytes)
 }
 
-/// Zstandard log reader across concatenated frames.
-///
-/// The DSH JSONL writer appends one Zstandard frame per flush, so a session log
-/// is hundreds of frames, not one. A single [`ruzstd::decoding::StreamingDecoder`]
-/// stops at the first frame; this adapter decodes each frame in turn and hands
-/// them out as one continuous stream.
 pub(super) struct Frames {
     pub(super) source: Cursor<Vec<u8>>,
     pub(super) decoder:
@@ -336,8 +295,6 @@ impl Frames {
         }
     }
 
-    /// Start the next frame; `false` when the input is exhausted or the next
-    /// bytes are not a decodable frame (a truncated tail keeps the prefix).
     pub(super) fn open_next(&mut self) -> bool {
         if self.source.position() >= self.source.get_ref().len() as u64 {
             return false;
@@ -366,8 +323,6 @@ impl Read for Frames {
             if read > 0 {
                 return Ok(read);
             }
-            // Frame finished: recover the shared cursor and continue with the
-            // next frame, if any.
             if let Some(mut finished) = self.decoder.take() {
                 self.source = std::mem::replace(finished.get_mut(), Cursor::new(Vec::new()));
             }
@@ -375,7 +330,6 @@ impl Read for Frames {
     }
 }
 
-/// Reader adapter that stops the stream once a byte budget is exhausted.
 pub(super) struct CappedReader<R: Read> {
     pub(super) inner: R,
     pub(super) remaining: u64,

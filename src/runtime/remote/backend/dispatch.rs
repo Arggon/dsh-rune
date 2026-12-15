@@ -1,5 +1,3 @@
-//! Bridge dispatch, preset selection, resume, and shutdown for RemoteInner.
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -9,28 +7,19 @@ use serde_json::{Value, json};
 use super::super::mapping::{Plan, apply_shape, plan_with_context};
 use super::super::mux::{cancel_frame, new_stream_id, open_frame};
 use super::super::read_aloud_stream::StreamOutcome;
-use super::super::rpc::{
-    ImportOutcome, ImportTransport, post_import_archive, post_unary,
-};
+use super::super::rpc::{ImportOutcome, ImportTransport, post_import_archive, post_unary};
 use super::helpers::{follow_response_error, response_error, spawn_worker, unsupported_error};
 use super::{POLL, RemoteInner, SNAPSHOT_TIMEOUT};
 use crate::runtime::protocol::RpcError;
 
 impl RemoteInner {
     pub(super) fn dispatch(self: &Arc<Self>, id: u64, method: &str, params: Value) {
-        // readAloud/cancel carries the *target* stream id in its params; it
-        // cancels that stream's sink and answers this request `Ok`. It must
-        // not become a unary gateway call (no such endpoint exists).
         if method == "readAloud/cancel" {
             let target = params.get("id").and_then(Value::as_u64).unwrap_or(0);
             self.cancel_stream_by_id(target);
             self.emit_response(id, Ok(json!({})));
             return;
         }
-        // Chat import upload: raw archive POST to the import route
-        // (no gateway unary endpoint exists for it). The file read is
-        // bounded by the caller's pre-checked size; progress frames
-        // ride successive Responses under this request id.
         if method == "deepseekChatImport/upload" {
             let workspace_id = params
                 .get("workspaceId")
@@ -192,15 +181,6 @@ impl RemoteInner {
         }
     }
 
-    /// Open one gateway stream (readAloud/synthesize or readAloud/sample)
-    /// and forward its outcomes as successive `Event::Response`s under the
-    /// Bridge request id: each item passes through untouched, `End` becomes
-    /// the terminal `{streamEnded: true}` marker, `Error` becomes the
-    /// terminal typed error. A `readAloud/cancel` dispatch for this id
-    /// (handled in `dispatch` via `stream_cancels`) drops the sink and
-    /// sends the mux cancel frame; the worker then sees the channel close
-    /// and stays silent. More than 800 segments share one id only until
-    /// their stream ends, because the app opens one stream per segment.
     fn stream_thread(
         self: &Arc<Self>,
         id: u64,
@@ -223,7 +203,6 @@ impl RemoteInner {
         if let Ok(mut cancels) = self.stream_cancels.lock() {
             cancels.insert(id, stream_id.clone());
         }
-        // The cancel path may have landed before registration: honour it.
         let cancelled = self
             .stream_cancels
             .lock()
@@ -274,9 +253,6 @@ impl RemoteInner {
         self.remove_read_aloud_sink(&stream_id);
     }
 
-    /// Cancel the stream behind Bridge request `id`, if one is open: drop
-    /// its sink and send the mux cancel frame. Used by the `readAloud/cancel`
-    /// shim, whose own unary response is the app's stop acknowledgement.
     pub(super) fn cancel_stream_by_id(&self, id: u64) {
         let stream_id = self
             .stream_cancels
@@ -425,11 +401,6 @@ impl RemoteInner {
     }
 }
 
-
-/// Chat-import upload worker body: read the staged archive, POST it
-/// raw to the import route with progress frames, and fold the
-/// terminal outcome into the final Response. Transport failures
-/// map to typed RpcErrors without echoing the cookie or URL.
 fn run_chat_import_upload(
     inner: &Arc<RemoteInner>,
     id: u64,

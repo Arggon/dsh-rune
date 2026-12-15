@@ -1,12 +1,5 @@
-//! Pure draft-to-wire mapping for the structured schedule-create dialog.
-//!
-//! The dialog collects a timing kind plus kind-specific text fields and a
-//! target kind; these builders turn that draft into the schedule/create
-//! params or the first validation error, without touching App state.
-
 use serde_json::{Value, json};
 
-/// Timing kinds the dialog offers, in display order (wire kind, label).
 pub fn timing_kinds() -> [(&'static str, &'static str); 7] {
     [
         ("at", crate::t!("schedule_create.timing_at")),
@@ -19,7 +12,6 @@ pub fn timing_kinds() -> [(&'static str, &'static str); 7] {
     ]
 }
 
-/// Target kinds the dialog offers, in display order (wire kind, label).
 pub fn target_kinds() -> [(&'static str, &'static str); 3] {
     [
         ("new_once", crate::t!("schedule_create.target_new_once")),
@@ -28,7 +20,6 @@ pub fn target_kinds() -> [(&'static str, &'static str); 3] {
     ]
 }
 
-/// Placeholder describing what the timing value field expects for one kind.
 pub fn timing_hint(kind: &str) -> &'static str {
     match kind {
         "at" => crate::t!("schedule_create.hint_at"),
@@ -45,7 +36,6 @@ fn zone_or_utc(zone: &str) -> &str {
     if zone.is_empty() { "UTC" } else { zone }
 }
 
-/// Normalize a daily/weekly clock field: HH:MM gains :00 seconds.
 fn clock(value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty() {
@@ -82,7 +72,6 @@ fn weekdays(text: &str) -> Result<Vec<u64>, String> {
     }
 }
 
-/// Build the wire timing object for one dialog draft.
 pub fn build_timing(
     kind: &str,
     value: &str,
@@ -132,7 +121,6 @@ pub fn build_timing(
     }
 }
 
-/// Build the wire target object for one dialog draft.
 pub fn build_target(kind: &str, session_id: &str) -> Result<Value, String> {
     match kind {
         "new_once" => Ok(json!({"kind": "new_once"})),
@@ -151,7 +139,6 @@ pub fn build_target(kind: &str, session_id: &str) -> Result<Value, String> {
     }
 }
 
-/// Build the full schedule/create params object, validating title and prompt.
 pub fn build_create_params(
     title: &str,
     prompt: &str,

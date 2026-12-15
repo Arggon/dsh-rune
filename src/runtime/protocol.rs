@@ -1,35 +1,13 @@
-//! JSON-RPC 2.0 framing for the DSH SDK runtime stdio protocol.
-//!
-//! One JSON object per `\n`-terminated line. A frame with both `id` and
-//! `method` is a request, `id` alone is a response, and `method` alone is a
-//! notification. Requests are matched to responses by id; server requests are
-//! answered by echoing the same id.
-//!
-//! These helpers are pure (no I/O) so the framing rules are unit-testable
-//! without a runtime process.
-
 use serde::Serialize;
 use serde_json::Value;
 
 use super::Event;
 
-/// Largest accepted frame body, excluding the terminating newline.
-///
-/// Bounds the reader's memory against a runaway or corrupted runtime. A larger
-/// frame is a fatal protocol violation: the bridge disconnects instead of
-/// truncating, because a truncated frame cannot be resynchronized.
 pub const MAX_FRAME_BYTES: usize = 32 * 1024 * 1024;
 
-/// Identity of a JSON-RPC request, echoed verbatim between the two ends.
-///
-/// The bridge sends numeric ids for its own requests. A server request arrives
-/// with a string id (the runtime mints `req_<uuid>`), and answering it must
-/// reuse exactly that id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RpcId {
-    /// A numeric id, as sent by the bridge for its own requests.
     Num(u64),
-    /// A string id, as minted by the runtime for server-to-client requests.
     Str(String),
 }
 
@@ -51,20 +29,14 @@ impl std::fmt::Display for RpcId {
     }
 }
 
-/// A JSON-RPC error response, preserving the wire `code` and optional `data`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RpcError {
-    /// Wire error code, absent when the peer sent none.
     pub code: Option<i64>,
-    /// Wire error message, shown to the user as-is.
     pub message: String,
-    /// Optional structured payload, passed through verbatim.
     pub data: Option<Value>,
 }
 
 impl RpcError {
-    /// Build an error from a wire `error` object, falling back to a generic
-    /// message when the peer omitted `message`.
     pub fn from_value(value: &Value) -> RpcError {
         RpcError {
             code: value.get("code").and_then(Value::as_i64),
@@ -77,7 +49,6 @@ impl RpcError {
         }
     }
 
-    /// Build a local error (used for timeouts and protocol violations).
     pub fn local(message: impl Into<String>) -> RpcError {
         RpcError {
             code: None,
@@ -98,46 +69,28 @@ impl std::fmt::Display for RpcError {
 
 impl std::error::Error for RpcError {}
 
-/// One decoded inbound frame.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Frame {
-    /// A response to a bridge request. `error` wins over `result` when both are
-    /// present, matching the transport's dispatch rule.
     Response {
-        /// Id of the request being answered.
         id: RpcId,
-        /// `result` member; `Value::Null` when absent.
         result: Value,
-        /// Decoded `error` member.
         error: Option<RpcError>,
     },
-    /// A server-to-client request that needs a response.
     Request {
-        /// Id to echo in the response.
         id: RpcId,
-        /// Method name; unknown names are answered `-32601`.
         method: String,
-        /// Params object; non-objects normalize to `{}`.
         params: Value,
     },
-    /// A server-to-client notification that needs no response.
     Notification {
-        /// Method name; unknown names are dropped.
         method: String,
-        /// Params object; non-objects normalize to `{}`.
         params: Value,
     },
-    /// A syntactically valid frame that carries neither `id` nor `method`, or
-    /// an array. The transport ignores these.
     Ignored,
 }
 
-/// Why a line could not be classified.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FrameError {
-    /// The line is not valid JSON.
     Malformed(String),
-    /// The line is JSON but not an object.
     NotAnObject,
 }
 
@@ -150,10 +103,6 @@ impl std::fmt::Display for FrameError {
     }
 }
 
-/// Classify one line into a [`Frame`].
-///
-/// Mirrors the runtime's transport: requests always carry an `id` *and* a
-/// `method`, responses an `id` alone, notifications a `method` alone.
 pub fn classify(line: &str) -> Result<Frame, FrameError> {
     let value: Value =
         serde_json::from_str(line).map_err(|error| FrameError::Malformed(error.to_string()))?;
@@ -185,7 +134,6 @@ pub fn classify(line: &str) -> Result<Frame, FrameError> {
     }
 }
 
-/// Decode a JSON-RPC id; strings and non-negative numbers are legal.
 fn parse_id(value: &Value) -> Option<RpcId> {
     match value {
         Value::Number(number) => number.as_u64().map(RpcId::Num),
@@ -194,8 +142,6 @@ fn parse_id(value: &Value) -> Option<RpcId> {
     }
 }
 
-/// JSON-RPC params must be an object; arrays and scalars collapse to `{}`,
-/// exactly as the runtime normalizes them.
 fn normalize_params(params: Option<&Value>) -> Value {
     match params {
         Some(value) if value.is_object() => value.clone(),
@@ -203,7 +149,6 @@ fn normalize_params(params: Option<&Value>) -> Value {
     }
 }
 
-/// Build a client request frame with a numeric id.
 pub fn request_frame(id: u64, method: &str, params: Option<Value>) -> Value {
     let mut frame = serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": method });
     if let Some(params) = params {
@@ -212,14 +157,12 @@ pub fn request_frame(id: u64, method: &str, params: Option<Value>) -> Value {
     frame
 }
 
-/// Build a successful response to a server request, echoing its id verbatim.
 pub fn response_frame(id: &RpcId, result: Value) -> Value {
     let mut frame = serde_json::json!({ "jsonrpc": "2.0", "result": result });
     frame["id"] = serde_json::to_value(id).unwrap_or(Value::Null);
     frame
 }
 
-/// Build an error response to a server request, echoing its id verbatim.
 pub fn error_frame(id: &RpcId, code: i64, message: &str) -> Value {
     let mut frame = serde_json::json!({
         "jsonrpc": "2.0",
@@ -229,26 +172,13 @@ pub fn error_frame(id: &RpcId, code: i64, message: &str) -> Value {
     frame
 }
 
-/// One bounded read attempt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LineRead {
-    /// A complete line (without the trailing `\n`).
     Line(String),
-    /// The frame exceeded [`MAX_FRAME_BYTES`]; the stream is no longer
-    /// trustworthy and the caller must disconnect.
     TooLong,
-    /// The stream ended. `partial` bytes were read without a newline.
-    Eof {
-        /// Bytes received after the last newline, if any.
-        partial: bool,
-    },
+    Eof { partial: bool },
 }
 
-/// Read one `\n`-terminated line with a hard byte bound.
-///
-/// Uses [`std::io::BufRead::fill_buf`] so the buffer never grows past
-/// `limit` bytes, unlike `read_until`, which can allocate an unbounded line
-/// before returning.
 pub fn read_bounded_line<R: std::io::BufRead>(
     reader: &mut R,
     buffer: &mut Vec<u8>,
@@ -263,8 +193,6 @@ pub fn read_bounded_line<R: std::io::BufRead>(
         }
         if let Some(newline) = available.iter().position(|byte| *byte == b'\n') {
             if buffer.len() + newline > limit {
-                // Consume through the newline so a caller that chooses to keep
-                // reading stays aligned with the next frame.
                 reader.consume(newline + 1);
                 return Ok(LineRead::TooLong);
             }
@@ -281,17 +209,12 @@ pub fn read_bounded_line<R: std::io::BufRead>(
     }
 }
 
-/// Outcome of a server-to-client request.
 pub(crate) enum ServerCall {
-    /// A request the UI must answer.
     Event(Event),
-    /// A method the bridge does not implement; answered `-32601`.
     Unsupported(String),
-    /// A known method with malformed params; answered `-32602`.
     Invalid(String),
 }
 
-/// Map a server request to an event without blocking the reader.
 pub(crate) fn server_call(id: &RpcId, method: &str, params: &Value) -> ServerCall {
     match method {
         "approval/request" => {
@@ -332,7 +255,6 @@ pub(crate) fn server_call(id: &RpcId, method: &str, params: &Value) -> ServerCal
     }
 }
 
-/// Map a notification to an event; unknown methods are dropped.
 pub(crate) fn notification_event(method: &str, params: &Value) -> Option<Event> {
     match method {
         "session.event" => Some(Event::Session {
@@ -388,7 +310,6 @@ pub(crate) fn notification_event(method: &str, params: &Value) -> Option<Event> 
     }
 }
 
-/// Validate the handshake result beyond the transport's shape checks.
 pub(crate) fn validate_initialize(result: &Value) -> Result<(), String> {
     match result.pointer("/serverInfo/name").and_then(Value::as_str) {
         Some(name) if !name.is_empty() => Ok(()),
@@ -396,7 +317,6 @@ pub(crate) fn validate_initialize(result: &Value) -> Result<(), String> {
     }
 }
 
-/// Wire-stable server identity from an `initialize` result.
 pub(crate) fn server_name(result: &Value) -> String {
     result
         .pointer("/serverInfo/name")
@@ -405,7 +325,6 @@ pub(crate) fn server_name(result: &Value) -> String {
         .to_owned()
 }
 
-/// Concatenate the text blocks of a content-block array, if any.
 fn text_of_blocks(value: &Value) -> Option<String> {
     let blocks = value.as_array()?;
     let text: String = blocks
@@ -568,8 +487,6 @@ mod tests {
             other => panic!("expected response, got {other:?}"),
         }
     }
-
-    // ---- wire payload -> Event mapping ----
 
     #[test]
     fn maps_session_event_notification() {

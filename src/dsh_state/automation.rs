@@ -1,10 +1,5 @@
 use super::*;
 
-/// Read the Host schedule store from `<home>/storages/schedule.json`.
-///
-/// Tasks are ordered active first by next occurrence, then paused, then ended;
-/// a missing occurrence sorts after every present one. A missing, unreadable,
-/// or malformed file yields an empty list, and malformed rows are skipped.
 pub fn read_automation(home: &Path) -> Vec<AutomationTask> {
     let Some(value) = read_state_file(&home.join("storages").join("schedule.json")) else {
         return Vec::new();
@@ -32,7 +27,6 @@ pub fn read_automation(home: &Path) -> Vec<AutomationTask> {
     automation
 }
 
-/// Parse one stored schedule row, or `None` when it is malformed.
 pub(super) fn automation_task(key: &str, task: &Value) -> Option<AutomationTask> {
     let record = task.get("record")?;
     let id = record
@@ -77,7 +71,6 @@ pub(super) fn automation_task(key: &str, task: &Value) -> Option<AutomationTask>
     })
 }
 
-/// Human label for a stored delivery destination.
 pub(super) fn target_label(task: &Value) -> Option<String> {
     let Some(target) = task.get("target").and_then(Value::as_object) else {
         return Some(match task.get("sessionId").and_then(Value::as_str) {
@@ -96,7 +89,6 @@ pub(super) fn target_label(task: &Value) -> Option<String> {
     }
 }
 
-/// A non-empty stored instant string.
 pub(super) fn instant(value: Option<&Value>) -> Option<String> {
     value
         .and_then(Value::as_str)
@@ -104,7 +96,6 @@ pub(super) fn instant(value: Option<&Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Ordering group for the automation list.
 pub(super) fn status_rank(status: &str) -> u8 {
     match status {
         "active" => 0,
@@ -113,7 +104,6 @@ pub(super) fn status_rank(status: &str) -> u8 {
     }
 }
 
-/// Ascending occurrence order with a missing occurrence after every present one.
 pub(super) fn scheduled_order(left: &Option<String>, right: &Option<String>) -> Ordering {
     match (left, right) {
         (Some(left), Some(right)) => left.cmp(right),

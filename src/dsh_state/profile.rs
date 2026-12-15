@@ -2,10 +2,6 @@ use super::*;
 
 use crate::runtime::launch_bundle::{AuxRoot, resolve_aux_root};
 
-/// Read installed package versions for one composed profile's plugin entries.
-///
-/// Resolves each package below `node_modules` and reads its manifest. Missing or
-/// malformed manifests are skipped; version display must not fail the panel.
 pub fn read_plugin_versions(
     repo_root: &Path,
     profile: &ProfileInventory,
@@ -32,15 +28,6 @@ pub fn read_plugin_versions(
     versions
 }
 
-/// Read the plugin inventory of `profile` by composing it through the DSH CLI.
-///
-/// Runs the config dump with `repo_root` as the working directory and
-/// parses stdout. The dump carries the same launch overlays the runtime
-/// spawns with (source patch, Rune patch, and the per-profile Rune
-/// overlay when present), so entries only those layers insert appear
-/// with their effective state. `home` names the harness home the dump
-/// reads; when present it is also exported as `DSH_HOME`. The CLI's
-/// stderr, or the exit code when it printed nothing, becomes the error.
 pub fn read_profile(
     repo_root: &Path,
     home: Option<&Path>,
@@ -79,17 +66,6 @@ pub fn read_profile(
     parse_profile_dump(&stdout)
 }
 
-/// Parse a composed profile dump into its plugin and provider inventory.
-///
-/// The parser reads the line-oriented YAML the DSH CLI prints: `# == <bundle>`
-/// comments start sections, column-zero `- id:` lines start entries, and the
-/// following `name:` and `disabled:` values belong to that entry. Nested lists,
-/// block strings, and multi-line `!!js` values therefore never start an entry.
-///
-/// # Errors
-///
-/// Returns an error when the dump is empty, contains no plugin entries, or
-/// contains entries but none names a package.
 pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
     if dump.trim().is_empty() {
         return Err("config dump is empty".to_owned());
@@ -181,24 +157,14 @@ pub fn parse_profile_dump(dump: &str) -> Result<ProfileInventory, String> {
     })
 }
 
-/// Resolve the auxiliary launch root for a caller hint against the process
-/// environment and the process working directory (the same fallback the
-/// runtime config uses). The typed launch error becomes the panel error so
-/// a missing checkout/bundle names its first missing part instead of a
-/// downstream `tsx` module failure.
 fn resolve_aux(hint: &Path) -> Result<AuxRoot, String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| hint.to_path_buf());
     resolve_aux_root(hint, &cwd, &crate::runtime::launch::ProcessEnvironment)
         .map_err(|error| error.to_string())
 }
 
-/// Arguments for the inventory dump: the profile plus the launch overlays
-/// the runtime spawns with, in launch order. The per-profile Rune overlay
-/// joins only when its file exists, matching launch resolution.
 fn dump_overlay_args(aux: &AuxRoot, home: Option<&Path>, profile: &str) -> Vec<String> {
     let mut args = aux.profile_args(profile, &["--dump-config"]);
-    // Insert the per-profile overlay before --dump-config (last patch slot),
-    // matching launch order where the overlay applies above every patch.
     if let Some(overlay) = home.map(|home| crate::profile_config::rune_overlay_path(home, profile))
         && overlay.exists()
     {
@@ -210,18 +176,6 @@ fn dump_overlay_args(aux: &AuxRoot, home: Option<&Path>, profile: &str) -> Vec<S
     args
 }
 
-/// Validate `package` and change one profile plugin dependency through the DSH CLI.
-///
-/// Runs `node --import tsx/esm apps/cli/src/bin.ts plugin --profile <profile>
-/// add|remove <package>` with `repo_root` as the working directory. This starts
-/// a package manager subprocess and can take a while, so callers run it on a
-/// worker thread.
-///
-/// # Errors
-///
-/// Returns an error for a package that is not a plain npm specifier, when node
-/// cannot be started, or when the command exits unsuccessfully. Failure details
-/// combine the command's stderr (else stdout) with its exit code.
 pub fn change_plugin(
     repo_root: &Path,
     profile: &str,
@@ -265,7 +219,6 @@ pub fn change_plugin(
     ))
 }
 
-/// One parsed profile entry and the raw lines that follow its `- id:` line.
 pub(super) struct Entry {
     id: String,
     package: String,
@@ -275,7 +228,6 @@ pub(super) struct Entry {
     body: Vec<String>,
 }
 
-/// Provider routes contributed by enabled adapters, deduplicated by provider.
 pub(super) fn provider_routes(entries: &[Entry]) -> Vec<ProviderRoute> {
     const DEEPSEEK_MODELS: [&str; 2] = ["deepseek-flash", "deepseek-v4-pro"];
     let mut routes = Vec::new();
@@ -329,14 +281,6 @@ pub(super) fn provider_routes(entries: &[Entry]) -> Vec<ProviderRoute> {
     routes
 }
 
-/// One route per entry of the `providers` dict in an `llm-pi-ai`
-/// config dump, in dict order. The dict key is the route id and its
-/// `displayName` (defaulting to the key, as the adapter resolves it)
-/// is the label, so a provider added in Settings > Models appears in
-/// the picker under its own id instead of a merged pi-ai row. Returns
-/// `None` when the dump carries no `providers:` mapping at all (the
-/// caller then keeps the legacy merged row), and an empty list for the
-/// dormant inline `providers: {}`.
 pub(super) fn pi_ai_routes(entry: &Entry) -> Option<Vec<ProviderRoute>> {
     let at = entry
         .body
@@ -400,8 +344,6 @@ pub(super) fn pi_ai_routes(entry: &Entry) -> Option<Vec<ProviderRoute>> {
     Some(routes)
 }
 
-/// Model ids and declared reasoning efforts from one pi-ai route
-/// block's `models:` list.
 pub(super) fn collect_route_models(
     block: &[String],
     models: &mut Vec<String>,
@@ -437,8 +379,6 @@ pub(super) fn collect_route_models(
     }
     collect_model_items(&block[at + 1..end], models, model_efforts);
 }
-/// Model ids and declared reasoning efforts listed by an
-/// `llm-pi-ai` config, across all provider rows.
 pub(super) fn pi_ai_models(
     entry: &Entry,
 ) -> (Vec<String>, std::collections::BTreeMap<String, Vec<String>>) {
@@ -479,8 +419,6 @@ pub(super) fn pi_ai_models(
     (models, model_efforts)
 }
 
-/// Collect model ids and declared reasoning efforts from a `models:`
-/// list block.
 pub(super) fn collect_model_items(
     block: &[String],
     models: &mut Vec<String>,
@@ -541,8 +479,6 @@ pub(super) fn collect_model_items(
     flush_model_item(item, &mut item_efforts, models, model_efforts);
 }
 
-/// Record one finished `models:` item: its id joins the catalog and
-/// its declared efforts, when any, join the per-model map.
 fn flush_model_item(
     item: Option<(bool, String)>,
     item_efforts: &mut Vec<String>,
@@ -561,11 +497,6 @@ fn flush_model_item(
     item_efforts.clear();
 }
 
-/// Read the value after `reasoningEfforts:` on one dump line into
-/// `efforts`. Returns whether following deeper-indented lines are the
-/// block-dict form. `false`, an inline empty dict, and any other
-/// inline scalar declare no efforts here; the block form collects
-/// one level per `level: wire` line.
 fn parse_reasoning_efforts(value: &str, efforts: &mut Vec<String>) -> bool {
     let value = value.trim();
     if value.is_empty() {
@@ -579,10 +510,6 @@ fn parse_reasoning_efforts(value: &str, efforts: &mut Vec<String>) -> bool {
     false
 }
 
-/// Append one declared effort level from a `level: wire` fragment.
-/// A level with no wire value counts only for `off`, which the picker
-/// reads as the provider default; other valueless levels declare
-/// nothing selectable.
 fn push_effort_level(fragment: &str, efforts: &mut Vec<String>) {
     let Some((level, wire)) = fragment.split_once(':') else {
         return;
@@ -598,7 +525,6 @@ fn push_effort_level(fragment: &str, efforts: &mut Vec<String>) {
     }
 }
 
-/// Efforts supported by every DeepSeek route model, keyed by model id.
 fn deepseek_model_efforts(models: &[&str]) -> std::collections::BTreeMap<String, Vec<String>> {
     models
         .iter()
@@ -614,7 +540,6 @@ fn deepseek_model_efforts(models: &[&str]) -> std::collections::BTreeMap<String,
         .collect()
 }
 
-/// Append one deduplicated model id, within the route bound.
 pub(super) fn push_model(models: &mut Vec<String>, value: String) {
     if value.is_empty() || models.len() >= MAX_MODELS || models.contains(&value) {
         return;
@@ -622,7 +547,6 @@ pub(super) fn push_model(models: &mut Vec<String>, value: String) {
     models.push(value);
 }
 
-/// Read a scalar `key:` value from an entry's top-level `config:` block.
 pub(super) fn config_scalar(entry: &Entry, key: &str) -> Option<String> {
     let mut in_config = false;
     for line in &entry.body {
@@ -657,7 +581,6 @@ pub(super) fn config_scalar(entry: &Entry, key: &str) -> Option<String> {
     None
 }
 
-/// Display name for one dump source bundle.
 pub(super) fn section_display(token: &str) -> String {
     let token = token.trim();
     if token.is_empty() {
@@ -672,7 +595,6 @@ pub(super) fn section_display(token: &str) -> String {
         .to_owned()
 }
 
-/// Interpret an entry's `disabled:` value.
 pub(super) fn disabled_state(raw: &str) -> PluginState {
     match raw.trim() {
         "true" => PluginState::Disabled,
@@ -681,7 +603,6 @@ pub(super) fn disabled_state(raw: &str) -> PluginState {
     }
 }
 
-/// Strip surrounding YAML quotes from one scalar value.
 pub(super) fn scalar(raw: &str) -> String {
     let value = raw.trim();
     for quote in ['\'', '"'] {
@@ -695,12 +616,10 @@ pub(super) fn scalar(raw: &str) -> String {
     value.to_owned()
 }
 
-/// Leading spaces of one already-unwrapped line.
 pub(super) fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }
 
-/// Package specifiers accepted by the plugin commands.
 pub(super) fn valid_package(package: &str) -> bool {
     let mut chars = package.chars();
     let Some(first) = chars.next() else {
@@ -718,7 +637,6 @@ pub(super) fn valid_package(package: &str) -> bool {
     !package.contains("..") && !package.contains("//")
 }
 
-/// Format a failed subprocess result with bounded diagnostics and its exit code.
 pub(super) fn failure_detail(detail: &str, code: Option<i32>, fallback: &str) -> String {
     let detail: String = detail.chars().take(MAX_DIAGNOSTIC_CHARS).collect();
     let code = code.map_or_else(|| "signal".to_owned(), |code| code.to_string());

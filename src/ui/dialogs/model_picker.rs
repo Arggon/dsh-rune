@@ -1,6 +1,3 @@
-//! Model picker dialog, its per-model reasoning submenu popover, the
-//! manage-models visibility view. The integrations catalog lives in the sibling integrations module.
-
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::{Placement, Popover};
 use rune_theme_opencode::icons;
@@ -14,7 +11,6 @@ use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Th
 use super::{button, modal};
 use crate::ui::settings::shared::back_row as shared_back_row;
 
-/// Mount the model picker dialog and, when open, its reasoning submenu.
 pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let routes = app.model_picker_routes();
     let rows = app.model_picker_rows();
@@ -110,8 +106,6 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
     );
     modal("model-dialog", crate::t!("dialogs.model.title"), 460.0)
         .on_close(|app: &mut App| {
-            // The dialog receives Escape before the submenu popover, so
-            // the first Escape only closes the submenu.
             if app.model_submenu.is_some() {
                 app.model_submenu = None;
             } else {
@@ -126,7 +120,6 @@ pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
     }
 }
 
-/// The entry targeted by the open submenu, when it is still visible.
 fn submenu_entry(app: &App, rows: &[PickerRow]) -> Option<ModelEntry> {
     let key = app.model_submenu.as_ref()?;
     rows.iter()
@@ -426,7 +419,6 @@ fn menu_row(
     menu_row
 }
 
-/// Mount the manage-models visibility view.
 pub(super) fn manage_models(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let routes = app.model_picker_routes();
     let mut body = col().w_full().padding(16.0).gap(4.0);

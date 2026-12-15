@@ -1,12 +1,9 @@
-//! Workflow run card for the transcript.
-
 use rune::{Cursor, El, col, row, text};
 
 use crate::app::App;
 use crate::model::{WorkflowRun, WorkflowRunStatus};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_LG, Theme};
 
-/// Render one folded workflow run with members grouped by phase.
 pub fn view(t: &Theme, run: &WorkflowRun) -> El {
     let mut card = col()
         .key(format!("workflow-run-{}", run.run_id))

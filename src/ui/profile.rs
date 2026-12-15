@@ -1,12 +1,9 @@
-//! Profile patch editor and MCP connector form.
-
 use crate::app::{App, ConnectorTransport, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::{button, modal};
 use crate::ui::settings::shared::field;
 use rune::{Cursor, El, col, el, row, text};
 
-/// Raw `cordis.patch.yml` editor.
 pub fn editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let input = rune::text_input(&app.profile_draft, FONT_CODE)
         .key("profile-editor")
@@ -91,7 +88,6 @@ pub fn editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .build(t.kit(), layer);
 }
 
-/// Add an MCP connector to the profile patch.
 pub fn connector(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let editing = app.connector_edit_id.is_some();
     let confirm_remove = editing && app.connector_confirm_remove.is_some();

@@ -1,36 +1,21 @@
-//! Grouping of settings namespaces under the plugin entry that owns them.
-//!
-//! The settings describe wire names each namespace by its profile entry id,
-//! so a namespace belongs to the plugin row whose id or package it names.
-//! Namespaces naming no known plugin row stay reachable under the advanced
-//! group instead of dropping out of the list.
-
 use super::SettingsNamespace;
 
-/// One plugin entry that can own settings namespaces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginOwner {
-    /// Profile entry identity.
     pub id: String,
-    /// NPM package the entry loads.
     pub package: String,
 }
 
-/// Namespaces owned by one plugin row, in describe order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginSettingsGroup {
-    /// Owning plugin row.
     pub owner: PluginOwner,
-    /// Namespace names the row owns.
     pub namespaces: Vec<String>,
 }
 
-/// The last path segment of a package specifier.
 fn package_short(package: &str) -> &str {
     package.rsplit('/').next().unwrap_or(package)
 }
 
-/// Candidate names a namespace can carry for one owner.
 fn owner_names(owner: &PluginOwner) -> Vec<String> {
     let short = package_short(&owner.package);
     let mut names = vec![
@@ -45,18 +30,12 @@ fn owner_names(owner: &PluginOwner) -> Vec<String> {
     names
 }
 
-/// The index of the first owner whose names include the namespace name, when any.
 pub fn owner_for_namespace(ns: &str, owners: &[PluginOwner]) -> Option<usize> {
     owners
         .iter()
         .position(|owner| owner_names(owner).iter().any(|name| name == ns))
 }
 
-/// Group namespaces by owning plugin row.
-///
-/// Groups appear in first-namespace order. Namespaces with no owner come
-/// back in describe order as the advanced list. Every input namespace
-/// appears exactly once across the two results.
 pub fn group_namespaces(
     namespaces: &[SettingsNamespace],
     owners: &[PluginOwner],

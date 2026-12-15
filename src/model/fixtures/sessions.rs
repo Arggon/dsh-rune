@@ -37,7 +37,6 @@ fn tool(
     }
 }
 
-/// A session whose first turn ends with a completed workflow run.
 pub fn workflow_run() -> Session {
     let at = 1_796_765_926_000;
     let mut session = Session {
@@ -101,7 +100,6 @@ pub fn workflow_run() -> Session {
     session
 }
 
-/// A finished session with a two-turn review.
 pub fn chat() -> Session {
     let at = 1_796_765_926_000;
     let mut session = Session {
@@ -277,7 +275,6 @@ pub fn chat() -> Session {
     session
 }
 
-/// A session with an open turn and one tool still executing.
 pub fn working() -> Session {
     let mut session = chat();
     session.title = "Profile the frame loop".into();
@@ -321,7 +318,6 @@ pub fn working() -> Session {
     session
 }
 
-/// A running session whose current step is streaming provisional text.
 pub fn streaming() -> Session {
     use crate::model::provisional::{AssistantChunk, AssistantStreamFrame, apply_frame};
     let mut session = working();
@@ -375,7 +371,6 @@ pub fn streaming() -> Session {
     session
 }
 
-/// One finished turn for a top-aligned review snapshot.
 pub fn review() -> Session {
     let mut session = chat();
     session.turns.truncate(1);
@@ -384,7 +379,6 @@ pub fn review() -> Session {
     session
 }
 
-/// A finished session with write/edit hunks for the Review scene.
 pub fn review_session() -> Session {
     let mut session = review();
     let meta = serde_json::json!({
@@ -406,7 +400,6 @@ pub fn review_session() -> Session {
     session
 }
 
-/// A finished session with a two-step turn, a tool call, and host records.
 pub fn trajectory_session() -> Session {
     let mut session = chat();
     session.trajectory = Default::default();
@@ -537,7 +530,6 @@ pub fn trajectory_session() -> Session {
     session
 }
 
-/// A session whose `run_code` call dispatched nested PTC sub-calls, folded through the reducer.
 pub fn ptc_session() -> Session {
     let mut session = Session::default();
     let t0 = 1_796_765_926_000_u64;

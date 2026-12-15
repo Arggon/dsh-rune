@@ -1,12 +1,3 @@
-//! Model detection for hand-declared provider routes: list the models an
-//! endpoint advertises so a form can offer them instead of requiring
-//! hand-entered ids.
-//!
-//! Parsers are pure. The fetch is blocking and bounded; callers run it
-//! through spawn_model_detection off the UI thread. Errors are
-//! sanitized: they never carry the API key or the response body, only a
-//! status code for HTTP failures.
-
 use std::fmt;
 use std::io::Read;
 use std::sync::mpsc;
@@ -14,21 +5,15 @@ use std::time::Duration;
 
 pub const DETECTION_TIMEOUT: Duration = Duration::from_secs(10);
 pub const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
-/// Anthropic protocol version sent with model-listing requests.
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 
-/// Why a model detection failed. Display text is safe to show in the
-/// form: it contains no credential and no response body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModelDetectionError {
-    /// Plain http to a non-loopback host would send the key in the clear.
     InsecureBaseUrl,
     InvalidBaseUrl,
     UnsupportedProtocol(String),
     Timeout,
     Network,
-    /// HTTP status and the request path that produced it; never the
-    /// host, query, or credential.
     HttpStatus(u16, String),
     TooLarge,
     Parse,
@@ -118,15 +103,10 @@ pub fn parse_openai_models(body: &str) -> Result<Vec<String>, ModelDetectionErro
     parse_data_ids(body)
 }
 
-/// Parse an Anthropic model listing. Kept separate from the OpenAI
-/// parser so the two listing schemas can evolve independently.
 pub fn parse_anthropic_models(body: &str) -> Result<Vec<String>, ModelDetectionError> {
     parse_data_ids(body)
 }
 
-/// Parse a Google model listing: the "models" array's "name" fields,
-/// with the "models/" resource prefix removed. Entries without that
-/// prefix or a usable name are skipped.
 pub fn parse_google_models(body: &str) -> Result<Vec<String>, ModelDetectionError> {
     let value: serde_json::Value =
         serde_json::from_str(body).map_err(|_| ModelDetectionError::Parse)?;
@@ -302,12 +282,6 @@ fn read_bounded(
     }
 }
 
-/// Ask an endpoint which models it advertises.
-///
-/// Blocking: run it on a worker (see spawn_model_detection), never
-/// on the UI thread. The base URL is validated before any request, the
-/// credential travels only in a protocol header, and errors carry no
-/// credential or response body.
 pub fn detect_models(req: &ModelDetectionRequest) -> Result<Vec<String>, ModelDetectionError> {
     let url = models_url(&req.protocol, &req.base_url)?;
     let key = req
@@ -356,8 +330,6 @@ pub fn detect_models(req: &ModelDetectionRequest) -> Result<Vec<String>, ModelDe
     }
 }
 
-/// Run one detection on a worker thread named "model-detection": send
-/// the result on the returned channel, then call wake.
 pub fn spawn_model_detection(
     req: ModelDetectionRequest,
     wake: impl Fn() + Send + 'static,

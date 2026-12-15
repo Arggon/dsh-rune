@@ -1,51 +1,23 @@
-//! Per-profile Rune overlay patch: the writable layer above the Rune launch patch.
-//!
-//! The runtime composes bundle layers, the profile user patch, then launch
-//! overlays, finishing with the shipped Rune patch
-//! (`apps/rune/sdk-rune.cordis.patch.yml`). An override written to the user
-//! patch therefore cannot retarget an entry that patch inserts: the
-//! composer runs before the insert and skips the override as not found.
-//! Overrides for entries the Rune patch defines go to
-//! `rune.cordis.patch.yml` in the profile directory instead, which launch
-//! passes after the Rune patch, so the id-targeted override applies the
-//! same way a user-patch override does for a bundle-defined entry.
-
 use super::apply::{apply_with_at, validate};
 use super::entries::contains_entry;
 use super::*;
 
 use crate::runtime::launch::RUNE_PATCH;
 
-/// Path of `profile`'s Rune overlay patch under `home`.
 pub fn rune_overlay_path(home: &Path, profile: &str) -> PathBuf {
     home.join("profiles")
         .join(profile)
         .join(RUNE_OVERLAY_FILE_NAME)
 }
 
-/// Read `profile`'s Rune overlay patch; a missing file reads as empty.
 pub fn read_rune_overlay(home: &Path, profile: &str) -> Result<Patch, String> {
     super::read_patch_at(&rune_overlay_path(home, profile))
 }
 
-/// Whether patch `text` defines an entry with loader `id`.
-///
-/// Covers top-level override rows and rows nested one level under an
-/// `- insert:` row, which is how the Rune patch mounts its entries.
 pub fn patch_defines_entry(text: &str, id: &str) -> bool {
     !id.is_empty() && contains_entry(text, id)
 }
 
-/// Validate and write one enable/disable override into the Rune overlay.
-///
-/// The entry is flipped in place when the overlay already carries it,
-/// otherwise an id-targeted override row is appended. Writes go through
-/// the same backup, dump validation, and rollback as [`apply`].
-///
-/// # Errors
-///
-/// Returns an error for an invalid id or package, when the overlay cannot
-/// be read or written, or when dump validation rejects the new text.
 pub fn apply_rune_override(
     repo_root: &Path,
     home: &Path,
@@ -71,18 +43,6 @@ fn apply_rune_override_with(
     apply_with_at(repo_root, home, profile, &patch.path, &text, validator)
 }
 
-/// Toggle one plugin by entry id, routing the override to the layer that
-/// defines the entry.
-///
-/// Entries the shipped Rune patch defines are written to the per-profile
-/// Rune overlay ([`apply_rune_override`]); every other entry keeps the
-/// existing user-patch override ([`append_plugin_override`]). Both paths
-/// validate through the config dump and roll back on rejection.
-///
-/// # Errors
-///
-/// Returns an error when the Rune patch or profile patch cannot be read,
-/// the override cannot be built, or dump validation rejects the write.
 pub fn apply_plugin_toggle(
     repo_root: &Path,
     home: &Path,
@@ -120,7 +80,6 @@ mod tests {
 
     static NEXT_TEMP: AtomicUsize = AtomicUsize::new(0);
 
-    /// Unique temp directory, removed when the test ends.
     struct TempDir(PathBuf);
 
     impl TempDir {
