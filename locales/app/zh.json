@@ -923,6 +923,7 @@
   "notify.error.pr_review": "PR 评审 · {{error}}",
   "notify.error.preset_editor": "预设编辑器 · {{error}}",
   "notify.error.preset_inventory": "预设清单 · {{error}}",
+  "notify.error.permission_preset": "权限预设 · {{error}}",
   "notify.error.preset_selection": "预设选择 · {{error}}",
   "notify.error.prompt_failed": "提示失败 · {{error}}",
   "notify.error.queued_prompt": "排队的提示 · {{error}}",

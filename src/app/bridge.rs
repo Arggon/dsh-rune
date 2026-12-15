@@ -20,6 +20,7 @@ impl App {
                     && let Some(bridge) = &self.bridge
                 {
                     self.resume_request = Some(bridge.resume(&session));
+                    self.needs_resume = false;
                 }
                 if self.session.status == RunStatus::Starting {
                     self.session.status = RunStatus::Idle;
@@ -84,6 +85,9 @@ impl App {
                 }
                 if event.get("type").and_then(Value::as_str) == Some("assistant/message") {
                     self.request_feedback();
+                }
+                if event.get("type").and_then(Value::as_str) == Some("turn/end") {
+                    self.stop_until = None;
                 }
                 match event.get("type").and_then(Value::as_str) {
                     Some("turn/end") => {

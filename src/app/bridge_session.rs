@@ -362,14 +362,31 @@ impl App {
             match result {
                 Ok(_) => {
                     if self.session.status != RunStatus::Running {
+                        self.stop_until = None;
                         self.awaiting_turn = false;
                         self.prompt_request = None;
                     }
                 }
                 Err(error) => {
+                    self.stop_until = None;
                     self.notify(crate::t!("notify.error.stop_failed", error = error), tx);
                     self.restart_runtime(tx);
                 }
+            }
+            return true;
+        }
+        if Some(id) == self.permission_preset_request {
+            self.permission_preset_request = None;
+            match result {
+                Ok(value) => {
+                    if let Some(preset) = value.get("currentValue").and_then(Value::as_str) {
+                        self.session.permission = Some(preset.to_string());
+                    }
+                }
+                Err(error) => self.notify(
+                    crate::t!("notify.error.permission_preset", error = error),
+                    tx,
+                ),
             }
             return true;
         }
@@ -448,6 +465,17 @@ impl App {
                         self.dispatch_prompt(text, attachments, tx);
                     }
                 }
+                Err(error) if resume_already_open(&error) => {
+                    self.needs_resume = false;
+                    self.open_band_watch(tx);
+                    if self.fork_after_resume {
+                        self.fork_after_resume = false;
+                        self.fork_session(tx);
+                    } else if let Some(text) = self.pending_prompt.take() {
+                        let attachments = std::mem::take(&mut self.pending_attachments);
+                        self.dispatch_prompt(text, attachments, tx);
+                    }
+                }
                 Err(error) => {
                     self.pending_prompt = None;
                     self.session.queued = None;
@@ -497,6 +525,10 @@ impl App {
         }
         false
     }
+}
+
+fn resume_already_open(error: &crate::runtime::RpcError) -> bool {
+    error.message.contains("already open or opening")
 }
 
 fn remote_session_summaries(value: &Value) -> Vec<crate::history::SessionSummary> {

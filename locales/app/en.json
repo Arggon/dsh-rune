@@ -923,6 +923,7 @@
   "notify.error.pr_review": "PR review · {{error}}",
   "notify.error.preset_editor": "Preset editor · {{error}}",
   "notify.error.preset_inventory": "Preset inventory · {{error}}",
+  "notify.error.permission_preset": "Permission preset · {{error}}",
   "notify.error.preset_selection": "Preset selection · {{error}}",
   "notify.error.prompt_failed": "Prompt failed · {{error}}",
   "notify.error.queued_prompt": "Queued prompt · {{error}}",

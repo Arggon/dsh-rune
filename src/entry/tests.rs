@@ -392,12 +392,14 @@ fn permission_dropdown_arrows_rove_and_enter_applies_the_preset() {
         matches!(rt.state.overlay, Overlay::None),
         "enter selection closes the dropdown"
     );
-    assert_eq!(rt.state.draft.text, "/permission read-only");
+    assert_eq!(rt.state.draft.text, "", "preset tap never writes the draft");
+    assert!(!rt.state.awaiting_turn, "preset tap never starts a turn");
+    assert_eq!(rt.state.session.status, crate::model::RunStatus::Idle);
     assert_eq!(
         rt.state.session.permission.as_deref(),
-        Some("workspace-write")
+        Some("workspace-write"),
+        "local state waits for the permission/preset event"
     );
-    rt.state.draft = rune::TextEdit::new("");
     rt.frame(0.1);
 }
 

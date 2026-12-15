@@ -442,7 +442,7 @@ mod tests {
         );
     }
     #[test]
-    fn permission_menu_current_selection_runs_slash_command_and_closes() {
+    fn permission_menu_current_selection_skips_the_draft_and_closes() {
         let mut app = App {
             overlay: Overlay::PermissionMenu,
             ..App::default()
@@ -450,15 +450,14 @@ mod tests {
         app.session.permission = Some("workspace-write".into());
         let mut tx = rune::Tx::default();
         app.select_current_permission_preset("read-only", &mut tx);
-        assert!(
-            matches!(app.overlay, Overlay::None),
-            "menu closes on select"
-        );
-        assert_eq!(app.draft.text, "/permission read-only");
+        assert!(matches!(app.overlay, Overlay::None), "menu closes on select");
+        assert_eq!(app.draft.text, "", "preset tap never writes the draft");
+        assert!(!app.awaiting_turn, "preset tap never waits on a turn");
+        assert_eq!(app.session.status, crate::model::RunStatus::Idle);
         assert_eq!(
             app.session.permission.as_deref(),
             Some("workspace-write"),
-            "the slash command applies server-side; local state waits for its event"
+            "the preset applies server-side; local state waits for its event"
         );
     }
 

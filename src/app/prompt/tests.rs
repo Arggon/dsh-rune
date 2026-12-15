@@ -315,6 +315,238 @@ fn quote_spans_persist_with_the_draft_and_restore_on_navigation() {
     app.session_state.save();
 }
 
+fn resume_app() -> (App, std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>) {
+    let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    struct RecordingBackend {
+        sent: std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>,
+    }
+    impl crate::runtime::backend::Backend for RecordingBackend {
+        fn dispatch(&self, id: u64, method: &str, params: Value) {
+            self.sent
+                .lock()
+                .expect("recording lock")
+                .push((id, method.to_string(), params));
+        }
+        fn respond(&self, _id: crate::runtime::RpcId, _result: Value) {}
+        fn initialize(&self, _id: u64, _approval_requests: bool, _user_questions: bool) {}
+        fn shutdown(&self, _id: u64) {}
+    }
+    let (_tx, rx) = std::sync::mpsc::channel();
+    let bridge = crate::runtime::Bridge::from_backend(
+        Box::new(RecordingBackend { sent: sent.clone() }),
+        rx,
+    );
+    let mut app = App {
+        bridge: Some(bridge),
+        draft: TextEdit::new("resume me"),
+        ..Default::default()
+    };
+    app.phase = RuntimePhase::Ready;
+    app.session.id = "session-a".into();
+    app.needs_resume = true;
+    (app, sent)
+}
+
+fn sent_methods(sent: &std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>) -> Vec<String> {
+    sent.lock()
+        .expect("recording lock")
+        .iter()
+        .map(|(_, method, _)| method.clone())
+        .collect()
+}
+
+#[test]
+fn send_after_loaded_session_fires_resume_once_and_dispatches_prompt_once_on_ready() {
+    let (mut app, sent) = resume_app();
+    let resume_id = app.bridge.as_ref().expect("bridge").resume(&app.session.id.clone());
+    let _ = resume_id;
+    // A resume is already in flight from session open. send must not fire #2.
+    app.resume_request = Some(41);
+    let mut tx = Tx::default();
+    app.send(&mut tx);
+    let methods = sent_methods(&sent);
+    assert_eq!(
+        methods.iter().filter(|m| m.as_str() == "session/resume").count(),
+        1,
+        "send must not fire a second resume while one is in flight"
+    );
+    assert_eq!(app.pending_prompt.as_deref(), Some("resume me"));
+    // The in-flight resume lands: the queued prompt is dispatched exactly once.
+    // Id 41 is not a real bridge id, so drive the handler directly.
+    app.resume_request = Some(41);
+    let before = sent_methods(&sent).len();
+    let mut tx = Tx::default();
+    assert!(app.handle_session_response(41, Ok(Value::Null), &mut tx));
+    let methods = sent_methods(&sent);
+    assert_eq!(
+        methods.iter().filter(|m| m.as_str() == "session/query").count(),
+        1,
+        "prompt dispatched exactly once after resume"
+    );
+    assert!(
+        methods.len() >= before + 1,
+        "resume landing dispatches at least the prompt"
+    );
+    assert!(app.pending_prompt.is_none());
+    assert!(!app.needs_resume);
+}
+
+#[test]
+fn send_with_resume_pending_on_ready_only_enqueues_the_prompt() {
+    let (mut app, sent) = resume_app();
+    app.resume_on_ready = Some("session-a".into());
+    let mut tx = Tx::default();
+    app.send(&mut tx);
+    let methods = sent_methods(&sent);
+    assert!(
+        methods.iter().all(|m| m != "session/resume"),
+        "resume is owned by the Ready path while pending; send only enqueues"
+    );
+    assert_eq!(app.pending_prompt.as_deref(), Some("resume me"));
+    assert_eq!(app.session.queued.as_deref(), Some("resume me"));
+    assert_eq!(app.session.status, crate::model::RunStatus::Running);
+    assert!(app.awaiting_turn);
+    assert_eq!(app.draft.text, "");
+}
+
+fn permission_app(remote: bool) -> (App, std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>) {
+    let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    struct RecordingBackend {
+        sent: std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>,
+    }
+    impl crate::runtime::backend::Backend for RecordingBackend {
+        fn dispatch(&self, id: u64, method: &str, params: Value) {
+            self.sent
+                .lock()
+                .expect("recording lock")
+                .push((id, method.to_string(), params));
+        }
+        fn respond(&self, _id: crate::runtime::RpcId, _result: Value) {}
+        fn initialize(&self, _id: u64, _approval_requests: bool, _user_questions: bool) {}
+        fn shutdown(&self, _id: u64) {}
+    }
+    let (_tx, rx) = std::sync::mpsc::channel();
+    let bridge = crate::runtime::Bridge::from_backend(
+        Box::new(RecordingBackend { sent: sent.clone() }),
+        rx,
+    );
+    let mut app = App {
+        bridge: Some(bridge),
+        ..Default::default()
+    };
+    app.phase = RuntimePhase::Ready;
+    app.session.id = "session-a".into();
+    app.session.permission = Some("workspace-write".into());
+    app.draft = TextEdit::new("keep this draft");
+    if remote {
+        app.remote_origin = Some("http://127.0.0.1:8787".into());
+        app.remote_doc.profiles.push(crate::remote_profile::RemoteProfile {
+            id: "p1".into(),
+            name: "host".into(),
+            origin: "http://127.0.0.1:8787".into(),
+            cookie_pair: "a=b".into(),
+        });
+        app.remote_doc.active_id = Some("p1".into());
+    }
+    (app, sent)
+}
+
+#[test]
+fn permission_tap_dispatches_local_slash_command_without_starting_a_turn() {
+    let (mut app, sent) = permission_app(false);
+    app.overlay = Overlay::PermissionMenu;
+    let mut tx = Tx::default();
+    app.select_current_permission_preset("read-only", &mut tx);
+    let frames = sent.lock().expect("recording lock");
+    assert_eq!(frames.len(), 1, "exactly one direct dispatch");
+    assert_eq!(frames[0].1, "session/query");
+    assert_eq!(
+        frames[0].2["contentBlocks"][0]["text"],
+        Value::String("/permission read-only".into())
+    );
+    drop(frames);
+    assert!(matches!(app.overlay, Overlay::None), "menu closes");
+    assert_eq!(app.draft.text, "keep this draft", "draft untouched");
+    assert_eq!(app.session.status, crate::model::RunStatus::Idle);
+    assert!(!app.awaiting_turn);
+    assert!(app.session.queued.is_none());
+    assert!(
+        app.permission_preset_request.is_some(),
+        "ack tracked separately from the prompt request"
+    );
+    assert!(app.prompt_request.is_none());
+    assert_eq!(
+        app.session.permission.as_deref(),
+        Some("workspace-write"),
+        "local state waits for the permission/preset event"
+    );
+}
+
+#[test]
+fn permission_tap_on_remote_backend_uses_the_unary_preset_setter() {
+    let (mut app, sent) = permission_app(true);
+    let mut tx = Tx::default();
+    app.select_current_permission_preset("read-only", &mut tx);
+    let frames = sent.lock().expect("recording lock");
+    assert_eq!(frames.len(), 1, "exactly one direct dispatch");
+    assert_eq!(frames[0].1, "permission/preset-set");
+    assert_eq!(frames[0].2["sessionId"], Value::String("session-a".into()));
+    assert_eq!(frames[0].2["preset"], Value::String("read-only".into()));
+    drop(frames);
+    assert_eq!(app.draft.text, "keep this draft", "draft untouched");
+    assert_eq!(app.session.status, crate::model::RunStatus::Idle);
+    assert!(!app.awaiting_turn);
+    assert!(app.permission_preset_request.is_some());
+    assert!(app.prompt_request.is_none());
+}
+
+#[test]
+fn permission_preset_ack_applies_current_value_and_error_toasts_without_mutation() {
+    let (mut app, _sent) = permission_app(true);
+    app.permission_preset_request = Some(7);
+    let mut tx = Tx::default();
+    assert!(app.handle_session_response(
+        7,
+        Ok(json!({ "currentValue": "read-only" })),
+        &mut tx
+    ));
+    assert_eq!(app.session.permission.as_deref(), Some("read-only"));
+    assert!(app.permission_preset_request.is_none());
+    app.permission_preset_request = Some(8);
+    assert!(app.handle_session_response(
+        8,
+        Err(crate::runtime::RpcError::local("unknown preset")),
+        &mut tx
+    ));
+    assert_eq!(
+        app.session.permission.as_deref(),
+        Some("read-only"),
+        "error ack leaves local state untouched"
+    );
+    assert!(app.toast.is_some(), "error ack toasts");
+    assert_eq!(app.session.status, crate::model::RunStatus::Idle);
+    assert!(!app.awaiting_turn);
+}
+
+#[test]
+fn permission_tap_mid_turn_dispatches_now_without_touching_the_turn() {
+    let (mut app, sent) = permission_app(false);
+    app.session.status = crate::model::RunStatus::Running;
+    app.awaiting_turn = true;
+    app.session.queued = Some("next prompt".into());
+    let mut tx = Tx::default();
+    app.select_current_permission_preset("read-only", &mut tx);
+    let frames = sent.lock().expect("recording lock");
+    assert_eq!(frames.len(), 1, "preset applies immediately, mid-turn");
+    assert_eq!(frames[0].1, "session/query");
+    drop(frames);
+    assert_eq!(app.session.status, crate::model::RunStatus::Running);
+    assert!(app.awaiting_turn);
+    assert_eq!(app.session.queued.as_deref(), Some("next prompt"));
+    assert_eq!(app.draft.text, "keep this draft");
+    assert!(app.permission_preset_request.is_some());
+}
+
 #[test]
 fn mismatched_persisted_span_is_dropped_on_restore() {
     let mut app = App::default();

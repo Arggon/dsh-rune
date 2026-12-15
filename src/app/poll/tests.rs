@@ -220,6 +220,7 @@ fn stop_watchdog_app() -> App {
     app.prompt_request = Some(7);
     app.stop_request = Some(9);
     app.stop_since = 100.0;
+    app.stop_until = Some(110.0);
     app
 }
 
@@ -257,6 +258,44 @@ fn stop_watchdog_rearms_its_wake_while_the_cancel_is_pending() {
         )),
         "a poll before the deadline re-arms a wake at it, so a resting window still runs the watchdog"
     );
+}
+
+#[test]
+fn stop_ack_without_turn_end_still_settles_at_the_watchdog_deadline() {
+    let mut app = stop_watchdog_app();
+    let mut tx = Tx::default();
+    assert!(app.handle_session_response(9, Ok(serde_json::json!({"accepted": true})), &mut tx));
+    assert_eq!(app.session.status, RunStatus::Running, "ack alone does not settle the turn");
+    let mut tx = Tx::default();
+    assert!(
+        app.poll(111.0, &mut tx),
+        "past the deadline the acked cancel settles locally"
+    );
+    assert_eq!(app.session.status, RunStatus::Idle);
+    assert!(!app.awaiting_turn);
+    assert!(!app.session.turns[0].is_running());
+}
+
+#[test]
+fn stop_ack_then_turn_end_settles_once_and_clears_the_deadline() {
+    let mut app = stop_watchdog_app();
+    let mut tx = Tx::default();
+    assert!(app.handle_session_response(9, Ok(serde_json::json!({"accepted": true})), &mut tx));
+    assert!(app.handle_bridge(
+        crate::runtime::Event::Session {
+            session_id: "session-stop-watchdog".into(),
+            event: serde_json::json!({"type": "turn/end", "seq": 2, "time": 105_000,
+                "data": {"turn": 1, "reason": {"kind": "aborted", "reason": {"kind": "user"}}}}),
+        },
+        &mut tx,
+    ));
+    assert_eq!(app.session.status, RunStatus::Idle);
+    let mut tx = Tx::default();
+    assert!(
+        !app.poll(111.0, &mut tx),
+        "no second settle after turn/end already landed"
+    );
+    assert_eq!(app.session.status, RunStatus::Idle);
 }
 
 #[test]

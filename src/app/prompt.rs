@@ -389,8 +389,10 @@ impl App {
             return;
         }
         if self.needs_resume {
-            let request = bridge.resume(&self.session.id);
-            self.resume_request = Some(request);
+            if self.resume_request.is_none() && self.resume_on_ready.is_none() {
+                let request = bridge.resume(&self.session.id);
+                self.resume_request = Some(request);
+            }
             self.pending_prompt = Some(text.clone());
             self.pending_attachments = std::mem::take(&mut self.attachments);
             self.session.queued = Some(text);
@@ -457,8 +459,45 @@ impl App {
 
     pub fn select_current_permission_preset(&mut self, preset: &str, tx: &mut Tx) {
         self.close_permission_menu();
-        self.run_slash_command(&format!("/permission {preset}"), tx);
+        self.dispatch_permission_preset(preset, tx);
         tx.focus("composer-permission", true);
+    }
+
+    fn dispatch_permission_preset(&mut self, preset: &str, tx: &mut Tx) {
+        if !self.phase.is_ready() {
+            self.notify(crate::t!("notify.runtime_not_ready"), tx);
+            return;
+        }
+        let Some(bridge) = &self.bridge else {
+            self.notify(crate::t!("notify.runtime_not_running"), tx);
+            return;
+        };
+        if self.session.id.is_empty() {
+            self.notify(
+                crate::t!("notify.error.permission_preset", error = "no session"),
+                tx,
+            );
+            return;
+        }
+        // Ack-only dispatch. This never touches the draft, the queued
+        // prompt, the run status, or the turn waiter: the host applies
+        // the preset and the permission/preset event mutates local state.
+        // Mid-turn this still dispatches now (today's slash transport did
+        // the same); the host admits the command pure and splices its
+        // next-step notice into the running turn.
+        if self.remote_origin().is_some() {
+            self.permission_preset_request =
+                Some(bridge.permission_preset_set(&self.session.id, preset));
+        } else {
+            self.permission_preset_request = Some(bridge.prompt_blocks(
+                &self.session.id,
+                &format!("/permission {preset}"),
+                &[],
+                &[],
+                None,
+                None,
+            ));
+        }
     }
 
     pub fn edit_current_goal(&mut self) {
@@ -525,6 +564,7 @@ impl App {
         attachments: Vec<StagedAttachment>,
         tx: &mut Tx,
     ) {
+        self.stop_until = None;
         let current_id = self.session.id.clone();
         if self.block_if_held(&current_id, tx) {
             return;
@@ -580,6 +620,7 @@ impl App {
         };
         self.stop_request = Some(bridge.cancel_session(&self.session.id));
         self.stop_since = tx.clock();
+        self.stop_until = Some(self.stop_since + STOP_WATCHDOG_SECS);
         tx.wake_at(self.stop_since + STOP_WATCHDOG_SECS);
         self.notify(crate::t!("notify.stopping_turn"), tx);
     }

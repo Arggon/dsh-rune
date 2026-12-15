@@ -48,6 +48,10 @@ fn maps_rename_fork_and_queue() {
             args: json!({ "request": { "sessionId": "s1" } })
         }
     );
+    assert_eq!(
+        plan("permission/preset-set", &json!({ "sessionId": "s1", "preset": "read-only" })),
+        Plan::Unary { endpoint: "permissionPresets/set".to_owned(), args: json!({ "request": { "sessionId": "s1", "preset": "read-only" } }) }
+    );
 }
 
 #[test]
