@@ -6,7 +6,7 @@ use crate::provider_templates::{TemplateSection, provider_templates, template_ma
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
 use super::model_picker::section_heading;
-use super::{button, modal};
+use super::button;
 use crate::ui::settings::shared::{back_row, field};
 
 pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
@@ -42,10 +42,10 @@ pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .on_press(|app: &mut App| app.close_integrations()),
         )
     };
-    modal(
+    crate::ui::dialogs::modal_screen(
         "integrations-dialog",
         crate::t!("dialogs.integrations.title"),
-        520.0,
+        880.0,
     )
     .on_close(|app: &mut App| app.close_integrations())
     .child(body)

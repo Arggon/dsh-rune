@@ -8,7 +8,7 @@ use crate::model_picker::{
 };
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
-use super::{button, modal};
+use super::{button, modal, modal_screen};
 use crate::ui::settings::shared::back_row as shared_back_row;
 
 pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
@@ -484,10 +484,10 @@ pub(super) fn manage_models(app: &App, t: &Theme, layer: &mut Vec<El>) {
             );
         }
     }
-    modal(
+    modal_screen(
         "manage-models-dialog",
         crate::t!("dialogs.model.manage_models"),
-        460.0,
+        720.0,
     )
     .on_close(|app: &mut App| app.close_manage_models())
     .child(body)

@@ -153,6 +153,18 @@ pub(crate) fn modal(key: impl Into<String>, title: impl Into<String>, width: f32
         .on_close(|app: &mut App| app.overlay = Overlay::None)
 }
 
+pub(crate) fn modal_screen(key: impl Into<String>, title: impl Into<String>, width: f32) -> Dialog {
+    Dialog::new(key, title)
+        .open(true)
+        .modal(true)
+        .width(width)
+        .height(4096.0)
+        .layer_margin(0.0)
+        .body_scrollable(true)
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+}
+
 pub(crate) fn footer_row(_t: &Theme, justify_end: bool, children: Vec<El>) -> El {
     let mut footer = row().w_full().padding(12.0);
     footer = if justify_end {

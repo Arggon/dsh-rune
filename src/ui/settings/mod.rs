@@ -64,7 +64,6 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
-        .max_h(560.0)
         .scroll(rune::ScrollSpec::default())
         .scroll_edge_fade(16.0)
         .child(
@@ -88,7 +87,7 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .fill(t.hairline),
         )
         .child(body.grow(1.0));
-    crate::ui::dialogs::modal("settings-dialog", crate::t!("settings.common.title"), 920.0)
+    crate::ui::dialogs::modal_screen("settings-dialog", crate::t!("settings.common.title"), 1100.0)
         .body_scrollable(false)
         .child(main)
         .footer(footer)
