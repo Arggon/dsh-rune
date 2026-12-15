@@ -4,6 +4,10 @@ use crate::app::{App, InspectorTab, Overlay, View};
 
 /// Keyboard commands that are not owned by a focused control.
 pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    if app.element_picker_comment_open() && matches!(event.key, rune::Key::Escape) {
+        app.cancel_element_comment(tx);
+        return true;
+    }
     if app.element_picker.active && matches!(event.key, rune::Key::Escape) {
         app.element_picker.active = false;
         tx.instant();
@@ -130,6 +134,10 @@ fn dispatch_command(app: &mut App, id: &str, tx: &mut rune::Tx) -> bool {
         "toggle-sidebar" => app.sidebar_open = !app.sidebar_open,
         "open-settings" => app.open_settings(crate::app::SettingsTab::General),
         "toggle-inspector" | "toggle-inspector-alt" => app.toggle_inspector(),
+        "toggle-element-picker" => {
+            app.toggle_element_picker();
+            tx.instant();
+        }
         "focus-search" => tx.focus("session-search", true),
         "save-file" => {
             if matches!(app.overlay, Overlay::FileEditor) {

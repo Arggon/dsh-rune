@@ -1,5 +1,5 @@
 use crate::app::App;
-use crate::theme::{FONT_CAPTION, FONT_UI_MED, RADIUS_MD, Theme};
+use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -207,6 +207,105 @@ pub(super) fn attachment_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
         );
     }
     bar
+}
+
+/// Compact comment box for a pending element pick: the picked element
+/// chip (short human summary only), a one-line field, and Add/Cancel.
+/// `None` when no pick is pending, so the caller adds it conditionally.
+pub(super) fn element_comment_box(app: &App, t: &Theme) -> Option<El> {
+    if !app.element_picker_comment_open() {
+        return None;
+    }
+    let short = app.picker_pending_short().unwrap_or_default();
+    let chip_part = row()
+        .min_w(0.0)
+        .shrink()
+        .center_y()
+        .gap(6.0)
+        .child(rune::icon(&icons::SELECT_ELEMENT, 14.0).color(t.accent_text))
+        .child(
+            text(short.to_string())
+                .font(FONT_CAPTION)
+                .color(t.text_secondary)
+                .min_w(0.0)
+                .max_w(180.0)
+                .single_line()
+                .truncate(),
+        );
+    let field = rune::text_input(&app.element_picker.comment, FONT_SMALL)
+        .key("element-picker-comment")
+        .label(crate::t!("element_picker.comment_label"))
+        .placeholder(
+            crate::t!("element_picker.comment_placeholder"),
+            t.text_faint,
+        )
+        .color(t.text)
+        .caret(t.accent, t.selected)
+        .padding(0.0)
+        .single_line()
+        .grow(1.0)
+        .min_w(0.0)
+        .on_edit(|app: &mut App| app.element_picker.comment_edit())
+        .on_submit(|app: &mut App, tx: &mut Tx| {
+            app.confirm_element_comment(tx);
+        });
+    let add = el()
+        .key("element-picker-comment-add")
+        .h(24.0)
+        .px(8.0)
+        .center()
+        .radius(6.0)
+        .fill(t.accent)
+        .hover(t.accent_hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(crate::t!("element_picker.comment_add"))
+        .focusable(true)
+        .press_on_return()
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            app.confirm_element_comment(tx);
+        })
+        .child(
+            text(crate::t!("element_picker.comment_add"))
+                .font(FONT_CAPTION)
+                .color(t.on_accent),
+        );
+    let cancel = el()
+        .key("element-picker-comment-cancel")
+        .h(24.0)
+        .px(8.0)
+        .center()
+        .radius(6.0)
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(crate::t!("element_picker.comment_cancel"))
+        .focusable(true)
+        .press_on_return()
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            app.cancel_element_comment(tx);
+        })
+        .child(
+            text(crate::t!("element_picker.comment_cancel"))
+                .font(FONT_CAPTION)
+                .color(t.text_secondary),
+        );
+    Some(
+        row()
+            .key("element-picker-comment-box")
+            .w_full()
+            .px(8.0)
+            .gap(8.0)
+            .center_y()
+            .radius(RADIUS_MD)
+            .fill(t.panel)
+            .border(1.0, t.hairline_weak)
+            .label(crate::t!("element_picker.comment_label"))
+            .child(chip_part)
+            .child(field)
+            .child(add)
+            .child(cancel),
+    )
 }
 
 /// Atomic quote pills above the composer text (Web `QuotePreview`

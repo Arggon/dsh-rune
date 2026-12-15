@@ -400,7 +400,7 @@ impl App {
             return;
         }
         self.track_send();
-        let text = self.draft.text.trim().to_string();
+        let text = self.wire_text_with_notes().trim().to_string();
         if text.is_empty() && self.attachments.is_empty() {
             return;
         }
@@ -462,6 +462,34 @@ impl App {
     pub fn run_slash_command(&mut self, command: &str, tx: &mut Tx) {
         self.draft = TextEdit::new(command);
         self.send(tx);
+    }
+
+    /// The wire text for send: the draft text with each live element-card
+    /// span (a `DraftQuote` whose `summary` holds the full wire note, see
+    /// `element_picker`) replaced by its formatted note. Plain turn quotes
+    /// (`summary: None`) and stale spans pass through unchanged. Applied
+    /// last-to-first so earlier offsets stay valid.
+    fn wire_text_with_notes(&self) -> String {
+        let mut text = self.draft.text.clone();
+        let mut notes: Vec<(u32, u32, String)> = self
+            .live_draft_quotes()
+            .into_iter()
+            .filter_map(|quote| {
+                let (offset, end) = (quote.offset, quote.end());
+                quote.summary.map(|note| (offset, end, note))
+            })
+            .collect();
+        notes.sort_by_key(|(offset, _, _)| std::cmp::Reverse(*offset));
+        for (offset, end, note) in notes {
+            let (Some(start), Some(stop)) = (
+                crate::model::byte_at_unit(&text, offset),
+                crate::model::byte_at_unit(&text, end),
+            ) else {
+                continue;
+            };
+            text.replace_range(start..stop, &crate::model::format_quote_text(&note));
+        }
+        text
     }
 
     /// Open the composer permission dropdown and refresh the served namespaces.

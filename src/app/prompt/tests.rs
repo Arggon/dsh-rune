@@ -230,6 +230,68 @@ fn quote_span_survives_edits_before_it_and_drops_when_edited() {
     app.session_state.save();
 }
 
+fn element_card_app(draft: &str, short: &str, summary: Option<&str>) -> App {
+    let mut app = App::default();
+    app.draft = TextEdit::new(draft);
+    app.draft_quotes = vec![crate::model::DraftQuote {
+        offset: 0,
+        length: crate::model::utf16_len(&crate::model::format_quote_text(short)),
+        text: short.into(),
+        summary: summary.map(str::to_string),
+    }];
+    app
+}
+
+#[test]
+fn wire_text_expands_an_element_card_with_its_comment() {
+    let app = element_card_app(
+        "> Send message",
+        "Send message",
+        Some("[element kit-root/composer/send#send role=button] Send message — make it bigger"),
+    );
+    assert_eq!(
+        app.wire_text_with_notes(),
+        "> [element kit-root/composer/send#send role=button] Send message — make it bigger"
+    );
+}
+
+#[test]
+fn wire_text_expands_an_element_card_without_a_comment() {
+    let app = element_card_app(
+        "> Settings",
+        "Settings",
+        Some("[element app-root/header/settings#open-settings role=button] Settings"),
+    );
+    assert_eq!(
+        app.wire_text_with_notes(),
+        "> [element app-root/header/settings#open-settings role=button] Settings"
+    );
+}
+
+#[test]
+fn wire_text_leaves_a_plain_turn_quote_unchanged() {
+    let app = element_card_app("> first line\n> second line", "first line\nsecond line", None);
+    assert_eq!(app.wire_text_with_notes(), "> first line\n> second line");
+}
+
+#[test]
+fn wire_text_leaves_a_stale_span_unchanged() {
+    // The span's formatted text no longer matches the draft slice, so the
+    // live-quote filter drops it and the text passes through untouched.
+    let app = element_card_app(
+        "> edited words",
+        "Send message",
+        Some("[element kit-root/composer/send#send role=button] Send message"),
+    );
+    assert_eq!(app.wire_text_with_notes(), "> edited words");
+}
+
+#[test]
+fn wire_text_of_an_empty_draft_is_empty() {
+    let app = App::default();
+    assert_eq!(app.wire_text_with_notes(), "");
+}
+
 #[test]
 fn quote_spans_persist_with_the_draft_and_restore_on_navigation() {
     let mut app = quoted_app("n ", "one\ntwo");

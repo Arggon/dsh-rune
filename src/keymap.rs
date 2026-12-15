@@ -155,6 +155,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         default: Binding::primary_shift('i'),
     },
     CommandSpec {
+        id: "toggle-element-picker",
+        label: "Toggle element picker",
+        default: Binding::primary('e'),
+    },
+    CommandSpec {
         id: "focus-search",
         label: "Search sessions",
         default: Binding::primary('f'),
