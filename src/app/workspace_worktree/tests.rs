@@ -356,7 +356,18 @@ fn remote_gate_needs_bridge_ready_session_and_origin() {
 
 #[test]
 fn create_worktree_refuses_a_non_repository_without_touching_the_draft() {
-    let dir = std::env::temp_dir().join(format!("dsh-rune-wt-norepo-{}", std::process::id()));
+    // The harness session exports TMPDIR inside this worktree (the /tmp-quota
+    // workaround), so temp_dir() can land inside a repository and git discovery
+    // would find it. The fixture needs a genuinely repo-free root: prefer the
+    // system /tmp when the session TMPDIR resolves into a checkout.
+    let tmp_root = if crate::workspace_files::repo_toplevel(&std::env::temp_dir()).is_some()
+        && std::path::Path::new("/tmp").exists()
+    {
+        std::path::PathBuf::from("/tmp")
+    } else {
+        std::env::temp_dir()
+    };
+    let dir = tmp_root.join(format!("dsh-rune-wt-norepo-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let mut app = app_with_workspace("ws-1", dir.to_str().expect("utf8 path"));
     app.draft = rune::TextEdit::new("keep me");
@@ -553,3 +564,4 @@ fn pool_relative_name_cases() {
         None
     );
 }
+
