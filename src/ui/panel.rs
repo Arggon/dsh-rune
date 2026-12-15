@@ -4,7 +4,7 @@ use rune_theme_opencode::icons;
 use crate::app::App;
 use crate::theme::{
     BTN_H, CHIP_H, FONT_CAPTION, FONT_H2, FONT_SMALL, FONT_UI, FONT_UI_MED, HEADER_H,
-    RADIUS_LG, RADIUS_MD, Theme,
+    RADIUS_MD, Theme,
 };
 
 pub fn page(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>, body: El) -> El {
@@ -24,9 +24,10 @@ pub fn page(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>, body: El) 
                 .child(
                     col()
                         .w_full()
-                        .max_w(920.0)
+                        .max_w(1080.0)
                         .self_center()
                         .padding(24.0)
+                        .px(40.0)
                         .child(body),
                 ),
         )
@@ -37,9 +38,9 @@ pub fn header(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>) -> El {
         .key("panel-header")
         .w_full()
         .h(HEADER_H)
-        .px(16.0)
+        .px(40.0)
         .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
+        .border_sides([0.0, 0.0, crate::theme::HAIRLINE, 0.0], t.hairline)
         .child(
             col()
                 .key("panel-header-title")
@@ -84,7 +85,7 @@ pub fn action(
         .center_y()
         .gap(6.0)
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
@@ -114,7 +115,7 @@ pub fn action_tx(
         .center_y()
         .gap(6.0)
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
@@ -168,7 +169,7 @@ pub fn empty(
         .pt(64.0)
         .gap(10.0)
         .center()
-        .child(rune::icon(icon, 30.0).color(t.text_faint))
+        .child(rune::icon(icon, 30.0).color(t.accent_text))
         .child(text(title.to_string()).font(FONT_H2).color(t.text))
         .child(
             text(body.to_string())
@@ -201,9 +202,9 @@ pub fn badge(_t: &Theme, label: &str, color: Color) -> El {
 pub fn card(t: &Theme) -> El {
     col()
         .w_full()
-        .radius(RADIUS_LG)
-        .border(1.0, t.hairline_weak)
-        .fill(t.raised)
+        .radius(RADIUS_MD)
+        .border(crate::theme::HAIRLINE, t.hairline)
+        .fill(t.panel)
         .hover(t.hover)
 }
 

@@ -104,7 +104,7 @@ fn catalog_body(app: &App, t: &Theme) -> El {
             .center_y()
             .radius(RADIUS_MD)
             .fill(t.raised)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(rune::icon(&icons::MAGNIFYING_GLASS, 14.0).color(t.text_faint))
             .child(el().w_full().min_w(0.0).child(field)),
     );
@@ -615,7 +615,7 @@ fn check_box(t: &Theme, checked: bool) -> El {
         .size(16.0, 16.0)
         .radius(4.0)
         .center()
-        .border(1.0, if checked { t.accent } else { t.hairline_weak })
+        .border(crate::theme::HAIRLINE, if checked { t.accent } else { t.hairline })
         .fill(if checked {
             t.selected
         } else {

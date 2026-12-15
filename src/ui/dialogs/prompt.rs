@@ -160,7 +160,7 @@ pub(super) fn approval(
                 .padding(14.0)
                 .radius(RADIUS_MD)
                 .fill(t.code_bg)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(
                     text(crate::ui::tool_card::prettify(arguments))
                         .font(FONT_CODE)
@@ -231,7 +231,7 @@ pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>
                 .padding(10.0)
                 .gap(10.0)
                 .radius(RADIUS_MD)
-                .border(1.0, if chosen { t.accent } else { t.hairline })
+                .border(crate::theme::HAIRLINE, if chosen { t.accent } else { t.hairline })
                 .fill(if chosen { t.selected } else { t.raised })
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
@@ -261,7 +261,7 @@ pub(super) fn question(t: &Theme, request: &QuestionRequest, layer: &mut Vec<El>
                 .child(
                     el().size(14.0, 14.0)
                         .radius(7.0)
-                        .border(1.0, if chosen { t.accent } else { t.hairline_strong })
+                        .border(crate::theme::HAIRLINE, if chosen { t.accent } else { t.hairline_strong })
                         .center()
                         .child(if chosen {
                             el().size(6.0, 6.0).radius(3.0).fill(t.accent)

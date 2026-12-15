@@ -204,7 +204,7 @@ fn header(app: &App, t: &Theme) -> El {
                 .center_y()
                 .radius(RADIUS_MD)
                 .fill(t.raised)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(rune::icon(&icons::MAGNIFYING_GLASS, 14.0).color(t.text_faint))
                 .child(el().w_full().child(field)),
         )
@@ -241,7 +241,7 @@ fn model_row(app: &App, t: &Theme, picker_row: &PickerRow, index: usize) -> El {
         .gap(2.0)
         .center_y()
         .radius(RADIUS_MD)
-        .fill(if current { t.selected } else { t.raised })
+        .fill(if current { t.selected } else { rune::Color::TRANSPARENT })
         .hover(t.hover)
         .child(
             row()

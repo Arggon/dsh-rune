@@ -18,12 +18,13 @@ use self::runtime::settings_runtime;
 use self::shortcuts::settings_shortcuts;
 
 pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
-    let mut tabs = row()
+    let mut tabs = col()
         .focus_group()
-        .w_full()
+        .w(200.0)
+        .shrink_by(0.0)
         .gap(2.0)
-        .pb(8.0)
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
+        .pr(12.0)
+        .pt(4.0);
     for tab in [
         crate::app::SettingsTab::General,
         crate::app::SettingsTab::Models,
@@ -57,11 +58,11 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
             button(t, crate::t!("settings.common.close"), true, false)
                 .on_press(|app: &mut App| app.overlay = Overlay::None),
         );
-    let tabs_bar = col().w_full().px(16.0).pt(16.0).child(tabs);
     let body = col()
         .key("settings-body")
         .w_full()
-        .shrink()
+        .grow(1.0)
+        .min_w(0.0)
         .min_h(0.0)
         .max_h(560.0)
         .scroll(rune::ScrollSpec::default())
@@ -69,15 +70,27 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
         .child(
             col()
                 .w_full()
-                .px(16.0)
+                .px(20.0)
                 .pt(12.0)
                 .pb(16.0)
                 .child(page.key(format!("settings-page-{}", app.settings_tab.stable_name()))),
         );
-    crate::ui::dialogs::modal("settings-dialog", crate::t!("settings.common.title"), 760.0)
+    let main = row()
+        .w_full()
+        .min_h(0.0)
+        .px(16.0)
+        .pt(16.0)
+        .pb(4.0)
+        .child(tabs)
+        .child(
+            el().w(crate::theme::HAIRLINE)
+                .h_full()
+                .fill(t.hairline),
+        )
+        .child(body.grow(1.0));
+    crate::ui::dialogs::modal("settings-dialog", crate::t!("settings.common.title"), 920.0)
         .body_scrollable(false)
-        .child(tabs_bar)
-        .child(body)
+        .child(main)
         .footer(footer)
         .build(t.kit(), layer);
 }
@@ -89,9 +102,10 @@ fn settings_tab_button(
 ) -> El {
     let active = current == tab;
     el().key(format!("settings-tab-{}", tab.stable_name()))
+        .w_full()
         .h(32.0)
-        .px(12.0)
-        .center()
+        .px(10.0)
+        .center_y()
         .radius(RADIUS_MD)
         .fill(if active {
             t.selected
