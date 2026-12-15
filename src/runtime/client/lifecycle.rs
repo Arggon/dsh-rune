@@ -229,6 +229,13 @@ impl Bridge {
         )
     }
 
+    pub fn permission_preset_set(&self, session_id: &str, preset: &str) -> u64 {
+        self.req(
+            "permission/preset-set",
+            json!({ "sessionId": session_id, "preset": preset }),
+        )
+    }
+
     pub fn presets_set_default(&self, agent_preset: &str) -> u64 {
         self.req(
             "presets/set-default",

@@ -116,6 +116,10 @@ pub(super) fn plan_with_context(
             endpoint: "session/cancel".to_owned(),
             args: json!({ "request": { "sessionId": text_field(params, "sessionId") } }),
         },
+        "permission/preset-set" => Plan::Unary {
+            endpoint: "permissionPresets/set".to_owned(),
+            args: json!({ "request": { "sessionId": text_field(params, "sessionId"), "preset": text_field(params, "preset") } }),
+        },
         "session/queue/edit" => queue_plan(
             params,
             json!({ "kind": "edit", "content": [{ "type": "text", "text": text_field(params, "text") }] }),
