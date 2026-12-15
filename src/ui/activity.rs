@@ -214,7 +214,7 @@ fn log_filter_input(app: &App, t: &Theme) -> El {
             .label(crate::t!("activity.log_filter_label"))
             .w_full()
             .h(28.0)
-            .radius(6.0)
+            .radius(crate::theme::RADIUS_MD)
             .fill(t.raised)
             .border(crate::theme::HAIRLINE, t.hairline)
             .px(8.0)
@@ -345,7 +345,7 @@ fn turn_card(app: &App, t: &Theme, turn: &TurnRecord) -> El {
                     .w_full()
                     .gap(8.0)
                     .center_y()
-                    .radius(4.0)
+                    .radius(crate::theme::RADIUS_SM)
                     .hover(t.hover)
                     .cursor(Cursor::Pointer)
                     .role("button")
@@ -534,7 +534,7 @@ fn table(t: &Theme, stats: &Statistics, narrow: bool) -> El {
             .w_full()
             .px(8.0)
             .py(7.0)
-            .radius(4.0)
+            .radius(crate::theme::RADIUS_SM)
             .hover(t.hover)
             .child(value_cell(
                 t,

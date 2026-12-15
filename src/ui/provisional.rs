@@ -47,7 +47,7 @@ fn provisional_thought_header(t: &Theme, toggle: &str, open: bool) -> El {
         .h(24.0)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .cursor(Cursor::Pointer)
         .role("button")
         .label(if open {

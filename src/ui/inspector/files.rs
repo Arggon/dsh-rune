@@ -70,7 +70,7 @@ pub(super) fn files(app: &App, t: &Theme) -> El {
                 .key(format!("file-{index}"))
                 .w_full()
                 .min_w(0.0)
-                .radius(4.0)
+                .radius(crate::theme::RADIUS_SM)
                 .fill(if selected {
                     t.selected
                 } else {
@@ -328,7 +328,7 @@ fn preview(app: &App, t: &Theme) -> El {
             .h(22.0)
             .px(7.0)
             .center()
-            .radius(4.0)
+            .radius(crate::theme::RADIUS_SM)
             .border(crate::theme::HAIRLINE, t.hairline)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
@@ -353,7 +353,7 @@ fn preview(app: &App, t: &Theme) -> El {
                 .h(22.0)
                 .px(7.0)
                 .center()
-                .radius(4.0)
+                .radius(crate::theme::RADIUS_SM)
                 .border(crate::theme::HAIRLINE, t.hairline)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
@@ -377,7 +377,7 @@ fn preview(app: &App, t: &Theme) -> El {
             .h(22.0)
             .px(7.0)
             .center()
-            .radius(4.0)
+            .radius(crate::theme::RADIUS_SM)
             .border(crate::theme::HAIRLINE, t.hairline)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
@@ -401,7 +401,7 @@ fn preview(app: &App, t: &Theme) -> El {
                 .h(22.0)
                 .px(7.0)
                 .center()
-                .radius(4.0)
+                .radius(crate::theme::RADIUS_SM)
                 .border(crate::theme::HAIRLINE, t.hairline)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
@@ -422,7 +422,7 @@ fn preview(app: &App, t: &Theme) -> El {
             .h(22.0)
             .px(7.0)
             .center()
-            .radius(4.0)
+            .radius(crate::theme::RADIUS_SM)
             .border(crate::theme::HAIRLINE, t.hairline)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
@@ -473,7 +473,7 @@ fn preview(app: &App, t: &Theme) -> El {
                 .w_full()
                 .max_w(max_w)
                 .pixels(image.pixels())
-                .radius(4.0),
+                .radius(crate::theme::RADIUS_SM),
         );
     } else if stored.is_some_and(|handle| handle.error().is_some()) {
         body = body.child(empty_hint(

@@ -38,7 +38,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             .key("inspector-close")
             .size(24.0, 24.0)
             .center()
-            .radius(5.0)
+            .radius(crate::theme::RADIUS_MD)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
@@ -86,7 +86,7 @@ fn tabs(app: &App, t: &Theme) -> El {
                 .h(24.0)
                 .px(7.0)
                 .center()
-                .radius(4.0)
+                .radius(crate::theme::RADIUS_SM)
                 .fill(if selected {
                     t.selected
                 } else {

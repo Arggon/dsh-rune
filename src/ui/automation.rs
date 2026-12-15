@@ -252,7 +252,7 @@ fn action_button(t: &Theme, label: &str) -> El {
         .h(28.0)
         .px(8.0)
         .center()
-        .radius(5.0)
+        .radius(crate::theme::RADIUS_MD)
         .border(crate::theme::HAIRLINE, t.hairline)
         .hover(t.hover)
         .cursor(Cursor::Pointer)

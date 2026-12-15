@@ -14,6 +14,7 @@ pub const RHYTHM_L: f32 = 32.0;
 pub const COMPOSER_MAX_H: f32 = 180.0;
 pub const BUBBLE_MAX_W: f32 = 570.0;
 
+pub const RADIUS_SM: f32 = 4.0;
 pub const RADIUS_MD: f32 = 6.0;
 pub const RADIUS_LG: f32 = 8.0;
 pub const RADIUS_XL: f32 = 10.0;

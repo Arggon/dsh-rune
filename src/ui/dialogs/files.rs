@@ -107,7 +107,7 @@ fn attach_row(
             row()
                 .size(26.0, 26.0)
                 .center()
-                .radius(6.0)
+                .radius(crate::theme::RADIUS_MD)
                 .fill(t.code_bg)
                 .child(rune::icon(icon, 14.0).color(t.text_tertiary)),
         )

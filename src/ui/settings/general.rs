@@ -600,7 +600,7 @@ fn language_button(t: &Theme, current: &str, id: &'static str, label: &'static s
     el().h(28.0)
         .px(8.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if active { t.selected } else { t.raised })
         .border(
             1.0,
@@ -629,7 +629,7 @@ fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
     el().h(28.0)
         .px(8.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if active { t.selected } else { t.raised })
         .border(
             1.0,

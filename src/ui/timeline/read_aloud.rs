@@ -28,7 +28,7 @@ pub(crate) fn read_aloud_button(
         .px(7.0)
         .center()
         .gap(4.0)
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .fill(if reading { t.selected } else { t.hover })
         .cursor(Cursor::Pointer)
         .role("button")

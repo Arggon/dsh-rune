@@ -62,7 +62,7 @@ fn session_chip(app: &App, t: &Theme, index: Option<usize>, session: &crate::mod
         .px(8.0)
         .gap(6.0)
         .center_y()
-        .radius(5.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if selected {
             t.selected
         } else {
@@ -149,7 +149,7 @@ fn tab_bar(app: &App, t: &Theme) -> El {
                 .key("inspector-toggle")
                 .size(24.0, 24.0)
                 .center()
-                .radius(6.0)
+                .radius(crate::theme::RADIUS_MD)
                 .hover(t.hover)
                 .cursor(rune::Cursor::Pointer)
                 .role("button")
@@ -174,7 +174,7 @@ fn tab_button(app: &App, t: &Theme, tab: SessionTab) -> El {
         .h(28.0)
         .px(9.0)
         .center()
-        .radius(5.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if selected {
             t.selected
         } else {

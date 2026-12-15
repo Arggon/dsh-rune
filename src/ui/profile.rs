@@ -284,7 +284,7 @@ fn transport_button(t: &Theme, app: &App, transport: ConnectorTransport) -> El {
     el().h(26.0)
         .px(10.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if active { t.selected } else { t.raised })
         .border(
             1.0,

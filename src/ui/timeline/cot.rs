@@ -30,7 +30,7 @@ pub(crate) fn cot_chip(
         .h(22.0)
         .px(7.0)
         .center()
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

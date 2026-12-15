@@ -81,7 +81,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             rune::el()
                 .size(28.0, 28.0)
                 .center()
-                .radius(6.0)
+                .radius(crate::theme::RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")

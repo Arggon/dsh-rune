@@ -52,7 +52,7 @@ fn check_row(
 ) -> El {
     let mut box_el = el()
         .size(16.0, 16.0)
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .center()
         .border(1.0, if checked { t.accent } else { t.hairline_weak })
         .fill(if checked {
@@ -70,7 +70,7 @@ fn check_row(
         .px(6.0)
         .gap(8.0)
         .center_y()
-        .radius(5.0)
+        .radius(crate::theme::RADIUS_MD)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("checkbox")

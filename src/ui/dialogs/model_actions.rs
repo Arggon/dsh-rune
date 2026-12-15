@@ -397,7 +397,7 @@ fn mode_button(t: &Theme, label: &str, action: crate::dsh_state::PluginAction, a
     el().h(24.0)
         .px(10.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if active { t.selected } else { t.raised })
         .border(
             1.0,

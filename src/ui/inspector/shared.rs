@@ -6,7 +6,7 @@ pub(super) fn list_section(t: &Theme, title: &str, count: usize, rows: Vec<El>) 
         .w_full()
         .padding(10.0)
         .gap(5.0)
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .border(crate::theme::HAIRLINE, t.hairline)
         .child(
             row()

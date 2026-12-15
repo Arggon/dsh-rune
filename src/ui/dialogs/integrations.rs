@@ -406,7 +406,7 @@ fn protocol_picker(app: &App, t: &Theme) -> El {
                 .h(26.0)
                 .px(9.0)
                 .center()
-                .radius(5.0)
+                .radius(crate::theme::RADIUS_MD)
                 .fill(if selected {
                     t.selected
                 } else {
@@ -582,7 +582,7 @@ fn detection_section(app: &App, t: &Theme) -> El {
                         .px(6.0)
                         .gap(8.0)
                         .center_y()
-                        .radius(5.0)
+                        .radius(crate::theme::RADIUS_MD)
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
@@ -613,7 +613,7 @@ fn detection_section(app: &App, t: &Theme) -> El {
 fn check_box(t: &Theme, checked: bool) -> El {
     let mut box_el = el()
         .size(16.0, 16.0)
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .center()
         .border(crate::theme::HAIRLINE, if checked { t.accent } else { t.hairline })
         .fill(if checked {
@@ -636,7 +636,7 @@ fn zen_enable_row(app: &App, t: &Theme) -> El {
         .px(6.0)
         .gap(8.0)
         .center_y()
-        .radius(5.0)
+        .radius(crate::theme::RADIUS_MD)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

@@ -457,7 +457,7 @@ fn code_copy_frames(prose: String, t: &Theme) -> El {
                             .h(20.0)
                             .px(6.0)
                             .center()
-                            .radius(4.0)
+                            .radius(crate::theme::RADIUS_SM)
                             .hover(hover)
                             .cursor(Cursor::Pointer)
                             .role("button")

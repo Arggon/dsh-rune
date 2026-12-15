@@ -235,7 +235,7 @@ fn element_picker_hover_frame(t: &Theme, rect: [f32; 4]) -> El {
         .w(rect[2])
         .h(rect[3])
         .border(2.0, t.accent)
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .fill(t.accent.alpha(0.12))
         .inert()
 }
@@ -250,7 +250,7 @@ fn element_picker_hover_caption(t: &Theme, rect: [f32; 4], caption: &str) -> El 
         .center_y()
         .fill(t.raised)
         .border(crate::theme::HAIRLINE, t.hairline)
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .inert()
         .child(
             text(caption.to_string())
@@ -531,7 +531,7 @@ fn goal_button(t: &Theme, label: &str, on_press: impl Fn(&mut App, &mut rune::Tx
     el().h(22.0)
         .px(7.0)
         .center()
-        .radius(5.0)
+        .radius(crate::theme::RADIUS_MD)
         .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .hover(t.hover)

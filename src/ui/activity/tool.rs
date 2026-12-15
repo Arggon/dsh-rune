@@ -40,7 +40,7 @@ pub(crate) fn tool_row(app: &App, t: &Theme, tool: &ToolRecord) -> El {
                 .w_full()
                 .gap(6.0)
                 .center_y()
-                .radius(4.0)
+                .radius(crate::theme::RADIUS_SM)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
