@@ -155,7 +155,21 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
                 ),
         );
     }
-    let right = right.child(chip).child(inspector_toggle).child(settings);
+    let picker_toggle = toggle_button(
+        t,
+        &icons::SELECT_ELEMENT,
+        crate::t!("header.toggle_element_picker"),
+        "element-picker-toggle",
+        app.element_picker.active,
+        |app| {
+            app.toggle_element_picker();
+        },
+    );
+    let right = right
+        .child(chip)
+        .child(inspector_toggle)
+        .child(picker_toggle)
+        .child(settings);
     row()
         .key("header")
         .w_full()
@@ -188,4 +202,29 @@ fn icon_button(
         .press_on_return()
         .on_press(action)
         .child(rune::icon(icon, 16.0).color(t.text_tertiary))
+}
+
+/// Like `icon_button`, with an active fill while the toggle is on.
+fn toggle_button(
+    t: &Theme,
+    icon: &'static rune::Icon,
+    label: &'static str,
+    key: &'static str,
+    active: bool,
+    action: impl Fn(&mut App) + 'static,
+) -> El {
+    rune::el()
+        .key(key)
+        .size(28.0, 28.0)
+        .center()
+        .radius(6.0)
+        .fill(if active { t.selected } else { rune::Color::TRANSPARENT })
+        .hover(t.hover)
+        .cursor(Cursor::Pointer)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .press_on_return()
+        .on_press(action)
+        .child(rune::icon(icon, 16.0).color(if active { t.text } else { t.text_tertiary }))
 }
