@@ -535,6 +535,13 @@ impl Bridge {
         self.req("session-status/list", json!({}))
     }
 
+    pub fn agent_team_set_enabled(&self, session_id: &str, enabled: bool) -> u64 {
+        self.req(
+            "agentTeams/setEnabled",
+            json!({ "agentId": session_id, "enabled": enabled }),
+        )
+    }
+
     pub fn session_context_pressure(&self, session_id: &str) -> u64 {
         self.req(
             "session/context-pressure",

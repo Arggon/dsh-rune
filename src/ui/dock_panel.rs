@@ -287,7 +287,7 @@ fn dock_node(
                 col().w_full().h_full().min_h(0.0)
             };
             container = container.on_layout(move |_app: &mut App, rect: [f32; 4]| {
-                record_split_span(&layout_split_id, rect[2] - rect[0], rect[3] - rect[1]);
+                record_split_span(&layout_split_id, rect[2], rect[3]);
             });
             let total: f64 = split.sizes.iter().sum();
             for (index, child_id) in split.children.iter().enumerate() {
@@ -297,7 +297,7 @@ fn dock_node(
                     1.0
                 };
                 let child = dock_node(app, t, layout, child_id, depth + 1);
-                let child = child.grow(share);
+                let child = child.grow(share).min_w(0.0).min_h(0.0);
                 container = container.child(child);
                 if index + 1 < split.children.len() {
                     container = container.child(dock_divider(
@@ -428,6 +428,9 @@ fn dock_divider(
     };
     let mut el = el()
         .key(format!("dock-divider-{}-{index}", split_id.0))
+        .focusable(true)
+        .role("separator")
+        .label(crate::t!("shell.resize_pane"))
         .cursor(cursor)
         .on_drag(drag);
     if row_axis {
@@ -541,8 +544,13 @@ fn dock_pane_view(
                     let _ = &close_pane;
                     let next_pane = dock::focus_after_close(&current, &close_tab);
                     if let Some(mut ops) = dock::close_tab_batch(&current, &close_tab) {
+                        let after_batch = crate::dockkit::replay(&current, &ops).ok();
                         if let Some(focus_pane) = next_pane
-                            && crate::dockkit::get_pane_by_id(&current, &focus_pane).is_ok()
+                            && after_batch
+                                .as_ref()
+                                .is_some_and(|next| {
+                                    crate::dockkit::get_pane_by_id(next, &focus_pane).is_ok()
+                                })
                         {
                             ops.push(crate::dockkit::LayoutOp::FocusPane {
                                 pane_id: focus_pane,
@@ -555,6 +563,7 @@ fn dock_pane_view(
                             &ops,
                         ) {
                             dock::sync_inspector_tab(app, &next);
+                            dock::sync_inspector_open(app, &next);
                             tx.focus("composer", true);
                         }
                     }
@@ -576,14 +585,14 @@ fn dock_pane_view(
             .focusable(true)
             .press_on_return()
             .on_press(move |app: &mut App| {
-                let session_id = app.session.id.clone();
-                let current =
-                    dock::current_layout(&app.session_state, &session_id, app.inspector_tab);
                 let _ = &layout_for_split;
-                if let Some(ops) = dock::split_pane_batch(&current, &split_target) {
-                    let _ =
-                        dock::apply_recorded(&mut app.session_state, &session_id, &current, &ops);
-                }
+                let target = split_target.0.clone();
+                app.dock_split_picker =
+                    if app.dock_split_picker.as_deref() == Some(target.as_str()) {
+                        None
+                    } else {
+                        Some(target)
+                    };
             })
             .child(rune::icon(&icons::PLUS, 13.0).color(t.text_faint)),
     );
@@ -670,7 +679,8 @@ fn dock_pane_view(
                 .child(rune::icon(&icons::CLOSE, 13.0).color(t.text_faint)),
         );
     }
-    col()
+    let picker_open = app.dock_split_picker.as_deref() == Some(pane.id.0.as_str());
+    let mut column = col()
         .key(format!("dock-pane-{}", pane.id.0))
         .w_full()
         .h_full()
@@ -680,6 +690,72 @@ fn dock_pane_view(
         } else {
             rune::Color::TRANSPARENT
         })
-        .child(strip)
-        .child(body)
+        .child(strip);
+    if picker_open {
+        column = column.child(dock_split_picker(app, t, &pane.id));
+    }
+    column.child(body)
+}
+
+fn dock_split_picker(_app: &App, t: &Theme, target: &crate::dockkit::PaneId) -> El {
+    use crate::ui::dock_surface as dock;
+
+    let mut picker = col()
+        .key(format!("dock-split-picker-{}", target.0))
+        .w_full()
+        .px(6.0)
+        .py(4.0)
+        .gap(2.0)
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak);
+    for kind in dock::INSPECTOR_KINDS {
+        let target_for_kind = target.clone();
+        let kind_label = kind.label().to_string();
+        picker = picker.child(
+            el()
+                .key(format!(
+                    "dock-split-pick-{}-{}",
+                    target.0,
+                    kind_suffix(kind)
+                ))
+                .w_full()
+                .h(28.0)
+                .px(10.0)
+                .center_y()
+                .radius(RADIUS_MD)
+                .hover(t.hover)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(kind_label.clone())
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |app: &mut App| {
+                    let session_id = app.session.id.clone();
+                    let current =
+                        dock::current_layout(&app.session_state, &session_id, kind);
+                    app.dock_split_picker = None;
+                    if let Some(ops) =
+                        dock::split_pane_batch_with(&current, &target_for_kind, kind)
+                        && let Some(next) = dock::apply_recorded(
+                            &mut app.session_state,
+                            &session_id,
+                            &current,
+                            &ops,
+                        )
+                    {
+                        dock::sync_inspector_tab(app, &next);
+                    }
+                })
+                .child(text(kind_label).font(FONT_UI).color(t.text)),
+        );
+    }
+    picker
+}
+
+fn kind_suffix(kind: crate::app::InspectorTab) -> &'static str {
+    use crate::app::InspectorTab;
+    match kind {
+        InspectorTab::Files => "files",
+        InspectorTab::Environment => "environment",
+        InspectorTab::Terminal => "terminal",
+    }
 }

@@ -162,10 +162,8 @@ impl App {
             Ok(()) => return Ok(true),
             Err(unhandled) => unhandled,
         };
-        let result = match self.fold_worktree_remote_response(id, result, tx) {
-            Ok(()) => return Ok(true),
-            Err(unhandled) => unhandled,
-        };
+        let result = match self.fold_worktree_remote_response(id, result, tx) { Ok(()) => return Ok(true), Err(u) => u };
+        if self.fold_agent_team_response(id, &result, tx) { return Ok(true); }
         if Some(id) == self.session_status_request {
             self.session_status_request = None;
             if let Ok(value) = result {
