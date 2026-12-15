@@ -91,7 +91,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 | --- | --- | --- | --- | --- | --- |
 | 65 | General settings | Yes | Yes | Yes | C1 |
 | 66 | Plugin settings forms | Yes | Yes | Yes | — |
-| 67 | Provider and model configuration | Yes | Yes | Yes | C3 |
+| 67 | Provider and model configuration | Yes | Yes | Yes | C3 (+ re-pin note: bundled host advanced to master 5cbf6b8 on 2026-12-15 — pi-ai catalog 1.10 (39 entries removed upstream incl. github-copilot/radius/vercel-ai-gateway subsets; Rune's hardcoded opencode-go ids unaffected, they are per-provider), OpenRouter limits lowered, xhigh/off/minimal reasoning levels retired (the picker already drops unsupported levels before apply), pi-ai image default 2000px for uncapped dimensions (host-transparent); Web's added-DeepSeek-row image default stays Web-only) |
 | 68 | API keys and credentials | Yes | Yes | Yes | — |
 | 69 | DeepSeek account sign-in and sign-out | Yes | Yes | Yes | — |
 | 70 | Plan, usage, and billing links | Yes | Yes | Yes | — |
@@ -119,7 +119,7 @@ Evidence for changed rows is recorded in [parity-audit-w0.md](parity-audit-w0.md
 
 | # | Feature | Web | Desktop | Rune | Wave |
 | --- | --- | --- | --- | --- | --- |
-| 90 | Model route picker | Yes | Yes | Yes | — |
+| 90 | Model route picker | Yes | Yes | Yes | — (+ note: picker inherits the pi-ai 1.10 catalog from the bundled host at the 2026-12-15 master re-pin, GPT-6.3 Astra included; reasoning levels the catalog retired are dropped by sanitize_effort before apply) |
 | 91 | Agent preset roster | Yes | Yes | Yes | — |
 | 92 | Agent preset selection and default | Yes | Yes | Yes | A1 |
 | 93 | Agent preset composition editor | Yes | Yes | Yes | A1 |

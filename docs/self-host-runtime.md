@@ -503,6 +503,29 @@ embedding, zen-proxy upstream manifest fix.
 | Presets shipped in web-app `files` | `EXT/packages/bundle/web-app/package.json` |
 | Verified-download machinery (for C) | `src/update_client.rs:1-7` |
 
+### Addendum: master re-pin (2026-12-15)
+
+The pin advanced to master HEAD `5cbf6b8d614020bb10f4c1343b0f26c61a40767f`
+(40 commits past the `dsh-v0.3.0-rc.2` tag; master still reports version
+`0.3.0-rc.2`, so the pin is identified by SHA). Both vendored patches apply
+cleanly on HEAD unchanged (`git apply --check` verified). Delta absorbed:
+llm-pi-ai 1.9.0 -> 1.10.0 (39 catalog entries removed, OpenRouter limits
+lowered, `xhigh`/`off`/`minimal` reasoning levels retired, GPT-6.3 Astra
+added; pi-ai image default 2000px when a dimension is uncapped), agent
+test registration moved to `agent-loop-testkit` (no production surface in
+Rune), Web greet / connectors-import / WebKit model-menu fixes (Web-only;
+Rune mounts none of those packages). Wire `packages/sdk/*` and all `@Remote`
+signatures Rune maps are byte-identical across the range. The pi-ai 1.10
+catalog refresh also exposed pre-existing drift in Rune's hardcoded
+`opencode-go` table (16 ids the installed catalog never described, 58 valid
+ids it omitted — identical in the 1.9.0 catalog, so not a 1.10 regression):
+the table now mirrors `opencode.json` exactly (91 ids) with a drift-catching
+test. Bundle evidence: `build:artifacts` 8/8 gates, anti-stale OK, stdio
+smoke PASS (initialize / follow sign-in-required / plan seq=9947), isolated
+copy PASS; full cargo suite green after adapting fixtures to the refreshed
+catalog and making one worktree fixture immune to the session TMPDIR that
+points inside the worktree.
+
 ### Addendum: rc.2 re-pin (2026-12-14)
 
 The pin moved `bb1d075` -> `3c8592f5417a5cb74e52832ac656260f3a3b58ee`
