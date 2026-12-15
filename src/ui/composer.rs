@@ -149,7 +149,15 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .gap(8.0)
         .fill(t.raised)
         .radius(RADIUS_XL)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
+        .transition(
+            rune::Transition::offset(0.0, 6.0)
+                .combined(rune::Transition::opacity()),
+        )
+        .transition_motion(
+            crate::theme::spring_composer(),
+            crate::theme::spring_settle(),
+        )
         .on_drop_files(|app: &mut App, paths: &[std::path::PathBuf], tx: &mut Tx| {
             app.accept_dropped_paths(paths, tx)
         });

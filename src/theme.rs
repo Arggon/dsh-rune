@@ -32,12 +32,31 @@ pub const SP_8: f32 = 32.0;
 pub const CONTENT_W2: f32 = 720.0;
 pub const DIALOG_BODY_PAD: f32 = 20.0;
 
+pub fn spring_word() -> rune::Spring {
+    rune::Spring::smooth(0.18, 0.0)
+}
+
+pub fn spring_reveal() -> rune::Spring {
+    rune::Spring::bouncy(0.45, 0.08)
+}
+
+pub fn spring_composer() -> rune::Spring {
+    rune::Spring::bouncy(0.26, 0.35)
+}
+
+pub fn spring_settle() -> rune::Spring {
+    rune::Spring::smooth(0.3, 0.0)
+}
+
+pub const HAIRLINE: f32 = 0.5;
+
 pub const FONT_UI: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04);
 pub const FONT_UI_MED: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0).tracking(-0.04);
 pub const FONT_SMALL: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
 pub const FONT_CAPTION: TextStyle = TextStyle::new(11.0, 530.0).lh(12.0).tracking(0.05);
 pub const FONT_BODY: TextStyle = TextStyle::new(14.0, 440.0).lh(22.4);
 pub const FONT_DISPLAY: TextStyle = TextStyle::new(26.0, 560.0).lh(32.0).tracking(-0.5);
+pub const FONT_HERO: TextStyle = TextStyle::new(34.0, 600.0).lh(40.0).tracking(-0.6);
 pub const FONT_H2: TextStyle = TextStyle::new(15.0, 600.0).lh(24.0);
 pub const FONT_H3: TextStyle = TextStyle::new(13.0, 600.0).lh(20.0);
 pub const FONT_PROMPT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
@@ -108,23 +127,23 @@ impl Theme {
         if dark {
             Self {
                 dark,
-                page: c("#151517"),
-                panel: c("#1b1b1c"),
-                raised: c("#232324"),
-                selected: c("#2c2c2e"),
+                page: c("#080808"),
+                panel: c("#161616"),
+                raised: c("#242424"),
+                selected: c("#2e2e2e"),
                 hover: c("#ffffff0f"),
-                pressed: c("#ffffff1a"),
-                hairline: c("#ffffff1a"),
-                hairline_weak: c("#ffffff0f"),
-                hairline_strong: c("#ffffff33"),
-                text: c("#f9fafb"),
-                text_secondary: c("#cfd3d6"),
-                text_tertiary: c("#adb2b8"),
-                text_faint: c("#81858c"),
-                accent: c("#5686fe"),
-                accent_hover: c("#7aaaff"),
-                accent_text: c("#7aaaff"),
-                on_accent: c("#161616"),
+                pressed: c("#ffffff17"),
+                hairline: c("#ffffff14"),
+                hairline_weak: c("#ffffff0d"),
+                hairline_strong: c("#ffffff29"),
+                text: c("#f2f2f2"),
+                text_secondary: c("#dbdbdb"),
+                text_tertiary: c("#aeaeae"),
+                text_faint: c("#8a8a8a"),
+                accent: c("#3b5cf6"),
+                accent_hover: c("#7698fd"),
+                accent_text: c("#a2bcff"),
+                on_accent: c("#ffffff"),
                 focus: token("v2-border-border-focus"),
                 success: token("v2-state-fg-success"),
                 warning: token("v2-state-fg-warning"),
@@ -134,9 +153,9 @@ impl Theme {
                 warning_bg: token("v2-state-bg-warning"),
                 danger_bg: token("v2-state-bg-danger"),
                 info_bg: token("v2-state-bg-info"),
-                code_bg: c("#232324"),
+                code_bg: c("#242424"),
                 code_inline: c("#ffffff0f"),
-                bubble: c("#2c2c2e"),
+                bubble: c("#2e2e2e"),
                 scrim: Color::BLACK.alpha(0.60),
                 text_font: FONT_BODY,
                 code_font: FONT_CODE,
@@ -151,21 +170,21 @@ impl Theme {
         } else {
             Self {
                 dark,
-                page: c("#f5f6f7"),
+                page: c("#fafafa"),
                 panel: c("#ffffff"),
-                raised: c("#fafafa"),
-                selected: c("#edf0f4"),
+                raised: c("#ffffff"),
+                selected: c("#f2f2f2"),
                 hover: c("#0000000d"),
                 pressed: c("#00000014"),
                 hairline: c("#0000001a"),
-                hairline_weak: c("#0000000f"),
+                hairline_weak: c("#00000012"),
                 hairline_strong: c("#00000033"),
-                text: c("#0f1115"),
+                text: c("#161616"),
                 text_secondary: c("#5c5c5c"),
-                text_tertiary: c("#808080"),
-                text_faint: c("#9a9fa6"),
-                accent: c("#4176e6"),
-                accent_hover: c("#2563eb"),
+                text_tertiary: c("#8f8f8f"),
+                text_faint: c("#aeaeae"),
+                accent: c("#3b5cf6"),
+                accent_hover: c("#0b34f4"),
                 accent_text: c("#2c47c8"),
                 on_accent: c("#ffffff"),
                 focus: token("v2-border-border-focus"),
@@ -178,8 +197,8 @@ impl Theme {
                 danger_bg: token("v2-state-bg-danger"),
                 info_bg: token("v2-state-bg-info"),
                 code_bg: c("#fafafa"),
-                code_inline: c("#0000000d"),
-                bubble: c("#edf0f4"),
+                code_inline: c("#00000008"),
+                bubble: c("#f2f2f2"),
                 scrim: Color::BLACK.alpha(0.40),
                 text_font: FONT_BODY,
                 code_font: FONT_CODE,

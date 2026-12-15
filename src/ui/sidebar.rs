@@ -107,7 +107,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .focusable(true)
         .press_on_return()
         .on_press(|app: &mut App| app.new_session())
-        .child(rune::icon(&icons::PLUS, 16.0).color(t.text_tertiary))
+        .child(rune::icon(&icons::PLUS, 16.0).color(t.accent_text))
         .child(
             rune::text(crate::t!("session.new_session"))
                 .font(FONT_UI)
@@ -255,7 +255,7 @@ fn nav_row(
         row_el = row_el.fill(t.selected);
     }
     let mut row_el = row_el
-        .child(rune::icon(icon, 16.0).color(if active { t.text } else { t.text_tertiary }))
+        .child(rune::icon(icon, 16.0).color(if active { t.accent_text } else { t.text_tertiary }))
         .child(
             rune::text(label.to_string())
                 .font(if active { FONT_UI_MED } else { FONT_UI })
@@ -404,7 +404,17 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
         crate::session_state::RowDot::Unread => Some(t.accent),
         crate::session_state::RowDot::None => None,
     };
-    let mut el = row_el.child(text_col);
+    let mut el = row_el;
+    if selected {
+        el = el.child(
+            rune::el()
+                .w(3.0)
+                .h(24.0)
+                .radius(1.5)
+                .fill(t.accent),
+        );
+    }
+    el = el.child(text_col);
     if let Some(color) = dot_color {
         el = el.child(rune::el().size(6.0, 6.0).radius(3.0).fill(color));
     }

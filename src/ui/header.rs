@@ -42,10 +42,10 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
         .child(
             row()
                 .key("header-workspace")
-                .h(24.0)
-                .px(6.0)
+                .h(CHIP_H)
+                .px(10.0)
                 .center_y()
-                .radius(6.0)
+                .radius(RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -88,6 +88,9 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
         .px(10.0)
         .center_y()
         .gap(6.0)
+        .radius(RADIUS_MD)
+        .fill(t.raised)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(rune::icon(&icons::MODELS, 14.0).color(t.text_tertiary))
         .child(
             rune::text(route)
@@ -174,7 +177,7 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
         .px(16.0)
         .center_y()
         .justify_between()
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.hairline_weak)
+        .border_sides([0.0, 0.0, crate::theme::HAIRLINE, 0.0], t.hairline)
         .child(left)
         .child(right)
 }
