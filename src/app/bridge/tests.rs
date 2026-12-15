@@ -310,6 +310,54 @@ fn host_emit_unknown_is_silent_noop() {
 }
 
 #[test]
+fn already_open_resume_error_dispatches_the_pending_prompt() {
+    let (mut app, sent) = host_emit_app();
+    app.needs_resume = true;
+    app.pending_prompt = Some("still here".into());
+    app.session.queued = Some("still here".into());
+    app.session.status = crate::model::RunStatus::Running;
+    app.awaiting_turn = true;
+    app.resume_request = Some(73);
+    let mut tx = rune::Tx::default();
+    let err = error("SDK session is already open or opening", None);
+    assert!(app.handle_session_response(73, Err(err), &mut tx));
+    assert!(!app.needs_resume, "already-open is a successful resume");
+    assert!(app.pending_prompt.is_none(), "pending prompt consumed by dispatch");
+    assert_eq!(app.session.status, crate::model::RunStatus::Running);
+    assert!(app.awaiting_turn);
+    assert_eq!(
+        sent_methods(&sent)
+            .iter()
+            .filter(|m| m.as_str() == "session/query")
+            .count(),
+        1,
+        "the user prompt is dispatched, not dropped"
+    );
+}
+
+#[test]
+fn other_resume_errors_keep_the_fatal_path() {
+    let (mut app, _sent) = host_emit_app();
+    app.needs_resume = true;
+    app.pending_prompt = Some("lost".into());
+    app.session.queued = Some("lost".into());
+    app.session.status = crate::model::RunStatus::Running;
+    app.awaiting_turn = true;
+    app.resume_request = Some(74);
+    let mut tx = rune::Tx::default();
+    assert!(app.handle_session_response(
+        74,
+        Err(error("session not found", None)),
+        &mut tx
+    ));
+    assert!(app.pending_prompt.is_none());
+    assert_eq!(app.session.queued, None);
+    assert_eq!(app.session.status, crate::model::RunStatus::Idle);
+    assert!(!app.awaiting_turn);
+    assert!(app.toast.is_some());
+}
+
+#[test]
 fn ignores_other_errors() {
     assert_eq!(writer_held_session(&error("boom", None), "s1"), None);
     assert_eq!(

@@ -144,12 +144,7 @@ impl App {
                     tx.scroll_to_bottom("transcript");
                     tx.focus("composer", true);
                     changed = true;
-                    if self.phase.is_ready() {
-                        if let Some(bridge) = &self.bridge {
-                            let session_id = self.session.id.clone();
-                            self.resume_request = Some(bridge.resume(&session_id));
-                        }
-                    } else {
+                    if !self.phase.is_ready() {
                         self.resume_on_ready = Some(self.session.id.clone());
                     }
                     self.request_feedback();

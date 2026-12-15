@@ -389,8 +389,10 @@ impl App {
             return;
         }
         if self.needs_resume {
-            let request = bridge.resume(&self.session.id);
-            self.resume_request = Some(request);
+            if self.resume_request.is_none() && self.resume_on_ready.is_none() {
+                let request = bridge.resume(&self.session.id);
+                self.resume_request = Some(request);
+            }
             self.pending_prompt = Some(text.clone());
             self.pending_attachments = std::mem::take(&mut self.attachments);
             self.session.queued = Some(text);

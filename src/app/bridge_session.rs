@@ -450,6 +450,17 @@ impl App {
                         self.dispatch_prompt(text, attachments, tx);
                     }
                 }
+                Err(error) if resume_already_open(&error) => {
+                    self.needs_resume = false;
+                    self.open_band_watch(tx);
+                    if self.fork_after_resume {
+                        self.fork_after_resume = false;
+                        self.fork_session(tx);
+                    } else if let Some(text) = self.pending_prompt.take() {
+                        let attachments = std::mem::take(&mut self.pending_attachments);
+                        self.dispatch_prompt(text, attachments, tx);
+                    }
+                }
                 Err(error) => {
                     self.pending_prompt = None;
                     self.session.queued = None;
@@ -499,6 +510,10 @@ impl App {
         }
         false
     }
+}
+
+fn resume_already_open(error: &crate::runtime::RpcError) -> bool {
+    error.message.contains("already open or opening")
 }
 
 fn remote_session_summaries(value: &Value) -> Vec<crate::history::SessionSummary> {
