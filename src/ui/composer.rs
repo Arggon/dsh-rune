@@ -238,9 +238,6 @@ fn model_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
 }
 
 fn agent_team_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
-    if app.session.id.is_empty() {
-        return el();
-    }
     let enabled = app.agent_team_enabled.unwrap_or(false);
     let pending = app.agent_team_request.is_some();
     let label = if enabled {
@@ -254,9 +251,11 @@ fn agent_team_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .key("composer-agent-team")
         .min_w(0.0)
         .on_press(move |app: &mut App| {
-            if !app.session.id.is_empty() && app.agent_team_request.is_none() {
+            if app.agent_team_request.is_none() {
                 app.agent_team_enabled = Some(next);
-                if let Some(bridge) = &app.bridge {
+                if !session_id.is_empty()
+                    && let Some(bridge) = &app.bridge
+                {
                     app.agent_team_request =
                         Some(bridge.agent_team_set_enabled(&session_id, next));
                 }
