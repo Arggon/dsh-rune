@@ -5,8 +5,8 @@ use rune_theme_opencode::icons;
 use crate::app::App;
 use crate::model::{Item, NoticeLevel, Turn, TurnStatus};
 use crate::theme::{
-    CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_UI, PIPELINE_GUTTER, RADIUS_MD, RHYTHM_L, RHYTHM_M,
-    Theme,
+    CHIP_H, CONTENT_W2, FONT_CAPTION, FONT_SMALL, FONT_UI, PIPELINE_GUTTER, RADIUS_MD, RHYTHM_L,
+    RHYTHM_M, Theme,
 };
 
 mod bubble;
@@ -32,7 +32,7 @@ pub fn view(app: &App, t: &Theme) -> El {
     }
     let content = col()
         .w_full()
-        .max_w(CONTENT_W)
+        .max_w(CONTENT_W2)
         .self_center()
         .px(PIPELINE_GUTTER)
         .py(RHYTHM_L)
@@ -79,10 +79,10 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         items = items.child(
             row().w_full().child(
                 rune::el()
-                    .h(24.0)
-                    .px(8.0)
+                    .h(CHIP_H)
+                    .px(10.0)
                     .center()
-                    .radius(5.0)
+                    .radius(RADIUS_MD)
                     .border(1.0, t.hairline_weak)
                     .fill(t.raised)
                     .hover(t.hover)
@@ -103,10 +103,10 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
     if !turn.is_running() && turn.prompt.is_some() && !app.session.has_running_turn() {
         let mut actions = row().w_full().gap(8.0).child(
             rune::el()
-                .h(24.0)
-                .px(8.0)
+                .h(CHIP_H)
+                .px(10.0)
                 .center()
-                .radius(5.0)
+                .radius(RADIUS_MD)
                 .border(1.0, t.hairline_weak)
                 .fill(t.raised)
                 .hover(t.hover)
@@ -126,10 +126,10 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         );
         actions = actions.child(
             rune::el()
-                .h(24.0)
-                .px(8.0)
+                .h(CHIP_H)
+                .px(10.0)
                 .center()
-                .radius(5.0)
+                .radius(RADIUS_MD)
                 .border(1.0, t.hairline_weak)
                 .fill(t.raised)
                 .hover(t.hover)
@@ -149,10 +149,10 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         );
         actions = actions.child(
             rune::el()
-                .h(24.0)
-                .px(8.0)
+                .h(CHIP_H)
+                .px(10.0)
                 .center()
-                .radius(5.0)
+                .radius(RADIUS_MD)
                 .border(1.0, t.hairline_weak)
                 .fill(t.raised)
                 .hover(t.hover)

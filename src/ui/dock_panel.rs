@@ -2,7 +2,7 @@ use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
-use crate::theme::{FONT_UI, FONT_UI_MED, RADIUS_LG, Theme};
+use crate::theme::{FONT_UI, FONT_UI_MED, RADIUS_LG, RADIUS_MD, Theme};
 
 pub fn dock_area(app: &App, t: &Theme, overlay: bool) -> El {
     use crate::ui::dock_surface as dock;
@@ -195,9 +195,9 @@ fn dock_history_bar(app: &App, t: &Theme, layout: &crate::dockkit::LayoutState) 
         let layout_for_undo = layout.clone();
         bar = bar.child(
             el().key("dock-undo")
-                .size(24.0, 24.0)
+                .size(28.0, 28.0)
                 .center()
-                .radius(4.0)
+                .radius(RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -219,9 +219,9 @@ fn dock_history_bar(app: &App, t: &Theme, layout: &crate::dockkit::LayoutState) 
         let layout_for_redo = layout.clone();
         bar = bar.child(
             el().key("dock-redo")
-                .size(24.0, 24.0)
+                .size(28.0, 28.0)
                 .center()
-                .radius(4.0)
+                .radius(RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -482,10 +482,10 @@ fn dock_pane_view(
         let focus_tab_id = tab_id.clone();
         strip = strip.child(
             el().key(format!("dock-tab-{}", tab_id.0))
-                .h(24.0)
-                .px(7.0)
+                .h(28.0)
+                .px(10.0)
                 .center()
-                .radius(4.0)
+                .radius(RADIUS_MD)
                 .fill(if selected {
                     t.selected
                 } else {
@@ -524,9 +524,9 @@ fn dock_pane_view(
         let close_pane = pane.id.clone();
         strip = strip.child(
             el().key(format!("dock-tab-close-{}", close_id.0))
-                .size(18.0, 18.0)
+                .size(24.0, 24.0)
                 .center()
-                .radius(4.0)
+                .radius(RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -566,9 +566,9 @@ fn dock_pane_view(
     let layout_for_split = layout.clone();
     strip = strip.child(
         el().key(format!("dock-split-{}", pane.id.0))
-            .size(24.0, 24.0)
+            .size(28.0, 28.0)
             .center()
-            .radius(4.0)
+            .radius(RADIUS_MD)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
@@ -592,9 +592,9 @@ fn dock_pane_view(
         let layout_for_float = layout.clone();
         strip = strip.child(
             el().key(format!("dock-float-{}", pane.id.0))
-                .size(24.0, 24.0)
+                .size(28.0, 28.0)
                 .center()
-                .radius(4.0)
+                .radius(RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -623,9 +623,9 @@ fn dock_pane_view(
         let layout_for_unfloat = layout.clone();
         strip = strip.child(
             el().key(format!("dock-unfloat-{}", pane.id.0))
-                .size(24.0, 24.0)
+                .size(28.0, 28.0)
                 .center()
-                .radius(4.0)
+                .radius(RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -654,9 +654,9 @@ fn dock_pane_view(
     if pane.id == layout.active_pane_id {
         strip = strip.child(
             el().key(format!("dock-pane-close-{}", pane.id.0))
-                .size(24.0, 24.0)
+                .size(28.0, 28.0)
                 .center()
-                .radius(4.0)
+                .radius(RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")

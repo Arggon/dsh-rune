@@ -3,7 +3,7 @@ use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::app::environment_selection::ENVIRONMENT_HERO_ANCHOR;
-use crate::theme::{FONT_CAPTION, FONT_DISPLAY, FONT_SMALL, FONT_UI, RADIUS_MD, RHYTHM_M, Theme};
+use crate::theme::{CHIP_H, FONT_CAPTION, FONT_DISPLAY, FONT_SMALL, FONT_UI, RADIUS_MD, RHYTHM_M, Theme};
 use crate::ui::dialogs::button;
 
 fn starters() -> [&'static str; 3] {
@@ -70,8 +70,8 @@ pub fn view(app: &App, t: &Theme, reduced_motion: bool) -> El {
         let copy = prompt.clone();
         chips = chips.child(
             row()
-                .h(30.0)
-                .px(10.0)
+                .h(CHIP_H)
+                .px(12.0)
                 .center_y()
                 .gap(6.0)
                 .radius(RADIUS_MD)

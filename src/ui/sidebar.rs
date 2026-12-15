@@ -2,7 +2,7 @@ use rune::{Cursor, El, ScrollSpec, col, el, row};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, SettingsTab, View, runtime_presentation};
-use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
+use crate::theme::{CTRL_H, FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
 type RecentSessions<'a> = Vec<(usize, &'a crate::history::SessionSummary)>;
 
@@ -95,8 +95,8 @@ pub fn view(app: &App, t: &Theme) -> El {
     let new_session = row()
         .key("new-session")
         .w_full()
-        .h(32.0)
-        .px(8.0)
+        .h(CTRL_H)
+        .px(10.0)
         .center_y()
         .gap(8.0)
         .radius(RADIUS_MD)
@@ -226,8 +226,8 @@ fn nav_row(
     let mut row_el = row()
         .key(format!("nav-{}", view.stable_name()))
         .w_full()
-        .h(32.0)
-        .px(8.0)
+        .h(CTRL_H)
+        .px(10.0)
         .gap(8.0)
         .center_y()
         .radius(RADIUS_MD)

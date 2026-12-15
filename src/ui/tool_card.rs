@@ -3,7 +3,7 @@ use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::model::{SubCall, ToolStatus};
-use crate::theme::{FONT_CAPTION, FONT_UI_MED, RADIUS_LG, RADIUS_MD, Theme};
+use crate::theme::{FONT_CAPTION, FONT_UI_MED, RADIUS_CARD, RADIUS_MD, Theme};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolVariant {
@@ -139,8 +139,8 @@ pub fn tool_card(
     let mut card = col()
         .key(format!("tool-{call_id}"))
         .w_full()
-        .fill(t.raised)
-        .radius(RADIUS_LG)
+        .fill(t.panel)
+        .radius(RADIUS_CARD)
         .border(1.0, t.hairline_weak);
     let toggle_id = format!("tool-{call_id}");
     let mut header = row()
@@ -380,8 +380,8 @@ fn diff_block(t: &Theme, lines: &[(DiffKind, String)]) -> El {
 fn copy_result_button(t: &Theme, result: &str) -> El {
     let owned = result.to_string();
     el().key("tool-copy-result")
-        .h(24.0)
-        .px(8.0)
+        .h(28.0)
+        .px(10.0)
         .center()
         .radius(5.0)
         .border(1.0, t.hairline_weak)
@@ -405,8 +405,8 @@ fn copy_result_button(t: &Theme, result: &str) -> El {
 
 fn open_path_button(t: &Theme, path: String) -> El {
     el().key("tool-open-path")
-        .h(24.0)
-        .px(8.0)
+        .h(28.0)
+        .px(10.0)
         .center()
         .radius(5.0)
         .border(1.0, t.hairline_weak)

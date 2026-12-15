@@ -58,7 +58,7 @@ fn session_chip(app: &App, t: &Theme, index: Option<usize>, session: &crate::mod
                 index.map(|i| i.to_string()).unwrap_or_default()
             }
         ))
-        .h(24.0)
+        .h(28.0)
         .px(8.0)
         .gap(6.0)
         .center_y()
@@ -171,7 +171,7 @@ fn tab_button(app: &App, t: &Theme, tab: SessionTab) -> El {
     let selected = app.session_tab == tab;
     rune::el()
         .key(format!("session-tab-{}", tab.stable_name()))
-        .h(26.0)
+        .h(28.0)
         .px(9.0)
         .center()
         .radius(5.0)

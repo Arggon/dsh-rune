@@ -4,7 +4,7 @@ use rune_theme_opencode::icons;
 use crate::app::App;
 use crate::model::references::Segment as RefSegment;
 use crate::secret_mask::{MaskSegment, mask_segments};
-use crate::theme::{BUBBLE_MAX_W, FONT_CAPTION, FONT_SMALL, RADIUS_XL, Theme};
+use crate::theme::{BUBBLE_MAX_W, FONT_CAPTION, FONT_SMALL, RADIUS_CARD, Theme};
 
 type SecretKey = (String, u32, usize);
 
@@ -104,8 +104,8 @@ pub(crate) fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str, turn_ind
     let bubble = col()
         .max_w(BUBBLE_MAX_W)
         .fill(t.bubble)
-        .radius(RADIUS_XL)
-        .padding(12.0);
+        .radius(RADIUS_CARD)
+        .padding(12.0).px(14.0);
     if segments.len() == 1 {
         let mut ordinal = 0;
         let mut body = row().flex_wrap();
@@ -133,8 +133,8 @@ pub(crate) fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str, turn_ind
                 let owned = path.clone();
                 body = body.child(
                     el().key(format!("user-reference-{path}"))
-                        .h(24.0)
-                        .px(7.0)
+                        .h(28.0)
+                        .px(10.0)
                         .center()
                         .radius(5.0)
                         .fill(t.selected)
@@ -240,8 +240,8 @@ pub(crate) fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                 col()
                     .max_w(BUBBLE_MAX_W)
                     .fill(t.bubble)
-                    .radius(RADIUS_XL)
-                    .padding(12.0)
+                    .radius(RADIUS_CARD)
+                    .padding(12.0).px(14.0)
                     .opacity(0.6)
                     .child(body),
             ),

@@ -2,7 +2,7 @@ use rune::{Cursor, El, el, row};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, SettingsTab, View, runtime_presentation};
-use crate::theme::{FONT_SMALL, FONT_UI_MED, HEADER_H, Theme};
+use crate::theme::{CHIP_H, FONT_SMALL, FONT_UI_MED, HEADER_H, RADIUS_MD, Theme};
 
 pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
     let mut left = row().min_w(0.0).grow(1.0).center_y().gap(8.0);
@@ -84,8 +84,8 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
         .unwrap_or_else(|| crate::model::session::model_label(&app.config.model));
     let chip = row()
         .key("header-route")
-        .h(26.0)
-        .px(8.0)
+        .h(CHIP_H)
+        .px(10.0)
         .center_y()
         .gap(6.0)
         .child(rune::icon(&icons::MODELS, 14.0).color(t.text_tertiary))
@@ -132,11 +132,11 @@ pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
         right = right.child(
             row()
                 .key("changes-chip")
-                .h(26.0)
-                .px(8.0)
+                .h(CHIP_H)
+                .px(10.0)
                 .center_y()
                 .gap(6.0)
-                .radius(6.0)
+                .radius(RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -188,9 +188,9 @@ fn icon_button(
 ) -> El {
     rune::el()
         .key(key)
-        .size(28.0, 28.0)
+        .size(CHIP_H, CHIP_H)
         .center()
-        .radius(6.0)
+        .radius(RADIUS_MD)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
@@ -211,9 +211,9 @@ fn toggle_button(
 ) -> El {
     rune::el()
         .key(key)
-        .size(28.0, 28.0)
+        .size(CHIP_H, CHIP_H)
         .center()
-        .radius(6.0)
+        .radius(RADIUS_MD)
         .fill(if active {
             t.selected
         } else {
