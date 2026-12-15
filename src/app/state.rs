@@ -98,6 +98,7 @@ pub struct App {
     pub resume_on_ready: Option<String>,
     pub init_request: Option<u64>,
     pub prompt_request: Option<u64>,
+    pub(super) permission_preset_request: Option<u64>,
     pub stop_request: Option<u64>,
     pub stop_since: f64,
     pub stop_until: Option<f64>,

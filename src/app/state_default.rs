@@ -105,6 +105,7 @@ impl Default for App {
             resume_on_ready: None,
             init_request: None,
             prompt_request: None,
+            permission_preset_request: None,
             stop_request: None,
             stop_since: 0.0,
             stop_until: None,

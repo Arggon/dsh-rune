@@ -375,6 +375,21 @@ impl App {
             }
             return true;
         }
+        if Some(id) == self.permission_preset_request {
+            self.permission_preset_request = None;
+            match result {
+                Ok(value) => {
+                    if let Some(preset) = value.get("currentValue").and_then(Value::as_str) {
+                        self.session.permission = Some(preset.to_string());
+                    }
+                }
+                Err(error) => self.notify(
+                    crate::t!("notify.error.permission_preset", error = error),
+                    tx,
+                ),
+            }
+            return true;
+        }
         if Some(id) == self.file_upload_request {
             self.file_upload_request = None;
             let pending = self.pending_file_name.take().unwrap_or_default();
