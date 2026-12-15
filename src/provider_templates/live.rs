@@ -23,7 +23,9 @@ pub const GO_LIVE_MODELS_URL: &str = "https://opencode.ai/inference/go/openai/v1
 /// opencode-go (the OpenAI-compatible Go endpoint above, proven live
 /// for muse-ember-1.1-free). None when no source derives a route, so a
 /// caller refuses the model inline instead of writing an entry
-/// llm-pi-ai would refuse at initialize.
+/// llm-pi-ai would refuse at initialize. (The derivation was proven live
+/// for muse-ember-1.1-free before the pi-ai 1.10 catalog described it;
+/// catalog-unknown ids now exercise it in tests.)
 pub fn live_model_route(provider: &str, model: &str) -> Option<(&'static str, &'static str)> {
     if let Some(api) = catalog_model_api(provider, model) {
         return catalog_model_base_url(provider, model).map(|base| (api, base));
@@ -89,6 +91,13 @@ mod tests {
         assert_eq!(
             live_model_route("opencode-go", "muse-ember-1.1-free"),
             Some((
+                "openai-responses",
+                "https://opencode.ai/inference/go/openai/v1"
+            ))
+        );
+        assert_eq!(
+            live_model_route("opencode-go", "some-model-with-no-catalog-entry"),
+            Some((
                 "openai-completions",
                 "https://opencode.ai/inference/go/openai/v1"
             ))
@@ -104,16 +113,16 @@ mod tests {
             .collect::<Vec<_>>();
         let live = vec![
             "deepseek-v4.1-flash".to_string(),
-            "muse-ember-1.1-free".to_string(),
-            "muse-ember-1.1-free".to_string(),
+            "some-model-with-no-catalog-entry".to_string(),
+            "some-model-with-no-catalog-entry".to_string(),
         ];
         let merged = merge_live_model_ids(&current, &live);
         assert_eq!(merged.len(), current.len() + 1);
-        assert!(merged.contains(&"muse-ember-1.1-free".to_string()));
+        assert!(merged.contains(&"some-model-with-no-catalog-entry".to_string()));
         assert_eq!(merged[..current.len()], current[..]);
         assert_eq!(
             merged.last().map(String::as_str),
-            Some("muse-ember-1.1-free")
+            Some("some-model-with-no-catalog-entry")
         );
     }
 

@@ -503,6 +503,58 @@ embedding, zen-proxy upstream manifest fix.
 | Presets shipped in web-app `files` | `EXT/packages/bundle/web-app/package.json` |
 | Verified-download machinery (for C) | `src/update_client.rs:1-7` |
 
+### Addendum: master re-pin (2026-12-15)
+
+The pin advanced to master HEAD `5cbf6b8d614020bb10f4c1343b0f26c61a40767f`
+(40 commits past the `dsh-v0.3.0-rc.2` tag; master still reports version
+`0.3.0-rc.2`, so the pin is identified by SHA). Both vendored patches apply
+cleanly on HEAD unchanged (`git apply --check` verified). Delta absorbed:
+llm-pi-ai 1.9.0 -> 1.10.0 (39 catalog entries removed, OpenRouter limits
+lowered, `xhigh`/`off`/`minimal` reasoning levels retired, GPT-6.3 Astra
+added; pi-ai image default 2000px when a dimension is uncapped), agent
+test registration moved to `agent-loop-testkit` (no production surface in
+Rune), Web greet / connectors-import / WebKit model-menu fixes (Web-only;
+Rune mounts none of those packages). Wire `packages/sdk/*` and all `@Remote`
+signatures Rune maps are byte-identical across the range. The pi-ai 1.10
+catalog refresh also exposed pre-existing drift in Rune's hardcoded
+`opencode-go` table (16 ids the installed catalog never described, 58 valid
+ids it omitted — identical in the 1.9.0 catalog, so not a 1.10 regression):
+the table now mirrors `opencode.json` exactly (91 ids) with a drift-catching
+test. Bundle evidence: `build:artifacts` 8/8 gates, anti-stale OK, stdio
+smoke PASS (initialize / follow sign-in-required / plan seq=9947), isolated
+copy PASS; full cargo suite green after adapting fixtures to the refreshed
+catalog and making one worktree fixture immune to the session TMPDIR that
+points inside the worktree.
+
+### Addendum: rc.2 re-pin (2026-12-14)
+
+The pin moved `bb1d075` -> `3c8592f5417a5cb74e52832ac656260f3a3b58ee`
+(tag `dsh-v0.3.0-rc.2`; upstream master sits 40 commits ahead at the same
+reported version — pi-ai 1.10.0, the `agent-testing` testkit move and the
+connectors-import hide are post-tag, so the tag pin keeps pi-ai 1.9.0). The
+old pin object never reached the canonical clone (`not our ref` from GitHub;
+it was an EXT-local commit), which forces the new sync shape:
+`scripts/sync-runtime.sh` keeps SRC read-only, clones a private copy of the
+pin under `.runtime-tmp/build-src/`, applies the vendored Rune patches from
+`patches/` (`sdk-readaloud-bridge.patch`: SDK stdio `readAloud/*` dispatch +
+protocol wire types + streaming transport; `worktrees-remote.patch`: the
+`worktrees` TypertRemoteService), then builds and deploys from there. SRC
+only needs to contain the pin object — no clean tree, no checkout at the pin.
+Reproducing a bundle from a different machine: a complete deepseek-harness
+clone as SRC + this repo (patches included) + `pnpm install` on first sync.
+Repo-local pnpm store (`.runtime-tmp/pnpm-store`) for install **and** deploy:
+the shared store DB failed with `ERR_SQLITE_ERROR` at deploy time during this
+re-pin (install passed, deploy re-opened the global DB). Evidence on the new
+bundle (583M, `.complete` rev matches the pin): `build:artifacts` 8/8 gates
+pass with both patches applied; stdio smoke PASS (`initialize`,
+`readAloud/follow` -> `sign-in-required` credential-free, `readAloud/plan`
+`seq=9947` / 1 segment for message `2e618c2e-74d6-44ed-b8c3-f54704132855`) and
+PASS again from an isolated tree copy without `DSH_RUNE_REPO` or a checkout
+ancestor; `cargo test` 1078 passed / 8 ignored + 1 sandbox-only diagnostics
+failure (passes outside the sandbox: read-only FS artifact, not a regression).
+The espeak precompile guard in the sync is now a no-op at this pin (package
+absent upstream) and stays only as a self-heal for future pins.
+
 ## Appendix: live smoke evidence (2026-12-13, branch dsh-10ec6d87-694f)
 
 Pin `bb1d0752560e70d4c4c3ce919f651ec1bd46cd72` (`runtime/HARNESS_REV`).

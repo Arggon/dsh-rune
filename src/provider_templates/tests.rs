@@ -186,7 +186,7 @@ fn opencode_templates_round_trip_through_the_patch() {
 
 #[test]
 fn opencode_go_catalog_facts_cover_the_shipped_siblings() {
-    for model in ["deepseek-v4.1-flash", "hy4-flash", "beam-contributor"] {
+    for model in ["deepseek-v4.1-flash", "hy4-flash-free", "deepseek-v4-pro"] {
         assert_eq!(
             catalog_model_api("opencode-go", model),
             Some("openai-completions"),
@@ -199,7 +199,7 @@ fn opencode_go_catalog_facts_cover_the_shipped_siblings() {
     );
     assert_eq!(
         catalog_model_api("opencode-go", "muse-ember-1.1-free"),
-        None
+        Some("openai-responses")
     );
     assert_eq!(catalog_model_api("moonshotai", "kimi-k3"), None);
     assert!(catalog_models_complete("opencode-go"));
@@ -225,8 +225,21 @@ fn catalog_ids_carry_a_protocol_and_an_endpoint() {
     );
     assert_eq!(
         catalog_model_base_url("opencode-go", "muse-ember-1.1-free"),
-        None
+        Some("https://opencode.ai/inference/go/openai/v1")
     );
+    // The table mirrors the installed pi-ai catalog (opencode.json) at the
+    // current pin: every id resolves, ids are unique and in name order, and
+    // ids the catalog does not describe resolve to None. Drift from the
+    // installed catalog is the failure this test exists to catch; refresh
+    // the table from opencode.json when the pin moves (see the 2026-12-15
+    // master re-pin, which found 16 stale ids and 58 missing ones).
+    let mut sorted = ids.to_vec();
+    sorted.sort_unstable();
+    assert_eq!(ids, sorted.as_slice(), "catalog ids in name order");
+    sorted.dedup();
+    assert_eq!(ids.len(), sorted.len(), "catalog ids unique");
+    assert_eq!(catalog_model_api("opencode-go", "beam-contributor"), None);
+    assert_eq!(catalog_model_api("opencode-go", "step-5"), None);
     assert!(catalog_model_ids("moonshotai").is_empty());
     assert!(is_catalog_template(
         template_by_id("opencode-go").expect("template")
@@ -266,7 +279,7 @@ fn catalog_models_keep_catalog_protocols_without_derivation() {
 #[test]
 fn added_go_model_writes_a_per_model_route() {
     let shipped = opencode_go(
-        &["deepseek-v4.1-flash", "hy4-flash"],
+        &["deepseek-v4.1-flash", "hy4-flash-free"],
         Some("https://opencode.ai/zen/go/v1"),
     );
     let text = append_provider("[]\n", &shipped).expect("append shipped entry");
@@ -275,7 +288,7 @@ fn added_go_model_writes_a_per_model_route() {
         "shipped entry carries no route protocol"
     );
     let mut edited = shipped.clone();
-    edited.models.push("muse-ember-1.1-free".to_owned());
+    edited.models.push("some-model-with-no-catalog-entry".to_owned());
     let out =
         replace_provider(&text, "opencode-go", &edited).expect("replace writes per-model route");
     assert!(
@@ -307,7 +320,7 @@ fn mixed_siblings_write_the_unaccounted_model_per_model() {
     );
     let text = append_provider("[]\n", &shipped).expect("append shipped entry");
     let mut edited = shipped.clone();
-    edited.models.push("muse-ember-1.1-free".to_owned());
+    edited.models.push("some-model-with-no-catalog-entry".to_owned());
     let resolution =
         resolve_route(&edited, Some(&shipped)).expect("mixed entry resolves per model");
     assert_eq!(
@@ -326,14 +339,17 @@ fn mixed_siblings_write_the_unaccounted_model_per_model() {
         [
             "deepseek-v4.1-flash",
             "claude-haiku-5-5",
-            "muse-ember-1.1-free"
+            "some-model-with-no-catalog-entry"
         ]
     );
 }
 
 #[test]
 fn unaccounted_model_writes_its_live_route_per_model() {
-    let spec = opencode_go(&["deepseek-v4.1-flash", "muse-ember-1.1-free"], None);
+    let spec = opencode_go(
+        &["deepseek-v4.1-flash", "some-model-with-no-catalog-entry"],
+        None,
+    );
     let text = append_provider("[]\n", &spec).expect("append with per-model route");
     assert!(
         !text.contains("\n        api:"),
@@ -348,7 +364,7 @@ fn unaccounted_model_writes_its_live_route_per_model() {
     assert_eq!(parsed.base_url, None);
     assert_eq!(
         parsed.models,
-        ["deepseek-v4.1-flash", "muse-ember-1.1-free"]
+        ["deepseek-v4.1-flash", "some-model-with-no-catalog-entry"]
     );
 }
 
@@ -365,9 +381,9 @@ fn template_add_of_an_unaccounted_go_model_writes_a_per_model_route() {
         template.base_url,
         template.api,
         template.api_key_env,
-        &["muse-ember-1.1-free".to_string()],
+        &["some-model-with-no-catalog-entry".to_string()],
     );
-    let patch = append_provider("[]\n", &spec).expect("append muse alone");
+    let patch = append_provider("[]\n", &spec).expect("append unaccounted model alone");
     assert!(
         patch.contains("            api: \"openai-completions\"\n"),
         "the model names its protocol:\n{patch}"
@@ -380,7 +396,7 @@ fn template_add_of_an_unaccounted_go_model_writes_a_per_model_route() {
     assert_eq!(parsed.api, None);
     assert_eq!(parsed.base_url, None);
     assert_eq!(parsed.api_key_env, "OPENCODE_GO_API_KEY");
-    assert_eq!(parsed.models, ["muse-ember-1.1-free"]);
+    assert_eq!(parsed.models, ["some-model-with-no-catalog-entry"]);
 }
 
 #[test]
@@ -445,7 +461,7 @@ fn catalog_unknown_go_model_resolves_via_the_live_derivation() {
     assert_eq!(
         live_model_route("opencode-go", "muse-ember-1.1-free"),
         Some((
-            "openai-completions",
+            "openai-responses",
             "https://opencode.ai/inference/go/openai/v1"
         ))
     );

@@ -333,33 +333,97 @@ pub fn catalog_model_api(provider: &str, model: &str) -> Option<&'static str> {
         return None;
     }
     Some(match model {
-        "beam-contributor"
+        "amazon-ergo-1.0"
+        | "big-pickle"
         | "deepseek-v4-pro"
         | "deepseek-v4.1-flash"
+        | "deepseek-v4.1-flash-free"
+        | "deepseek-v4.1-flash-ultra-fast"
+        | "flint-v1.1-free"
         | "glm-5.3"
         | "glm-5.3-flash"
-        | "glm-5.4"
-        | "hy3"
-        | "hy4"
-        | "hy4-flash"
-        | "hy4-preview"
-        | "iceman-contributor-free"
+        | "hy4-flash-free"
+        | "iceman-free"
         | "kimi-k3"
         | "kimi-k3.1-pro"
-        | "longcat-2.5"
-        | "mimo-v2.6-flash"
-        | "mimo-v2.6-pro"
-        | "minimax-m3.1-flash"
-        | "step-5" => "openai-completions",
-        "claude-haiku-5-5" | "minimax-m3" | "qwen3.7-plus" | "qwen3.8-flash" | "qwen3.8-max"
-        | "qwen4-max" => "anthropic-messages",
-        "gpt-5.6-luna"
+        | "mimo-v2.6-flash-free"
+        | "minimax-m2.5"
+        | "minimax-m2.7"
+        | "minimax-m3"
+        | "mistral-large-4"
+        | "nemotron-3.5-lightning-free"
+        | "nemotron-3.5-super-vl-free"
+        | "qwen3.8-max"
+        | "qwen3.8-omni-flash"
+        | "seaglass-alpha-free"
+        | "tidepool-alpha-free" => "openai-completions",
+        "claude-fable-5"
+        | "claude-fable-5-1"
+        | "claude-fable-5-2"
+        | "claude-haiku-4-5"
+        | "claude-haiku-5-5"
+        | "claude-opus-4-5"
+        | "claude-opus-4-6"
+        | "claude-opus-4-7"
+        | "claude-opus-4-8"
+        | "claude-opus-5"
+        | "claude-opus-5-5"
+        | "claude-sonnet-4-6"
+        | "claude-sonnet-5"
+        | "claude-sonnet-5-5"
+        | "qwen3.5-plus"
+        | "qwen3.6-plus"
+        | "qwen3.8-flash" => "anthropic-messages",
+        "gpt-5"
+        | "gpt-5-codex"
+        | "gpt-5-nano"
+        | "gpt-5.1"
+        | "gpt-5.1-codex"
+        | "gpt-5.1-codex-max"
+        | "gpt-5.1-codex-mini"
+        | "gpt-5.2"
+        | "gpt-5.2-codex"
+        | "gpt-5.3-codex"
+        | "gpt-5.4"
+        | "gpt-5.4-mini"
+        | "gpt-5.4-nano"
+        | "gpt-5.4-pro"
+        | "gpt-5.5"
+        | "gpt-5.5-pro"
+        | "gpt-5.6-luna"
+        | "gpt-5.6-sol"
+        | "gpt-5.6-terra"
+        | "gpt-6-astra"
         | "gpt-6-luna"
+        | "gpt-6-sol"
+        | "gpt-6.1-sol"
+        | "gpt-6.2-astra"
+        | "gpt-6.2-sol"
+        | "gpt-6.3-astra"
+        | "grok-4.5"
+        | "grok-4.6"
         | "grok-4.7"
-        | "muse-spark-1.2-contributor"
-        | "muse-spark-1.3-contributor" => "openai-responses",
-        "gemini-4-argon" => "google-generative-ai",
-        "gemini-decision-1" | "gpt-6-luna-decision" | "jev-1.14" => "typesafe-system-one",
+        | "grok-build-0.1"
+        | "muse-ember-1.0"
+        | "muse-ember-1.1-free"
+        | "muse-spark-1.2"
+        | "muse-spark-1.3"
+        | "muse-wonder-1.0"
+        | "subq-savant-1.4-free" => "openai-responses",
+        "gemini-3.5-flash"
+        | "gemini-3.5-flash-lite"
+        | "gemini-3.6-flash"
+        | "gemini-3.7-flash"
+        | "gemini-3.8-flash"
+        | "gemini-4-argon"
+        | "gemini-4-carbon"
+        | "gemini-4-hydrogen"
+        | "gemini-4-neon" => "google-generative-ai",
+        "gemini-decision-1"
+        | "gpt-6-luna-decision"
+        | "jev-1.13"
+        | "jev-1.13-free"
+        | "jev-1.14" => "typesafe-system-one",
         _ => return None,
     })
 }
@@ -379,39 +443,97 @@ pub fn catalog_model_ids(provider: &str) -> &'static [&'static str] {
         return &[];
     }
     &[
-        "beam-contributor",
+        "amazon-ergo-1.0",
+        "big-pickle",
+        "claude-fable-5",
+        "claude-fable-5-1",
+        "claude-fable-5-2",
+        "claude-haiku-4-5",
         "claude-haiku-5-5",
+        "claude-opus-4-5",
+        "claude-opus-4-6",
+        "claude-opus-4-7",
+        "claude-opus-4-8",
+        "claude-opus-5",
+        "claude-opus-5-5",
+        "claude-sonnet-4-6",
+        "claude-sonnet-5",
+        "claude-sonnet-5-5",
         "deepseek-v4-pro",
         "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-free",
+        "deepseek-v4.1-flash-ultra-fast",
+        "flint-v1.1-free",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.7-flash",
+        "gemini-3.8-flash",
         "gemini-4-argon",
+        "gemini-4-carbon",
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
         "gemini-decision-1",
         "glm-5.3",
         "glm-5.3-flash",
-        "glm-5.4",
+        "gpt-5",
+        "gpt-5-codex",
+        "gpt-5-nano",
+        "gpt-5.1",
+        "gpt-5.1-codex",
+        "gpt-5.1-codex-max",
+        "gpt-5.1-codex-mini",
+        "gpt-5.2",
+        "gpt-5.2-codex",
+        "gpt-5.3-codex",
+        "gpt-5.4",
+        "gpt-5.4-mini",
+        "gpt-5.4-nano",
+        "gpt-5.4-pro",
+        "gpt-5.5",
+        "gpt-5.5-pro",
         "gpt-5.6-luna",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-6-astra",
         "gpt-6-luna",
         "gpt-6-luna-decision",
+        "gpt-6-sol",
+        "gpt-6.1-sol",
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra",
+        "grok-4.5",
+        "grok-4.6",
         "grok-4.7",
-        "hy3",
-        "hy4",
-        "hy4-flash",
-        "hy4-preview",
-        "iceman-contributor-free",
+        "grok-build-0.1",
+        "hy4-flash-free",
+        "iceman-free",
+        "jev-1.13",
+        "jev-1.13-free",
         "jev-1.14",
         "kimi-k3",
         "kimi-k3.1-pro",
-        "longcat-2.5",
-        "mimo-v2.6-flash",
-        "mimo-v2.6-pro",
+        "mimo-v2.6-flash-free",
+        "minimax-m2.5",
+        "minimax-m2.7",
         "minimax-m3",
-        "minimax-m3.1-flash",
-        "muse-spark-1.2-contributor",
-        "muse-spark-1.3-contributor",
-        "qwen3.7-plus",
+        "mistral-large-4",
+        "muse-ember-1.0",
+        "muse-ember-1.1-free",
+        "muse-spark-1.2",
+        "muse-spark-1.3",
+        "muse-wonder-1.0",
+        "nemotron-3.5-lightning-free",
+        "nemotron-3.5-super-vl-free",
+        "qwen3.5-plus",
+        "qwen3.6-plus",
         "qwen3.8-flash",
         "qwen3.8-max",
-        "qwen4-max",
-        "step-5",
+        "qwen3.8-omni-flash",
+        "seaglass-alpha-free",
+        "subq-savant-1.4-free",
+        "tidepool-alpha-free",
     ]
 }
 

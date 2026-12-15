@@ -1,0 +1,654 @@
+diff --git i/packages/sdk/protocol/src/index.ts w/packages/sdk/protocol/src/index.ts
+index 7118353739..36184fd306 100644
+--- i/packages/sdk/protocol/src/index.ts
++++ w/packages/sdk/protocol/src/index.ts
+@@ -38,6 +38,17 @@ export type {
+   SessionWorkingDirectoryParams,
+   SessionWorkingDirectorySetParams,
+   SessionWorkingDirectoryResult,
++  ReadAloudAudioFrameResult,
++  ReadAloudCancelParams,
++  ReadAloudConfigureParams,
++  ReadAloudPlanParams,
++  ReadAloudPlanResult,
++  ReadAloudSampleParams,
++  ReadAloudSegmentWire,
++  ReadAloudStatusResult,
++  ReadAloudStreamEndedResult,
++  ReadAloudSynthesisFactsWire,
++  ReadAloudSynthesizeParams,
+   SubagentFinishedNotification,
+   SubagentStartedNotification,
+ } from './types.ts'
+diff --git i/packages/sdk/protocol/src/transport.ts w/packages/sdk/protocol/src/transport.ts
+index 4ee65555c0..1c4ac9e572 100644
+--- i/packages/sdk/protocol/src/transport.ts
++++ w/packages/sdk/protocol/src/transport.ts
+@@ -11,7 +11,7 @@ import type { Readable, Writable } from 'node:stream'
+ import { StringDecoder } from 'node:string_decoder'
+ 
+ type JsonRpcId = string | number
+-type RequestHandler = (method: string, params: Record<string, unknown>) => Promise<unknown>
++type RequestHandler = (method: string, params: Record<string, unknown>, id: JsonRpcId) => Promise<unknown>
+ type NotificationHandler = (method: string, params: Record<string, unknown>) => void
+ 
+ /** A JSON-RPC error response, preserving the wire `code` and optional `data`. */
+@@ -99,12 +99,29 @@ export class JsonRpcLineTransport implements JsonRpcTransportPeer {
+   /**
+    * Install the request handler, replacing any prior handler.
+    * @param handler - resolves to the response `result`; a rejection becomes a
+-   * `-32603` error response carrying the message.
++   * `-32603` error response carrying the message. The handler receives the
++   * request `id` verbatim so it can stream further responses for the same
++   * request through {@link JsonRpcLineTransport.respondStream} before it
++   * settles.
+    */
+   onRequest(handler: RequestHandler): void {
+     this.requestHandler = handler
+   }
+ 
++  /**
++   * Send one intermediate response for an in-flight request, before its
++   * handler settles. Peers that correlate by id alone (the Rune stdio bridge)
++   * surface every response frame, so a streamed method delivers each item as
++   * one intermediate response under the request id and finishes with the
++   * handler's own response. Peers that keep a pending map (the SDK client)
++   * settle on the first response and ignore the rest.
++   * @param id - the in-flight request id, as passed to the request handler.
++   * @param result - the intermediate response `result`.
++   */
++  respondStream(id: JsonRpcId, result: unknown): void {
++    this.write({ jsonrpc: '2.0', id, result })
++  }
++
+   /**
+    * Install the notification handler, replacing any prior handler.
+    * @param handler - invoked per notification with the method and normalized
+@@ -236,10 +253,11 @@ export class JsonRpcLineTransport implements JsonRpcTransportPeer {
+       return
+     }
+     try {
+-      const result = await handler(method, params)
++      const result = await handler(method, params, id)
+       this.write({ jsonrpc: '2.0', id, result })
+     } catch (error) {
+-      this.writeError(id, -32603, error instanceof Error ? error.message : String(error))
++      const data = responseErrorData(error)
++      this.writeError(id, -32603, error instanceof Error ? error.message : String(error), data)
+     }
+   }
+ 
+@@ -259,8 +277,8 @@ export class JsonRpcLineTransport implements JsonRpcTransportPeer {
+     pending.resolve(frame.result)
+   }
+ 
+-  private writeError(id: JsonRpcId, code: number, message: string): void {
+-    this.write({ jsonrpc: '2.0', id, error: { code, message } })
++  private writeError(id: JsonRpcId, code: number, message: string, data?: unknown): void {
++    this.write({ jsonrpc: '2.0', id, error: data === undefined ? { code, message } : { code, message, data } })
+   }
+ 
+   private write(message: Record<string, unknown>): void {
+@@ -280,6 +298,21 @@ function objectParams(params: unknown): Record<string, unknown> {
+   return params && typeof params === 'object' && !Array.isArray(params) ? params as Record<string, unknown> : {}
+ }
+ 
++/**
++ * The `data` member a thrown handler error carries onto the wire, when it
++ * declares one through a `data` field (a {@link JsonRpcResponseError} raised
++ * by a handler, or a structured domain error such as a Remote error whose
++ * details the peer classifies). Plain errors carry no `data`, as before.
++ */
++function responseErrorData(error: unknown): unknown {
++  if (error instanceof JsonRpcResponseError) return error.data
++  if (error !== null && typeof error === 'object' && 'data' in error) {
++    const data = (error as { data: unknown }).data
++    return data === undefined ? undefined : data
++  }
++  return undefined
++}
++
+ /** Normalize an abort reason into the rejection Error (a non-Error reason is stringified). */
+ function abortError(reason: unknown): Error {
+   return reason instanceof Error ? reason : new Error(`JSON-RPC request aborted: ${String(reason)}`)
+diff --git i/packages/sdk/protocol/src/types.ts w/packages/sdk/protocol/src/types.ts
+index faf0c28bf8..a30c7027ed 100644
+--- i/packages/sdk/protocol/src/types.ts
++++ w/packages/sdk/protocol/src/types.ts
+@@ -196,6 +196,102 @@ export interface SubagentFinishedNotification {
+   lastAssistantMessage?: ContentBlock[]
+ }
+ 
++/** `readAloud/plan` params: the finalized assistant message to read, flat on the wire. */
++export interface ReadAloudPlanParams {
++  /** Session owning the message. */
++  sessionId: string
++  /** Message identity within the Session. */
++  messageId: string
++}
++
++/** One half-open segment range of a reading plan (`start`/`end` are UTF-16 code units). */
++export interface ReadAloudSegmentWire {
++  /** Inclusive start offset. */
++  start: number
++  /** Exclusive end offset. */
++  end: number
++}
++
++/** `readAloud/plan` result: how to read one message — its position, segments, pacing, and audio facts. */
++export interface ReadAloudPlanResult {
++  /** Session event sequence number of the message; `synthesize` reads the message there. */
++  seq: number
++  /** Segments in reading order; empty when the message holds no readable text. */
++  segments: ReadAloudSegmentWire[]
++  /** The next segment is requested once this many milliseconds of received audio, or fewer, remain unplayed. */
++  dispatchBelowMs: number
++  /** Samples per second of the 16-bit mono PCM that `synthesize` streams. */
++  sampleRate: number
++  /** Voice that speaks every segment of this reading, fixed when the plan is made. */
++  voice: string
++}
++
++/** `readAloud/configure` params: the voice readings started afterwards use. */
++export interface ReadAloudConfigureParams {
++  /** One of the voices `readAloud/follow` reports. */
++  voice: string
++}
++
++/** `readAloud/synthesize` params: one planned segment of one message, in the plan's voice. */
++export interface ReadAloudSynthesizeParams {
++  /** Session owning the message. */
++  sessionId: string
++  /** Message identity within the Session. */
++  messageId: string
++  /** `ReadAloudPlanResult.seq` of the plan the segment came from. */
++  seq: number
++  /** `ReadAloudPlanResult.voice` of that plan. */
++  voice: string
++  /** Inclusive segment start (UTF-16 code units). */
++  start: number
++  /** Exclusive segment end (UTF-16 code units). */
++  end: number
++}
++
++/** `readAloud/sample` params: one audition of a voice. */
++export interface ReadAloudSampleParams {
++  /** One of the voices `readAloud/follow` reports. */
++  voice: string
++  /** Language of the Host's sample sentence, such as `en`; a language without one hears the English sentence. */
++  language: string
++}
++
++/** One streamed read-aloud audio frame (`readAloud/synthesize`, `readAloud/sample`). */
++export interface ReadAloudAudioFrameResult {
++  /** Base64 of whole 16-bit little-endian mono PCM samples. */
++  pcm: string
++}
++
++/** The terminal result of a streamed read-aloud response, sent after its last frame. */
++export interface ReadAloudStreamEndedResult {
++  /** Marks the stream as ended; the request holds no further responses. */
++  streamEnded: true
++}
++
++/** What the configured synthesis provider speaks with, on the follow stream. */
++export interface ReadAloudSynthesisFactsWire {
++  /** Voice ids in menu order; never empty. */
++  voices: string[]
++  /** Voice a reading started now uses; one of `voices`. */
++  voice: string
++  /** Samples per second of the 16-bit mono PCM that `synthesize`/`sample` stream. */
++  sampleRate: number
++}
++
++/** One `readAloud/follow` status item: whether a reading can start now, and the voices to choose from. */
++export interface ReadAloudStatusResult {
++  /** `ready` when a reading can start; `sign-in-required` when neither sign-in nor API key is available; otherwise `unavailable`. */
++  state: 'ready' | 'sign-in-required' | 'unavailable'
++  /** Voices and audio rate of the configured provider; absent while it is not registered. */
++  synthesis?: ReadAloudSynthesisFactsWire
++}
++
++/** `readAloud/cancel` params: the request id of the in-flight stream to abort. */
++export interface ReadAloudCancelParams {
++  /** Numeric id of the `readAloud/synthesize`, `readAloud/sample`, or `readAloud/follow` request to cancel. */
++  id: number
++}
++
+ /** Server-to-client notifications by JSON-RPC method name. */
+ export interface HarnessSdkNotificationMap {
+   'user-question.cancelled': SdkUserQuestionCancelled
+@@ -221,6 +317,12 @@ export interface HarnessSdkRequestMap {
+   'session/wait': { params: SessionWaitParams; result: Record<string, never> }
+   'session/working-directory/get': { params: SessionWorkingDirectoryParams; result: SessionWorkingDirectoryResult }
+   'session/working-directory/set': { params: SessionWorkingDirectorySetParams; result: SessionWorkingDirectoryResult }
++  'readAloud/plan': { params: ReadAloudPlanParams; result: ReadAloudPlanResult }
++  'readAloud/configure': { params: ReadAloudConfigureParams; result: Record<string, never> }
++  'readAloud/follow': { params: Record<string, never>; result: ReadAloudStatusResult }
++  'readAloud/synthesize': { params: ReadAloudSynthesizeParams; result: ReadAloudAudioFrameResult | ReadAloudStreamEndedResult }
++  'readAloud/sample': { params: ReadAloudSampleParams; result: ReadAloudAudioFrameResult | ReadAloudStreamEndedResult }
++  'readAloud/cancel': { params: ReadAloudCancelParams; result: Record<string, never> }
+   'shutdown': { params: undefined; result: Record<string, never> }
+ }
+ 
+diff --git i/packages/sdk/server/package.json w/packages/sdk/server/package.json
+index 691d5784b8..8cb01927a8 100644
+--- i/packages/sdk/server/package.json
++++ w/packages/sdk/server/package.json
+@@ -45,6 +45,7 @@
+     "@deepseek-ai/dsh-llm": "workspace:*",
+     "@deepseek-ai/dsh-llm-deepseek-api-key": "workspace:*",
+     "@deepseek-ai/dsh-permission-presets": "workspace:*",
++    "@deepseek-ai/dsh-read-aloud": "workspace:*",
+     "@deepseek-ai/dsh-schedule": "workspace:*",
+     "@deepseek-ai/dsh-scope": "workspace:*",
+     "@deepseek-ai/dsh-sdk-protocol": "workspace:*",
+@@ -62,6 +63,9 @@
+     "@deepseek-ai/dsh-mcp-manager": {
+       "optional": true
+     },
++    "@deepseek-ai/dsh-read-aloud": {
++      "optional": true
++    },
+     "@deepseek-ai/dsh-agent-preset-registry": {
+       "optional": true
+     }
+@@ -84,6 +88,7 @@
+     "@deepseek-ai/dsh-llm-deepseek-api-key": "workspace:*",
+     "@deepseek-ai/dsh-permission-presets": "workspace:*",
+     "@deepseek-ai/dsh-plan-mode": "workspace:*",
++    "@deepseek-ai/dsh-read-aloud": "workspace:*",
+     "@deepseek-ai/dsh-sandbox-policy": "workspace:*",
+     "@deepseek-ai/dsh-schedule": "workspace:*",
+     "@deepseek-ai/dsh-scope": "workspace:*",
+diff --git i/packages/sdk/server/src/index.ts w/packages/sdk/server/src/index.ts
+index 66d9faf2ce..435ad55aa4 100644
+--- i/packages/sdk/server/src/index.ts
++++ w/packages/sdk/server/src/index.ts
+@@ -86,7 +86,7 @@ export function apply(ctx: Context, config: JsonRpcConfig): void {
+     return exitTask
+   }
+ 
+-  transport.onRequest(async (method, params) => {
++  transport.onRequest(async (method, params, id) => {
+     // `initialize` is the SDK's readiness boundary. This plugin can activate
+     // before async sibling Loader entries (for example an MCP client's initial
+     // tool discovery), so do not advertise a ready runtime until the complete
+@@ -97,7 +97,7 @@ export function apply(ctx: Context, config: JsonRpcConfig): void {
+     if (method === 'initialize') {
+       await ctx.get('loader')?.await()
+     }
+-    const result = await server.handleRequest(method, params)
++    const result = await server.handleRequest(method, params, id)
+     if (method === 'shutdown') {
+       // Run after the handler result is written; the task then flushes, disposes, and exits.
+       setImmediate(() => { void disposeAndExit() })
+diff --git i/packages/sdk/server/src/server.ts w/packages/sdk/server/src/server.ts
+index aed7d334fb..ff63ffef78 100644
+--- i/packages/sdk/server/src/server.ts
++++ w/packages/sdk/server/src/server.ts
+@@ -27,6 +27,8 @@ import type {} from '@deepseek-ai/dsh-permission-presets'
+ import type {} from '@deepseek-ai/dsh-schedule'
+ import type {} from '@deepseek-ai/dsh-mcp-manager'
+ import type {} from '@deepseek-ai/dsh-agent-preset-registry'
++import type {} from '@deepseek-ai/dsh-read-aloud'
++import type { MessageId } from '@deepseek-ai/dsh-llm/types'
+ import type { SubagentRunEndInfo } from '@deepseek-ai/dsh-subagent'
+ import DeepSeekAuth from '@deepseek-ai/dsh-deepseek-auth'
+ import * as LlmDeepSeek from '@deepseek-ai/dsh-llm-deepseek-api-key'
+@@ -46,6 +48,14 @@ import type {
+   SessionWorkingDirectoryParams,
+   SessionWorkingDirectorySetParams,
+   SessionWorkingDirectoryResult,
++  ReadAloudCancelParams,
++  ReadAloudConfigureParams,
++  ReadAloudPlanParams,
++  ReadAloudPlanResult,
++  ReadAloudSampleParams,
++  ReadAloudStatusResult,
++  ReadAloudStreamEndedResult,
++  ReadAloudSynthesizeParams,
+   SdkEncodedImageBlock,
+   SubagentFinishedNotification,
+   SubagentStartedNotification,
+@@ -136,6 +146,27 @@ function successStatus(reason: string, options: HarnessSdkJsonRpcServerOptions):
+   return reason === 'max-tokens' && options.maxTokensAsSuccess === true ? 'ok' : 'error'
+ }
+ 
++/**
++ * Map a read-aloud controller failure onto the thrown error the transport
++ * serializes: a Remote error keeps its code and details flattened beside
++ * `remoteCode`, so the peer's notice classification reads the synthesis code
++ * at the top level of `data`. Any other failure passes through untouched.
++ * @param error - the failure the controller threw.
++ * @returns the error to throw for the terminal error response.
++ */
++function readAloudError(error: unknown): unknown {
++  if (typeof error !== 'object' || error === null) return error
++  const failure = error as { code?: unknown; details?: unknown; isDSHRemoteError?: unknown }
++  if (failure.isDSHRemoteError !== true || typeof failure.code !== 'string') return error
++  const details = failure.details !== null && typeof failure.details === 'object' && !Array.isArray(failure.details)
++    ? failure.details as Record<string, unknown>
++    : {}
++  const message = error instanceof Error ? error.message : String(error)
++  const thrown = new Error(`${failure.code}: ${message}`) as Error & { data: Record<string, unknown> }
++  thrown.data = { remoteCode: failure.code, ...details }
++  return thrown
++}
++
+ /**
+  * SDK server over one booted harness context and transport peer. Construction
+  * subscribes to session, agent, and subagent lifecycle events until shutdown;
+@@ -150,6 +181,8 @@ export class HarnessSdkJsonRpcServer {
+   private llmFiber: { dispose(): Promise<void> } | undefined
+   private authFiber: { dispose(): Promise<void> } | undefined
+   private readonly sessions = new Map<string, SessionRecord>()
++  /** In-flight read-aloud streams keyed by their JSON-RPC request id, aborted by `readAloud/cancel` and lifetime shutdown. */
++  private readonly readAloudStreams = new Map<string | number, AbortController>()
+   private readonly sessionCreations = new Map<string, Promise<SessionRecord>>()
+   private readonly commandTasks = new Set<Promise<CommandExecution | undefined>>()
+   private readonly queryInvocation = new AsyncLocalStorage<QueryActivity>()
+@@ -559,6 +592,227 @@ export class HarnessSdkJsonRpcServer {
+     return { cwd: await this.workingDirectory().set(agent, params.path) }
+   }
+ 
++  /** The mounted read-aloud controller, or the refusal every readAloud method shares. */
++  private readAloudController() {
++    if (!this.initialized) throw new Error('SDK server is not initialized')
++    const service = this.ctx.get('readAloud')
++    if (service === undefined) throw new Error('the SDK runtime does not mount read-aloud')
++    if (this.shuttingDown) throw new Error('SDK server is shutting down')
++    return service
++  }
++
++  /**
++   * Plan one reading: locate the message and cut its readable text into segments.
++   * @param params - Session and message identity, flat or nested under `target`.
++   * @returns the message's log position, its segments, the voice, and the pacing and audio facts.
++   * @throws TypeError before service access when the target is malformed.
++   * @throws when the runtime is not initialized, mounts no read-aloud, is shutting down, or the controller refuses.
++   */
++  async planReadAloud(params: ReadAloudPlanParams & { target?: { sessionId: string; messageId: string } }): Promise<ReadAloudPlanResult> {
++    const sessionId = params.sessionId ?? params.target?.sessionId
++    const messageId = params.messageId ?? params.target?.messageId
++    if (typeof sessionId !== 'string' || sessionId.length === 0) {
++      throw new TypeError('readAloud/plan requires a non-empty sessionId string')
++    }
++    if (typeof messageId !== 'string' || messageId.length === 0) {
++      throw new TypeError('readAloud/plan requires a non-empty messageId string')
++    }
++    const plan = await this.readAloudController().plan(
++      { sessionId: brandString<SessionId>(sessionId), messageId: brandString<MessageId>(messageId) },
++      AbortSignal.any([new AbortController().signal, this.lifetime.signal]),
++    )
++    return {
++      seq: plan.seq,
++      segments: plan.segments.map(segment => ({ start: segment.start, end: segment.end })),
++      dispatchBelowMs: plan.dispatchBelowMs,
++      sampleRate: plan.sampleRate,
++      voice: plan.voice,
++    }
++  }
++
++  /**
++   * Save the voice that readings started afterwards use.
++   * @param params - the voice selection to change.
++   * @returns an empty result after the Host saves the voice.
++   * @throws TypeError before service access when the voice is malformed.
++   * @throws when the runtime is not initialized, mounts no read-aloud, is shutting down, or the controller refuses.
++   */
++  async configureReadAloud(params: ReadAloudConfigureParams): Promise<Record<string, never>> {
++    if (typeof params.voice !== 'string' || params.voice.length === 0) {
++      throw new TypeError('readAloud/configure requires a non-empty voice string')
++    }
++    await this.readAloudController().configure({ voice: params.voice })
++    return {}
++  }
++
++  /**
++   * Stream the current read-aloud status: the first status rides the unary
++   * response, later changes follow as intermediate responses under the same
++   * request id until the stream settles or is cancelled.
++   * @param id - JSON-RPC request id of this `readAloud/follow` request.
++   * @returns the first status item; the stream itself never ends on its own, so a peer that takes only the first settles here.
++   * @throws when the runtime is not initialized, mounts no read-aloud, or is shutting down.
++   */
++  async followReadAloud(id: string | number): Promise<ReadAloudStatusResult> {
++    const controller = this.readAloudController()
++    const stream = new AbortController()
++    this.readAloudStreams.set(id, stream)
++    const signal = AbortSignal.any([stream.signal, this.lifetime.signal])
++    const frames = controller.follow(signal)[Symbol.asyncIterator]()
++    try {
++      const first = await frames.next()
++      if (first.done) throw new Error('readAloud/follow produced no status')
++      void this.pumpReadAloudFollow(id, frames, stream.signal).catch(() => {})
++      return first.value as ReadAloudStatusResult
++    } catch (error) {
++      this.readAloudStreams.delete(id)
++      throw error
++    }
++  }
++
++  /** Forward later follow statuses as intermediate responses until the stream ends or is cancelled. */
++  private async pumpReadAloudFollow(
++    id: string | number,
++    frames: AsyncIterator<unknown>,
++    signal: AbortSignal,
++  ): Promise<void> {
++    try {
++      for (;;) {
++        const next = await frames.next()
++        if (next.done || signal.aborted) return
++        this.respondStream(id, next.value)
++      }
++    } catch {
++      // A cancelled or failed follow stops forwarding; the settled first
++      // response already told the peer everything it consumes.
++    } finally {
++      this.readAloudStreams.delete(id)
++    }
++  }
++
++  /**
++   * Synthesize one planned segment, streaming each audio frame as an
++   * intermediate response under the request id and ending with the
++   * `{streamEnded: true}` terminal response. A controller failure rides the
++   * terminal error response with its Remote details intact.
++   * @param id - JSON-RPC request id of this `readAloud/synthesize` request.
++   * @param params - the segment request, flat or nested under `request`.
++   * @returns the terminal marker once every frame has been streamed.
++   * @throws TypeError before service access when the request is malformed.
++   * @throws when the runtime is not initialized, mounts no read-aloud, is shutting down, or synthesis fails.
++   */
++  async synthesizeReadAloud(
++    id: string | number,
++    params: ReadAloudSynthesizeParams & { request?: ReadAloudSynthesizeParams },
++  ): Promise<ReadAloudStreamEndedResult> {
++    const request = params.request ?? params
++    if (typeof request.sessionId !== 'string' || request.sessionId.length === 0) {
++      throw new TypeError('readAloud/synthesize requires a non-empty sessionId string')
++    }
++    if (typeof request.messageId !== 'string' || request.messageId.length === 0) {
++      throw new TypeError('readAloud/synthesize requires a non-empty messageId string')
++    }
++    if (!Number.isSafeInteger(request.seq) || request.seq < 0) {
++      throw new TypeError('readAloud/synthesize requires a non-negative integer seq')
++    }
++    if (typeof request.voice !== 'string' || request.voice.length === 0) {
++      throw new TypeError('readAloud/synthesize requires a non-empty voice string')
++    }
++    if (!Number.isSafeInteger(request.start) || request.start < 0) {
++      throw new TypeError('readAloud/synthesize requires a non-negative integer start')
++    }
++    if (!Number.isSafeInteger(request.end) || request.end < request.start) {
++      throw new TypeError('readAloud/synthesize requires an integer end at or after start')
++    }
++    const controller = this.readAloudController()
++    const stream = new AbortController()
++    this.readAloudStreams.set(id, stream)
++    const signal = AbortSignal.any([stream.signal, this.lifetime.signal])
++    try {
++      for await (const frame of controller.synthesize({
++        sessionId: brandString<SessionId>(request.sessionId),
++        messageId: brandString<MessageId>(request.messageId),
++        seq: request.seq,
++        voice: request.voice,
++        start: request.start,
++        end: request.end,
++      }, signal)) {
++        if (signal.aborted) break
++        this.respondStream(id, frame)
++      }
++      return { streamEnded: true }
++    } catch (error) {
++      throw readAloudError(error)
++    } finally {
++      this.readAloudStreams.delete(id)
++    }
++  }
++
++  /**
++   * Speak the Host's sample sentence in one voice, streaming each audio frame
++   * like {@link HarnessSdkJsonRpcServer.synthesizeReadAloud}.
++   * @param id - JSON-RPC request id of this `readAloud/sample` request.
++   * @param params - voice and language, flat or nested under `request`.
++   * @returns the terminal marker once every frame has been streamed.
++   * @throws TypeError before service access when the request is malformed.
++   * @throws when the runtime is not initialized, mounts no read-aloud, is shutting down, or synthesis fails.
++   */
++  async sampleReadAloud(
++    id: string | number,
++    params: ReadAloudSampleParams & { request?: ReadAloudSampleParams },
++  ): Promise<ReadAloudStreamEndedResult> {
++    const request = params.request ?? params
++    if (typeof request.voice !== 'string' || request.voice.length === 0) {
++      throw new TypeError('readAloud/sample requires a non-empty voice string')
++    }
++    if (typeof request.language !== 'string' || request.language.length === 0) {
++      throw new TypeError('readAloud/sample requires a non-empty language string')
++    }
++    const controller = this.readAloudController()
++    const stream = new AbortController()
++    this.readAloudStreams.set(id, stream)
++    const signal = AbortSignal.any([stream.signal, this.lifetime.signal])
++    try {
++      for await (const frame of controller.sample({ voice: request.voice, language: request.language }, signal)) {
++        if (signal.aborted) break
++        this.respondStream(id, frame)
++      }
++      return { streamEnded: true }
++    } catch (error) {
++      throw readAloudError(error)
++    } finally {
++      this.readAloudStreams.delete(id)
++    }
++  }
++
++  /**
++   * Abort the in-flight read-aloud stream behind a request id.
++   * @param params - the numeric id of the synthesize/sample/follow request to cancel.
++   * @returns an empty result once the abort has been delivered.
++   * @throws TypeError before service access when the id is malformed.
++   * @throws when the runtime is not initialized, mounts no read-aloud, or is shutting down.
++   */
++  async cancelReadAloud(params: ReadAloudCancelParams): Promise<Record<string, never>> {
++    if (!Number.isSafeInteger(params.id) || params.id < 0) {
++      throw new TypeError('readAloud/cancel requires a non-negative integer id')
++    }
++    this.readAloudController()
++    this.readAloudStreams.get(params.id)?.abort(new Error('readAloud stream cancelled'))
++    return {}
++  }
++
++  /**
++   * Send one intermediate response for an in-flight streamed request when the
++   * transport supports it; peers without the surface settle on the first
++   * response and ignore later ones.
++   */
++  private respondStream(id: string | number, result: unknown): void {
++    const transport = this.transport as JsonRpcTransportPeer & {
++      respondStream?: (streamId: string | number, streamResult: unknown) => void
++    }
++    transport.respondStream?.(id, result)
++  }
++
+   /**
+    * Read the Session directory service for one call, so its reload leaves this server and its handshake mounted.
+    * @returns the service the composition currently provides.
+@@ -596,6 +850,8 @@ export class HarnessSdkJsonRpcServer {
+   private async performShutdown(): Promise<Record<string, never>> {
+     this.shuttingDown = true
+     this.lifetime.abort(new Error('SDK server is shutting down'))
++    for (const stream of this.readAloudStreams.values()) stream.abort(new Error('SDK server is shutting down'))
++    this.readAloudStreams.clear()
+     this.userQuestions.close()
+     this.initialization.resolve()
+     const pendingCreations = [...this.sessionCreations.values()]
+@@ -644,7 +900,7 @@ export class HarnessSdkJsonRpcServer {
+    * @param params - the raw params object from the wire.
+    * @returns the handler's result, to be serialized as the response.
+    */
+-  async handleRequest(method: string, params: Record<string, unknown> | undefined): Promise<unknown> {
++  async handleRequest(method: string, params: Record<string, unknown> | undefined, id: string | number = 0): Promise<unknown> {
+     switch (method) {
+       case 'initialize':
+         return this.initialize(params as unknown as InitializeParams)
+@@ -696,6 +952,43 @@ export class HarnessSdkJsonRpcServer {
+         if (typeof params.path !== 'string') throw new TypeError('working-directory set requires a path string')
+         return this.setWorkingDirectory({ sessionId: params.sessionId, path: params.path })
+       }
++      case 'readAloud/plan': {
++        const rawTarget = params?.target
++        const target = rawTarget !== null && typeof rawTarget === 'object' && !Array.isArray(rawTarget)
++          ? rawTarget as { sessionId: string; messageId: string }
++          : undefined
++        return this.planReadAloud({
++          sessionId: params?.sessionId as string,
++          messageId: params?.messageId as string,
++          ...target === undefined ? {} : { target },
++        })
++      }
++      case 'readAloud/configure':
++        return this.configureReadAloud({ voice: params?.voice as string })
++      case 'readAloud/follow':
++        return this.followReadAloud(id)
++      case 'readAloud/synthesize': {
++        const request = params?.request as ReadAloudSynthesizeParams | undefined
++        return this.synthesizeReadAloud(id, {
++          sessionId: params?.sessionId as string,
++          messageId: params?.messageId as string,
++          seq: params?.seq as number,
++          voice: params?.voice as string,
++          start: params?.start as number,
++          end: params?.end as number,
++          ...request === undefined ? {} : { request },
++        })
++      }
++      case 'readAloud/sample': {
++        const request = params?.request as ReadAloudSampleParams | undefined
++        return this.sampleReadAloud(id, {
++          voice: params?.voice as string,
++          language: params?.language as string,
++          ...request === undefined ? {} : { request },
++        })
++      }
++      case 'readAloud/cancel':
++        return this.cancelReadAloud({ id: params?.id as number })
+       case 'shutdown':
+         return this.shutdown()
+       default:
+diff --git i/packages/sdk/server/tsconfig.json w/packages/sdk/server/tsconfig.json
+index f987b24289..b62022f483 100644
+--- i/packages/sdk/server/tsconfig.json
++++ w/packages/sdk/server/tsconfig.json
+@@ -76,6 +76,9 @@
+     },
+     {
+       "path": "../../util/timeout"
++    },
++    {
++      "path": "../../experimental/read-aloud"
+     }
+   ]
+ }

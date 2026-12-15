@@ -27,10 +27,11 @@ fn go_template_form_seeds_the_catalog_checklist() {
     let ModelDetectionState::Done(ids) = &app.provider_form_detection else {
         panic!("catalog list is offered without detection");
     };
-    assert_eq!(ids.len(), 33);
+    assert_eq!(ids.len(), 91);
     assert!(ids.contains(&"deepseek-v4.1-flash".to_string()));
     assert!(ids.contains(&"claude-haiku-5-5".to_string()));
-    assert!(!ids.contains(&"muse-ember-1.1-free".to_string()));
+    assert!(ids.contains(&"muse-ember-1.1-free".to_string()));
+    assert!(!ids.contains(&"some-model-with-no-catalog-entry".to_string()));
     assert_eq!(
         app.provider_form_detection_selection,
         ["deepseek-v4.1-flash".to_string()].into_iter().collect()
@@ -73,7 +74,7 @@ fn go_live_listing_merges_into_the_catalog_checklist() {
     let (tx, rx) = mpsc::channel();
     app.provider_form_detection_rx = Some(rx);
     tx.send(Ok(vec![
-        "muse-ember-1.1-free".to_string(),
+        "some-model-with-no-catalog-entry".to_string(),
         "deepseek-v4.1-flash".to_string(),
     ]))
     .expect("send live listing");
@@ -83,19 +84,19 @@ fn go_live_listing_merges_into_the_catalog_checklist() {
     };
     assert_eq!(
         ids.len(),
-        34,
-        "33 catalog ids plus the live-only muse-ember"
+        92,
+        "91 catalog ids plus the live-only unaccounted model"
     );
-    assert!(ids.contains(&"muse-ember-1.1-free".to_string()));
+    assert!(ids.contains(&"some-model-with-no-catalog-entry".to_string()));
     assert_eq!(
         app.provider_form_detection_selection,
         ["deepseek-v4.1-flash".to_string()].into_iter().collect(),
         "the preselection survives the merge"
     );
-    app.toggle_detected_model("muse-ember-1.1-free");
+    app.toggle_detected_model("some-model-with-no-catalog-entry");
     assert_eq!(
         app.effective_form_models(),
-        ["deepseek-v4.1-flash", "muse-ember-1.1-free"]
+        ["deepseek-v4.1-flash", "some-model-with-no-catalog-entry"]
     );
 }
 
@@ -115,7 +116,7 @@ fn go_live_failure_falls_back_to_the_catalog_with_a_warning() {
     let ModelDetectionState::Done(ids) = &app.provider_form_detection else {
         panic!("catalog list stays offered after a live failure");
     };
-    assert_eq!(ids.len(), 33);
+    assert_eq!(ids.len(), 91);
     assert_eq!(
         app.provider_form_detection_selection,
         ["deepseek-v4.1-flash".to_string()].into_iter().collect(),
@@ -401,7 +402,7 @@ fn go_detail_add_of_a_catalog_unknown_model_writes_a_per_model_route() {
     let existing = go_spec(&["deepseek-v4.1-flash", "claude-haiku-5-5"]);
     let text = crate::profile_config::append_provider("[]\n", &existing).expect("append existing");
     let mut edited = existing.clone();
-    edited.models.push("muse-ember-1.1-free".to_owned());
+    edited.models.push("some-model-with-no-catalog-entry".to_owned());
     let resolution = crate::profile_config::resolve_route(&edited, Some(&existing))
         .expect("the live derivation serves the new model");
     assert_eq!(
@@ -412,7 +413,7 @@ fn go_detail_add_of_a_catalog_unknown_model_writes_a_per_model_route() {
         .expect("replace writes the per-model route");
     assert!(
         out.contains("            api: \"openai-completions\"\n"),
-        "muse-ember names its protocol on its own entry:\n{out}"
+        "the unaccounted model names its protocol on its own entry:\n{out}"
     );
     let parsed =
         crate::profile_config::parse_provider_block(&out, "opencode-go").expect("parse back");
