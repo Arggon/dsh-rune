@@ -186,7 +186,7 @@ fn bot_row(app: &App, t: &Theme, bot: &ImBot) -> El {
         .gap(6.0)
         .radius(RADIUS_MD)
         .fill(t.raised)
-        .border(1.0, t.hairline_weak);
+        .border(crate::theme::HAIRLINE, t.hairline);
     let mut header = row().w_full().gap(8.0).center_y();
     header = header
         .child(text(bot.label.clone()).font(FONT_UI_MED).color(t.text))
@@ -235,11 +235,11 @@ fn bot_row(app: &App, t: &Theme, bot: &ImBot) -> El {
 }
 
 fn small_action(t: &Theme, label: &str, on_press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-    el().h(24.0)
+    el().h(28.0)
         .px(8.0)
         .center()
-        .radius(5.0)
-        .border(1.0, t.hairline_weak)
+        .radius(crate::theme::RADIUS_MD)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
@@ -256,10 +256,10 @@ fn small_action(t: &Theme, label: &str, on_press: impl Fn(&mut App, &mut Tx) + '
 
 fn removing_button(t: &Theme, confirming: bool, bot_id: String) -> El {
     if confirming {
-        el().h(24.0)
+        el().h(28.0)
             .px(8.0)
             .center()
-            .radius(5.0)
+            .radius(crate::theme::RADIUS_MD)
             .fill(t.danger)
             .hover(t.danger)
             .cursor(Cursor::Pointer)
@@ -291,11 +291,11 @@ fn removing_button(t: &Theme, confirming: bool, bot_id: String) -> El {
 }
 
 fn check_button(t: &Theme, bot_id: String) -> El {
-    el().h(24.0)
+    el().h(28.0)
         .px(8.0)
         .center()
-        .radius(5.0)
-        .border(1.0, t.hairline_weak)
+        .radius(crate::theme::RADIUS_MD)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

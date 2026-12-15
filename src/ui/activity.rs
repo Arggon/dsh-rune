@@ -213,10 +213,10 @@ fn log_filter_input(app: &App, t: &Theme) -> El {
             .key("log-filter")
             .label(crate::t!("activity.log_filter_label"))
             .w_full()
-            .h(26.0)
-            .radius(5.0)
+            .h(28.0)
+            .radius(crate::theme::RADIUS_MD)
             .fill(t.raised)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .px(8.0)
             .on_edit(|app: &mut App| &mut app.log_filter),
     )
@@ -299,7 +299,7 @@ fn turn_card(app: &App, t: &Theme, turn: &TurnRecord) -> El {
         .key(format!("turn-{}", turn.turn))
         .w_full()
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .padding(12.0)
         .gap(6.0)
@@ -345,7 +345,7 @@ fn turn_card(app: &App, t: &Theme, turn: &TurnRecord) -> El {
                     .w_full()
                     .gap(8.0)
                     .center_y()
-                    .radius(4.0)
+                    .radius(crate::theme::RADIUS_SM)
                     .hover(t.hover)
                     .cursor(Cursor::Pointer)
                     .role("button")
@@ -400,13 +400,7 @@ fn status_badge(t: &Theme, status: StepStatus) -> El {
         StepStatus::Failed => (crate::t!("workflow.status_failed"), t.danger),
         StepStatus::Interrupted => (crate::t!("workflow.status_interrupted"), t.warning),
     };
-    row()
-        .h(18.0)
-        .px(6.0)
-        .center()
-        .radius(4.0)
-        .fill(color.alpha(0.12))
-        .child(text(label).font(FONT_CAPTION).color(color))
+    crate::ui::panel::badge(t, label, color)
 }
 
 fn status_dot(t: &Theme, status: StepStatus) -> El {
@@ -500,7 +494,7 @@ fn metric(t: &Theme, label: &str, value: &str) -> El {
         .gap(2.0)
         .padding(10.0)
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .child(
             text(label.to_string())
@@ -540,7 +534,7 @@ fn table(t: &Theme, stats: &Statistics, narrow: bool) -> El {
             .w_full()
             .px(8.0)
             .py(7.0)
-            .radius(4.0)
+            .radius(crate::theme::RADIUS_SM)
             .hover(t.hover)
             .child(value_cell(
                 t,
@@ -569,7 +563,7 @@ fn table(t: &Theme, stats: &Statistics, narrow: bool) -> El {
     col()
         .w_full()
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .padding(8.0)
         .child(rows)
 }

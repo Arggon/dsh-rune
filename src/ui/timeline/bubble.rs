@@ -31,7 +31,7 @@ fn secret_run(app: &App, t: &Theme, key: &SecretKey, masked: &str, raw: &str) ->
             el().key("secret-toggle")
                 .size(20.0, 20.0)
                 .center()
-                .radius(4.0)
+                .radius(crate::theme::RADIUS_SM)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -105,7 +105,7 @@ pub(crate) fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str, turn_ind
         .max_w(BUBBLE_MAX_W)
         .fill(t.bubble)
         .radius(RADIUS_XL)
-        .padding(12.0);
+        .padding(10.0).px(14.0);
     if segments.len() == 1 {
         let mut ordinal = 0;
         let mut body = row().flex_wrap();
@@ -133,10 +133,10 @@ pub(crate) fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str, turn_ind
                 let owned = path.clone();
                 body = body.child(
                     el().key(format!("user-reference-{path}"))
-                        .h(24.0)
-                        .px(7.0)
+                        .h(28.0)
+                        .px(10.0)
                         .center()
-                        .radius(5.0)
+                        .radius(crate::theme::RADIUS_MD)
                         .fill(t.selected)
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
@@ -176,7 +176,7 @@ pub(crate) fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                 el().h(20.0)
                     .px(6.0)
                     .center()
-                    .radius(4.0)
+                    .radius(crate::theme::RADIUS_SM)
                     .hover(t.hover)
                     .cursor(Cursor::Pointer)
                     .role("button")
@@ -194,7 +194,7 @@ pub(crate) fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                 el().h(20.0)
                     .px(6.0)
                     .center()
-                    .radius(4.0)
+                    .radius(crate::theme::RADIUS_SM)
                     .hover(t.hover)
                     .cursor(Cursor::Pointer)
                     .role("button")
@@ -212,7 +212,7 @@ pub(crate) fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                 el().h(20.0)
                     .px(6.0)
                     .center()
-                    .radius(4.0)
+                    .radius(crate::theme::RADIUS_SM)
                     .hover(t.hover)
                     .cursor(Cursor::Pointer)
                     .role("button")
@@ -241,7 +241,7 @@ pub(crate) fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     .max_w(BUBBLE_MAX_W)
                     .fill(t.bubble)
                     .radius(RADIUS_XL)
-                    .padding(12.0)
+                    .padding(10.0).px(14.0)
                     .opacity(0.6)
                     .child(body),
             ),

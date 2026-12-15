@@ -29,11 +29,11 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
         tabs = tabs.child(
             row()
                 .key(format!("browser-tab-{}", id))
-                .h(24.0)
+                .h(28.0)
                 .px(8.0)
                 .gap(6.0)
                 .center_y()
-                .radius(4.0)
+                .radius(crate::theme::RADIUS_SM)
                 .fill(if active { t.selected } else { t.raised })
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -54,10 +54,10 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
                 )
                 .child(
                     el().key(format!("browser-tab-close-{}", id))
-                        .w(16.0)
-                        .h(16.0)
+                        .w(24.0)
+                        .h(24.0)
                         .center()
-                        .radius(8.0)
+                        .radius(crate::theme::RADIUS_LG)
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
@@ -75,10 +75,10 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
         std::env::var("DSH_WEB_URL").unwrap_or_else(|_| "http://127.0.0.1:3080".to_string());
     tabs = tabs.child(
         el().key("browser-host-ui")
-            .h(24.0)
+            .h(28.0)
             .px(8.0)
             .center()
-            .radius(4.0)
+            .radius(crate::theme::RADIUS_SM)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
@@ -96,10 +96,10 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
     );
     tabs = tabs.child(
         el().key("browser-new-tab")
-            .h(24.0)
+            .h(28.0)
             .px(8.0)
             .center()
-            .radius(4.0)
+            .radius(crate::theme::RADIUS_SM)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
@@ -162,12 +162,12 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
     );
     nav = nav.child(
         el().key("browser-go")
-            .h(26.0)
+            .h(28.0)
             .px(10.0)
             .center()
             .radius(RADIUS_MD)
             .fill(t.raised)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")
@@ -241,7 +241,7 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
         .child(tabs)
         .child(nav)
         .child(
-            row().w_full().h(24.0).px(8.0).center_y().child(
+            row().w_full().h(28.0).px(8.0).center_y().child(
                 text(status)
                     .font(FONT_CAPTION)
                     .color(t.text_faint)
@@ -258,10 +258,10 @@ fn nav_button(
     label: &'static str,
     action: impl Fn(&mut App) + 'static,
 ) -> El {
-    el().h(26.0)
-        .w(26.0)
+    el().h(28.0)
+        .w(28.0)
         .center()
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

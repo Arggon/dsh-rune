@@ -19,6 +19,7 @@ pub enum View {
     Extensions,
     Review,
     Browser,
+    Settings,
 }
 
 impl View {
@@ -30,6 +31,7 @@ impl View {
             Self::Extensions => crate::t!("app.view.extensions"),
             Self::Review => crate::t!("app.view.review"),
             Self::Browser => crate::t!("app.view.browser"),
+            Self::Settings => crate::t!("settings.common.title"),
         }
     }
 
@@ -41,6 +43,7 @@ impl View {
             Self::Extensions => "Extensions",
             Self::Review => "Review changes",
             Self::Browser => "Browser",
+        Self::Settings => "Settings",
         }
     }
 }
@@ -102,6 +105,7 @@ impl View {
             "automation" => Self::Automation,
             "review" => Self::Review,
             "browser" => Self::Browser,
+            "settings" => Self::Settings,
             "extensions" | "extension" => Self::Extensions,
             "plugins" | "plugin" | "discover" | "market" | "skills" | "skill" | "connectors"
             | "connector" | "bots" | "bot" | "profile" => Self::Extensions,

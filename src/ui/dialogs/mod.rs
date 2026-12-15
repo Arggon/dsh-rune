@@ -16,7 +16,6 @@ pub mod voice_setup;
 
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
-use crate::ui::settings;
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::Dialog;
 
@@ -49,7 +48,6 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::PermissionMenu => permission_menu(app, t, layer),
         Overlay::EnvironmentMenu => environment_menu(app, t, layer),
         Overlay::AttachChooser => attach_chooser(app, t, layer),
-        Overlay::Settings => settings::dialog(app, t, layer),
         Overlay::InstallPlugin { action } => install_plugin(app, t, *action, layer),
         Overlay::ProfileEditor => crate::ui::profile::editor(app, t, layer),
         Overlay::AddConnector => crate::ui::profile::connector(app, t, layer),
@@ -98,10 +96,10 @@ pub(crate) fn button(t: &Theme, label: &str, primary: bool, disabled: bool) -> E
     } else {
         t.text_secondary
     };
-    el().h(28.0)
-        .px(12.0)
+    el().h(crate::theme::BTN_H)
+        .px(14.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(fill)
         .border(if primary { 0.0 } else { 1.0 }, t.hairline_weak)
         .hover(if primary {
@@ -123,10 +121,10 @@ pub(crate) fn button(t: &Theme, label: &str, primary: bool, disabled: bool) -> E
 
 pub(crate) fn button_danger(t: &Theme, label: &str, disabled: bool) -> El {
     let ink = if disabled { t.text_faint } else { t.on_accent };
-    el().h(28.0)
-        .px(12.0)
+    el().h(crate::theme::BTN_H)
+        .px(14.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(t.danger)
         .border(0.0, t.hairline_weak)
         .hover(t.danger)
@@ -148,6 +146,18 @@ pub(crate) fn modal(key: impl Into<String>, title: impl Into<String>, width: f32
         .modal(true)
         .width(width)
         .fit()
+        .body_scrollable(true)
+        .close_button(false)
+        .on_close(|app: &mut App| app.overlay = Overlay::None)
+}
+
+pub(crate) fn modal_screen(key: impl Into<String>, title: impl Into<String>, width: f32) -> Dialog {
+    Dialog::new(key, title)
+        .open(true)
+        .modal(true)
+        .width(width)
+        .height(4096.0)
+        .layer_margin(0.0)
         .body_scrollable(true)
         .close_button(false)
         .on_close(|app: &mut App| app.overlay = Overlay::None)
@@ -215,7 +225,7 @@ pub(crate) fn field_row(t: &Theme, input: El) -> El {
         .padding(8.0)
         .radius(RADIUS_MD)
         .fill(t.code_bg)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(input)
 }
 

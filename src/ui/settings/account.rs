@@ -1,7 +1,7 @@
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
-use rune::{El, col, el, row, text};
+use rune::{El, col, row, text};
 
 use super::shared::detail_row;
 
@@ -21,7 +21,7 @@ pub(super) fn settings_account(app: &App, t: &Theme) -> El {
             .color(t.text_faint),
         );
     };
-    let (label, color) = match state.status.as_str() {
+    let (label, _color) = match state.status.as_str() {
         "credential-stored" => (crate::t!("settings.account.signed_in"), t.success),
         _ => (crate::t!("settings.account.signed_out"), t.text_faint),
     };
@@ -166,7 +166,7 @@ pub(super) fn settings_account(app: &App, t: &Theme) -> El {
                 .gap(4.0)
                 .radius(RADIUS_MD)
                 .fill(t.raised)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(
                     text(notification.title.clone())
                         .font(FONT_UI_MED)
@@ -202,12 +202,5 @@ pub(super) fn settings_account(app: &App, t: &Theme) -> El {
             page = page.child(card);
         }
     }
-    page = page.child(
-        row()
-            .w_full()
-            .gap(6.0)
-            .child(el().size(6.0, 6.0).radius(3.0).fill(color))
-            .child(text(label).font(FONT_CAPTION).color(color)),
-    );
     page
 }

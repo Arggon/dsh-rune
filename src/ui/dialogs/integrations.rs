@@ -6,7 +6,7 @@ use crate::provider_templates::{TemplateSection, provider_templates, template_ma
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
 use super::model_picker::section_heading;
-use super::{button, modal};
+use super::button;
 use crate::ui::settings::shared::{back_row, field};
 
 pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
@@ -42,10 +42,10 @@ pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .on_press(|app: &mut App| app.close_integrations()),
         )
     };
-    modal(
+    crate::ui::dialogs::modal_screen(
         "integrations-dialog",
         crate::t!("dialogs.integrations.title"),
-        520.0,
+        880.0,
     )
     .on_close(|app: &mut App| app.close_integrations())
     .child(body)
@@ -104,7 +104,7 @@ fn catalog_body(app: &App, t: &Theme) -> El {
             .center_y()
             .radius(RADIUS_MD)
             .fill(t.raised)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(rune::icon(&icons::MAGNIFYING_GLASS, 14.0).color(t.text_faint))
             .child(el().w_full().min_w(0.0).child(field)),
     );
@@ -406,7 +406,7 @@ fn protocol_picker(app: &App, t: &Theme) -> El {
                 .h(26.0)
                 .px(9.0)
                 .center()
-                .radius(5.0)
+                .radius(crate::theme::RADIUS_MD)
                 .fill(if selected {
                     t.selected
                 } else {
@@ -582,7 +582,7 @@ fn detection_section(app: &App, t: &Theme) -> El {
                         .px(6.0)
                         .gap(8.0)
                         .center_y()
-                        .radius(5.0)
+                        .radius(crate::theme::RADIUS_MD)
                         .hover(t.hover)
                         .cursor(Cursor::Pointer)
                         .role("button")
@@ -613,9 +613,9 @@ fn detection_section(app: &App, t: &Theme) -> El {
 fn check_box(t: &Theme, checked: bool) -> El {
     let mut box_el = el()
         .size(16.0, 16.0)
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .center()
-        .border(1.0, if checked { t.accent } else { t.hairline_weak })
+        .border(crate::theme::HAIRLINE, if checked { t.accent } else { t.hairline })
         .fill(if checked {
             t.selected
         } else {
@@ -636,7 +636,7 @@ fn zen_enable_row(app: &App, t: &Theme) -> El {
         .px(6.0)
         .gap(8.0)
         .center_y()
-        .radius(5.0)
+        .radius(crate::theme::RADIUS_MD)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

@@ -65,6 +65,15 @@ pub fn on_key(app: &mut App, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool 
         return true;
     }
     if matches!(event.key, rune::Key::Escape)
+        && app.view == View::Settings
+        && matches!(app.overlay, Overlay::None)
+    {
+        app.view = View::Session;
+        tx.focus("open-settings", true);
+        tx.instant();
+        return true;
+    }
+    if matches!(event.key, rune::Key::Escape)
         && app.view == View::Extensions
         && matches!(app.overlay, Overlay::None)
         && !app.extensions_query.text.trim().is_empty()

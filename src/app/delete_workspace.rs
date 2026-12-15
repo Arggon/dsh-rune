@@ -38,13 +38,13 @@ mod tests {
     #[test]
     fn confirm_delete_workspace_is_noop_without_the_overlay() {
         let mut app = App {
-            overlay: Overlay::Settings,
+            overlay: Overlay::Model,
             ..App::default()
         };
         let mut tx = Tx::default();
         app.confirm_delete_workspace(&mut tx);
         assert!(
-            matches!(app.overlay, Overlay::Settings),
+            matches!(app.overlay, Overlay::Model),
             "an unrelated overlay is left untouched"
         );
     }

@@ -48,7 +48,7 @@ pub fn view(app: &App, t: &Theme, turn: &Turn) -> Option<El> {
         .gap(4.0)
         .padding(10.0)
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.panel)
         .child(
             text(if total == 1 {
@@ -70,10 +70,10 @@ pub fn view(app: &App, t: &Theme, turn: &Turn) -> Option<El> {
         };
         card = card.child(
             el().key(format!("deliverables-toggle-{}", turn.index))
-                .h(22.0)
+                .h(28.0)
                 .px(6.0)
                 .center()
-                .radius(4.0)
+                .radius(crate::theme::RADIUS_SM)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -92,11 +92,11 @@ fn file_row(t: &Theme, entry: &Entry) -> El {
     let mut row_el = row()
         .key(format!("deliverable-{path}"))
         .w_full()
-        .h(26.0)
+        .h(28.0)
         .px(6.0)
         .gap(8.0)
         .center_y()
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

@@ -14,7 +14,6 @@ pub enum Overlay {
     ImBot,
     ManageModels,
     Integrations,
-    Settings,
     AttachChooser,
     InstallPlugin {
         action: crate::dsh_state::PluginAction,

@@ -42,7 +42,7 @@ pub fn editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .padding(10.0)
                 .radius(RADIUS_MD)
                 .fill(t.code_bg)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(field),
         );
     if let Some(error) = &app.profile_error {
@@ -284,7 +284,7 @@ fn transport_button(t: &Theme, app: &App, transport: ConnectorTransport) -> El {
     el().h(26.0)
         .px(10.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if active { t.selected } else { t.raised })
         .border(
             1.0,

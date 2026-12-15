@@ -146,7 +146,8 @@ fn thread_card(app: &App, t: &Theme, number: u64, thread: &ReviewThread) -> El {
                 .child(
                     text(comment.body.clone())
                         .font(FONT_CAPTION)
-                        .color(t.text_secondary),
+                        .color(t.text_secondary)
+                        .wrap(),
                 ),
         );
     }

@@ -3,7 +3,7 @@ use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::model::{SubCall, ToolStatus};
-use crate::theme::{FONT_CAPTION, FONT_UI_MED, RADIUS_LG, RADIUS_MD, Theme};
+use crate::theme::{FONT_CAPTION, FONT_UI_MED, RADIUS_CARD, RADIUS_MD, Theme};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolVariant {
@@ -139,9 +139,9 @@ pub fn tool_card(
     let mut card = col()
         .key(format!("tool-{call_id}"))
         .w_full()
-        .fill(t.raised)
-        .radius(RADIUS_LG)
-        .border(1.0, t.hairline_weak);
+        .fill(t.panel)
+        .radius(RADIUS_CARD)
+        .border(crate::theme::HAIRLINE, t.hairline);
     let toggle_id = format!("tool-{call_id}");
     let mut header = row()
         .w_full()
@@ -347,7 +347,7 @@ fn variant_chip(t: &Theme, variant: ToolVariant) -> El {
     el().h(20.0)
         .px(6.0)
         .center()
-        .radius(10.0)
+        .radius(crate::theme::RADIUS_XL)
         .fill(t.selected)
         .child(
             text(variant.label())
@@ -364,7 +364,7 @@ fn diff_block(t: &Theme, lines: &[(DiffKind, String)]) -> El {
         .padding(10.0)
         .radius(RADIUS_MD)
         .fill(t.code_bg)
-        .border(1.0, t.hairline_weak);
+        .border(crate::theme::HAIRLINE, t.hairline);
     for (kind, line) in lines {
         let (prefix, color) = match kind {
             DiffKind::Added => ("+", t.success),
@@ -380,11 +380,11 @@ fn diff_block(t: &Theme, lines: &[(DiffKind, String)]) -> El {
 fn copy_result_button(t: &Theme, result: &str) -> El {
     let owned = result.to_string();
     el().key("tool-copy-result")
-        .h(24.0)
-        .px(8.0)
+        .h(28.0)
+        .px(10.0)
         .center()
-        .radius(5.0)
-        .border(1.0, t.hairline_weak)
+        .radius(crate::theme::RADIUS_MD)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
@@ -405,11 +405,11 @@ fn copy_result_button(t: &Theme, result: &str) -> El {
 
 fn open_path_button(t: &Theme, path: String) -> El {
     el().key("tool-open-path")
-        .h(24.0)
-        .px(8.0)
+        .h(28.0)
+        .px(10.0)
         .center()
-        .radius(5.0)
-        .border(1.0, t.hairline_weak)
+        .radius(crate::theme::RADIUS_MD)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
@@ -439,7 +439,7 @@ fn code_block(t: &Theme, body: &str) -> El {
         .padding(10.0)
         .radius(RADIUS_MD)
         .fill(t.code_bg)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(
             text(body.to_string())
                 .font(t.code_font)

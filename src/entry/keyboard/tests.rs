@@ -134,7 +134,7 @@ fn modified_arrows_are_not_tree_steps() {
     let (handled, _tx) = plain(&mut app, rune::Key::Down);
     assert!(!handled);
     let mut app = tree_app(Some("docs/a.txt"));
-    app.overlay = Overlay::Settings;
+    app.view = crate::app::View::Settings;
     let (handled, _tx) = plain(&mut app, rune::Key::Down);
     assert!(!handled);
 }

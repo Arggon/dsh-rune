@@ -2,7 +2,7 @@ use rune::{Cursor, El, ScrollSpec, col, el, row};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, SettingsTab, View, runtime_presentation};
-use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
+use crate::theme::{CTRL_H, FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
 type RecentSessions<'a> = Vec<(usize, &'a crate::history::SessionSummary)>;
 
@@ -81,7 +81,7 @@ pub fn view(app: &App, t: &Theme) -> El {
             rune::el()
                 .size(28.0, 28.0)
                 .center()
-                .radius(6.0)
+                .radius(crate::theme::RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -95,8 +95,8 @@ pub fn view(app: &App, t: &Theme) -> El {
     let new_session = row()
         .key("new-session")
         .w_full()
-        .h(32.0)
-        .px(8.0)
+        .h(CTRL_H)
+        .px(10.0)
         .center_y()
         .gap(8.0)
         .radius(RADIUS_MD)
@@ -107,7 +107,7 @@ pub fn view(app: &App, t: &Theme) -> El {
         .focusable(true)
         .press_on_return()
         .on_press(|app: &mut App| app.new_session())
-        .child(rune::icon(&icons::PLUS, 16.0).color(t.text_tertiary))
+        .child(rune::icon(&icons::PLUS, 16.0).color(t.accent_text))
         .child(
             rune::text(crate::t!("session.new_session"))
                 .font(FONT_UI)
@@ -178,6 +178,14 @@ pub fn view(app: &App, t: &Theme) -> El {
             &icons::WINDOW_ANALYTICS,
             crate::t!("sidebar.nav_browser"),
             app.browser.as_ref().map(|browser| browser.tabs().len()),
+        ))
+        .child(nav_row(
+            app,
+            t,
+            View::Settings,
+            &icons::SETTINGS_GEAR,
+            crate::t!("settings.common.title"),
+            None,
         ));
 
     let footer = col()
@@ -226,8 +234,8 @@ fn nav_row(
     let mut row_el = row()
         .key(format!("nav-{}", view.stable_name()))
         .w_full()
-        .h(32.0)
-        .px(8.0)
+        .h(CTRL_H)
+        .px(10.0)
         .gap(8.0)
         .center_y()
         .radius(RADIUS_MD)
@@ -255,7 +263,7 @@ fn nav_row(
         row_el = row_el.fill(t.selected);
     }
     let mut row_el = row_el
-        .child(rune::icon(icon, 16.0).color(if active { t.text } else { t.text_tertiary }))
+        .child(rune::icon(icon, 16.0).color(if active { t.accent_text } else { t.text_tertiary }))
         .child(
             rune::text(label.to_string())
                 .font(if active { FONT_UI_MED } else { FONT_UI })
@@ -404,7 +412,17 @@ fn session_row(app: &App, t: &Theme, index: Option<usize>, current: bool) -> El 
         crate::session_state::RowDot::Unread => Some(t.accent),
         crate::session_state::RowDot::None => None,
     };
-    let mut el = row_el.child(text_col);
+    let mut el = row_el;
+    if selected {
+        el = el.child(
+            rune::el()
+                .w(3.0)
+                .h(24.0)
+                .radius(1.5)
+                .fill(t.accent),
+        );
+    }
+    el = el.child(text_col);
     if let Some(color) = dot_color {
         el = el.child(rune::el().size(6.0, 6.0).radius(3.0).fill(color));
     }

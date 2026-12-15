@@ -98,7 +98,7 @@ fn row_el(t: &Theme, row_data: SidechatRow) -> El {
         .py(4.0)
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

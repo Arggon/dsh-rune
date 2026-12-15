@@ -15,7 +15,7 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
             .gap(3.0)
             .radius(RADIUS_MD)
             .fill(t.raised)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(
                 row()
                     .w_full()
@@ -75,7 +75,7 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                 .gap(8.0)
                 .center_y()
                 .radius(RADIUS_MD)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -144,7 +144,7 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                 .padding(8.0)
                 .gap(8.0)
                 .radius(RADIUS_MD)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(text(label).font(FONT_UI).color(t.text).grow(1.0))
                 .child(text(preset.id.clone()).font(FONT_CODE).color(t.text_faint));
             if preset.is_default {
@@ -209,7 +209,7 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                         .padding(8.0)
                         .gap(8.0)
                         .radius(RADIUS_MD)
-                        .border(1.0, t.hairline_weak)
+                        .border(crate::theme::HAIRLINE, t.hairline)
                         .child(
                             text(if enabled {
                                 crate::t!("settings.models.delegation_on")
@@ -275,7 +275,7 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                     .padding(8.0)
                     .gap(8.0)
                     .radius(RADIUS_MD)
-                    .border(1.0, t.hairline_weak)
+                    .border(crate::theme::HAIRLINE, t.hairline)
                     .child(text(label).font(FONT_UI).color(t.text).grow(1.0))
                     .child(
                         text(route.provider.clone())
@@ -343,7 +343,7 @@ pub(super) fn settings_models(app: &App, t: &Theme) -> El {
                         .padding(8.0)
                         .gap(8.0)
                         .radius(RADIUS_MD)
-                        .border(1.0, t.hairline_weak)
+                        .border(crate::theme::HAIRLINE, t.hairline)
                         .child(text(label).font(FONT_UI).color(t.text).grow(1.0))
                         .child(
                             text(crate::t!("settings.models.saved_route_not_in_catalog"))

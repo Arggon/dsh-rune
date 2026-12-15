@@ -249,11 +249,11 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
 
 fn action_button(t: &Theme, label: &str) -> El {
     row()
-        .h(24.0)
+        .h(28.0)
         .px(8.0)
         .center()
-        .radius(5.0)
-        .border(1.0, t.hairline_weak)
+        .radius(crate::theme::RADIUS_MD)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")
@@ -286,7 +286,7 @@ fn recommendation_tile(
         .gap(3.0)
         .radius(RADIUS_MD)
         .fill(t.raised)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

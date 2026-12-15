@@ -269,7 +269,7 @@ fn workspace_row(
                         .center_y()
                         .gap(5.0)
                         .radius(RADIUS_MD)
-                        .border(1.0, t.hairline_weak)
+                        .border(crate::theme::HAIRLINE, t.hairline)
                         .child(rune::icon(&icons::PROMPT, 13.0).color(t.text_faint))
                         .child(
                             text(crate::t!("session.new_session"))

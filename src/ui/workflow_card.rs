@@ -11,7 +11,7 @@ pub fn view(t: &Theme, run: &WorkflowRun) -> El {
         .gap(8.0)
         .padding(12.0)
         .radius(RADIUS_LG)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.panel)
         .child(
             row()
@@ -94,7 +94,7 @@ fn status_chip(t: &Theme, status: WorkflowRunStatus) -> El {
         .h(20.0)
         .px(7.0)
         .center()
-        .radius(10.0)
+        .radius(crate::theme::RADIUS_XL)
         .fill(t.selected)
         .child(text(label).font(FONT_CAPTION).color(color))
 }
@@ -133,7 +133,7 @@ fn member_row(t: &Theme, member: &crate::model::WorkflowMember) -> El {
     if !member.child_id.is_empty() {
         let child_id = member.child_id.clone();
         member_el = member_el
-            .radius(4.0)
+            .radius(crate::theme::RADIUS_SM)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")

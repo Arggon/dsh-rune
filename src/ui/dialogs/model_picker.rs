@@ -8,7 +8,7 @@ use crate::model_picker::{
 };
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 
-use super::{button, modal};
+use super::{button, modal, modal_screen};
 use crate::ui::settings::shared::back_row as shared_back_row;
 
 pub(super) fn model(app: &App, t: &Theme, layer: &mut Vec<El>) {
@@ -204,7 +204,7 @@ fn header(app: &App, t: &Theme) -> El {
                 .center_y()
                 .radius(RADIUS_MD)
                 .fill(t.raised)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(rune::icon(&icons::MAGNIFYING_GLASS, 14.0).color(t.text_faint))
                 .child(el().w_full().child(field)),
         )
@@ -241,7 +241,7 @@ fn model_row(app: &App, t: &Theme, picker_row: &PickerRow, index: usize) -> El {
         .gap(2.0)
         .center_y()
         .radius(RADIUS_MD)
-        .fill(if current { t.selected } else { t.raised })
+        .fill(if current { t.selected } else { rune::Color::TRANSPARENT })
         .hover(t.hover)
         .child(
             row()
@@ -282,7 +282,7 @@ fn model_row(app: &App, t: &Theme, picker_row: &PickerRow, index: usize) -> El {
                 .px(6.0)
                 .gap(4.0)
                 .center()
-                .radius(6.0)
+                .radius(crate::theme::RADIUS_MD)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")
@@ -484,10 +484,10 @@ pub(super) fn manage_models(app: &App, t: &Theme, layer: &mut Vec<El>) {
             );
         }
     }
-    modal(
+    modal_screen(
         "manage-models-dialog",
         crate::t!("dialogs.model.manage_models"),
-        460.0,
+        720.0,
     )
     .on_close(|app: &mut App| app.close_manage_models())
     .child(body)
@@ -504,7 +504,7 @@ fn icon_button(
     el().key(key.into())
         .size(28.0, 28.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

@@ -355,7 +355,7 @@ pub static EXTRA_SCENES: &[Scene] = &[
         )]));
         let favorite = crate::model_picker::model_key("moonshotai", "kimi-k3");
         app.session_state.model_favorites.insert(favorite);
-        app.overlay = Overlay::Settings;
+        app.view = crate::app::View::Settings;
         app.phase = RuntimePhase::Idle;
     }),
     ("permission-dropdown", |app| {

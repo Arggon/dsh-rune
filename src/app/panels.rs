@@ -295,11 +295,12 @@ impl App {
         }
         if let Some(bridge) = &self.bridge {
             self.credential_write_request = Some(bridge.credential_set(&reference, &value));
-            self.overlay = if self.provider_detail.is_some() {
-                Overlay::Settings
+            if self.provider_detail.is_some() {
+                self.view = View::Settings;
+                self.overlay = Overlay::None;
             } else {
-                Overlay::None
-            };
+                self.overlay = Overlay::None;
+            }
             self.notify(crate::t!("notify.saved_value", value = reference), tx);
         }
     }

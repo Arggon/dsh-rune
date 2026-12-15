@@ -134,7 +134,7 @@ pub(super) fn initial_box(t: &Theme, title: &str) -> El {
         .map(|ch| ch.to_uppercase().collect::<String>())
         .unwrap_or_default();
     el().size(36.0, 36.0)
-        .radius(8.0)
+        .radius(crate::theme::RADIUS_LG)
         .fill(t.selected)
         .center()
         .child(text(initial).font(FONT_UI_MED).color(t.text))

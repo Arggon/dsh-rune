@@ -137,10 +137,10 @@ fn tab_bar(app: &App, t: &Theme) -> El {
 fn tab_button(app: &App, t: &Theme, tab: ExtensionsTab) -> El {
     let selected = app.extensions_tab == tab;
     el().key(format!("extensions-tab-{}", tab.stable_name()))
-        .h(26.0)
+        .h(28.0)
         .px(9.0)
         .center()
-        .radius(5.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if selected {
             t.selected
         } else {

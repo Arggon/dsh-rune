@@ -4,8 +4,8 @@ use rune_theme_opencode::icons;
 use crate::app::{App, Overlay, RuntimePhase};
 use crate::model::RunStatus;
 use crate::theme::{
-    COMPOSER_MAX_H, DOCK_W, FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, RADIUS_XL,
-    Theme,
+    CHIP_H, COMPOSER_MAX_H, DOCK_W, FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD,
+    RADIUS_XL, Theme,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,12 +144,20 @@ pub fn view(app: &App, t: &Theme, tier: ComposerTier) -> El {
         .key("composer-card")
         .w_full()
         .max_w(DOCK_W)
-        .padding(12.0)
-        .pb(8.0)
-        .gap(6.0)
+        .padding(12.0).px(14.0)
+        .pb(10.0)
+        .gap(8.0)
         .fill(t.raised)
         .radius(RADIUS_XL)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
+        .transition(
+            rune::Transition::offset(0.0, 6.0)
+                .combined(rune::Transition::opacity()),
+        )
+        .transition_motion(
+            crate::theme::spring_composer(),
+            crate::theme::spring_settle(),
+        )
         .on_drop_files(|app: &mut App, paths: &[std::path::PathBuf], tx: &mut Tx| {
             app.accept_dropped_paths(paths, tx)
         });
@@ -185,11 +193,11 @@ fn size_label(bytes: u64) -> String {
 
 fn add_button(t: &Theme) -> El {
     el().key("composer-attach")
-        .size(24.0, 24.0)
+        .size(CHIP_H, CHIP_H)
         .shrink_by(0.0)
         .center()
-        .radius(6.0)
-        .border(1.0, t.hairline_weak)
+        .radius(crate::theme::RADIUS_MD)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.panel)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
@@ -284,12 +292,12 @@ fn preset_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
             .key("composer-preset")
             .min_w(0.0)
             .shrink()
-            .h(26.0)
-            .px(8.0)
+            .h(CHIP_H)
+            .px(10.0)
             .center_y()
             .gap(6.0)
             .radius(RADIUS_MD)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .label(crate::t!(
                 "composer.agent_preset_label",
                 preset = label.clone()
@@ -372,12 +380,12 @@ fn context_meter(app: &App, t: &Theme, tier: ComposerTier, show_detail: bool) ->
         .key("composer-context-meter")
         .min_w(0.0)
         .shrink()
-        .h(26.0)
-        .px(8.0)
+        .h(CHIP_H)
+        .px(10.0)
         .center_y()
         .gap(6.0)
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .label(crate::t!(
             "composer.context_meter_label",
             percent = percent,
@@ -492,8 +500,8 @@ fn chip(t: &Theme, label: &str) -> El {
     row()
         .min_w(0.0)
         .shrink()
-        .h(26.0)
-        .px(8.0)
+        .h(CHIP_H)
+        .px(10.0)
         .center_y()
         .gap(6.0)
         .radius(RADIUS_MD)
@@ -522,7 +530,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
             .size(28.0, 28.0)
             .shrink_by(0.0)
             .center()
-            .radius(6.0)
+            .radius(crate::theme::RADIUS_MD)
             .fill(t.danger)
             .hover(t.danger.alpha(0.85))
             .cursor(Cursor::Pointer)
@@ -539,7 +547,7 @@ fn send_or_stop(app: &App, t: &Theme) -> El {
         .size(28.0, 28.0)
         .shrink_by(0.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if ready { t.accent } else { t.selected })
         .hover(if ready { t.accent_hover } else { t.selected })
         .cursor(if ready {
@@ -568,7 +576,7 @@ pub(super) fn toast(t: &Theme, message: &str) -> El {
         .px(12.0)
         .radius(RADIUS_MD)
         .fill(t.selected)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(
             text(message.to_string())
                 .font(FONT_SMALL)
@@ -603,7 +611,7 @@ fn failure_banner(t: &Theme, message: &str) -> El {
             el().h(24.0)
                 .px(8.0)
                 .center()
-                .radius(6.0)
+                .radius(crate::theme::RADIUS_MD)
                 .fill(t.panel)
                 .cursor(Cursor::Pointer)
                 .role("button")

@@ -69,7 +69,7 @@ pub(super) fn search_row(app: &App, t: &Theme) -> El {
         .center_y()
         .radius(RADIUS_MD)
         .fill(t.raised)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(input);
     if !app.extensions_query.text.trim().is_empty() {
         bar = bar.child(
@@ -77,7 +77,7 @@ pub(super) fn search_row(app: &App, t: &Theme) -> El {
                 .key("extensions-search-clear")
                 .size(22.0, 22.0)
                 .center()
-                .radius(4.0)
+                .radius(crate::theme::RADIUS_SM)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
                 .role("button")

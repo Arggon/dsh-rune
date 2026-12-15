@@ -1,4 +1,4 @@
-use crate::app::{Overlay, RuntimePhase};
+use crate::app::RuntimePhase;
 use crate::model::fixtures;
 
 use super::scenes::Scene;
@@ -11,7 +11,7 @@ pub static SCENES: &[Scene] = &[
             message: "runtime exited: token=SCENESECRETVALUE".into(),
         };
         app.stderr_tail = "host ready\ntoken=STDERRSCENESECRET\nerror: connection refused".into();
-        app.overlay = Overlay::Settings;
+        app.view = crate::app::View::Settings;
     }),
     ("mic-denied", |app| {
         app.session = fixtures::chat();
@@ -27,7 +27,7 @@ pub static SCENES: &[Scene] = &[
             version: "0.3.0".into(),
             size: 12_345_678,
         };
-        app.overlay = Overlay::Settings;
+        app.view = crate::app::View::Settings;
         app.phase = RuntimePhase::Ready;
     }),
 ];

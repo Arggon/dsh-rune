@@ -21,7 +21,7 @@ pub(super) fn band_view(app: &App, t: &Theme) -> El {
         .gap(2.0)
         .radius(RADIUS_MD)
         .fill(t.raised)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .label(crate::t!("composer.band_label"));
     for (index, node) in tree.iter().enumerate() {
         band = band.child(band_node(
@@ -196,7 +196,7 @@ fn band_node_underlined(
                 .center()
                 .gap(4.0)
                 .radius(RADIUS_MD)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .fill(if pressable { t.panel } else { t.raised })
                 .cursor(if pressable {
                     Cursor::Pointer

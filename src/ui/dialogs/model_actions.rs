@@ -144,7 +144,7 @@ pub(super) fn install_plugin(
             .padding(10.0)
             .radius(RADIUS_MD)
             .fill(t.code_bg)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(el().w_full().child(field)),
     );
     body = body.child(
@@ -238,7 +238,7 @@ pub(super) fn install_plugin(
                 .gap(6.0)
                 .radius(RADIUS_MD)
                 .fill(t.code_bg)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(
                     text(crate::t!("dialogs.install_plugin.pending_builds_title"))
                         .font(FONT_SMALL)
@@ -282,7 +282,7 @@ pub(super) fn install_plugin(
                 .gap(6.0)
                 .radius(RADIUS_MD)
                 .fill(t.code_bg)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(
                     text(if add {
                         crate::t!("dialogs.install_plugin.install_failed")
@@ -397,7 +397,7 @@ fn mode_button(t: &Theme, label: &str, action: crate::dsh_state::PluginAction, a
     el().h(24.0)
         .px(10.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(if active { t.selected } else { t.raised })
         .border(
             1.0,

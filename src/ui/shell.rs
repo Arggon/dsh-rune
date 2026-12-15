@@ -235,7 +235,7 @@ fn element_picker_hover_frame(t: &Theme, rect: [f32; 4]) -> El {
         .w(rect[2])
         .h(rect[3])
         .border(2.0, t.accent)
-        .radius(4.0)
+        .radius(crate::theme::RADIUS_SM)
         .fill(t.accent.alpha(0.12))
         .inert()
 }
@@ -249,8 +249,8 @@ fn element_picker_hover_caption(t: &Theme, rect: [f32; 4], caption: &str) -> El 
         .px(6.0)
         .center_y()
         .fill(t.raised)
-        .border(1.0, t.hairline)
-        .radius(4.0)
+        .border(crate::theme::HAIRLINE, t.hairline)
+        .radius(crate::theme::RADIUS_SM)
         .inert()
         .child(
             text(caption.to_string())
@@ -361,6 +361,7 @@ fn content_card(
         View::Extensions => extensions::view(app, t),
         View::Review => review::view(app, t),
         View::Browser => browser::view(app, t, scale),
+        View::Settings => crate::ui::settings::view_screen(app, t),
     };
     col()
         .key("content-card")
@@ -370,7 +371,7 @@ fn content_card(
         .min_h(0.0)
         .fill(t.panel)
         .radius(RADIUS_XL)
-        .border(1.0, t.hairline)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .clip_rounded(RADIUS_XL)
         .child(inner)
 }
@@ -530,8 +531,8 @@ fn goal_button(t: &Theme, label: &str, on_press: impl Fn(&mut App, &mut rune::Tx
     el().h(22.0)
         .px(7.0)
         .center()
-        .radius(5.0)
-        .border(1.0, t.hairline_weak)
+        .radius(crate::theme::RADIUS_MD)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .hover(t.hover)
         .cursor(Cursor::Pointer)

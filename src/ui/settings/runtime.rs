@@ -1,7 +1,7 @@
 use crate::app::App;
-use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, Theme};
-use crate::ui::dialogs::button;
-use rune::{El, col, row, text};
+use crate::theme::{CTRL_H, FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
+use crate::ui::dialogs::{button, field_row};
+use rune::{El, col, el, row, text};
 
 use super::shared::detail_row;
 
@@ -257,15 +257,17 @@ fn connection_section(app: &App, t: &Theme) -> El {
                     .font(FONT_SMALL)
                     .color(t.text_secondary),
             )
-            .child(
+            .child(field_row(
+                t,
                 rune::text_input(&app.remote_url_draft, FONT_SMALL)
                     .key("remote-url")
                     .label(crate::t!("settings.runtime.host_url"))
                     .color(t.text)
                     .caret(t.accent, t.selected)
+                    .h(CTRL_H)
                     .grow(1.0)
                     .on_edit(|app: &mut App| &mut app.remote_url_draft),
-            )
+            ))
             .child(
                 button(t, crate::t!("settings.runtime.add_profile"), false, false)
                     .on_press(|app: &mut App, tx: &mut rune::Tx| app.add_remote_profile(tx)),
@@ -304,10 +306,18 @@ fn stderr_section(app: &App, t: &Theme) -> El {
         crate::diagnostics::redact(&app.stderr_tail)
     };
     section = section.child(
-        text(body)
-            .font(crate::theme::FONT_CODE)
-            .color(t.text_secondary)
-            .wrap(),
+        el()
+            .w_full()
+            .padding(10.0)
+            .radius(RADIUS_MD)
+            .fill(t.code_bg)
+            .border(crate::theme::HAIRLINE, t.hairline)
+            .child(
+                text(body)
+                    .font(crate::theme::FONT_CODE)
+                    .color(t.text_secondary)
+                    .wrap(),
+            ),
     );
     section.child(
         text(crate::t!("settings.runtime.diagnostics_note"))

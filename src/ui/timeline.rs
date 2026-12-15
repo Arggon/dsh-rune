@@ -5,8 +5,8 @@ use rune_theme_opencode::icons;
 use crate::app::App;
 use crate::model::{Item, NoticeLevel, Turn, TurnStatus};
 use crate::theme::{
-    CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_UI, PIPELINE_GUTTER, RADIUS_MD, RHYTHM_L, RHYTHM_M,
-    Theme,
+    CHIP_H, CONTENT_W2, FONT_CAPTION, FONT_SMALL, FONT_UI, PIPELINE_GUTTER, RADIUS_MD, RHYTHM_L,
+    RHYTHM_M, Theme,
 };
 
 mod bubble;
@@ -32,7 +32,7 @@ pub fn view(app: &App, t: &Theme) -> El {
     }
     let content = col()
         .w_full()
-        .max_w(CONTENT_W)
+        .max_w(CONTENT_W2)
         .self_center()
         .px(PIPELINE_GUTTER)
         .py(RHYTHM_L)
@@ -79,11 +79,11 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         items = items.child(
             row().w_full().child(
                 rune::el()
-                    .h(24.0)
-                    .px(8.0)
+                    .h(CHIP_H)
+                    .px(10.0)
                     .center()
-                    .radius(5.0)
-                    .border(1.0, t.hairline_weak)
+                    .radius(RADIUS_MD)
+                    .border(crate::theme::HAIRLINE, t.hairline)
                     .fill(t.raised)
                     .hover(t.hover)
                     .cursor(Cursor::Pointer)
@@ -103,11 +103,11 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
     if !turn.is_running() && turn.prompt.is_some() && !app.session.has_running_turn() {
         let mut actions = row().w_full().gap(8.0).child(
             rune::el()
-                .h(24.0)
-                .px(8.0)
+                .h(CHIP_H)
+                .px(10.0)
                 .center()
-                .radius(5.0)
-                .border(1.0, t.hairline_weak)
+                .radius(RADIUS_MD)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .fill(t.raised)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
@@ -126,11 +126,11 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         );
         actions = actions.child(
             rune::el()
-                .h(24.0)
-                .px(8.0)
+                .h(CHIP_H)
+                .px(10.0)
                 .center()
-                .radius(5.0)
-                .border(1.0, t.hairline_weak)
+                .radius(RADIUS_MD)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .fill(t.raised)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
@@ -149,11 +149,11 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         );
         actions = actions.child(
             rune::el()
-                .h(24.0)
-                .px(8.0)
+                .h(CHIP_H)
+                .px(10.0)
                 .center()
-                .radius(5.0)
-                .border(1.0, t.hairline_weak)
+                .radius(RADIUS_MD)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .fill(t.raised)
                 .hover(t.hover)
                 .cursor(Cursor::Pointer)
@@ -172,38 +172,21 @@ fn turn_block(app: &App, t: &Theme, turn: &Turn, first: bool, position: usize) -
         );
         items = items.child(actions);
     }
-    let spine = match &turn.status {
-        TurnStatus::Running => t.accent.alpha(0.40),
-        TurnStatus::Error(_) => t.danger.alpha(0.40),
-        _ => t.hairline_weak,
-    };
     let body = items
         .w_full()
         .padding(0.0)
-        .pl(24.0)
-        .border_sides([0.0, 0.0, 0.0, 1.0], spine);
-    let mut block = row()
+        .transition(
+            rune::Transition::offset(0.0, 4.0)
+                .combined(rune::Transition::opacity()),
+        )
+        .transition_opacity_motion(
+            rune::Curve::tween(0.18, rune::Easing::EASE_OUT),
+            rune::Curve::tween(0.12, rune::Easing::EASE_IN),
+        );
+    row()
         .w_full()
         .pt(if first { 0.0 } else { RHYTHM_L })
-        .child(body.grow(1.0));
-    if let Some(dot) = spine_dot(turn, t) {
-        block = block.child(dot);
-    }
-    block
-}
-
-fn spine_dot(turn: &Turn, t: &Theme) -> Option<El> {
-    let color = match &turn.status {
-        TurnStatus::Running => Some(t.accent),
-        TurnStatus::Error(_) | TurnStatus::Blocked(_) => Some(t.danger),
-        _ => None,
-    }?;
-    Some(
-        el().absolute(20.5, 6.0)
-            .size(7.0, 7.0)
-            .radius(3.5)
-            .fill(color),
-    )
+        .child(body.grow(1.0))
 }
 
 fn plan_card(t: &Theme, title: &str, markdown: String) -> El {
@@ -216,7 +199,7 @@ fn plan_card(t: &Theme, title: &str, markdown: String) -> El {
         .gap(8.0)
         .center_y()
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.panel)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
@@ -267,7 +250,7 @@ fn compaction_card(
         .gap(4.0)
         .padding(10.0)
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.panel)
         .child(
             row()
@@ -474,7 +457,7 @@ fn code_copy_frames(prose: String, t: &Theme) -> El {
                             .h(20.0)
                             .px(6.0)
                             .center()
-                            .radius(4.0)
+                            .radius(crate::theme::RADIUS_SM)
                             .hover(hover)
                             .cursor(Cursor::Pointer)
                             .role("button")
@@ -567,10 +550,17 @@ fn working_row(t: &Theme) -> El {
         .pl(22.0)
         .gap(8.0)
         .center_y()
-        .child(el().size(6.0, 6.0).radius(3.0).fill(t.accent))
+        .child(
+            el().key("working-dot")
+                .size(6.0, 6.0)
+                .radius(3.0)
+                .fill(t.accent)
+                .looping(rune::LoopSpec::opacity(1.6, 0.0, 0.35, 1.0)),
+        )
         .child(
             text(crate::t!("timeline.working"))
                 .font(FONT_UI)
-                .color(t.text_tertiary),
+                .color(t.text_tertiary)
+                .looping(rune::LoopSpec::opacity(1.6, 0.0, 0.55, 1.0)),
         )
 }
