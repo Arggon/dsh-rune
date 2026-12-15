@@ -16,7 +16,6 @@ pub mod voice_setup;
 
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
-use crate::ui::settings;
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::Dialog;
 
@@ -49,7 +48,6 @@ pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
         Overlay::PermissionMenu => permission_menu(app, t, layer),
         Overlay::EnvironmentMenu => environment_menu(app, t, layer),
         Overlay::AttachChooser => attach_chooser(app, t, layer),
-        Overlay::Settings => settings::dialog(app, t, layer),
         Overlay::InstallPlugin { action } => install_plugin(app, t, *action, layer),
         Overlay::ProfileEditor => crate::ui::profile::editor(app, t, layer),
         Overlay::AddConnector => crate::ui::profile::connector(app, t, layer),

@@ -17,7 +17,7 @@ use self::models::settings_models;
 use self::runtime::settings_runtime;
 use self::shortcuts::settings_shortcuts;
 
-pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
+fn rail(app: &App, t: &Theme) -> El {
     let mut tabs = col()
         .focus_group()
         .w(200.0)
@@ -34,14 +34,22 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
     ] {
         tabs = tabs.child(settings_tab_button(t, app.settings_tab, tab));
     }
-    let page = match app.settings_tab {
+    tabs
+}
+
+fn page_for(app: &App, t: &Theme) -> El {
+    match app.settings_tab {
         crate::app::SettingsTab::General => settings_general(app, t),
         crate::app::SettingsTab::Models => settings_models(app, t),
         crate::app::SettingsTab::Account => settings_account(app, t),
         crate::app::SettingsTab::Runtime => settings_runtime(app, t),
         crate::app::SettingsTab::Shortcuts => settings_shortcuts(app, t),
-    };
-    let footer = row()
+    }
+}
+
+fn footer_for(app: &App, t: &Theme, close_as_view: bool) -> El {
+    let _ = app;
+    row()
         .w_full()
         .padding(12.0)
         .justify_between()
@@ -55,10 +63,21 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
             .on_press(|app: &mut App, tx: &mut rune::Tx| app.restart_runtime(tx)),
         )
         .child(
-            button(t, crate::t!("settings.common.close"), true, false)
-                .on_press(|app: &mut App| app.overlay = Overlay::None),
-        );
-    let body = col()
+            button(t, crate::t!("settings.common.close"), true, false).on_press(
+                move |app: &mut App| {
+                    if close_as_view {
+                        app.view = crate::app::View::Session;
+                    } else {
+                        app.overlay = Overlay::None;
+                    }
+                },
+            ),
+        )
+}
+
+fn body_for(app: &App, t: &Theme) -> El {
+    let page = page_for(app, t);
+    col()
         .key("settings-body")
         .w_full()
         .grow(1.0)
@@ -73,25 +92,44 @@ pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .pt(12.0)
                 .pb(16.0)
                 .child(page.key(format!("settings-page-{}", app.settings_tab.stable_name()))),
-        );
-    let main = row()
+        )
+}
+
+fn main_row(app: &App, t: &Theme) -> El {
+    row()
         .w_full()
+        .h_full()
         .min_h(0.0)
-        .px(16.0)
-        .pt(16.0)
-        .pb(4.0)
-        .child(tabs)
+        .child(rail(app, t))
         .child(
             el().w(crate::theme::HAIRLINE)
                 .h_full()
                 .fill(t.hairline),
         )
-        .child(body.grow(1.0));
-    crate::ui::dialogs::modal_screen("settings-dialog", crate::t!("settings.common.title"), 1100.0)
-        .body_scrollable(false)
-        .child(main)
-        .footer(footer)
-        .build(t.kit(), layer);
+        .child(body_for(app, t).grow(1.0))
+}
+
+pub fn view_screen(app: &App, t: &Theme) -> El {
+    col()
+        .key("settings-screen")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(
+            row()
+                .w_full()
+                .h(crate::theme::HEADER_H)
+                .px(40.0)
+                .center_y()
+                .border_sides([0.0, 0.0, crate::theme::HAIRLINE, 0.0], t.hairline)
+                .child(
+                    text(crate::t!("settings.common.title"))
+                        .font(crate::theme::FONT_H2)
+                        .color(t.text),
+                ),
+        )
+        .child(main_row(app, t).grow(1.0))
+        .child(footer_for(app, t, true))
 }
 
 fn settings_tab_button(

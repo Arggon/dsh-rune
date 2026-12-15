@@ -18,7 +18,7 @@ impl App {
     pub fn open_settings(&mut self, tab: SettingsTab) {
         self.settings_tab = tab;
         self.settings_pending_ns = None;
-        self.overlay = Overlay::Settings;
+        self.view = View::Settings;
         if tab == SettingsTab::General {
             let mut tx = rune::Tx::default();
             self.request_read_aloud_follow(&mut tx);

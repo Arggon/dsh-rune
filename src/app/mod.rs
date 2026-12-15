@@ -84,14 +84,14 @@ mod tests {
     }
 
     #[test]
-    fn open_settings_sets_the_tab_and_overlay_together() {
+    fn open_settings_sets_the_tab_and_view_together() {
         let mut app = App::default();
         app.open_settings(SettingsTab::Runtime);
         assert_eq!(app.settings_tab, SettingsTab::Runtime);
-        assert!(matches!(app.overlay, Overlay::Settings));
+        assert_eq!(app.view, View::Settings);
         app.open_settings(SettingsTab::Shortcuts);
         assert_eq!(app.settings_tab, SettingsTab::Shortcuts);
-        assert!(matches!(app.overlay, Overlay::Settings));
+        assert_eq!(app.view, View::Settings);
     }
 
     #[test]
@@ -336,7 +336,7 @@ mod tests {
         app.open_plugin_config("office-kit", "@deepseek-ai/dsh-office-kit");
         assert_eq!(app.view, View::Extensions);
         assert_eq!(app.extensions_tab, ExtensionsTab::Installed);
-        assert!(!matches!(app.overlay, Overlay::Settings));
+        assert_ne!(app.view, View::Settings);
         let detail = app.extensions_detail.as_ref().expect("detail open");
         assert_eq!(detail.title, "office-kit");
         assert_eq!(detail.namespaces, ["office-kit"]);

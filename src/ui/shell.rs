@@ -361,6 +361,7 @@ fn content_card(
         View::Extensions => extensions::view(app, t),
         View::Review => review::view(app, t),
         View::Browser => browser::view(app, t, scale),
+        View::Settings => crate::ui::settings::view_screen(app, t),
     };
     col()
         .key("content-card")

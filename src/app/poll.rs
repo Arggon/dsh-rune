@@ -506,11 +506,12 @@ impl App {
                             if matches!(pending, Some(super::types::ProviderPending::Add)) {
                                 self.integrations_template = None;
                                 self.integrations_error = None;
-                                self.overlay = if self.integrations_from_settings {
-                                    Overlay::Settings
+                                if self.integrations_from_settings {
+                                    self.view = View::Settings;
+                                    self.overlay = Overlay::None;
                                 } else {
-                                    Overlay::Model
-                                };
+                                    self.overlay = Overlay::Model;
+                                }
                                 self.integrations_from_settings = false;
                             }
                             self.notify(
@@ -528,11 +529,12 @@ impl App {
                                 Some(super::types::ProviderPending::Add) => {
                                     self.integrations_template = None;
                                     self.integrations_error = None;
-                                    self.overlay = if self.integrations_from_settings {
-                                        Overlay::Settings
+                                    if self.integrations_from_settings {
+                                        self.view = View::Settings;
+                                        self.overlay = Overlay::None;
                                     } else {
-                                        Overlay::Model
-                                    };
+                                        self.overlay = Overlay::Model;
+                                    }
                                     self.integrations_from_settings = false;
                                 }
                                 Some(super::types::ProviderPending::Edit) => {

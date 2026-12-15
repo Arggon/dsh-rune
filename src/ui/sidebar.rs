@@ -178,6 +178,14 @@ pub fn view(app: &App, t: &Theme) -> El {
             &icons::WINDOW_ANALYTICS,
             crate::t!("sidebar.nav_browser"),
             app.browser.as_ref().map(|browser| browser.tabs().len()),
+        ))
+        .child(nav_row(
+            app,
+            t,
+            View::Settings,
+            &icons::SETTINGS_GEAR,
+            crate::t!("settings.common.title"),
+            None,
         ));
 
     let footer = col()

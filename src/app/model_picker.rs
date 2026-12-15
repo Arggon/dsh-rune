@@ -6,7 +6,7 @@ use crate::model_picker::{
 };
 
 use super::App;
-use super::types::Overlay;
+use super::types::{Overlay, View};
 
 impl App {
     pub fn model_picker_routes(&self) -> Vec<crate::dsh_state::ProviderRoute> {
@@ -153,11 +153,12 @@ impl App {
             self.close_integrations_template();
             return;
         }
-        self.overlay = if self.integrations_from_settings {
-            Overlay::Settings
+        if self.integrations_from_settings {
+            self.view = View::Settings;
+            self.overlay = Overlay::None;
         } else {
-            Overlay::Model
-        };
+            self.overlay = Overlay::Model;
+        }
         self.integrations_from_settings = false;
     }
 
