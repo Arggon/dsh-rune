@@ -167,7 +167,7 @@ pub fn view(app: &App, t: &Theme, scale: f32) -> El {
             .center()
             .radius(RADIUS_MD)
             .fill(t.raised)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")

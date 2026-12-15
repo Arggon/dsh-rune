@@ -58,7 +58,7 @@ pub(super) fn command_menu(app: &App, t: &Theme) -> Option<El> {
             .padding(4.0)
             .radius(RADIUS_MD)
             .fill(t.code_bg)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(menu),
     )
 }
@@ -134,7 +134,7 @@ pub(super) fn reference_menu(app: &App, t: &Theme) -> Option<El> {
             .padding(4.0)
             .radius(RADIUS_MD)
             .fill(t.code_bg)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(menu),
     )
 }
@@ -162,7 +162,7 @@ pub(super) fn attachment_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
                 .gap(4.0)
                 .center_y()
                 .radius(6.0)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .fill(t.panel)
                 .child(rune::icon(&icons::CLOUD_UPLOAD, 12.0).color(t.accent))
                 .child(
@@ -296,7 +296,7 @@ pub(super) fn element_comment_box(app: &App, t: &Theme) -> Option<El> {
             .center_y()
             .radius(RADIUS_MD)
             .fill(t.panel)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .label(crate::t!("element_picker.comment_label"))
             .child(chip_part)
             .child(field)
@@ -326,7 +326,7 @@ pub(super) fn quote_pills(app: &App, t: &Theme, tier: ComposerTier) -> El {
                 .gap(4.0)
                 .center_y()
                 .radius(6.0)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .fill(t.panel)
                 .cursor(Cursor::Pointer)
                 .role("button")

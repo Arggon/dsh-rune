@@ -197,7 +197,7 @@ fn add_button(t: &Theme) -> El {
         .shrink_by(0.0)
         .center()
         .radius(6.0)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.panel)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
@@ -297,7 +297,7 @@ fn preset_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
             .center_y()
             .gap(6.0)
             .radius(RADIUS_MD)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .label(crate::t!(
                 "composer.agent_preset_label",
                 preset = label.clone()
@@ -385,7 +385,7 @@ fn context_meter(app: &App, t: &Theme, tier: ComposerTier, show_detail: bool) ->
         .center_y()
         .gap(6.0)
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .label(crate::t!(
             "composer.context_meter_label",
             percent = percent,
@@ -576,7 +576,7 @@ pub(super) fn toast(t: &Theme, message: &str) -> El {
         .px(12.0)
         .radius(RADIUS_MD)
         .fill(t.selected)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(
             text(message.to_string())
                 .font(FONT_SMALL)

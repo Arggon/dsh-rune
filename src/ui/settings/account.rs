@@ -166,7 +166,7 @@ pub(super) fn settings_account(app: &App, t: &Theme) -> El {
                 .gap(4.0)
                 .radius(RADIUS_MD)
                 .fill(t.raised)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(
                     text(notification.title.clone())
                         .font(FONT_UI_MED)

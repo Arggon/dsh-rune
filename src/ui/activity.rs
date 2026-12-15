@@ -216,7 +216,7 @@ fn log_filter_input(app: &App, t: &Theme) -> El {
             .h(28.0)
             .radius(6.0)
             .fill(t.raised)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .px(8.0)
             .on_edit(|app: &mut App| &mut app.log_filter),
     )
@@ -299,7 +299,7 @@ fn turn_card(app: &App, t: &Theme, turn: &TurnRecord) -> El {
         .key(format!("turn-{}", turn.turn))
         .w_full()
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .padding(12.0)
         .gap(6.0)
@@ -494,7 +494,7 @@ fn metric(t: &Theme, label: &str, value: &str) -> El {
         .gap(2.0)
         .padding(10.0)
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .child(
             text(label.to_string())
@@ -563,7 +563,7 @@ fn table(t: &Theme, stats: &Statistics, narrow: bool) -> El {
     col()
         .w_full()
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .padding(8.0)
         .child(rows)
 }

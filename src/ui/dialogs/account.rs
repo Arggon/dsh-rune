@@ -130,7 +130,7 @@ pub(super) fn feedback_dialog(app: &App, t: &Theme, rating: &str, layer: &mut Ve
             .padding(8.0)
             .radius(RADIUS_MD)
             .fill(t.code_bg)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(note),
     );
     let footer = row()

@@ -11,7 +11,7 @@ pub fn view(t: &Theme, run: &WorkflowRun) -> El {
         .gap(8.0)
         .padding(12.0)
         .radius(RADIUS_LG)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.panel)
         .child(
             row()

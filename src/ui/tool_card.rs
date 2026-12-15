@@ -364,7 +364,7 @@ fn diff_block(t: &Theme, lines: &[(DiffKind, String)]) -> El {
         .padding(10.0)
         .radius(RADIUS_MD)
         .fill(t.code_bg)
-        .border(1.0, t.hairline_weak);
+        .border(crate::theme::HAIRLINE, t.hairline);
     for (kind, line) in lines {
         let (prefix, color) = match kind {
             DiffKind::Added => ("+", t.success),
@@ -384,7 +384,7 @@ fn copy_result_button(t: &Theme, result: &str) -> El {
         .px(10.0)
         .center()
         .radius(5.0)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
@@ -409,7 +409,7 @@ fn open_path_button(t: &Theme, path: String) -> El {
         .px(10.0)
         .center()
         .radius(5.0)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
@@ -439,7 +439,7 @@ fn code_block(t: &Theme, body: &str) -> El {
         .padding(10.0)
         .radius(RADIUS_MD)
         .fill(t.code_bg)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(
             text(body.to_string())
                 .font(t.code_font)

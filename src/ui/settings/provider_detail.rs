@@ -132,7 +132,7 @@ fn credential_section(app: &App, t: &Theme, provider: &str) -> El {
                 .gap(8.0)
                 .center_y()
                 .radius(RADIUS_MD)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(
                     text(reference.clone())
                         .font(FONT_CODE)
@@ -221,7 +221,7 @@ fn models_section(app: &App, t: &Theme, provider: &str) -> El {
             .gap(8.0)
             .center_y()
             .radius(RADIUS_MD)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(
                 text(crate::model::session::model_label(&model))
                     .font(FONT_UI)

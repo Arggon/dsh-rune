@@ -196,7 +196,7 @@ fn provider_row(_app: &App, t: &Theme, provider: &VoiceSetupRow) -> El {
         .gap(6.0)
         .radius(RADIUS_MD)
         .fill(t.panel)
-        .border(1.0, t.hairline_weak);
+        .border(crate::theme::HAIRLINE, t.hairline);
     let mut header = row().w_full().center_y().gap(6.0);
     if provider.selected {
         header = header.child(rune::icon(&icons::CHECK, 14.0).color(t.accent));

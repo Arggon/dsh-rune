@@ -48,7 +48,7 @@ pub fn view(app: &App, t: &Theme, turn: &Turn) -> Option<El> {
         .gap(4.0)
         .padding(10.0)
         .radius(RADIUS_MD)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.panel)
         .child(
             text(if total == 1 {

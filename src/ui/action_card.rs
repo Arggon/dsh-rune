@@ -91,7 +91,7 @@ fn shell(t: &Theme, title: &str, brief: &str) -> El {
         .gap(6.0)
         .radius(RADIUS_MD)
         .fill(t.raised)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(text(title.to_string()).font(FONT_UI_MED).color(t.text))
         .child(
             text(brief.to_string())

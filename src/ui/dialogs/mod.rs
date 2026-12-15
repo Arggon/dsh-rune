@@ -215,7 +215,7 @@ pub(crate) fn field_row(t: &Theme, input: El) -> El {
         .padding(8.0)
         .radius(RADIUS_MD)
         .fill(t.code_bg)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(input)
 }
 

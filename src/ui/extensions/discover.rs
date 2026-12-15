@@ -201,7 +201,7 @@ fn entry_row(t: &Theme, entry: &crate::market::MarketEntry) -> El {
         .gap(6.0)
         .radius(RADIUS_MD)
         .fill(t.raised)
-        .border(1.0, t.hairline_weak);
+        .border(crate::theme::HAIRLINE, t.hairline);
     let mut header = row().w_full().gap(8.0).center_y();
     header = header.child(
         text(if entry.title.is_empty() {

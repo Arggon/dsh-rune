@@ -69,7 +69,7 @@ pub(super) fn search_row(app: &App, t: &Theme) -> El {
         .center_y()
         .radius(RADIUS_MD)
         .fill(t.raised)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .child(input);
     if !app.extensions_query.text.trim().is_empty() {
         bar = bar.child(

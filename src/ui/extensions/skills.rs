@@ -132,7 +132,7 @@ fn skill_row(t: &Theme, skill: &crate::host_state::SkillInfo) -> El {
         .gap(6.0)
         .radius(RADIUS_MD)
         .fill(t.raised)
-        .border(1.0, t.hairline_weak);
+        .border(crate::theme::HAIRLINE, t.hairline);
     let mut header = row().w_full().gap(8.0).center_y();
     header = header
         .child(text(skill.name.clone()).font(FONT_UI_MED).color(t.text))
@@ -292,7 +292,7 @@ fn small_button(t: &Theme, label: &str, on_press: impl Fn(&mut App) + 'static) -
         .px(8.0)
         .center()
         .radius(5.0)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

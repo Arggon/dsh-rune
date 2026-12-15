@@ -412,7 +412,7 @@ fn pull_requests(app: &App, t: &Theme) -> El {
                 .gap(4.0)
                 .radius(RADIUS_MD)
                 .fill(t.raised)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(header)
                 .child(
                     text(format!("{} · {}", pr.author, pr.head_ref))
@@ -696,7 +696,7 @@ fn diff_pane(app: &App, t: &Theme, file: &ReviewFile) -> El {
         let mut block = col()
             .w_full()
             .radius(RADIUS_MD)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(
                 row()
                     .w_full()

@@ -38,7 +38,7 @@ pub(crate) fn field(t: &Theme, label: &str, hint: Option<&str>, input: El) -> El
             .padding(8.0)
             .radius(RADIUS_MD)
             .fill(t.code_bg)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(input),
     )
 }

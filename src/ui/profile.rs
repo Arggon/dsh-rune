@@ -42,7 +42,7 @@ pub fn editor(app: &App, t: &Theme, layer: &mut Vec<El>) {
                 .padding(10.0)
                 .radius(RADIUS_MD)
                 .fill(t.code_bg)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(field),
         );
     if let Some(error) = &app.profile_error {

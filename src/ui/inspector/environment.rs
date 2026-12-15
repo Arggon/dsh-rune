@@ -14,7 +14,7 @@ pub(super) fn environment(app: &App, t: &Theme) -> El {
             .padding(10.0)
             .gap(5.0)
             .radius(6.0)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .fill(t.raised)
             .child(section(t, crate::t!("inspector.environment.workspace")))
             .child(detail(
@@ -110,7 +110,7 @@ fn environment_row(app: &App, t: &Theme) -> El {
         .padding(10.0)
         .gap(5.0)
         .radius(6.0)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .child(section(t, crate::t!("composer.environment_label")))
         .child(
@@ -180,7 +180,7 @@ fn goals(app: &App, t: &Theme) -> El {
         .padding(10.0)
         .gap(5.0)
         .radius(6.0)
-        .border(1.0, t.hairline_weak)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .fill(t.raised)
         .child(section(t, crate::t!("inspector.environment.goals")));
     if trajectory.goals.is_empty() && trajectory.timeline.is_empty() {
@@ -198,7 +198,7 @@ fn goals(app: &App, t: &Theme) -> El {
                 .padding(10.0)
                 .gap(4.0)
                 .radius(6.0)
-                .border(1.0, t.hairline_weak)
+                .border(crate::theme::HAIRLINE, t.hairline)
                 .child(
                     row()
                         .w_full()
@@ -231,7 +231,7 @@ fn goals(app: &App, t: &Theme) -> El {
             .padding(10.0)
             .gap(4.0)
             .radius(6.0)
-            .border(1.0, t.hairline_weak)
+            .border(crate::theme::HAIRLINE, t.hairline)
             .child(
                 row()
                     .w_full()

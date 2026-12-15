@@ -161,7 +161,7 @@ fn dock_float(
         .h(rect.height.max(140.0) as f32)
         .fill(t.raised)
         .radius(RADIUS_LG)
-        .border(1.0, t.hairline)
+        .border(crate::theme::HAIRLINE, t.hairline)
         .clip_rounded(RADIUS_LG)
         .on_drag(drag)
         .child(body)
