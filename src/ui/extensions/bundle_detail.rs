@@ -223,7 +223,7 @@ fn member_row(t: &Theme, member: &crate::dsh_state::PluginRow) -> El {
         .child(
             rune::el()
                 .key(format!("bundle-member-configure-{}", member.id))
-                .h(22.0)
+                .h(28.0)
                 .px(7.0)
                 .center()
                 .radius(4.0)

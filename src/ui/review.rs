@@ -344,7 +344,10 @@ fn pull_requests(app: &App, t: &Theme) -> El {
             text(format!("#{} {}", pr.number, pr.title))
                 .font(FONT_UI_MED)
                 .color(t.text)
-                .grow(1.0),
+                .grow(1.0)
+                .min_w(0.0)
+                .single_line()
+                .truncate(),
         );
         if pr.draft {
             header = header.child(panel::badge(
@@ -631,7 +634,10 @@ fn diff_pane(app: &App, t: &Theme, file: &ReviewFile) -> El {
             text(file.path.clone())
                 .font(FONT_CODE)
                 .color(t.text_secondary)
-                .grow(1.0),
+                .grow(1.0)
+                .min_w(0.0)
+                .single_line()
+                .truncate(),
         )
         .child(
             text(if file.hunks.len() == 1 {

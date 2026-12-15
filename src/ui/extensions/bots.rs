@@ -235,7 +235,7 @@ fn bot_row(app: &App, t: &Theme, bot: &ImBot) -> El {
 }
 
 fn small_action(t: &Theme, label: &str, on_press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
-    el().h(24.0)
+    el().h(28.0)
         .px(8.0)
         .center()
         .radius(5.0)
@@ -256,7 +256,7 @@ fn small_action(t: &Theme, label: &str, on_press: impl Fn(&mut App, &mut Tx) + '
 
 fn removing_button(t: &Theme, confirming: bool, bot_id: String) -> El {
     if confirming {
-        el().h(24.0)
+        el().h(28.0)
             .px(8.0)
             .center()
             .radius(5.0)
@@ -291,7 +291,7 @@ fn removing_button(t: &Theme, confirming: bool, bot_id: String) -> El {
 }
 
 fn check_button(t: &Theme, bot_id: String) -> El {
-    el().h(24.0)
+    el().h(28.0)
         .px(8.0)
         .center()
         .radius(5.0)

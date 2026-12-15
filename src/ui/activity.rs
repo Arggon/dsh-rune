@@ -213,8 +213,8 @@ fn log_filter_input(app: &App, t: &Theme) -> El {
             .key("log-filter")
             .label(crate::t!("activity.log_filter_label"))
             .w_full()
-            .h(26.0)
-            .radius(5.0)
+            .h(28.0)
+            .radius(6.0)
             .fill(t.raised)
             .border(1.0, t.hairline_weak)
             .px(8.0)
@@ -400,13 +400,7 @@ fn status_badge(t: &Theme, status: StepStatus) -> El {
         StepStatus::Failed => (crate::t!("workflow.status_failed"), t.danger),
         StepStatus::Interrupted => (crate::t!("workflow.status_interrupted"), t.warning),
     };
-    row()
-        .h(18.0)
-        .px(6.0)
-        .center()
-        .radius(4.0)
-        .fill(color.alpha(0.12))
-        .child(text(label).font(FONT_CAPTION).color(color))
+    crate::ui::panel::badge(t, label, color)
 }
 
 fn status_dot(t: &Theme, status: StepStatus) -> El {

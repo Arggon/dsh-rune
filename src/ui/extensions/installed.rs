@@ -268,7 +268,7 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle, busy: bool) -> E
         .child(
             rune::el()
                 .key(format!("bundle-details-{}", bundle.name))
-                .h(22.0)
+                .h(28.0)
                 .px(7.0)
                 .center()
                 .radius(4.0)
@@ -301,7 +301,7 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle, busy: bool) -> E
             card = card.child(
                 rune::el()
                     .key(format!("bundle-toggle-{}", bundle.name))
-                    .h(22.0)
+                    .h(28.0)
                     .px(7.0)
                     .center()
                     .radius(4.0)
@@ -336,7 +336,7 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle, busy: bool) -> E
             card = card.child(
                 rune::el()
                     .key(format!("bundle-toggle-{}", bundle.name))
-                    .h(22.0)
+                    .h(28.0)
                     .px(7.0)
                     .center()
                     .radius(4.0)
@@ -364,7 +364,7 @@ fn bundle_row(t: &Theme, bundle: &crate::host_state::SdkBundle, busy: bool) -> E
             card = card.child(
                 rune::el()
                     .key(format!("bundle-install-{}", bundle.name))
-                    .h(22.0)
+                    .h(28.0)
                     .px(7.0)
                     .center()
                     .radius(4.0)
@@ -472,7 +472,7 @@ fn plugin_row(
         .child(
             rune::el()
                 .key(format!("plugin-configure-{}", plugin.id))
-                .h(22.0)
+                .h(28.0)
                 .px(7.0)
                 .center()
                 .radius(4.0)
@@ -505,7 +505,7 @@ fn plugin_row(
         } else {
             rune::el()
                 .key(format!("plugin-toggle-{}", plugin.id))
-                .h(22.0)
+                .h(28.0)
                 .px(7.0)
                 .center()
                 .radius(4.0)

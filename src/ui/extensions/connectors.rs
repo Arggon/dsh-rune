@@ -189,7 +189,7 @@ fn official_row(app: &App, t: &Theme, entry: &crate::host_state::OfficialConnect
         } else {
             rune::el()
                 .key(format!("official-install-{}", entry.package_name))
-                .h(22.0)
+                .h(28.0)
                 .px(7.0)
                 .center()
                 .radius(4.0)
@@ -257,7 +257,7 @@ fn connector_row(
         actions = actions.child(
             rune::el()
                 .key(format!("connector-auth-{}", connector.id))
-                .h(22.0)
+                .h(28.0)
                 .px(7.0)
                 .center()
                 .radius(4.0)
@@ -315,7 +315,7 @@ fn connector_row(
         .child(
             rune::el()
                 .key(format!("connector-restart-{}", connector.id))
-                .h(22.0)
+                .h(28.0)
                 .px(7.0)
                 .center()
                 .radius(4.0)
@@ -403,7 +403,7 @@ fn small_action(
 ) -> El {
     rune::el()
         .key(key.to_string())
-        .h(22.0)
+        .h(28.0)
         .px(7.0)
         .center()
         .radius(4.0)

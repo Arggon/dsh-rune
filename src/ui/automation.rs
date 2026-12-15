@@ -249,7 +249,7 @@ fn task_row(t: &Theme, task: &crate::dsh_state::AutomationTask, index: usize) ->
 
 fn action_button(t: &Theme, label: &str) -> El {
     row()
-        .h(24.0)
+        .h(28.0)
         .px(8.0)
         .center()
         .radius(5.0)
