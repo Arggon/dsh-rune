@@ -9,7 +9,7 @@ pub(crate) fn detail_row(t: &Theme, label: &str, value: &str, mono: bool) -> El 
         .key(format!("detail-row-{label}"))
         .w_full()
         .gap(12.0)
-        .child(text(label).font(FONT_SMALL).color(t.text_faint).w(84.0))
+        .child(text(label).font(FONT_SMALL).color(t.text_faint).w(120.0).shrink_by(0.0))
         .child(
             text(value.to_string())
                 .font(if mono { FONT_CODE } else { FONT_UI })
@@ -51,11 +51,11 @@ pub(crate) fn back_row(
 ) -> El {
     row().w_full().child(
         el().key(key)
-            .h(28.0)
-            .px(8.0)
+            .h(32.0)
+            .px(10.0)
             .gap(6.0)
             .center()
-            .radius(6.0)
+            .radius(RADIUS_MD)
             .hover(t.hover)
             .cursor(Cursor::Pointer)
             .role("button")

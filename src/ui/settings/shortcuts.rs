@@ -42,7 +42,12 @@ pub(super) fn settings_shortcuts(app: &App, t: &Theme) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(text(spec.label).font(FONT_UI_MED).color(t.text).grow(1.0))
-                .child(text(show_binding).font(FONT_CAPTION).color(t.text_faint))
+                .child(
+                    text(show_binding)
+                        .font(FONT_CAPTION)
+                        .color(t.text_faint)
+                        .w(160.0),
+                )
                 .child(
                     button(
                         t,

@@ -7,7 +7,7 @@ pub mod shared;
 pub mod shortcuts;
 
 use crate::app::{App, Overlay};
-use crate::theme::{FONT_UI, FONT_UI_MED, Theme};
+use crate::theme::{FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
 use rune::{Cursor, El, col, el, row, text};
 
@@ -89,10 +89,10 @@ fn settings_tab_button(
 ) -> El {
     let active = current == tab;
     el().key(format!("settings-tab-{}", tab.stable_name()))
-        .h(26.0)
-        .px(9.0)
+        .h(32.0)
+        .px(12.0)
         .center()
-        .radius(5.0)
+        .radius(RADIUS_MD)
         .fill(if active {
             t.selected
         } else {

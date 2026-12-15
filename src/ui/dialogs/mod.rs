@@ -98,10 +98,10 @@ pub(crate) fn button(t: &Theme, label: &str, primary: bool, disabled: bool) -> E
     } else {
         t.text_secondary
     };
-    el().h(28.0)
-        .px(12.0)
+    el().h(crate::theme::BTN_H)
+        .px(14.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(fill)
         .border(if primary { 0.0 } else { 1.0 }, t.hairline_weak)
         .hover(if primary {
@@ -123,10 +123,10 @@ pub(crate) fn button(t: &Theme, label: &str, primary: bool, disabled: bool) -> E
 
 pub(crate) fn button_danger(t: &Theme, label: &str, disabled: bool) -> El {
     let ink = if disabled { t.text_faint } else { t.on_accent };
-    el().h(28.0)
-        .px(12.0)
+    el().h(crate::theme::BTN_H)
+        .px(14.0)
         .center()
-        .radius(6.0)
+        .radius(crate::theme::RADIUS_MD)
         .fill(t.danger)
         .border(0.0, t.hairline_weak)
         .hover(t.danger)

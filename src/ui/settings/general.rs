@@ -597,7 +597,7 @@ fn scheme_key_label(scheme: ColorScheme) -> &'static str {
 
 fn language_button(t: &Theme, current: &str, id: &'static str, label: &'static str) -> El {
     let active = current == id;
-    el().h(24.0)
+    el().h(28.0)
         .px(8.0)
         .center()
         .radius(6.0)
@@ -626,7 +626,7 @@ fn language_button(t: &Theme, current: &str, id: &'static str, label: &'static s
 
 fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
     let active = current == scheme;
-    el().h(24.0)
+    el().h(28.0)
         .px(8.0)
         .center()
         .radius(6.0)

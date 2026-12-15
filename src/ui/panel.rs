@@ -3,7 +3,8 @@ use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::theme::{
-    FONT_CAPTION, FONT_H2, FONT_SMALL, FONT_UI, FONT_UI_MED, HEADER_H, RADIUS_LG, RADIUS_MD, Theme,
+    BTN_H, CHIP_H, FONT_CAPTION, FONT_H2, FONT_SMALL, FONT_UI, FONT_UI_MED, HEADER_H,
+    RADIUS_LG, RADIUS_MD, Theme,
 };
 
 pub fn page(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>, body: El) -> El {
@@ -78,7 +79,7 @@ pub fn action(
 ) -> El {
     row()
         .key(format!("panel-action-{label}"))
-        .h(28.0)
+        .h(CHIP_H)
         .px(10.0)
         .center_y()
         .gap(6.0)
@@ -108,7 +109,7 @@ pub fn action_tx(
 ) -> El {
     row()
         .key(format!("panel-action-{label}"))
-        .h(28.0)
+        .h(CHIP_H)
         .px(10.0)
         .center_y()
         .gap(6.0)
@@ -138,7 +139,7 @@ pub fn primary_action(
 ) -> El {
     row()
         .key(format!("panel-action-{label}"))
-        .h(28.0)
+        .h(BTN_H)
         .px(10.0)
         .center_y()
         .gap(6.0)
@@ -192,7 +193,7 @@ pub fn badge(_t: &Theme, label: &str, color: Color) -> El {
         .h(20.0)
         .px(6.0)
         .center_y()
-        .radius(4.0)
+        .radius(RADIUS_MD)
         .fill(color.alpha(0.12))
         .child(text(label.to_string()).font(FONT_CAPTION).color(color))
 }

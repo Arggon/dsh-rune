@@ -157,7 +157,7 @@ pub(super) fn approval(
     if let Some(arguments) = arguments {
         body = body.child(
             el().w_full()
-                .padding(12.0)
+                .padding(14.0)
                 .radius(RADIUS_MD)
                 .fill(t.code_bg)
                 .border(1.0, t.hairline_weak)
