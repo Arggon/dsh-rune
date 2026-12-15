@@ -1,23 +1,13 @@
-//! Context occupancy parsed from the Host token-meter projection.
-
 use serde_json::Value;
 
-/// Provider-reported context pressure for one Session, as the Host
-/// token-meter projection reports it. Every field stays absent until its
-/// source is recorded; the meter renders nothing until both a used figure
-/// and a window exist (the Web contextOccupancy rule).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ContextPressure {
-    /// Provider-reported prompt size of the most recent request.
     pub pressure_tokens: Option<u64>,
-    /// Next-request estimate repricing surface movement since the sample.
     pub projected_tokens: Option<u64>,
-    /// Newest recorded route context-window capacity.
     pub context_window: Option<u64>,
 }
 
 impl ContextPressure {
-    /// Parse one session/context-pressure result value.
     pub fn parse(value: &Value) -> Option<Self> {
         if !value.is_object() {
             return None;
@@ -30,8 +20,6 @@ impl ContextPressure {
         })
     }
 
-    /// Occupancy as (percent, used tokens, window), or None until both a
-    /// used figure (projected preferred, mirroring Web) and a window exist.
     pub fn occupancy(&self) -> Option<(u64, u64, u64)> {
         let used = self.projected_tokens.or(self.pressure_tokens)?;
         let window = self.context_window.filter(|window| *window > 0)?;

@@ -1,5 +1,3 @@
-//! Host-response handling for runtime replies (extracted from bridge_host).
-
 use rune::{TextEdit, Tx};
 use serde_json::Value;
 
@@ -7,7 +5,6 @@ use super::App;
 use super::types::*;
 
 impl App {
-    /// Handle host-inventory and panel responses from the runtime.
     pub(super) fn handle_response_host(
         &mut self,
         id: u64,
@@ -109,7 +106,6 @@ impl App {
                     }
                 }
                 Ok(_) => {
-                    // The session changed while transcription ran; the transcript lands nowhere.
                     self.voice.finished = None;
                     self.voice.error = Some(crate::voice::RecordingError::Cancelled);
                 }
@@ -154,11 +150,22 @@ impl App {
             Ok(()) => return Ok(true),
             Err(unhandled) => unhandled,
         };
-        let result = match crate::app::actions::chat_import::fold_chat_import_limits_response(self, id, result, tx) { Ok(()) => return Ok(true), Err(unhandled) => unhandled };
-        let result = match crate::app::actions::chat_import::fold_chat_import_upload_response(self, id, result, tx) { Ok(()) => return Ok(true), Err(unhandled) => unhandled };
-        let result = match self.fold_forge_thread_response(id, result, tx) { Ok(()) => return Ok(true), Err(unhandled) => unhandled };
-        let result = match self.fold_forge_follow_response(id, result, tx) { Ok(()) => return Ok(true), Err(unhandled) => unhandled };
-        let result = match self.fold_worktree_remote_response(id, result, tx) { Ok(()) => return Ok(true), Err(unhandled) => unhandled };
+        let result = match self.fold_chat_import_responses(id, result, tx) {
+            Ok(()) => return Ok(true),
+            Err(unhandled) => unhandled,
+        };
+        let result = match self.fold_forge_thread_response(id, result, tx) {
+            Ok(()) => return Ok(true),
+            Err(unhandled) => unhandled,
+        };
+        let result = match self.fold_forge_follow_response(id, result, tx) {
+            Ok(()) => return Ok(true),
+            Err(unhandled) => unhandled,
+        };
+        let result = match self.fold_worktree_remote_response(id, result, tx) {
+            Ok(()) => return Ok(true),
+            Err(unhandled) => unhandled,
+        };
         if Some(id) == self.session_status_request {
             self.session_status_request = None;
             if let Ok(value) = result {

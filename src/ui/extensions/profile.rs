@@ -1,5 +1,3 @@
-//! Profile tab: validated profile patch editor entry points.
-
 use rune::{El, Tx, col, el, row, text};
 
 use crate::app::App;

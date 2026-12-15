@@ -1,69 +1,37 @@
-//! Plugin change actions: install/remove through the SDK manager or
-//! the profile CLI fallback, with failure retention in the dialog.
-//!
-//! Installs first read the manager's spec inspection, then run under a
-//! caller request id so progress, cancellation, pending build approvals,
-//! and lost-reply recovery are all named operations on that id.
-
-#[allow(unused_imports)]
-use std::sync::mpsc;
-
 use rune::Tx;
 use serde_json::Value;
 
 use super::App;
 use super::types::*;
 
-/// What the plugin manager's spec check answered for one package field value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PluginInspection {
-    /// Spec text the inspection was read for.
     pub spec: String,
-    /// Whether the spec names an installable bundle package.
     pub accepted: bool,
-    /// Package name the spec names, when known before install.
     pub name: Option<String>,
-    /// Package version the spec names, when known before install.
     pub version: Option<String>,
-    /// Form the spec takes (registry, path, git, or tarball), when accepted.
     pub kind: Option<String>,
-    /// Refusal problem code, when refused.
     pub problem: Option<String>,
-    /// Refusal reason text, when refused.
     pub reason: Option<String>,
 }
 
-/// Install-dialog inspection, progress, and approval state.
 #[derive(Debug, Default)]
 pub struct PluginInstallUi {
-    /// Latest spec inspection, matched against the field text before reuse.
     pub inspection: Option<PluginInspection>,
-    /// In-flight `plugins/inspect` request id.
     pub inspect_request: Option<u64>,
-    /// Request ids cancelled locally whose late responses must be dropped.
     pub dropped_requests: Vec<u64>,
-    /// In-flight `plugins/wait-install` recovery request id.
     pub wait_request: Option<u64>,
-    /// In-flight `plugins/cancel-install` request id.
     pub cancel_request: Option<u64>,
-    /// Install error retained while a wait recovery is in flight.
     pub wait_fallback_error: Option<String>,
-    /// Request id the active installation started with.
     pub active_request_id: Option<String>,
-    /// Pending build approvals the user confirmed for the next attempt.
     pub approved_builds: Vec<String>,
-    /// Build approvals an install result still needs from the user.
     pub pending_builds: Vec<String>,
-    /// Latest Host phase of the active installation.
     pub progress_phase: Option<String>,
-    /// Latest registry attempt (one-based index, total asked).
     pub progress_attempt: Option<(u64, u64)>,
-    /// Counter naming each installation this session starts.
     pub install_seq: u64,
 }
 
 impl PluginInstallUi {
-    /// Whether an accepted inspection covers this exact spec text.
     pub fn accepted_for(&self, spec: &str) -> bool {
         self.inspection
             .as_ref()
@@ -71,7 +39,6 @@ impl PluginInstallUi {
     }
 }
 
-/// Parse one `plugins/inspect` result value for the submitted spec.
 pub fn parse_plugin_inspection(spec: &str, value: &Value) -> PluginInspection {
     let inspection = value.get("inspection").unwrap_or(value);
     let text = |field: &str| {
@@ -91,7 +58,6 @@ pub fn parse_plugin_inspection(spec: &str, value: &Value) -> PluginInspection {
     }
 }
 
-/// Pending build approvals one install result carries (empty when none).
 pub fn pending_builds_of(value: &Value) -> Vec<String> {
     value
         .get("pendingBuilds")
@@ -106,7 +72,6 @@ pub fn pending_builds_of(value: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Record one install progress notice when it names the active installation.
 pub fn record_install_progress(
     ui: &mut PluginInstallUi,
     request_id: &str,
@@ -126,7 +91,6 @@ pub fn record_install_progress(
 }
 
 impl App {
-    /// Record one `plugins.install-state` notice for the active install.
     pub fn note_plugin_install_progress(
         &mut self,
         request_id: &str,
@@ -208,8 +172,6 @@ impl App {
             });
     }
 
-    /// Cancel an in-flight inspection locally: the response, when it lands,
-    /// no longer matches `inspect_request` and is dropped by the bridge fold.
     pub fn cancel_plugin_inspection(&mut self) {
         if let Some(id) = self.plugin_install_ui.inspect_request.take() {
             self.plugin_install_ui.dropped_requests.push(id);
@@ -218,9 +180,6 @@ impl App {
         }
     }
 
-    /// Fold one plugin-change response family: inspect, wait recovery,
-    /// cancel acknowledgement, and the install/remove call itself.
-    /// Returns true when the response belonged to this family.
     pub(super) fn fold_plugin_change_response(
         &mut self,
         id: u64,
@@ -339,9 +298,6 @@ impl App {
         false
     }
 
-    /// Fold one settled install/remove outcome value.
-    /// Successful removals and installs notify, refresh, and restart;
-    /// pending build approvals keep the dialog open for approval instead.
     pub(super) fn plugin_installed_outcome(&mut self, installed: bool, value: &Value, tx: &mut Tx) {
         self.plugin_install_ui.active_request_id = None;
         self.plugin_install_ui.progress_phase = None;
@@ -562,8 +518,6 @@ mod tests {
         assert!(!app.panel_busy);
         assert_eq!(app.plugin_install_ui.inspect_request, None);
 
-        // The late inspect response is claimed as dropped: no failure is set
-        // and no follow-up install starts from the stale acceptance.
         let mut tx = Tx::default();
         assert!(app.fold_plugin_change_response(
             41,

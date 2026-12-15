@@ -1,10 +1,3 @@
-//! Interactive PTY terminal session for the inspector.
-//!
-//! The session owns the native PTY, a reader thread that streams output into a
-//! shared [`vt100`] parser, and the screen snapshots the UI draws. The UI
-//! renders [`Screen`] values and forwards keystrokes through
-//! [`TerminalSession::write`].
-
 use std::io::{ErrorKind, Read, Write};
 use std::num::NonZeroU16;
 use std::path::Path;
@@ -16,85 +9,46 @@ use std::time::{Duration, Instant};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use vt100::{Callbacks, Parser};
 
-/// Smallest accepted terminal width in columns.
 const MIN_COLS: u16 = 2;
-/// Largest accepted terminal width in columns.
 const MAX_COLS: u16 = 400;
-/// Smallest accepted terminal height in rows.
 const MIN_ROWS: u16 = 2;
-/// Largest accepted terminal height in rows.
 const MAX_ROWS: u16 = 200;
 
-/// How long [`TerminalSession::close`] waits for the shell to exit after a hangup.
 const CHILD_EXIT_WAIT: Duration = Duration::from_millis(300);
-/// How long [`TerminalSession::close`] waits for the reader thread to finish.
 const READER_EXIT_WAIT: Duration = Duration::from_millis(500);
-/// Poll interval while waiting for the shell or the reader thread.
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
 
-/// One terminal colour, as reported by the parser for a cell.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TermColor {
-    /// The terminal default colour.
     #[default]
     Default,
-    /// An indexed colour (0-255).
     Idx(u8),
-    /// A direct RGB colour.
     Rgb(u8, u8, u8),
 }
 
-/// A run of consecutive cells sharing one set of attributes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CellRun {
-    /// Character offset of this run within its row in `Screen::lines`.
     pub start: usize,
-    /// The run text, exactly as it appears in the row string.
     pub text: String,
-    /// Foreground colour.
     pub fg: TermColor,
-    /// Background colour.
     pub bg: TermColor,
-    /// Whether the cells are bold.
     pub bold: bool,
-    /// Whether the cells are dim.
     pub dim: bool,
-    /// Whether the cells are italic.
     pub italic: bool,
-    /// Whether the cells are underlined.
     pub underline: bool,
-    /// Whether foreground and background are swapped.
     pub inverse: bool,
 }
 
-/// One rendered frame of the terminal screen.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Screen {
-    /// Visible rows, top to bottom, each with trailing spaces trimmed.
-    ///
-    /// Always contains exactly the terminal height in strings; empty rows are
-    /// empty strings.
     pub lines: Vec<String>,
-    /// Colour runs parallel to `lines`; each inner vec covers its row up to the
-    /// last non-space character. Empty for a row with no visible text.
     pub runs: Vec<Vec<CellRun>>,
-    /// Cursor position as `(row, col)` within [`Screen::lines`], or `None`
-    /// while the shell hides the cursor.
     pub cursor: Option<(u16, u16)>,
-    /// Window title the shell last requested, or empty when it set none.
     pub title: String,
-    /// Rows scrolled above the live screen.
     pub scrollback: usize,
-    /// Retained scrollback rows.
     pub scrollback_len: usize,
 }
 
-/// A live shell attached to the native PTY, with a parsed screen snapshot.
-///
-/// The reader thread feeds a [`vt100`] parser and calls the wake callback after
-/// each parsed chunk, so the UI thread never blocks on the PTY. Screen access
-/// is serialized through a mutex and scoped to the visible rows; scrollback is
-/// not parsed.
 pub struct TerminalSession {
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     writer: Mutex<Option<Box<dyn Write + Send>>>,
@@ -105,7 +59,6 @@ pub struct TerminalSession {
     reader: Option<JoinHandle<()>>,
 }
 
-/// Parser callbacks that capture the shell's requested window title.
 #[derive(Default)]
 struct TerminalCallbacks {
     title: String,
@@ -120,17 +73,6 @@ impl Callbacks for TerminalCallbacks {
 type TerminalParser = Parser<TerminalCallbacks>;
 
 impl TerminalSession {
-    /// Spawn `shell` (or `$SHELL`, falling back to `/bin/sh`) in `cwd` on a new
-    /// PTY of `cols` x `rows`.
-    ///
-    /// Dimensions are clamped with the same bounds as [`TerminalSession::resize`].
-    /// `wake` runs after each chunk of output has been parsed into the shared
-    /// screen and again when the reader reaches end of file.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message when `cwd` is not a directory, the PTY cannot be
-    /// opened, or the shell cannot be spawned.
     pub fn spawn(
         cwd: &Path,
         shell: Option<&str>,
@@ -141,11 +83,6 @@ impl TerminalSession {
         Self::spawn_configured(cwd, shell, cols, rows, 5_000, wake)
     }
 
-    /// Spawn a shell retaining `scrollback` lines.
-    ///
-    /// # Errors
-    ///
-    /// Same failures as [`TerminalSession::spawn`].
     pub fn spawn_configured(
         cwd: &Path,
         shell: Option<&str>,
@@ -219,13 +156,6 @@ impl TerminalSession {
         })
     }
 
-    /// Send bytes to the PTY.
-    ///
-    /// Empty writes are a no-op, including after the session closed.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message when the shell exited or the PTY rejects the write.
     pub fn write(&self, bytes: &[u8]) -> Result<(), String> {
         if bytes.is_empty() {
             return Ok(());
@@ -245,9 +175,6 @@ impl TerminalSession {
             .map_err(|error| format!("failed to flush terminal input: {error}"))
     }
 
-    /// Resize the PTY and the parser.
-    ///
-    /// Width clamps to 2..=400 columns and height to 2..=200 rows.
     pub fn resize(&self, cols: u16, rows: u16) {
         let cols = clamp_cols(cols);
         let rows = clamp_rows(rows);
@@ -267,29 +194,18 @@ impl TerminalSession {
             .set_size(nonzero(rows), nonzero(cols));
     }
 
-    /// Snapshot the current visible screen.
-    ///
-    /// The returned rows exclude scrollback and trailing blank cells.
     pub fn screen(&self) -> Screen {
         snapshot(&lock(&self.parser))
     }
 
-    /// Scroll one terminal view to a retained older row count.
     pub fn set_scrollback(&self, rows: usize) {
         lock(&self.parser).screen_mut().set_scrollback(rows);
     }
 
-    /// Whether output arrived since the last call.
-    ///
-    /// Drains the flag, so a second call without new output returns `false`.
     pub fn take_dirty(&self) -> bool {
         self.dirty.swap(false, Ordering::AcqRel)
     }
 
-    /// Ask the shell to exit, then reap it with a bounded wait.
-    ///
-    /// The reader thread is joined when it finishes within
-    /// [`READER_EXIT_WAIT`]; otherwise it is detached. Safe to call twice.
     pub fn close(&mut self) {
         if let Some(mut child) = self.child.take() {
             stop_child(&mut child, CHILD_EXIT_WAIT);
@@ -318,7 +234,6 @@ impl Drop for TerminalSession {
     }
 }
 
-/// Read PTY output until end of file, parsing each chunk and waking the UI.
 fn read_loop(
     mut reader: Box<dyn Read + Send>,
     parser: Arc<Mutex<TerminalParser>>,
@@ -343,7 +258,6 @@ fn read_loop(
     wake();
 }
 
-/// Build a parser retaining the last few thousand lines for scrolling.
 fn new_parser(rows: u16, cols: u16, scrollback: usize) -> TerminalParser {
     Parser::new_with_callbacks(
         nonzero(rows),
@@ -353,7 +267,6 @@ fn new_parser(rows: u16, cols: u16, scrollback: usize) -> TerminalParser {
     )
 }
 
-/// Build one snapshot row plus its colour runs from the parser cells.
 fn snapshot_row(vt: &vt100::Screen, row: u16, cols: u16) -> (String, Vec<CellRun>) {
     let mut line = String::new();
     let mut runs: Vec<CellRun> = Vec::new();
@@ -429,7 +342,6 @@ fn term_color(color: vt100::Color) -> TermColor {
     }
 }
 
-/// Render the visible parser screen into an owned snapshot.
 fn snapshot(parser: &TerminalParser) -> Screen {
     let vt = parser.screen();
     let (rows, cols) = vt.size();
@@ -459,7 +371,6 @@ fn snapshot(parser: &TerminalParser) -> Screen {
     }
 }
 
-/// Ask the child to exit and poll for it without an unbounded wait.
 fn stop_child(child: &mut Box<dyn Child + Send + Sync>, wait: Duration) {
     let _ = child.kill();
     let deadline = Instant::now() + wait;
@@ -472,7 +383,6 @@ fn stop_child(child: &mut Box<dyn Child + Send + Sync>, wait: Duration) {
     }
 }
 
-/// Resolve the shell program from the explicit value, `$SHELL`, or `/bin/sh`.
 fn resolve_shell(shell: Option<&str>) -> String {
     shell
         .filter(|value| !value.trim().is_empty())
@@ -497,7 +407,6 @@ fn nonzero(value: u16) -> NonZeroU16 {
     NonZeroU16::new(value).unwrap_or(NonZeroU16::MIN)
 }
 
-/// Lock a mutex, recovering the value when another thread panicked.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()

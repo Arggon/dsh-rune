@@ -1,5 +1,3 @@
-//! Frame polling: drain worker channels and bridge events.
-
 use rune::{TextEdit, Tx};
 
 use crate::model::RunStatus;
@@ -9,7 +7,6 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Drain bridge events and land them in state. Returns true when the view changed.
     pub fn poll(&mut self, time: f64, tx: &mut Tx) -> bool {
         self.now = time;
         let overlay_open = !matches!(self.overlay, Overlay::None);
@@ -31,12 +28,6 @@ impl App {
             self.toast = None;
             changed = true;
         }
-        // Stop watchdog: a cancel accepted by the Host settles through the
-        // turn-end events; if none land within ten seconds, settle locally
-        // so the composer cannot stay wedged in Running. The deadline is
-        // armed at Stop with `Tx::wake_at` and re-armed here while the
-        // cancel is still pending, because a resting window draws no
-        // frames to run `poll` on its own.
         if self.stop_request.is_some() && time - self.stop_since < super::prompt::STOP_WATCHDOG_SECS
         {
             tx.wake_at(self.stop_since + super::prompt::STOP_WATCHDOG_SECS);
@@ -91,28 +82,18 @@ impl App {
         }
         changed |= self.drain_read_aloud(tx);
         changed |= self.sync_cot_live_blocks(tx);
-        // Home whale: while a ripple plays, poll advances one 24fps frame per
-        // tick and re-arms a wake for the next frame boundary; reduced motion
-        // stops it cleanly (view-recorded preference gates play too).
         if crate::ui::home_whale::poll_wake(time, tx, crate::ui::home_whale::reduced_motion()) {
             changed = true;
         }
-        // Capture level: poll folds the live capture RMS for the
-        // composer mic waveform (sampled every 50 ms by the sync) and
-        // drains samples on the same tick; wake on that cadence while
-        // recording so the trace and elapsed readout animate on a
-        // resting window.
         if self.voice.recording {
             tx.wake_at(time + crate::voice::CAPTURE_WAVEFORM_INTERVAL_SECS);
         }
         changed |= self.sync_capture_level();
-        // Voice-setup preview: poll folds the preview RMS into state
-        // while the dialog is open; wake briefly so the meter animates
-        // even on a resting window (no new polling loop).
         if matches!(self.overlay, Overlay::VoiceSetup) {
             tx.wake_at(time + 0.15);
         }
         changed |= self.sync_mic_preview(tx);
+        changed |= super::actions::chat_import::poll_chat_import(self, tx);
         if changed {
             self.request_card_details();
         }
@@ -162,11 +143,6 @@ impl App {
                     tx.scroll_to_bottom("transcript");
                     tx.focus("composer", true);
                     changed = true;
-                    // The local load only reads the log; the Host must own
-                    // the session write handle before discovery (slash
-                    // commands) or a prompt can target it. Resume here (or
-                    // on Ready when the runtime is still starting) instead
-                    // of deferring to the first send.
                     if self.phase.is_ready() {
                         if let Some(bridge) = &self.bridge {
                             let session_id = self.session.id.clone();
@@ -381,8 +357,6 @@ impl App {
                 }
                 InspectorEvent::Preview { relative, result } => match result {
                     Ok((preview, image)) => {
-                        // Drop a preview overtaken by a newer selection; a
-                        // late load must not resurrect the previous file.
                         if self.selected_file.as_deref() == Some(relative.as_str()) {
                             self.file_preview_error = None;
                             self.file_image_handle = match (&self.image_cache, &image) {
@@ -397,9 +371,6 @@ impl App {
                                 truncated: preview.truncated,
                             });
                         }
-                        // The read finished on a worker thread: poll must
-                        // report the change or the new preview stays
-                        // unpainted until an unrelated focus change.
                         changed = true;
                     }
                     Err(error) => {
@@ -510,9 +481,6 @@ impl App {
                 }
                 ProfileEvent::ProviderLoaded(load) => {
                     self.profile_busy = false;
-                    // A load overtaken by a provider switch (or by
-                    // leaving the detail page) must not seed another
-                    // provider's form under the current header.
                     if self.provider_detail.as_deref() == Some(load.provider.as_str()) {
                         match load.result {
                             Ok(editable) => {

@@ -1,5 +1,3 @@
-//! Host automation tasks (scheduled reminders delivered as follow-up messages).
-
 use rune::{Cursor, El, TextEdit, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -7,8 +5,6 @@ use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::panel;
 
-/// Built-in recommendations mirroring the Web task manager tiles:
-/// (title, schedule label, description, new-session prefill prompt).
 fn recommendations() -> [(&'static str, &'static str, &'static str, &'static str); 8] {
     [
         (
@@ -62,7 +58,6 @@ fn recommendations() -> [(&'static str, &'static str, &'static str, &'static str
     ]
 }
 
-/// Panel body.
 pub fn view(app: &App, t: &Theme) -> El {
     let active = app
         .automation
@@ -272,7 +267,6 @@ fn action_button(t: &Theme, label: &str) -> El {
         )
 }
 
-/// Render a stored UTC instant as a compact local-looking `YYYY-MM-DD HH:MM`.
 fn format_instant(value: &str) -> String {
     let without_zone = value.trim_end_matches('Z');
     let without_fraction = without_zone.split('.').next().unwrap_or(without_zone);
@@ -329,7 +323,6 @@ fn open_template(app: &mut App, prompt: &str) {
 }
 
 impl App {
-    /// Open the structured schedule-create dialog with daily defaults.
     pub fn open_schedule_create(&mut self) {
         self.schedule_create_kind = "daily".to_string();
         self.schedule_create_target = "new_once".to_string();
@@ -341,7 +334,6 @@ impl App {
         self.view = crate::app::View::Automation;
     }
 
-    /// Validate the dialog draft and send schedule/create through the bridge.
     pub fn submit_schedule_create(&mut self) {
         if self.schedule_create_request.is_some() {
             return;

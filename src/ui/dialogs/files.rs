@@ -1,5 +1,3 @@
-//! Attachment and file editor dialogs.
-
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, RADIUS_MD, Theme};
 use rune::{Cursor, El, col, row, text};
@@ -39,11 +37,6 @@ pub(super) fn attach_chooser(app: &App, t: &Theme, layer: &mut Vec<El>) {
             crate::t!("dialogs.attach_chooser.workspace_reference_detail"),
             |app: &mut App, tx: &mut rune::Tx| app.compose_reference(tx),
         ));
-    // DeepSeek chat import needs the hosted HTTP upload route, which
-    // only exists in remote mode; locally the row stays hidden (the
-    // browser mirror hides the trigger entirely when the Peer may not
-    // import). The progress/error line rides under the rows while the
-    // chooser stays open.
     if app.remote_origin.is_some() {
         body = body.child(attach_row(
             t,
@@ -56,9 +49,6 @@ pub(super) fn attach_chooser(app: &App, t: &Theme, layer: &mut Vec<El>) {
             let line = match state {
                 crate::app::actions::chat_import::ChatImportProgress::Uploading => {
                     crate::t!("dialogs.attach_chooser.import_progress_uploading").to_string()
-                }
-                crate::app::actions::chat_import::ChatImportProgress::Reading => {
-                    crate::t!("dialogs.attach_chooser.import_progress_reading").to_string()
                 }
                 crate::app::actions::chat_import::ChatImportProgress::Importing { done, total } => {
                     crate::t!(

@@ -1,5 +1,3 @@
-//! Embedded terminal panel.
-
 use crate::app::App;
 use crate::terminal::{CellRun, TermColor};
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI, FONT_UI_MED, Theme};

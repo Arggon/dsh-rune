@@ -158,9 +158,6 @@ fn quoted_app(draft_before: &str, prompt: &str) -> App {
 
 #[test]
 fn quote_turn_registers_a_utf16_span_at_the_caret() {
-    // "before " is 7 units; the formatted block "> first line\n> second line"
-    // is 26 units. The astral variant puts 😀 (2 units) before the caret,
-    // so the offset must be 9, not the 8 a byte/char count would give.
     let app = quoted_app("before ", "first line\nsecond line");
     assert_eq!(app.draft.text, "before > first line\n> second line");
     assert_eq!(
@@ -209,8 +206,6 @@ fn quote_removal_deletes_the_whole_span_and_shifts_later_spans() {
 #[test]
 fn quote_span_survives_edits_before_it_and_drops_when_edited() {
     let mut app = quoted_app("> a", "b");
-    // Caret sits after the inserted quote; move it to the draft start
-    // and type two units before the span: the span shifts, stays valid.
     app.draft.set_caret(0);
     app.draft.insert("zz");
     app.sync_draft();
@@ -218,7 +213,6 @@ fn quote_span_survives_edits_before_it_and_drops_when_edited() {
     assert_eq!(app.draft_quotes.len(), 1);
     assert_eq!(app.draft_quotes[0].offset, 5, "span shifted by the insert");
     assert!(app.draft_quotes[0].matches(&app.draft.text));
-    // Editing inside the span invalidates it; the text is untouched.
     app.draft.set_caret(7);
     app.draft.insert("X");
     app.sync_draft();
@@ -270,14 +264,16 @@ fn wire_text_expands_an_element_card_without_a_comment() {
 
 #[test]
 fn wire_text_leaves_a_plain_turn_quote_unchanged() {
-    let app = element_card_app("> first line\n> second line", "first line\nsecond line", None);
+    let app = element_card_app(
+        "> first line\n> second line",
+        "first line\nsecond line",
+        None,
+    );
     assert_eq!(app.wire_text_with_notes(), "> first line\n> second line");
 }
 
 #[test]
 fn wire_text_leaves_a_stale_span_unchanged() {
-    // The span's formatted text no longer matches the draft slice, so the
-    // live-quote filter drops it and the text passes through untouched.
     let app = element_card_app(
         "> edited words",
         "Send message",
@@ -304,7 +300,6 @@ fn quote_spans_persist_with_the_draft_and_restore_on_navigation() {
         .unwrap_or_default();
     assert_eq!(persisted.len(), 1, "span persisted beside the draft text");
     assert_eq!(persisted[0].offset, 2);
-    // Navigate away and back: the span restores from the sidecar.
     app.session.id = "session-b".into();
     app.sync_draft();
     assert_eq!(app.draft.text.trim(), "");
@@ -313,8 +308,6 @@ fn quote_spans_persist_with_the_draft_and_restore_on_navigation() {
     app.sync_draft();
     assert_eq!(app.draft.text, "n > one\n> two");
     assert_eq!(app.draft_quotes, persisted);
-    // sync_draft persisted to the real state file; restore it clean so
-    // parallel tests loading defaults never see these sessions.
     app.session_state.drafts.remove("session-a");
     app.session_state.drafts.remove("session-b");
     app.session_state.draft_quotes.remove("session-a");

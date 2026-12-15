@@ -1,51 +1,26 @@
-//! $events downlink frames and waterfall outcomes (stream-protocol.ts).
-//!
-//! The $events logical stream first carries {type:ready, clientId, host}
-//! binding later HTTP results to this generation. After that it carries
-//! {type:emit, event, args} notifications, {type:waterfall, event, eventId,
-//! agentId, request} pending approvals/questions, and {type:cancel, eventId}
-//! when a pending waterfall settles elsewhere (written below). Answers go
-//! back over unary $events/result, never over the socket.
-
 use serde_json::{Value, json};
 
-/// One parsed $events downlink item.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum DownlinkFrame {
-    /// Stream ready: binds this generation's clientId and host facts.
     Ready {
-        /// Generation identity for $events/result calls.
         client_id: String,
-        /// Host home directory, for path abbreviation in the UI.
         host_home: String,
     },
-    /// Host notification to forward (event name plus args array).
     Emit {
-        /// Cordis event name.
         event: String,
-        /// Event arguments as sent by the host.
         args: Value,
     },
-    /// Pending Agent-scoped waterfall awaiting an answer.
     Waterfall {
-        /// Waterfall event name (permission request / user question).
         event: String,
-        /// Correlation id echoed in the $events/result answer.
         event_id: String,
-        /// Agent the request is scoped to (wire session identity).
         agent_id: String,
-        /// JSON request fields with agent/signal projected out.
         request: Value,
     },
-    /// A pending waterfall settled by another answering client.
     Cancel {
-        /// Correlation id of the settled waterfall.
         event_id: String,
     },
 }
 
-/// Parse one $events item value into a typed frame. Unknown types are an
-/// error: silently dropping a waterfall would hang the host-side caller.
 pub(super) fn parse_downlink(value: &Value) -> Result<DownlinkFrame, String> {
     let Some(object) = value.as_object() else {
         return Err("$events item is not an object".to_owned());
@@ -90,18 +65,14 @@ pub(super) fn parse_downlink(value: &Value) -> Result<DownlinkFrame, String> {
     }
 }
 
-/// Outcome: this client declines to answer; the waterfall continues to the
-/// next listener (or settles unanswered host-side).
 pub(super) fn next_outcome() -> Value {
     json!({ "kind": "next" })
 }
 
-/// Outcome: this client answers with a result value.
 pub(super) fn result_outcome(value: Value) -> Value {
     json!({ "kind": "result", "value": value })
 }
 
-/// Outcome: this client rejects the waterfall with a wire-safe error.
 pub(super) fn rejected_outcome(
     name: &str,
     message: &str,

@@ -1,5 +1,3 @@
-//! Worker spawning and RPC error/outcome translation for the remote backend.
-
 use serde_json::{Value, json};
 
 use super::super::events::{rejected_outcome, result_outcome};
@@ -11,12 +9,6 @@ pub(super) fn spawn_worker(name: &str, job: impl FnOnce() + Send + 'static) {
     let _ = std::thread::Builder::new().name(name.to_owned()).spawn(job);
 }
 
-/// Translate the UI's stdio answer shape into a gateway waterfall outcome.
-///
-/// Approvals: the stdio answer is {outcome:<string>}; the gateway listener
-/// returns the bare outcome string. Questions: {answers:[...]} passes
-/// through; {cancelled:true} becomes a rejection, because the host asker
-/// has no cancelled value in its answer type.
 pub(super) fn waterfall_outcome(kind: PendingKind, result: Value) -> Value {
     match kind {
         PendingKind::Approval => {
@@ -38,8 +30,6 @@ pub(super) fn waterfall_outcome(kind: PendingKind, result: Value) -> Value {
     }
 }
 
-/// Map a follow-stream failure (stored as "<code>: <message>") onto a
-/// Response error, preserving writer-held as structured data.
 pub(super) fn follow_response_error(session_id: &str, message: &str) -> RpcError {
     let code = message
         .split_once(": ")
@@ -55,8 +45,6 @@ pub(super) fn follow_response_error(session_id: &str, message: &str) -> RpcError
     }
 }
 
-/// Map a unary failure onto the Response error the UI already renders and
-/// (for writer-held) branches on through data.remoteCode.
 pub(super) fn response_error(error: UnaryError) -> RpcError {
     match error {
         UnaryError::Remote {
@@ -92,8 +80,6 @@ pub(super) fn response_error(error: UnaryError) -> RpcError {
     }
 }
 
-/// Typed-unsupported answer for methods with no gateway equivalent: the UI
-/// shows the failure, and nothing silently falls back to a local runtime.
 pub(super) fn unsupported_error(method: &str) -> RpcError {
     RpcError {
         code: Some(-32601),

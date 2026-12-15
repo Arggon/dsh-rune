@@ -1,5 +1,3 @@
-//! Duration label formatting for the transcript timeline (extracted from timeline.rs).
-
 pub(super) fn duration(secs: f64) -> String {
     if secs < 60.0 {
         crate::t!("timeline.duration_s", secs = secs.round() as u64)

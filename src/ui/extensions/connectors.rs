@@ -1,5 +1,3 @@
-//! Connectors: configured MCP servers from the composed profile.
-
 use rune::{El, col, el, row, text};
 use rune_theme_opencode::icons;
 

@@ -1,5 +1,3 @@
-//! Mirrored TS spec imports; several names are exercised only by
-//! sibling modules in this test suite.
 #![allow(unused_imports)]
 
 use super::common::*;

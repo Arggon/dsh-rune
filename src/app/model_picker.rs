@@ -1,6 +1,3 @@
-//! Model picker actions: route selection, favorites, visibility, and the
-//! manage-models and integrations entry points.
-
 use rune::Tx;
 
 use crate::model_picker::{
@@ -12,8 +9,6 @@ use super::App;
 use super::types::Overlay;
 
 impl App {
-    /// Provider routes the picker lists, with the built-in DeepSeek
-    /// fallback when no composed profile inventory is available.
     pub fn model_picker_routes(&self) -> Vec<crate::dsh_state::ProviderRoute> {
         match &self.profile {
             Some(profile) if !profile.routes.is_empty() => profile.routes.clone(),
@@ -26,10 +21,6 @@ impl App {
         }
     }
 
-    /// Reasoning efforts one listed model declares support for, in
-    /// picker order. `None` when the route or model is not in the
-    /// known inventory, so callers cannot prove support either way;
-    /// a listed model with no declared efforts returns `Some(vec![])`.
     pub fn model_supported_efforts(&self, provider: &str, model: &str) -> Option<Vec<String>> {
         let routes = self.model_picker_routes();
         let route = routes.iter().find(|route| route.provider == provider)?;
@@ -39,8 +30,6 @@ impl App {
         Some(route.model_efforts.get(model).cloned().unwrap_or_default())
     }
 
-    /// Reasoning levels offered for one model: Default plus every
-    /// effort the model declares support for.
     pub fn model_reasoning_levels(&self, provider: &str, model: &str) -> Vec<String> {
         let efforts = self
             .model_supported_efforts(provider, model)
@@ -48,7 +37,6 @@ impl App {
         reasoning_levels(&efforts)
     }
 
-    /// Visible picker rows for the current search text and stored sets.
     pub fn model_picker_rows(&self) -> Vec<PickerRow> {
         crate::model_picker::display_rows(
             &self.model_picker_routes(),
@@ -59,10 +47,6 @@ impl App {
         )
     }
 
-    /// Effort a plain row click applies: the model's stored reasoning
-    /// level when one exists, else the current route effort (the
-    /// pre-picker behavior), in either case dropped when the target
-    /// model does not support it.
     pub fn model_row_effort(&self, provider: &str, model: &str) -> Option<String> {
         let key = model_key(provider, model);
         let intended = match self.session_state.model_reasoning_level(&key) {
@@ -73,11 +57,6 @@ impl App {
         sanitize_effort(supported.as_deref(), intended.as_deref())
     }
 
-    /// Drop every stored reasoning level the known inventory proves
-    /// the target model does not support, persisting the removal.
-    /// Entries for routes outside the inventory are left untouched:
-    /// support cannot be proved either way for them. Returns whether
-    /// any entry was dropped.
     pub fn sanitize_stored_reasoning(&mut self) -> bool {
         let routes = self.model_picker_routes();
         let keys: Vec<String> = self.session_state.model_reasoning.keys().cloned().collect();
@@ -108,10 +87,6 @@ impl App {
         changed
     }
 
-    /// Drop the current route's effort when the known inventory proves
-    /// the current model does not support it, along with any stored
-    /// level that proves unsupported. Returns whether the effort
-    /// changed.
     pub fn sanitize_current_route_effort(&mut self) -> bool {
         let provider = self.config.provider.clone();
         let model = self.config.model.clone();
@@ -125,7 +100,6 @@ impl App {
         true
     }
 
-    /// Select a model row: record the recent, then apply its route.
     pub fn apply_model_choice(&mut self, provider: String, model: String, tx: &mut Tx) {
         let effort = self.model_row_effort(&provider, &model);
         self.session_state
@@ -134,8 +108,6 @@ impl App {
         self.apply_route(provider, model, effort, tx);
     }
 
-    /// Select a model with an explicit reasoning level from its submenu:
-    /// store the level for the model, record the recent, apply the route.
     pub fn apply_model_reasoning(
         &mut self,
         provider: String,
@@ -152,39 +124,30 @@ impl App {
         self.apply_route(provider, model, effort_for_level(&level), tx);
     }
 
-    /// Toggle one model favorite and persist it.
     pub fn toggle_model_favorite(&mut self, provider: &str, model: &str) {
         self.session_state
             .toggle_model_favorite(&model_key(provider, model));
     }
 
-    /// Toggle one model hidden mark and persist it.
     pub fn toggle_model_hidden(&mut self, provider: &str, model: &str) {
         self.session_state
             .toggle_model_hidden(&model_key(provider, model));
     }
 
-    /// Open the manage-models view over the picker; the search text is
-    /// kept so Back restores the same filtered list.
     pub fn open_manage_models(&mut self) {
         self.model_submenu = None;
         self.overlay = Overlay::ManageModels;
     }
 
-    /// Return from manage-models to the picker with its search intact.
     pub fn close_manage_models(&mut self) {
         self.overlay = Overlay::Model;
     }
 
-    /// Open the integrations add-provider shell from the picker.
     pub fn open_integrations(&mut self) {
         self.model_submenu = None;
         self.open_integrations_from_picker();
     }
 
-    /// Leave the integrations dialog: an open add form returns to the
-    /// catalog, otherwise the dialog closes to wherever it opened from
-    /// (the picker, or Settings > Models).
     pub fn close_integrations(&mut self) {
         if self.integrations_template.is_some() {
             self.close_integrations_template();
@@ -198,7 +161,6 @@ impl App {
         self.integrations_from_settings = false;
     }
 
-    /// Open or close the reasoning submenu for one model.
     pub fn toggle_model_submenu(&mut self, provider: &str, model: &str) {
         let key = model_key(provider, model);
         self.model_selection = Some(key.clone());
@@ -209,7 +171,6 @@ impl App {
         };
     }
 
-    /// Close the reasoning submenu and return focus to its row button.
     pub fn close_model_submenu(&mut self, tx: &mut Tx) {
         let Some(key) = self.model_submenu.take() else {
             return;
@@ -223,8 +184,6 @@ impl App {
         }
     }
 
-    /// Move the picker selection by `delta` rows over the visible rows,
-    /// focusing the landed row. Returns whether a row was focused.
     pub fn move_model_selection(&mut self, delta: i32, tx: &mut Tx) -> bool {
         let rows = self.model_picker_rows();
         if rows.is_empty() {
@@ -245,9 +204,6 @@ impl App {
         true
     }
 
-    /// Toggle the favorite for the submenu target, else the selected
-    /// model, else the current model, else the first visible row.
-    /// Returns whether a model was toggled.
     pub fn toggle_selected_model_favorite(&mut self, tx: &mut Tx) -> bool {
         let rows = self.model_picker_rows();
         if rows.is_empty() {
@@ -284,9 +240,6 @@ impl App {
         true
     }
 
-    /// Effective reasoning level to check in one entry's submenu: the
-    /// stored or current level, dropped to Default when the model
-    /// does not support it.
     pub fn model_effective_level(&self, entry: &ModelEntry) -> String {
         let is_current = self.config.provider == entry.provider && self.config.model == entry.model;
         let level = crate::model_picker::effective_level(

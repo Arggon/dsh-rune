@@ -1,5 +1,3 @@
-//! Session lifecycle, history loading, and early actions.
-
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -15,7 +13,6 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// The appearance for this frame.
     pub fn theme(&self, system_dark: bool) -> Theme {
         let mut theme = Theme::resolve(self.scheme, system_dark);
         let accent = match self.session_state.accent {
@@ -48,26 +45,22 @@ impl App {
         theme
     }
 
-    /// Step one per-role font size and persist it.
     pub fn bump_font_size(&mut self, role: FontRole, delta: f32, tx: &mut Tx) {
         self.session_state.bump_font_size(role, delta);
         tx.instant();
     }
 
-    /// Advance one per-role font family choice and persist it.
     pub fn cycle_font_family(&mut self, role: FontRole, tx: &mut Tx) {
         self.session_state.cycle_font_family(role);
         tx.instant();
     }
 
-    /// Switch the accent preset and persist it.
     pub fn set_accent(&mut self, accent: u8, tx: &mut Tx) {
         self.session_state.accent = accent;
         self.session_state.save();
         tx.instant();
     }
 
-    /// Open a fresh session, keeping the current one when it has content.
     pub fn new_session(&mut self) {
         self.track_sidebar_click("new_session");
         let mut band_tx = Tx::default();
@@ -105,7 +98,6 @@ impl App {
         self.set_activity_drill_down(ActivityDrillDown::Overview);
     }
 
-    /// Switch to a session from this process's history.
     pub fn open_saved(&mut self, index: usize) {
         if index >= self.saved.len() {
             return;
@@ -127,20 +119,12 @@ impl App {
         self.set_activity_drill_down(ActivityDrillDown::Overview);
     }
 
-    /// Close one saved-session tab, parking it back to the history list.
-    ///
-    /// Only saved sessions render a close control; the current session
-    /// stays open until another tab or history row replaces it.
     pub fn close_session_tab(&mut self, index: usize) {
         if index < self.saved.len() {
             self.saved.remove(index);
         }
     }
 
-    /// Start the SDK runtime (called from `setup`, never from the view).
-    /// The current route effort is dropped first when the known
-    /// inventory proves the current model does not support it, so a
-    /// reconnect cannot resend an effort `initialize` will reject.
     pub fn start_runtime(&mut self) {
         self.sanitize_current_route_effort();
         self.analytics = super::analytics::AnalyticsGate::default();
@@ -190,10 +174,6 @@ impl App {
         }
     }
 
-    /// Attach through a gateway remote plan (env exchange or stored profile).
-    ///
-    /// The env-token exchange runs here on the setup path with the connect
-    /// timeout bounding any stall; stored profiles skip straight to spawn.
     fn start_remote(&mut self, plan: crate::remote_profile::LaunchPlan, wake: Waker) {
         let (origin, cookie_pair, profile_id) = match plan {
             crate::remote_profile::LaunchPlan::Stored {
@@ -236,7 +216,6 @@ impl App {
         }
     }
 
-    /// Ask the remote host for its session list (remote mode only).
     pub(super) fn request_session_list(&mut self) {
         if self.session_list_request.is_some() {
             self.remote_list_pending = false;
@@ -247,7 +226,6 @@ impl App {
             self.remote_list_pending = false;
         }
     }
-    /// Scan persisted sessions on a worker thread; the sidebar fills in when it lands.
     pub fn start_history(&mut self) {
         if self.remote_origin.is_some() {
             self.remote_list_pending = true;
@@ -274,13 +252,6 @@ impl App {
             });
     }
 
-    /// Open a `dsh://` launch link.
-    ///
-    /// Session links open once the history scan reaches them. Any other
-    /// first segment is treated as a view name and routed through
-    /// `open_view_name`, so `dsh://extensions/<tab>`, `dsh://plugins`,
-    /// `dsh://discover`, `dsh://market`, `dsh://skills`, `dsh://connectors`,
-    /// and `dsh://profile` land on the matching Extensions tab.
     pub fn open_deep_link(&mut self, link: &str) {
         if let Some(rest) = link.strip_prefix("dsh://") {
             let mut parts = rest.split('/').filter(|part| !part.is_empty());
@@ -323,7 +294,6 @@ impl App {
         }
     }
 
-    /// Load one persisted session on a worker thread.
     pub fn open_history(&mut self, index: usize) {
         let Some(summary) = self.history.get(index) else {
             return;
@@ -386,7 +356,6 @@ impl App {
             });
     }
 
-    /// Open one persisted session in a separate Rune process.
     pub fn open_session_window(&mut self, id: &str) {
         if id.is_empty() {
             return;
@@ -399,12 +368,10 @@ impl App {
         }
     }
 
-    /// Toggle a session pin.
     pub fn toggle_session_pin(&mut self, id: &str) {
         self.session_state.toggle_pin(id);
     }
 
-    /// Toggle a session archive mark; the active session cannot be archived.
     pub fn toggle_session_archive(&mut self, id: &str) {
         if id == self.session.id {
             return;
@@ -412,7 +379,6 @@ impl App {
         self.session_state.toggle_archive(id);
     }
 
-    /// Write the active session to a Markdown export.
     pub fn export_session(&mut self, tx: &mut Tx) {
         if self.session.id.is_empty() {
             self.notify(crate::t!("notify.no_session_to_export"), tx);
@@ -424,7 +390,6 @@ impl App {
         }
     }
 
-    /// Export the persisted log for any session by id.
     pub fn export_session_archive_by_id(&mut self, id: &str, tx: &mut Tx) {
         if id.is_empty() {
             self.notify(crate::t!("notify.no_session_to_export"), tx);
@@ -439,17 +404,12 @@ impl App {
         }
     }
 
-    /// Start capturing the next key press for one shortcut command.
     pub fn begin_recording_shortcut(&mut self, id: &str, tx: &mut Tx) {
         self.recording_shortcut = Some(id.to_string());
         self.shortcut_error = None;
         tx.instant();
     }
 
-    /// Finish shortcut capture with the captured binding.
-    ///
-    /// A conflicting binding is rejected with `shortcut_error` and capture
-    /// stays active so another chord can be pressed.
     pub fn complete_recording_shortcut(&mut self, binding: crate::keymap::Binding, tx: &mut Tx) {
         let Some(id) = self.recording_shortcut.clone() else {
             return;
@@ -464,7 +424,6 @@ impl App {
         tx.instant();
     }
 
-    /// Restore one shortcut to its catalog default and persist.
     pub fn reset_shortcut(&mut self, id: &str, tx: &mut Tx) {
         self.session_state.reset_shortcut(id);
         if self.recording_shortcut.as_deref() == Some(id) {
@@ -474,7 +433,6 @@ impl App {
         tx.instant();
     }
 
-    /// Clear one shortcut binding and persist.
     pub fn clear_shortcut(&mut self, id: &str, tx: &mut Tx) {
         self.session_state.clear_shortcut(id);
         if self.recording_shortcut.as_deref() == Some(id) {
@@ -484,25 +442,21 @@ impl App {
         tx.instant();
     }
 
-    /// Toggle desktop notifications and persist the choice.
     pub fn toggle_notifications(&mut self) {
         self.session_state.notifications = !self.session_state.notifications;
         self.session_state.save();
     }
 
-    /// Dismiss the first-run onboarding card.
     pub fn dismiss_onboarding(&mut self) {
         self.session_state.onboarding_done = true;
         self.session_state.save();
     }
 
-    /// Toggle attention sounds and persist the choice.
     pub fn toggle_sounds(&mut self) {
         self.session_state.sounds = !self.session_state.sounds;
         self.session_state.save();
     }
 
-    /// Persist terminal shell and scrollback settings for new tabs.
     pub fn save_terminal_settings(&mut self, tx: &mut Tx) {
         let shell = self.terminal_shell_draft.text.trim().to_string();
         let scrollback = self
@@ -534,13 +488,11 @@ impl App {
         }
     }
 
-    /// Play the attention sound regardless of the toggles, for the settings test button.
     pub fn play_test_sound(&mut self, tx: &mut Tx) {
         crate::notify::play_sound();
         self.notify(crate::t!("notify.test_sound_played"), tx);
     }
 
-    /// Open the rename dialog for one session.
     pub fn open_rename_session(&mut self, id: &str, title: &str, tx: &mut Tx) {
         if self.block_if_held(id, tx) {
             return;
@@ -551,7 +503,6 @@ impl App {
         tx.focus("rename-session", true);
     }
 
-    /// Submit the rename dialog.
     pub fn save_rename_session(&mut self, tx: &mut Tx) {
         let Some(id) = self.rename_target.clone() else {
             return;
@@ -569,7 +520,6 @@ impl App {
         }
     }
 
-    /// Fork the active session and prepare to open its persisted prefix.
     pub fn fork_session(&mut self, tx: &mut Tx) {
         if self.needs_resume
             && !self.session.id.is_empty()
@@ -584,7 +534,6 @@ impl App {
         self.fork_session_by_id(&id, tx);
     }
 
-    /// Fork any session by id (active or saved-but-not-current).
     pub fn fork_session_by_id(&mut self, id: &str, tx: &mut Tx) {
         if id.is_empty() {
             self.notify(crate::t!("notify.start_before_fork"), tx);
@@ -607,7 +556,6 @@ impl App {
         }
     }
 
-    /// Boundary seq before one turn: the prior turn's closing event, or 0.
     pub(super) fn turn_boundary(&self, position: usize) -> Option<u64> {
         let turn = self.session.turns.get(position)?;
         if turn.is_running() {
@@ -622,7 +570,6 @@ impl App {
         )
     }
 
-    /// Edit one turn's prompt and replay it on a fork of the prior prefix.
     pub fn edit_prompt_at(&mut self, position: usize, tx: &mut Tx) {
         let Some(text) = self
             .session
@@ -643,7 +590,6 @@ impl App {
         tx.focus("prompt-edit", true);
     }
 
-    /// Regenerate one completed turn on a fork of the prior prefix.
     pub fn regenerate_turn_at(&mut self, position: usize, tx: &mut Tx) {
         let Some(text) = self
             .session
@@ -661,7 +607,6 @@ impl App {
         self.start_fork_prompt(text, boundary, tx);
     }
 
-    /// Submit the edited latest prompt on a fork.
     pub fn submit_prompt_edit(&mut self, tx: &mut Tx) {
         let text = self.prompt_edit.text.trim().to_string();
         if text.is_empty() {
@@ -688,7 +633,6 @@ impl App {
         }
     }
 
-    /// Open the queued-prompt editor.
     pub fn open_edit_queued(&mut self, tx: &mut Tx) {
         let (Some(item), Some(text)) = (self.queued_id.clone(), self.session.queued.clone()) else {
             return;
@@ -699,7 +643,6 @@ impl App {
         tx.focus("queued-edit", true);
     }
 
-    /// Save the edited queued prompt.
     pub fn save_queued_edit(&mut self, tx: &mut Tx) {
         let current_id = self.session.id.clone();
         if self.block_if_held(&current_id, tx) {
@@ -720,7 +663,6 @@ impl App {
         self.overlay = Overlay::None;
     }
 
-    /// Remove the queued prompt.
     pub fn remove_queued(&mut self, tx: &mut Tx) {
         let current_id = self.session.id.clone();
         if self.block_if_held(&current_id, tx) {
@@ -738,7 +680,6 @@ impl App {
         self.notify(crate::t!("notify.queued_removed"), tx);
     }
 
-    /// Ask the Host to steer the running turn toward the queued prompt.
     pub fn steer_queued(&mut self, tx: &mut Tx) {
         let current_id = self.session.id.clone();
         if self.block_if_held(&current_id, tx) {

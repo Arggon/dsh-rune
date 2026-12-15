@@ -1,5 +1,3 @@
-//! Shared chrome for full-page panels: header, scrolling body, actions, and empty states.
-
 use rune::{Color, Cursor, El, ScrollSpec, col, row, text};
 use rune_theme_opencode::icons;
 
@@ -8,7 +6,6 @@ use crate::theme::{
     FONT_CAPTION, FONT_H2, FONT_SMALL, FONT_UI, FONT_UI_MED, HEADER_H, RADIUS_LG, RADIUS_MD, Theme,
 };
 
-/// One panel page: a 48-point header over a centered, scrolling body.
 pub fn page(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>, body: El) -> El {
     col()
         .key("panel")
@@ -34,7 +31,6 @@ pub fn page(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>, body: El) 
         )
 }
 
-/// The panel header band, for pages that own their own scrolling body.
 pub fn header(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>) -> El {
     let mut header = row()
         .key("panel-header")
@@ -74,7 +70,6 @@ pub fn header(t: &Theme, title: &str, subtitle: &str, actions: Vec<El>) -> El {
     header
 }
 
-/// A neutral header action.
 pub fn action(
     t: &Theme,
     icon: &'static rune::Icon,
@@ -105,7 +100,6 @@ pub fn action(
         )
 }
 
-/// A header action that can use the Rune transaction.
 pub fn action_tx(
     t: &Theme,
     icon: &'static rune::Icon,
@@ -136,7 +130,6 @@ pub fn action_tx(
         )
 }
 
-/// A prominent header action.
 pub fn primary_action(
     t: &Theme,
     icon: &'static rune::Icon,
@@ -162,7 +155,6 @@ pub fn primary_action(
         .child(text(label.to_string()).font(FONT_UI_MED).color(t.on_accent))
 }
 
-/// Centered empty state with an explanation and optional actions.
 pub fn empty(
     t: &Theme,
     icon: &'static rune::Icon,
@@ -195,7 +187,6 @@ pub fn empty(
     column
 }
 
-/// A small state pill.
 pub fn badge(_t: &Theme, label: &str, color: Color) -> El {
     row()
         .h(20.0)
@@ -206,7 +197,6 @@ pub fn badge(_t: &Theme, label: &str, color: Color) -> El {
         .child(text(label.to_string()).font(FONT_CAPTION).color(color))
 }
 
-/// A row card shared by workspaces, tasks, and plugins.
 pub fn card(t: &Theme) -> El {
     col()
         .w_full()
@@ -216,7 +206,6 @@ pub fn card(t: &Theme) -> El {
         .hover(t.hover)
 }
 
-/// One quiet section label above a group.
 pub fn group_label(t: &Theme, label: &str) -> El {
     row().w_full().pt(10.0).pb(4.0).child(
         text(label.to_string())
@@ -225,7 +214,6 @@ pub fn group_label(t: &Theme, label: &str) -> El {
     )
 }
 
-/// A glyph-only refresh action.
 pub fn refresh_action(t: &Theme) -> El {
     action(
         t,

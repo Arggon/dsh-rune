@@ -1,6 +1,5 @@
 use super::*;
 
-/// A pending approval for the snapshot scene.
 pub fn approval() -> ApprovalRequest {
     ApprovalRequest {
         rpc: crate::runtime::RpcId::Num(7),
@@ -12,7 +11,6 @@ pub fn approval() -> ApprovalRequest {
     }
 }
 
-/// A pending structured question for the snapshot scene.
 pub fn question() -> QuestionRequest {
     QuestionRequest {
         rpc: crate::runtime::RpcId::Num(9),
@@ -45,7 +43,6 @@ pub fn question() -> QuestionRequest {
     }
 }
 
-/// Sample configured market indexes for the `extensions-discover` scene.
 pub fn market_indexes() -> Vec<crate::market::MarketIndex> {
     vec![crate::market::MarketIndex {
         url: "https://example.com/index.json".into(),
@@ -54,7 +51,6 @@ pub fn market_indexes() -> Vec<crate::market::MarketIndex> {
     }]
 }
 
-/// Sample market search page for the `extensions-discover` scene.
 pub fn market_page() -> crate::market::MarketPage {
     crate::market::MarketPage {
         title: "Community plugins".into(),
@@ -96,7 +92,6 @@ pub fn market_page() -> crate::market::MarketPage {
     }
 }
 
-/// Sample market detail document for the `extensions-discover-detail` scene.
 pub fn market_detail() -> crate::market::MarketDetail {
     crate::market::MarketDetail {
         name: "@acme/dsh-notion".into(),
@@ -105,7 +100,6 @@ pub fn market_detail() -> crate::market::MarketDetail {
     }
 }
 
-/// Sample pull requests for the review scene.
 pub fn pull_requests() -> Vec<crate::review::PullRequest> {
     vec![
         crate::review::PullRequest {

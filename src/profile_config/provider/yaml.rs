@@ -1,5 +1,3 @@
-//! YAML line/range helpers for provider route splicing (extracted from provider.rs).
-
 use super::super::entries::{append_entry, json_string, scalar_value, yaml_scalar};
 use super::{PI_AI_ENTRY_ID, ProviderSpec};
 
@@ -50,12 +48,10 @@ pub fn provider_lines(spec: &ProviderSpec) -> Vec<String> {
     lines
 }
 
-/// Leading-space count of one line.
 pub fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }
 
-/// The scalar on one `- id:` entry line with at most two leading spaces.
 fn entry_id_of(line: &str) -> Option<String> {
     let trimmed = line.trim_start_matches(' ');
     if line.len() - trimmed.len() > 2 {
@@ -65,7 +61,6 @@ fn entry_id_of(line: &str) -> Option<String> {
     scalar_value(rest)
 }
 
-/// Line range `[start, end)` of the `llm-pi-ai` entry block.
 pub fn pi_ai_range(lines: &[&str]) -> Option<(usize, usize)> {
     let start = lines
         .iter()
@@ -77,8 +72,6 @@ pub fn pi_ai_range(lines: &[&str]) -> Option<(usize, usize)> {
     Some((start, end))
 }
 
-/// The `providers:` line index inside the pi-ai block, and whether it is
-/// the inline empty dict `providers: {}`.
 pub fn providers_line(lines: &[&str], range: (usize, usize)) -> Option<(usize, bool)> {
     (range.0..range.1).find_map(|index| {
         let line = lines[index];
@@ -91,8 +84,6 @@ pub fn providers_line(lines: &[&str], range: (usize, usize)) -> Option<(usize, b
     })
 }
 
-/// End of the providers mapping: the first line at or below mapping
-/// indentation after the `providers:` line, or the entry block end.
 pub fn providers_end(lines: &[&str], range: (usize, usize), at: usize) -> usize {
     let mut end = at + 1;
     while end < range.1 {
@@ -105,7 +96,6 @@ pub fn providers_end(lines: &[&str], range: (usize, usize), at: usize) -> usize 
     end
 }
 
-/// The route key named by one dict line at route indentation.
 pub fn route_key_of(line: &str) -> Option<String> {
     if indent_of(line) != 6 {
         return None;
@@ -118,7 +108,6 @@ pub fn route_key_of(line: &str) -> Option<String> {
     scalar_value(key)
 }
 
-/// Line range `[start, end)` of one route block inside the providers dict.
 pub fn route_range(
     lines: &[&str],
     range: (usize, usize),
@@ -139,13 +128,11 @@ pub fn route_range(
     Some((start, end))
 }
 
-/// Whether the patch carries a `providers` route for `provider`.
 pub fn provider_present(text: &str, provider: &str) -> bool {
     let lines: Vec<&str> = text.lines().collect();
     pi_ai_range(&lines).is_some_and(|range| route_range(&lines, range, provider).is_some())
 }
 
-/// Splice `replacement` over `range`, preserving outside lines exactly.
 pub fn splice(text: &str, range: (usize, usize), replacement: &[String]) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let mut out = String::new();
@@ -164,8 +151,6 @@ pub fn splice(text: &str, range: (usize, usize), replacement: &[String]) -> Stri
     out
 }
 
-/// Insert `block` lines into the patch, creating the `llm-pi-ai` override
-/// entry, its `config:`, or its `providers:` mapping when absent.
 pub fn insert_route(text: &str, block: Vec<String>) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let Some(range) = pi_ai_range(&lines) else {
@@ -198,9 +183,6 @@ pub fn insert_route(text: &str, block: Vec<String>) -> String {
     splice(text, (range.1, range.1), &insertion)
 }
 
-/// The route protocol written in the patch block for `provider`,
-/// when the block carries one. Reads the block without validating
-/// the whole spec, so replacing a hand-written block stays possible.
 pub fn route_api_of(text: &str, provider: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().collect();
     let range = pi_ai_range(&lines)?;

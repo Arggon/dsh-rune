@@ -1,5 +1,3 @@
-//! Pull-request loading, diffs, and review submission.
-
 use std::sync::mpsc;
 
 use rune::{TextEdit, Tx};
@@ -9,12 +7,6 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Load open pull/merge requests for the repository on a worker thread.
-    ///
-    /// The forge kind comes from the readiness probe (`gh` for GitHub,
-    /// `glab` for GitLab, GitHub when no readiness is known yet); both
-    /// kinds run their list command in the repository root through
-    /// `mr_list_command` and land on the same `PullRequest` rows.
     pub fn load_pull_requests(&mut self) {
         if self.prs_busy {
             return;
@@ -63,7 +55,6 @@ impl App {
             });
     }
 
-    /// Load one pull request's unified diff and open it.
     pub fn open_pull_diff(&mut self, number: u64, tx: &mut Tx) {
         if self.pr_diff_rx.is_some() {
             return;
@@ -101,7 +92,6 @@ impl App {
         self.notify(crate::t!("notify.loading_diff", number = number), tx);
     }
 
-    /// Open the approve or comment review dialog for one pull request.
     pub fn open_pr_review(&mut self, number: u64, approve: bool, tx: &mut Tx) {
         self.pr_review_body = TextEdit::new("");
         self.overlay = Overlay::PrReview { number, approve };
@@ -110,7 +100,6 @@ impl App {
         }
     }
 
-    /// Submit the pending PR review with `gh pr review`.
     pub fn submit_pr_review(&mut self, number: u64, approve: bool, tx: &mut Tx) {
         if self.pr_review_busy || self.pr_review_rx.is_some() {
             return;
@@ -159,7 +148,6 @@ impl App {
         );
     }
 
-    /// Open the inline review-comment dialog for one pull request.
     pub fn open_pr_inline(&mut self, number: u64, tx: &mut Tx) {
         self.pr_inline_body = TextEdit::new("");
         self.pr_inline_path = TextEdit::new("");
@@ -168,14 +156,12 @@ impl App {
         tx.focus("pr-inline-body", true);
     }
 
-    /// Open the inline editor prefilled from a diff line.
     pub fn open_pr_inline_at(&mut self, number: u64, path: &str, line: u64, tx: &mut Tx) {
         self.open_pr_inline(number, tx);
         self.pr_inline_path = TextEdit::new(path);
         self.pr_inline_line = TextEdit::new(line.to_string());
     }
 
-    /// Submit one line-level review comment through the GitHub API.
     pub fn submit_pr_inline(&mut self, number: u64, tx: &mut Tx) {
         if self.pr_inline_busy || self.pr_inline_rx.is_some() {
             return;
@@ -276,14 +262,12 @@ impl App {
         );
     }
 
-    /// Open a pull request in the desktop browser.
     pub fn open_pull_request(&self, url: &str) {
         if !url.is_empty() {
             let _ = std::process::Command::new("xdg-open").arg(url).spawn();
         }
     }
 
-    /// Start a session asking the agent to review one pull request.
     pub fn review_pull_request(&mut self, number: u64, title: &str) {
         self.new_session();
         self.draft = TextEdit::new(format!(

@@ -1,17 +1,3 @@
-//! Multiplexed WebSocket to /api/remote.mux (stream-protocol.ts).
-//!
-//! One physical socket carries every logical stream. The client opens a
-//! stream with {type:open, streamId, endpoint, payload:{args}}, sends uplink
-//! items with {type:item}, half-closes with {type:end}, and cancels with
-//! {type:cancel}. The host answers {type:item, streamId, value},
-//! {type:error, streamId, error:{code,message,details}}, or {type:end}.
-//!
-//! A dedicated thread owns the sync socket: it writes queued commands and
-//! reads frames, answering host pings with pongs (tungstenite also handles
-//! them internally; an explicit pong is harmless). Plain ws sockets get a
-//! short read timeout so queued commands stay responsive; over TLS the
-//! host heartbeat ping wakes the read at least every heartbeat interval.
-
 use std::io::ErrorKind;
 use std::net::TcpStream;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -20,68 +6,37 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-/// Read poll interval on plain ws sockets.
 const READ_POLL: Duration = Duration::from_millis(200);
 
-/// One server frame from the mux socket, already JSON-parsed.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum ServerFrame {
-    /// {type:item, streamId, value?} — a missing value parses as Null.
     Item {
-        /// Logical stream the item belongs to.
         stream_id: String,
-        /// Item payload (Null when the host sent no value).
         value: Value,
     },
-    /// {type:error, streamId, error:{code,message,details}}.
     Error {
-        /// Logical stream that failed.
         stream_id: String,
-        /// Wire failure code.
         code: String,
-        /// Wire failure message.
         message: String,
-        /// Wire failure details.
         details: Value,
     },
-    /// {type:end, streamId} — the host half-closed this stream.
     End {
-        /// Logical stream that ended.
         stream_id: String,
     },
 }
 
-/// Mint one logical stream id.
 pub(super) fn new_stream_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-/// Client open frame for endpoint with wire args.
 pub(super) fn open_frame(stream_id: &str, endpoint: &str, args: Value) -> Value {
     json!({ "type": "open", "streamId": stream_id, "endpoint": endpoint, "payload": { "args": args } })
 }
 
-/// Client uplink item frame. Wire parity: stream-protocol.ts uplink items
-/// ({type:item}) are built here; no live stream sends payload items yet.
-#[allow(dead_code)]
-pub(super) fn item_frame(stream_id: &str, value: Value) -> Value {
-    json!({ "type": "item", "streamId": stream_id, "value": value })
-}
-
-/// Client half-close frame. Wire parity: stream-protocol.ts half-close
-/// ({type:end}) is built here; live streams currently end via cancel/close.
-#[allow(dead_code)]
-pub(super) fn end_frame(stream_id: &str) -> Value {
-    json!({ "type": "end", "streamId": stream_id })
-}
-
-/// Client cancel frame.
 pub(super) fn cancel_frame(stream_id: &str) -> Value {
     json!({ "type": "cancel", "streamId": stream_id })
 }
 
-/// Parse one server frame text. Malformed frames are a typed error the
-/// caller reports as a transport disconnect, never silently dropped.
 pub(super) fn parse_server_frame(text: &str) -> Result<ServerFrame, String> {
     let value: Value =
         serde_json::from_str(text).map_err(|error| format!("mux frame is not JSON: {error}"))?;
@@ -124,13 +79,10 @@ pub(super) fn parse_server_frame(text: &str) -> Result<ServerFrame, String> {
     }
 }
 
-/// Failure starting the mux socket. Messages never carry the cookie.
 #[derive(Debug, thiserror::Error)]
 pub(super) enum MuxError {
-    /// The WebSocket upgrade or connection failed.
     #[error("mux connect failure: {0}")]
     Connect(String),
-    /// The origin did not name an http/https base.
     #[error("mux origin is not an http(s) origin")]
     BadOrigin,
 }
@@ -143,20 +95,11 @@ enum MuxCommand {
 type FrameSink = Arc<dyn Fn(String) + Send + Sync>;
 type CloseSink = Arc<dyn Fn(String) + Send + Sync>;
 
-/// Handle to the mux socket thread. Dropping the handle closes the socket.
 pub(super) struct MuxHandle {
     commands: Mutex<Option<Sender<MuxCommand>>>,
 }
 
 impl MuxHandle {
-    /// Connect to origin/api/remote.mux with the session cookie and origin
-    /// headers, then spawn the reader/writer thread. Incoming text frames go
-    /// to on_text; on_close fires once with a cookie-free reason when the
-    /// socket ends for any reason after connect.
-    ///
-    /// # Errors
-    /// MuxError::BadOrigin for a non-http(s) origin; MuxError::Connect when
-    /// the upgrade fails (including a rejected cookie, surfaced as HTTP 401).
     pub(super) fn start(
         origin: &str,
         cookie_pair: &str,
@@ -197,10 +140,6 @@ impl MuxHandle {
         })
     }
 
-    /// Queue one client frame for the socket thread.
-    ///
-    /// # Errors
-    /// Returns the frame summary text when the socket thread is gone.
     pub(super) fn send(&self, frame: Value) -> Result<(), String> {
         let guard = self
             .commands
@@ -214,8 +153,6 @@ impl MuxHandle {
             .map_err(|_| "mux socket thread is gone".to_owned())
     }
 
-    /// Close the socket: the thread sends a WebSocket close and exits,
-    /// firing on_close. Safe to call more than once.
     pub(super) fn close(&self) {
         let Ok(mut guard) = self.commands.lock() else {
             return;
@@ -232,8 +169,6 @@ impl Drop for MuxHandle {
     }
 }
 
-/// Keep connect errors free of request headers: tungstenite errors can echo
-/// the handshake failure; only HTTP statuses and io causes are surfaced.
 fn sanitize_connect_error(error: &tungstenite::Error) -> String {
     match error {
         tungstenite::Error::Http(response) => format!("HTTP {}", response.status()),
@@ -308,11 +243,6 @@ mod tests {
             json!({ "type": "open", "streamId": "s1", "endpoint": "$events", "payload": { "args": {} } })
         );
         assert_eq!(
-            item_frame("s1", json!(1)),
-            json!({ "type": "item", "streamId": "s1", "value": 1 })
-        );
-        assert_eq!(end_frame("s1"), json!({ "type": "end", "streamId": "s1" }));
-        assert_eq!(
             cancel_frame("s1"),
             json!({ "type": "cancel", "streamId": "s1" })
         );
@@ -372,13 +302,6 @@ mod fixture_tests {
     use std::sync::mpsc::channel;
     use std::time::{Duration, Instant};
 
-    /// Live-fixture proof: token exchange -> session/list -> $events ready.
-    ///
-    /// Ignored by default. Start a local host first, for example with a
-    /// temporary DSH_HOME: `pnpm dsh web --port 0 --no-open`, copy the token
-    /// from the printed dsh web URL, then run with
-    /// DSH_RUNE_TEST_WEB_ORIGIN=http://127.0.0.1:<port> and
-    /// DSH_RUNE_TEST_WEB_TOKEN=<token> set: `cargo test -- --ignored`.
     #[test]
     #[ignore = "requires a manually started local dsh web fixture (see test docs)"]
     fn gateway_exchange_list_and_events_ready() {

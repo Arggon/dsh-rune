@@ -53,8 +53,6 @@ fn ctrl_k_attach_and_ctrl_q_quit_stay_fixed() {
 
 #[test]
 fn locked_shortcut_map_is_unchanged() {
-    // Every catalog default must round-trip through an event, so the
-    // enumeration below covers the whole customizable map by construction.
     for spec in crate::keymap::COMMANDS {
         let event = rune::KeyEvent {
             key: rune::Key::Command(spec.default.key),
@@ -72,34 +70,27 @@ fn locked_shortcut_map_is_unchanged() {
         );
     }
     let mut app = App::default();
-    // Ctrl+N new session clears the draft and returns to the chat tab.
     app.draft = rune::TextEdit::new("draft");
     app.session_tab = crate::app::SessionTab::Activity;
     assert!(press(&mut app, rune::Key::Command('n'), false));
     assert_eq!(app.draft.text, "");
     assert_eq!(app.session_tab, crate::app::SessionTab::Chat);
-    // Ctrl+B toggles the sidebar.
     assert!(press(&mut app, rune::Key::Command('b'), false));
     assert!(!app.sidebar_open);
-    // Ctrl+, opens Settings on the General tab.
     assert!(press(&mut app, rune::Key::Command(','), false));
     assert!(matches!(app.overlay, Overlay::Settings));
     assert_eq!(app.settings_tab, crate::app::SettingsTab::General);
     app.overlay = Overlay::None;
-    // Ctrl+I and Ctrl+Shift+I both toggle the inspector.
     app.inspector_open = true;
     assert!(press(&mut app, rune::Key::Command('i'), false));
     assert!(!app.inspector_open);
     app.inspector_open = true;
     assert!(press(&mut app, rune::Key::Command('i'), true));
     assert!(!app.inspector_open);
-    // Ctrl+F focuses session search (claimed, no view change).
     assert!(press(&mut app, rune::Key::Command('f'), false));
-    // Ctrl+Shift+C returns to the chat tab.
     app.session_tab = crate::app::SessionTab::Activity;
     assert!(press(&mut app, rune::Key::Command('c'), true));
     assert_eq!(app.session_tab, crate::app::SessionTab::Chat);
-    // Ctrl+Shift+F opens Extensions plugin settings; Ctrl+Shift+A opens Settings Account.
     assert!(press(&mut app, rune::Key::Command('f'), true));
     assert_eq!(app.view, View::Extensions);
     assert_eq!(app.extensions_tab, crate::app::ExtensionsTab::Installed);
@@ -107,22 +98,17 @@ fn locked_shortcut_map_is_unchanged() {
     assert!(press(&mut app, rune::Key::Command('a'), true));
     assert_eq!(app.settings_tab, crate::app::SettingsTab::Account);
     app.overlay = Overlay::None;
-    // Ctrl+Shift+K forks; without a session it only reports that. A
-    // shifted K arrives as text, as in the activity-alt test above.
     assert!(press(&mut app, rune::Key::Text("K".to_string()), true));
     assert!(app.toast.is_some());
-    // Ctrl+Shift+L and Ctrl+Shift+U open Extensions tabs.
     assert!(press(&mut app, rune::Key::Command('l'), true));
     assert_eq!(app.view, View::Extensions);
     assert_eq!(app.extensions_tab, crate::app::ExtensionsTab::Skills);
     assert!(press(&mut app, rune::Key::Command('u'), true));
     assert_eq!(app.extensions_tab, crate::app::ExtensionsTab::Installed);
-    // Ctrl+Shift+X opens the inspector on the terminal tab.
     assert!(press(&mut app, rune::Key::Command('x'), true));
     assert!(app.inspector_open);
     assert_eq!(app.inspector_tab, crate::app::InspectorTab::Terminal);
     app.inspector_open = false;
-    // Ctrl+S saves only inside the file editor.
     assert!(!press(&mut app, rune::Key::Command('s'), false));
     app.overlay = Overlay::FileEditor;
     assert!(press(&mut app, rune::Key::Command('s'), false));
@@ -411,7 +397,6 @@ fn permission_dropdown_arrows_rove_and_enter_applies_the_preset() {
         rt.state.session.permission.as_deref(),
         Some("workspace-write")
     );
-    // The frame poll persists the draft; clear it so the shared state file stays clean.
     rt.state.draft = rune::TextEdit::new("");
     rt.frame(0.1);
 }
@@ -464,7 +449,6 @@ fn model_picker_arrows_move_and_ctrl_f_favorites_the_selected_row() {
         Some("model-row-0"),
         "focus follows the row into Favorites"
     );
-    // The toggle persisted to the real state file; undo it.
     rt.state.session_state.toggle_model_favorite(&key);
 }
 
@@ -514,14 +498,11 @@ fn model_picker_reasoning_choice_stores_level_records_recent_and_applies() {
     );
     assert_eq!(rt.state.session_state.model_recents.first(), Some(&key));
     assert!(matches!(rt.state.overlay, Overlay::None));
-    // The choice persisted to the real state file; restore defaults.
     rt.state.session_state.model_reasoning.clear();
     rt.state.session_state.model_recents.clear();
     rt.state.session_state.save();
 }
 
-/// Profile with a DeepSeek route beside an id-only proxy route,
-/// mirroring the reported zen-proxy shape.
 fn model_picker_mixed_profile_app() -> App {
     let mut app = App::default();
     app.profile = Some(crate::dsh_state::ProfileInventory {
@@ -557,9 +538,6 @@ fn unsupported_effort_is_not_offered_or_carried_over_to_id_only_model() {
     let mut app = model_picker_mixed_profile_app();
     let zen_key = crate::model_picker::model_key("opencode-zen-proxy", "muse-ember-1.1-free");
     let deepseek_key = crate::model_picker::model_key("deepseek-official", "deepseek-flash");
-    // Regression: the picker offered the global DeepSeek levels for
-    // every row, and a plain click carried the current max effort
-    // onto the id-only model, so initialize failed with -32603.
     assert_eq!(
         app.model_reasoning_levels("opencode-zen-proxy", "muse-ember-1.1-free"),
         vec!["default"],
@@ -592,7 +570,6 @@ fn unsupported_effort_is_not_offered_or_carried_over_to_id_only_model() {
         Some("high".to_string()),
         "stored high still applies to the deepseek model"
     );
-    // Restore the persisted picker stores this test borrowed.
     app.session_state.model_reasoning.clear();
     app.session_state.save();
 }
@@ -652,7 +629,6 @@ fn id_only_model_submenu_offers_no_reasoning_levels() {
     app.config.provider = "deepseek-official".into();
     app.config.model = "deepseek-flash".into();
     let mut rt = runtime_with(app);
-    // Rows follow route order: deepseek first, then the proxy model.
     rt.try_click("model-reasoning-1")
         .expect("proxy reasoning affordance present");
     rt.frame(0.1);

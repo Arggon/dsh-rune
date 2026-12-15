@@ -1,5 +1,3 @@
-//! Account status, sign-in, and account notifications.
-
 use rune::Tx;
 
 use super::types::*;
@@ -7,7 +5,6 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Refresh account status, then profile and balances when a grant is stored.
     pub fn request_account(&mut self) {
         if !self.phase.is_ready() || self.account_state_request.is_some() {
             return;
@@ -34,7 +31,6 @@ impl App {
         }
     }
 
-    /// Remove the local account grant.
     pub fn sign_out_account(&mut self) {
         if let Some(bridge) = &self.bridge {
             self.account_signout_request = Some(bridge.account_sign_out("en", 0));
@@ -42,7 +38,6 @@ impl App {
         }
     }
 
-    /// Start browser sign-in for the DeepSeek account.
     pub fn sign_in_account(&mut self) {
         if let Some(bridge) = &self.bridge {
             self.account_signin_request = Some(bridge.account_sign_in("en", 0));
@@ -51,7 +46,6 @@ impl App {
         }
     }
 
-    /// Cancel the pending sign-in attempt.
     pub fn cancel_account_signin(&mut self) {
         let Some(attempt) = self
             .account_state
@@ -67,7 +61,6 @@ impl App {
         }
     }
 
-    /// Dismiss one account notification and report it.
     pub fn dismiss_account_notification(&mut self, id: &str) {
         if let Some(bridge) = &self.bridge {
             let _ = bridge.account_notification_event(id, "dismissed", "en", 0);
@@ -76,7 +69,6 @@ impl App {
             .retain(|notification| notification.id != id);
     }
 
-    /// Report one notification action and consume it locally.
     pub fn act_account_notification(&mut self, id: &str, target: &str, tx: &mut Tx) {
         if let Some(bridge) = &self.bridge {
             let event = if target == "dismiss" {
@@ -94,7 +86,6 @@ impl App {
         }
     }
 
-    /// Open an external URL in the desktop browser.
     pub fn open_url(&mut self, url: &str, tx: &mut Tx) {
         match std::process::Command::new("xdg-open").arg(url).spawn() {
             Ok(_) => self.notify(crate::t!("notify.opened_browser"), tx),

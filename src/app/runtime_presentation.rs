@@ -1,25 +1,14 @@
-//! Dot color and label for one runtime and session state.
-
 use crate::model::RunStatus;
 use crate::theme::Theme;
 
 use super::types::RuntimePhase;
 
-/// Dot color and label for one runtime and session state.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RuntimePresentation {
-    /// Dot color token, or `None` when no dot is drawn.
-    ///
-    /// `None` occurs only for a phase-less idle session row; every
-    /// presentation built with a phase carries a dot.
     pub dot: Option<rune::Color>,
     pub label: &'static str,
 }
 
-/// Map a runtime phase and session status to their shared dot and label.
-///
-/// `phase` is `None` for per-session rows, which carry a status but no
-/// global runtime phase.
 pub fn runtime_presentation(
     phase: Option<&RuntimePhase>,
     status: RunStatus,

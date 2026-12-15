@@ -1,13 +1,3 @@
-//! The operation engine: one pure `apply_op` returning the next state plus the
-//! operations that undo it (port of `engine/operations.ts`).
-//!
-//! Purity: `apply_op` clones-on-write. The whole `LayoutState` is not cloned per
-//! op; only the maps/vecs the op touches are cloned and replaced, mirroring
-//! TS's replace-don't-mutate. State scale is a handful of panes, so this is
-//! cheap and keeps the inverse contract exact.
-//!
-//! Split into submodules by op family; all share the helpers below.
-
 pub(crate) mod focus;
 pub(crate) mod structure;
 pub(crate) mod tabs;
@@ -17,7 +7,6 @@ use std::collections::BTreeMap;
 use crate::dockkit::tree::{LayoutError, LayoutResult, get_pane, get_pane_by_id};
 use crate::dockkit::types::{ApplyResult, LayoutOp, LayoutState, PaneId, PaneNode, TabId};
 
-/// Capture the focus facts of `pane_ids` plus global focus.
 pub(crate) fn focus_snapshot(state: &LayoutState, pane_ids: &[PaneId]) -> LayoutResult<LayoutOp> {
     let mut pane_active_tabs: BTreeMap<PaneId, Option<TabId>> = BTreeMap::new();
     for id in pane_ids {
@@ -35,14 +24,12 @@ pub(crate) fn focus_snapshot(state: &LayoutState, pane_ids: &[PaneId]) -> Layout
     })
 }
 
-/// Move `pane_id` to the top of the floating z order.
 pub(crate) fn raise(floats: &[PaneId], pane_id: &PaneId) -> Vec<PaneId> {
     let mut out: Vec<PaneId> = floats.iter().filter(|id| *id != pane_id).cloned().collect();
     out.push(pane_id.clone());
     out
 }
 
-/// Keep `active_pane_id` on a live pane after `state` lost the focused one.
 pub(crate) fn reseat_focus(
     mut state: LayoutState,
     removed_pane_id: &PaneId,
@@ -55,7 +42,6 @@ pub(crate) fn reseat_focus(
     Ok(state)
 }
 
-/// A fresh empty docked pane.
 pub(crate) fn empty_dock_pane(id: PaneId) -> PaneNode {
     PaneNode {
         kind: crate::dockkit::types::PaneKindTag::Pane,
@@ -67,7 +53,6 @@ pub(crate) fn empty_dock_pane(id: PaneId) -> PaneNode {
     }
 }
 
-/// Reject an id that a creating operation expects to be free.
 pub(crate) fn assert_free_node(
     state: &LayoutState,
     id: &crate::dockkit::types::NodeId,
@@ -80,7 +65,6 @@ pub(crate) fn assert_free_node(
     Ok(())
 }
 
-/// Reject a tab id that an opening operation expects to be free.
 pub(crate) fn assert_free_tab(state: &LayoutState, id: &TabId) -> LayoutResult<()> {
     if state.tabs.contains_key(id) {
         return Err(LayoutError::Message(format!(
@@ -100,8 +84,6 @@ pub(crate) fn split_node(
     crate::dockkit::types::LayoutNode::Split(Box::new(split))
 }
 
-/// Apply one operation. When the operation addresses missing nodes or breaks a
-/// model rule, returns the TS-equivalent `"layout: ..."` error.
 pub fn apply_op(state: &LayoutState, op: &LayoutOp) -> LayoutResult<ApplyResult> {
     match op {
         LayoutOp::Split {
@@ -171,7 +153,6 @@ pub fn apply_op(state: &LayoutState, op: &LayoutOp) -> LayoutResult<ApplyResult>
     }
 }
 
-/// Fold operations forward, discarding inverses.
 pub fn replay(state: &LayoutState, ops: &[LayoutOp]) -> LayoutResult<LayoutState> {
     let mut current = state.clone();
     for op in ops {

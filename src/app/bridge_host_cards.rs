@@ -1,12 +1,9 @@
-//! Action-card host responses (extracted from bridge_host).
-
 use rune::Tx;
 use serde_json::Value;
 
 use super::App;
 
 impl App {
-    /// Act on one action card carrying a card-kind payload (personalized pages).
     pub fn act_action_card_payload(
         &mut self,
         card_id: &str,
@@ -26,7 +23,6 @@ impl App {
         self.notify(crate::t!("notify.sending_card_action"), tx);
     }
 
-    /// Request catalog details for every visible plugin card not yet cached.
     pub fn request_card_details(&mut self) {
         let Some(bridge) = &self.bridge else {
             return;

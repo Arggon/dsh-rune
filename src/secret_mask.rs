@@ -1,18 +1,6 @@
-//! Credential display masking for sent user text, ported from Web's
-//! `ui-secret-mask` (`credential-formats.ts`, `credential-scanner.ts`,
-//! `credential-masks.ts`, and its regex-oracle test specification).
-//!
-//! A value is recognized by its published format alone: provider key and
-//! token prefixes, JSON Web Tokens, private key blocks, and the password of
-//! an address that carries credentials. Free-form passwords and `name=value`
-//! assignments have no such format and stay plain. Masking changes only the
-//! drawn text; the stored message keeps the original characters.
-
 use std::collections::HashMap;
 
-/// Character that replaces each hidden credential character.
 const MASK: char = '*';
-/// Leading characters of a prefixed key left readable: the prefix and little else.
 const VISIBLE_PREFIX: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -70,7 +58,6 @@ const fn prefixed(literal: &'static str, shape: Shape, run: Run, min: usize, max
     }
 }
 
-/// Every prefixed format matches more than the 8 characters a mask leaves readable.
 const FORMATS: &[Format] = &[
     prefixed("sk-", Shape::Sk, Run::Key, 20, 0),
     prefixed("AIza", Shape::Google, Run::Key, 35, 0),
@@ -107,18 +94,12 @@ struct Candidate {
     order: u32,
 }
 
-/// One run of display text: literal text, or a credential with its masked
-/// drawing and its original value (kept so an interactive surface can reveal
-/// just this value, and so concatenation of the raw parts rebuilds the input).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MaskSegment {
     Plain(String),
     Secret { masked: String, raw: String },
 }
 
-/// Return `text` with every recognized credential drawn masked.
-/// Prod rendering uses `mask_segments` (reveal segments); this joined
-/// form is the test oracle for segment equivalence.
 #[cfg(test)]
 pub fn mask_secrets(text: &str) -> String {
     mask_segments(text)
@@ -130,10 +111,7 @@ pub fn mask_secrets(text: &str) -> String {
         .collect()
 }
 
-/// Split `text` into plain and credential segments. Concatenating the plain
-/// parts and the `raw` values in order reproduces `text` exactly.
 pub fn mask_segments(text: &str) -> Vec<MaskSegment> {
-    // Every literal begins with one of these bytes; without one, no format can match.
     if !text.bytes().any(|b| {
         matches!(
             b,
@@ -182,8 +160,6 @@ pub fn mask_segments(text: &str) -> Vec<MaskSegment> {
     if candidates.is_empty() {
         return vec![MaskSegment::Plain(text.to_string())];
     }
-    // Same-start ties resolve by ascending kind order; overlapping candidates
-    // join the earliest one and take its mask.
     candidates.sort_by_key(|c| (c.start, c.order));
     let mut segments = Vec::new();
     let mut cursor = 0;
@@ -232,14 +208,12 @@ fn run_end(chars: &[char], start: usize, run: Run) -> usize {
     end
 }
 
-/// End of the prefixed credential whose literal starts at `at`, or None.
 fn prefixed_end(chars: &[char], at: usize, format: &Format) -> Option<usize> {
     if at > 0 && is_word(chars[at - 1]) {
         return None;
     }
     let start = at + format.literal.len();
     if format.shape == Shape::Sk {
-        // At least 20 key characters, with a digit among the first 256.
         let end = run_end(chars, start, Run::Key);
         let window = &chars[start..(start + (end - start).min(256)).min(chars.len())];
         return (end - start >= format.min && window.iter().any(|c| c.is_ascii_digit()))
@@ -252,7 +226,6 @@ fn prefixed_end(chars: &[char], at: usize, format: &Format) -> Option<usize> {
     }
     match format.shape {
         Shape::Run => Some(end),
-        // Exactly `min` characters; a longer run's tail stays plain.
         Shape::Google => Some(start + format.min),
         Shape::Bounded => {
             (length <= format.max && (end == chars.len() || !is_word(chars[end]))).then_some(end)
@@ -273,7 +246,6 @@ fn prefixed_end(chars: &[char], at: usize, format: &Format) -> Option<usize> {
     }
 }
 
-/// Offset after `[A-Z0-9 ]{0,40}PRIVATE KEY-----` at `start`, or None; reads at most 52 characters.
 fn label_end(chars: &[char], start: usize) -> Option<usize> {
     let mut index = start;
     while index < chars.len()
@@ -289,8 +261,6 @@ fn label_end(chars: &[char], start: usize) -> Option<usize> {
         .then_some(tail + "PRIVATE KEY-----".len())
 }
 
-/// End of the `-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----` block at `at`: after
-/// its first complete `END` line, or the end of the text; None for an invalid header.
 fn key_block_end(chars: &[char], at: usize, cache: &mut HashMap<usize, usize>) -> Option<usize> {
     let header = label_end(chars, at + "-----BEGIN ".len())?;
     if let Some(&end) = cache.get(&header) {
@@ -309,7 +279,6 @@ fn key_block_end(chars: &[char], at: usize, cache: &mut HashMap<usize, usize>) -
     Some(end)
 }
 
-/// Whether `\b[a-z][a-z0-9+.-]{1,15}` ends at `at`; reads at most 17 characters back.
 fn scheme_before(chars: &[char], at: usize) -> bool {
     let lowest = at.saturating_sub(16);
     for start in lowest..at {
@@ -330,7 +299,6 @@ fn scheme_before(chars: &[char], at: usize) -> bool {
     false
 }
 
-/// JavaScript `\s`, including the wide spaces above ASCII.
 fn is_js_space(c: char) -> bool {
     matches!(
         c,
@@ -345,8 +313,6 @@ fn is_js_space(c: char) -> bool {
     )
 }
 
-/// The password in `\b[a-z][a-z0-9+.-]{1,15}://[^\s/:@?#]{0,256}:[^\s/@?#]+@`
-/// for the `://` at `at`, as a `(start, end)` range; neither part crosses `?` or `#`.
 fn address_password(chars: &[char], at: usize) -> Option<(usize, usize)> {
     if !scheme_before(chars, at) {
         return None;
@@ -373,7 +339,6 @@ fn address_password(chars: &[char], at: usize) -> Option<(usize, usize)> {
     (end > start && chars.get(end) == Some(&'@')).then_some((start, end))
 }
 
-/// `chars[start..end]` with every character except line breaks replaced by one mark.
 fn range_mask(chars: &[char], start: usize, end: usize) -> String {
     let mut out = String::new();
     for &c in &chars[start..end] {
@@ -392,8 +357,6 @@ fn masked(chars: &[char], start: usize, end: usize, kind: Kind) -> String {
             out
         }
         Kind::KeyBlock => {
-            // Keep the BEGIN line, the END line when present, and every line break;
-            // a block written on one line is masked whole.
             let body_start = (start..end)
                 .find(|&i| chars[i] == '\n')
                 .map_or(start, |i| i + 1);

@@ -1,92 +1,56 @@
-//! Transient live assistant-stream state and its reducer.
-//!
-//! Frames folded here are presentational only: they never enter committed
-//! turn items, history replay, export, or any model-visible path. The durable
-//! settlement (`assistant/message` or `assistant/attempt`) remains the only
-//! source of committed assistant items.
-
 use std::collections::BTreeMap;
 
-/// Deployment-invariant bound on retained provisional bytes across all blocks.
-///
-/// A single step that streams more than this degrades to settlement-only
-/// display instead of growing memory without limit.
 pub const MAX_PROVISIONAL_BYTES: usize = 1024 * 1024;
 
-/// Bound on retained provisional blocks.
 pub const MAX_PROVISIONAL_BLOCKS: usize = 512;
 
-/// One transient live assistant frame, mirroring the SDK wire frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AssistantStreamFrame {
-    /// Opens one model attempt.
     Start {
-        /// Identity of the model attempt, unique within its agent lifecycle.
         attempt_id: String,
-        /// Dense revision within one attached agent lifecycle.
         revision: u64,
-        /// Last durable seq before the attempt started, or -1 when none.
         started_after_seq: i64,
-        /// Turn number owning the attempt.
         turn: u32,
-        /// Step number within the turn.
         step: u32,
     },
-    /// One raw model stream chunk of an attempt.
     Chunk {
         attempt_id: String,
         revision: u64,
-        /// Dense zero-based position of the chunk within the attempt.
         index: u64,
-        /// Raw chunk, reduced to the part provisional display needs.
         chunk: AssistantChunk,
     },
-    /// Closes one model attempt after its settlement, or abandons it.
     End {
         attempt_id: String,
         revision: u64,
-        /// Number of chunk frames emitted by the attempt.
         index: u64,
-        /// Whether a durable settlement committed before this frame.
         outcome: AssistantStreamOutcome,
     },
 }
 
-/// Settlement outcome carried by an end frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AssistantStreamOutcome {
     Committed { event_type: String, seq: u64 },
     Abandoned,
 }
 
-/// One raw stream chunk, reduced to provisional-display kinds.
-///
-/// `Usage`, `Finish`, and `Unknown` advance ordering counters and render
-/// nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AssistantChunk {
-    /// Registers the kind of the block at `block_index`.
     BlockStart {
         block_index: u32,
         block_type: String,
     },
     TextDelta {
         block_index: u32,
-        /// Text fragment.
         text: String,
     },
     ReasoningDelta {
         block_index: u32,
-        /// Reasoning fragment.
         text: String,
     },
     ToolCallDelta {
         block_index: u32,
-        /// Raw JSON arguments fragment.
         arguments_delta: String,
     },
-    /// Acknowledges the block at `block_index`; its assembled content is not
-    /// appended, because the deltas already carried it.
     BlockEnd {
         block_index: u32,
         block_type: Option<String>,
@@ -96,17 +60,11 @@ pub enum AssistantChunk {
     Unknown,
 }
 
-/// One per-block provisional buffer.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ProvisionalBlock {
-    /// Accumulated assistant text.
     Text(String),
-    /// Accumulated reasoning text.
     Reasoning(String),
-    /// Accumulated raw tool-call arguments; never rendered as prose here.
     ToolArguments(String),
-    /// A block kind provisional display ignores (images, files, and future
-    /// block types registered through block markers).
     #[default]
     Ignored,
 }
@@ -132,44 +90,32 @@ impl ProvisionalBlock {
     }
 }
 
-/// Why provisional buffers for an attempt were dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SuppressionReason {
-    /// The durable settlement for the attempt arrived.
     Settled,
-    /// A chunk index or revision gap broke the dense ordering.
     Gap,
-    /// The attempt ended without a durable settlement.
     Abandoned,
-    /// Retained provisional state would exceed a safety bound.
     Overflow,
 }
 
 impl SuppressionReason {
-    /// Whether a same-attempt start may restart after this suppression.
     fn allows_restart(self) -> bool {
         self == Self::Gap
     }
 }
 
-/// One in-flight model attempt with its provisional buffers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LiveAttempt {
     pub attempt_id: String,
     pub turn: u32,
     pub step: u32,
-    /// Revision of the last applied frame.
     pub last_revision: u64,
-    /// Dense index the next chunk frame must carry.
     pub next_index: u64,
-    /// Per-block buffers keyed by block index, in block order.
     pub blocks: BTreeMap<u32, ProvisionalBlock>,
-    /// Total bytes retained across all buffers.
     pub retained_bytes: usize,
 }
 
 impl LiveAttempt {
-    /// Concatenated text buffers in block order.
     pub fn text(&self) -> String {
         self.blocks
             .values()
@@ -180,7 +126,6 @@ impl LiveAttempt {
             .collect()
     }
 
-    /// Concatenated reasoning buffers in block order.
     pub fn reasoning(&self) -> String {
         self.blocks
             .values()
@@ -191,7 +136,6 @@ impl LiveAttempt {
             .collect()
     }
 
-    /// Whether any text or reasoning buffer holds non-whitespace content.
     pub fn has_visible_content(&self) -> bool {
         self.blocks.values().any(|block| match block {
             ProvisionalBlock::Text(text) | ProvisionalBlock::Reasoning(text) => {
@@ -202,17 +146,11 @@ impl LiveAttempt {
     }
 }
 
-/// Provisional display state for one session: at most one live attempt, plus a
-/// tombstone for the most recently settled or suppressed attempt so late or
-/// replayed frames for that attempt cannot resurrect dropped text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ProvisionalAttempt {
-    /// No attempt has streamed, or state was cleared on disconnect.
     #[default]
     None,
-    /// An attempt is streaming and buffers are retained.
     Live(LiveAttempt),
-    /// Buffers for this attempt were dropped; see `reason`.
     Suppressed {
         attempt_id: String,
         turn: u32,
@@ -233,16 +171,10 @@ impl ProvisionalAttempt {
         self.live().filter(|live| live.turn == turn)
     }
 
-    /// Drop all provisional state, including any tombstone.
     pub fn clear(&mut self) {
         *self = Self::None;
     }
 
-    /// Tombstone the live attempt settled by a durable `assistant/message` or
-    /// `assistant/attempt` for (`turn`, `step`).
-    ///
-    /// Returns whether state changed. With no matching live attempt this is a
-    /// no-op.
     pub fn settle_step(&mut self, turn: u32, step: u32) -> bool {
         let target = match self {
             Self::Live(live) if live.turn == turn && live.step == step => {
@@ -272,9 +204,6 @@ impl ProvisionalAttempt {
         }
     }
 
-    /// Tombstone the live attempt owned by `turn`.
-    ///
-    /// Returns whether state changed.
     pub fn settle_turn(&mut self, turn: u32) -> bool {
         let target = match self {
             Self::Live(live) if live.turn == turn => {
@@ -303,13 +232,6 @@ impl ProvisionalAttempt {
     }
 }
 
-/// Apply one live frame to provisional state.
-///
-/// Returns whether state changed. A chunk applies only for the live attempt
-/// with the next expected index and revision previous-plus-one; an exact
-/// replay (`index` below next) is ignore-only, and any other mismatch
-/// suppresses the live attempt. A same-attempt start restarts after a gap
-/// suppression, but not after settlement, abandonment, or overflow.
 pub fn apply_frame(state: &mut ProvisionalAttempt, frame: &AssistantStreamFrame) -> bool {
     match frame {
         AssistantStreamFrame::Start {

@@ -77,8 +77,6 @@ fn catalog_configure_and_prepare_ack_fold_and_refetch() {
     app.request_speech_catalog(&mut tx);
     let catalog_id = app.voice.speech_catalog_request.expect("catalog id");
     assert_eq!(sent_methods(&sent), ["speech/catalog"]);
-    // The resolved provider is unprepared: folding the catalog must
-    // dispatch the prepare trigger before any capture round.
     app.handle_response_host(catalog_id, Ok(catalog_fixture("unprepared")), &mut tx)
         .expect("handled");
     assert_eq!(app.voice.speech_catalog_request, None);
@@ -98,8 +96,6 @@ fn catalog_configure_and_prepare_ack_fold_and_refetch() {
         sent.lock().expect("recording lock")[1].2,
         serde_json::json!({ "providerId": "sensevoice-local" })
     );
-    // The prepare ack carries no roster: exactly one catalog refetch
-    // follows, and a second fold never re-dispatches prepare.
     app.handle_response_host(prepare_id, Ok(serde_json::json!({})), &mut tx)
         .expect("handled");
     assert_eq!(app.voice.speech_prepare_request, None);
@@ -109,7 +105,6 @@ fn catalog_configure_and_prepare_ack_fold_and_refetch() {
         .expect("handled");
     assert_eq!(sent_methods(&sent).len(), 3, "no second prepare dispatch");
     assert_eq!(app.voice.preparing_provider, None);
-    // Configure rides the same wire and folds into one catalog refetch.
     app.configure_speech(serde_json::json!({ "language": "en" }), &mut tx);
     let configure_id = app.voice.speech_configure_request.expect("configure id");
     assert_eq!(
@@ -134,8 +129,6 @@ fn ready_provider_never_prepares_and_toggle_off_cancels() {
         .expect("handled");
     assert_eq!(app.voice.speech_prepare_request, None);
     assert_eq!(sent_methods(&sent), ["speech/catalog"]);
-    // A triggered prepare cancelled by the mic toggle off: one
-    // cancel-preparation dispatch, marker cleared, draft untouched.
     app.voice.preparing_provider = Some("sensevoice-local".to_string());
     app.voice.speech_prepare_request = Some((7, "sensevoice-local".to_string()));
     app.draft = rune::TextEdit::new("keep me");
@@ -210,11 +203,9 @@ fn mic_selection_resolves_unknown_and_empty_to_system_default() {
         rune_media::AudioInputDevice::new("mic-a", "Mic A", true, 1, 48_000),
         rune_media::AudioInputDevice::new("mic-b", "Mic B", false, 1, 48_000),
     ];
-    // No stored selection: the system default carries no device id.
     assert_eq!(app.selected_mic_device_id(), None);
     app.session_state.mic_device_id = Some("mic-b".to_string());
     assert_eq!(app.selected_mic_device_id().as_deref(), Some("mic-b"));
-    // An unknown stored id (unplugged) falls back, never an error.
     app.session_state.mic_device_id = Some("mic-gone".to_string());
     assert_eq!(app.selected_mic_device_id(), None);
 }
@@ -223,9 +214,6 @@ fn mic_selection_resolves_unknown_and_empty_to_system_default() {
 fn mic_selection_persists_and_restarts_preview_headless() {
     let (mut app, _sent) = app_with_recording_bridge();
     let mut tx = Tx::default();
-    // The preview lifecycle is exercised against the synthetic
-    // stream only; the resolution logic is pinned by the pure
-    // helper tests in `voice::tests`.
     app.voice.mic_devices = vec![rune_media::AudioInputDevice::new(
         "mic-usb",
         "USB Microphone",
@@ -237,8 +225,6 @@ fn mic_selection_persists_and_restarts_preview_headless() {
     app.select_mic_device("mic-usb", &mut tx);
     assert_eq!(app.session_state.mic_device_id.as_deref(), Some("mic-usb"));
     assert_eq!(app.selected_mic_device_id().as_deref(), Some("mic-usb"));
-    // Open the synthetic preview directly through the poll sync:
-    // a stale/foreign preview device restarts on the selection.
     let (stream, feeder) = rune_media::AudioInputStream::open_synthetic(
         rune_media::AudioInputConfig::new(crate::voice::SAMPLE_RATE, 1),
     )
@@ -247,11 +233,7 @@ fn mic_selection_persists_and_restarts_preview_headless() {
     app.voice.preview_stream = Some(stream);
     app.voice.preview_device_id = "foreign".to_string();
     assert!(app.sync_mic_preview(&mut tx));
-    // The restart opened the preview on the selected device (or
-    // failed typed on a host with no such device); either way the
-    // foreign device marker is gone.
     assert_ne!(app.voice.preview_device_id, "foreign");
-    // Closing the dialog stops the preview via the poll sync.
     app.overlay = crate::app::Overlay::None;
     assert!(app.sync_mic_preview(&mut tx));
     assert!(app.voice.preview_stream.is_none());
@@ -260,8 +242,6 @@ fn mic_selection_persists_and_restarts_preview_headless() {
 
 #[test]
 fn capture_sync_folds_synthetic_rms_and_drains_samples() {
-    // The synthetic feeder at amplitude 0.4 reads back an RMS near
-    // 0.28 (≈ -11 dBFS), which the Web dB scale maps to 7 lit bars.
     let mut app = App::default();
     let mut tx = Tx::default();
     let (stream, feeder) = rune_media::AudioInputStream::open_synthetic(
@@ -290,12 +270,8 @@ fn capture_sync_folds_synthetic_rms_and_drains_samples() {
         !app.voice.capture.samples.is_empty(),
         "the same tick drains samples into the capture"
     );
-    // The preview fold is untouched: capture and preview levels
-    // never share a field.
     assert_eq!(app.voice.preview_level, 0.0);
-    // A steady feed reports no further change (threshold gate).
     assert!(!app.sync_capture_level());
-    // Finishing resets the level so no lit meter survives.
     app.finish_recording(&mut tx);
     assert!(!app.voice.recording);
     assert_eq!(app.voice.capture_level, 0.0);
@@ -312,7 +288,6 @@ fn capture_sync_is_inert_without_recording_or_stream() {
     app.voice.capture_level = 0.5;
     assert!(!app.sync_capture_level());
     assert_eq!(app.voice.capture_level, 0.5, "idle ticks never fold");
-    // Recording flag without a stream: level resets silently.
     app.voice.recording = true;
     assert!(!app.sync_capture_level());
     assert_eq!(app.voice.capture_level, 0.0);
@@ -320,9 +295,6 @@ fn capture_sync_is_inert_without_recording_or_stream() {
 
 #[test]
 fn capture_waveform_push_shifts_and_height_edges() {
-    // Pure history helpers (Web Waveform.tsx): shift-left push with
-    // the newest sample last, and the 1 + min(1, level*5) * 17 height
-    // mapping (silent baseline 1, full 18 at RMS 0.2, clamped).
     let mut history = [0.0; crate::voice::CAPTURE_WAVEFORM_BARS];
     crate::voice::push_capture_level(&mut history, 0.1);
     crate::voice::push_capture_level(&mut history, 0.2);
@@ -392,7 +364,6 @@ fn capture_waveform_samples_every_50ms_and_resets_on_start() {
         source_rate: crate::voice::SAMPLE_RATE,
     };
     app.voice.recording = true;
-    // First tick of a capture always samples (no prior timestamp).
     app.now = 10.0;
     assert!(app.sync_capture_level());
     let newest = app.voice.capture_waveform[crate::voice::CAPTURE_WAVEFORM_BARS - 1];
@@ -400,7 +371,6 @@ fn capture_waveform_samples_every_50ms_and_resets_on_start() {
         newest > 0.2,
         "waveform {newest} reflects the synthetic feed"
     );
-    // A tick inside the 50 ms gate folds the level but does not sample.
     app.now = 10.02;
     let steady = app.sync_capture_level();
     assert!(!steady, "inside the gate a steady level reports no change");
@@ -409,7 +379,6 @@ fn capture_waveform_samples_every_50ms_and_resets_on_start() {
         newest,
         "history only advances on the 50 ms tick"
     );
-    // Past the gate the history shifts left and the new sample lands last.
     app.now = 10.06;
     assert!(app.sync_capture_level(), "the 50 ms tick samples");
     assert_eq!(
@@ -417,7 +386,6 @@ fn capture_waveform_samples_every_50ms_and_resets_on_start() {
         newest,
         "previous sample shifted one slot older"
     );
-    // A fresh capture starts from an all-zero trace.
     app.finish_recording(&mut tx);
     assert!(!app.voice.recording);
     app.toggle_mic(&mut tx);
@@ -427,7 +395,6 @@ fn capture_waveform_samples_every_50ms_and_resets_on_start() {
         "capture start resets the waveform to silence"
     );
     assert_eq!(app.voice.capture_waveform_at, None);
-    // History never advances while idle, whatever the folded level.
     app.voice.capture_level = 0.5;
     app.voice.recording = false;
     assert!(!app.sync_capture_level());
@@ -439,9 +406,6 @@ fn capture_waveform_samples_every_50ms_and_resets_on_start() {
 
 #[test]
 fn preview_and_capture_syncs_never_both_live() {
-    // Opening the setup dialog never runs while recording in the UI
-    // (modal blocks the composer), but the state invariant holds
-    // regardless: each sync folds only its own stream's level.
     let mut app = App::default();
     let mut tx = Tx::default();
     let (capture, feeder) = rune_media::AudioInputStream::open_synthetic(
@@ -462,8 +426,6 @@ fn preview_and_capture_syncs_never_both_live() {
         app.voice.preview_level, 0.0,
         "preview untouched by capture sync"
     );
-    // Preview sync with the dialog closed only stops a preview; it
-    // must never overwrite the capture level.
     assert!(!app.sync_mic_preview(&mut tx));
     assert_eq!(app.voice.capture_level, capture_level);
     assert_eq!(app.voice.preview_level, 0.0);

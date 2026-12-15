@@ -1,7 +1,3 @@
-//! Microphone capture: permission mapping, 16 kHz mono WAV encoding,
-//! bounded recording state, and transcript draft insertion. Read-aloud
-//! playback state and wire shapes live in `read_aloud`.
-
 #[cfg(test)]
 use rune_media::AudioInputConfig;
 use rune_media::{AudioInputStream, MicPermission};
@@ -9,110 +5,71 @@ use rune_media::{AudioInputStream, MicPermission};
 pub mod read_aloud;
 use serde_json::Value;
 
-/// Sample rate the Host speech intake accepts.
 pub const SAMPLE_RATE: u32 = 16_000;
-/// Host intake duration cap in seconds.
 pub const MAX_SECONDS: f64 = 120.0;
 
-/// One provider preparation step on the speech catalog wire.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpeechPreparationStep {
-    /// Ordered operation kind (`check`, `model`, `vad`, `verify`, `load`).
     pub kind: String,
-    /// Step status (`pending`, `running`, `complete`, `failed`, `cancelled`).
     pub status: String,
-    /// Step start in Unix epoch milliseconds, when it has started.
     pub started_at: Option<u64>,
 }
 
-/// One provider readiness state on the speech catalog wire; fields beyond
-/// `phase` appear only for the phases that carry them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpeechPreparation {
-    /// Readiness phase (`ready`, `unprepared`, `unavailable`, `downloading`, `loading`, peers).
     pub phase: String,
-    /// Why an `unavailable` provider cannot record yet.
     pub reason: Option<String>,
-    /// Failure message for a `failed` provider.
     pub message: Option<String>,
-    /// Resource being downloaded for a `downloading` provider.
     pub resource: Option<String>,
-    /// Downloaded bytes so far for a `downloading` provider.
     pub completed_bytes: Option<u64>,
-    /// Total resource bytes for a `downloading` provider, when known.
     pub total_bytes: Option<u64>,
-    /// Preparation start in Unix epoch milliseconds for in-progress phases.
     pub started_at: Option<u64>,
-    /// Current ordered step kind for in-progress phases.
     pub step: Option<String>,
-    /// Ordered preparation steps for in-progress phases.
     pub steps: Vec<SpeechPreparationStep>,
 }
 
 impl SpeechPreparation {
-    /// The provider can transcribe now.
-    #[allow(dead_code)] // catalog state read by tests; no UI branch yet
+    #[cfg(test)]
     pub fn is_ready(&self) -> bool {
         self.phase == "ready"
     }
 
-    /// Preparation is under way: an in-progress phase, or any running step.
     pub fn is_in_progress(&self) -> bool {
         matches!(self.phase.as_str(), "downloading" | "loading")
             || self.steps.iter().any(|step| step.status == "running")
     }
 
-    /// The provider has never been prepared; recording reaches it only after
-    /// a `speech/prepare` dispatch (the first-use model download).
     pub fn needs_prepare(&self) -> bool {
         self.phase == "unprepared"
     }
 }
 
-/// One registered speech provider beside its current readiness.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpeechProvider {
-    /// Registered provider identity.
     pub id: String,
-    /// Display name.
     pub name: String,
-    /// Where recognition runs (`host-local` or `cloud`).
     pub location: String,
-    /// Accepted language hints; always includes `auto`.
     pub languages: Vec<String>,
-    /// Current resource readiness.
     pub preparation: SpeechPreparation,
 }
 
-/// `speech/catalog` result: provider roster, resolved selection, and limits.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpeechCatalog {
-    /// Registered providers in registration order.
     pub providers: Vec<SpeechProvider>,
-    /// Selection mode (`auto` or explicit, as the Host reports it).
     pub selection_mode: String,
-    /// Resolved default provider a recording without an explicit provider uses.
     pub selection_provider_id: String,
-    /// Resolved default language hint.
     pub selection_language: String,
-    /// Maximum decoded WAV bytes per transcription request.
     pub max_audio_bytes: u64,
-    /// Maximum PCM recording duration in seconds.
     pub max_duration_seconds: f64,
 }
 
 impl SpeechCatalog {
-    /// The provider the resolved selection points at.
     pub fn selected_provider(&self) -> Option<&SpeechProvider> {
         self.providers
             .iter()
             .find(|provider| provider.id == self.selection_provider_id)
     }
 
-    /// The resolved provider id when that provider still needs preparation
-    /// (the mic-open trigger): `ready`, in-progress, unavailable, and failed
-    /// providers return `None` so capture and transcription are never
-    /// silently re-routed or re-prepared.
     pub fn auto_provider_needs_prepare(&self) -> Option<String> {
         let provider = self.selected_provider()?;
         provider
@@ -122,22 +79,15 @@ impl SpeechCatalog {
     }
 }
 
-/// One provider row of the voice-setup dialog, derived purely from a
-/// catalog snapshot plus the in-flight prepare markers. The dialog
-/// localizes `phase`; every other field is catalog data as reported.
-/// Capture failures with stable kinds, mirroring the Web RecordingError set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum RecordingError {
     Unavailable,
     Permission,
     Empty,
     Cancelled,
-    Interrupted,
     DeviceMissing,
 }
 
-/// Map framework permission onto the client error set.
 pub fn permission_error(permission: MicPermission) -> Option<RecordingError> {
     match permission {
         MicPermission::Granted => None,
@@ -146,8 +96,6 @@ pub fn permission_error(permission: MicPermission) -> Option<RecordingError> {
     }
 }
 
-/// Encode mono samples as canonical PCM16 WAV at 16 kHz, clamped like
-/// the Web encodeWave: negative peaks scale by 32768, positive by 32767.
 pub fn encode_wave(samples: &[f32]) -> Vec<u8> {
     let data_len = samples.len().saturating_mul(2);
     let mut bytes = vec![0u8; 44 + data_len];
@@ -174,7 +122,6 @@ pub fn encode_wave(samples: &[f32]) -> Vec<u8> {
     bytes
 }
 
-/// Linear resample to 16 kHz mono; identity at 16 kHz.
 pub fn resample_16k(samples: &[f32], source_rate: u32) -> Vec<f32> {
     if source_rate == SAMPLE_RATE || samples.is_empty() {
         return samples.to_vec();
@@ -193,26 +140,19 @@ pub fn resample_16k(samples: &[f32], source_rate: u32) -> Vec<f32> {
     out
 }
 
-/// One finished capture ready for transcription.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CapturedAudio {
-    /// Complete WAV bytes.
     pub wav: Vec<u8>,
-    /// Capture sample rate before resampling.
     pub source_rate: u32,
 }
 
-/// Bounded in-memory recording drained from the input stream in poll.
 #[derive(Clone, Debug, Default)]
 pub struct VoiceCapture {
-    /// Retained mono samples at the capture rate, capped at MAX_SECONDS.
     pub samples: Vec<f32>,
-    /// Capture rate of retained samples.
     pub source_rate: u32,
 }
 
 impl VoiceCapture {
-    /// Append one chunk, dropping beyond the duration cap.
     pub fn append(&mut self, chunk: &[f32]) {
         if self.source_rate == 0 {
             self.source_rate = SAMPLE_RATE;
@@ -223,7 +163,6 @@ impl VoiceCapture {
             .extend_from_slice(&chunk[..chunk.len().min(room)]);
     }
 
-    /// Finish into WAV bytes, or Empty when nothing was captured.
     pub fn finish(&self) -> Result<CapturedAudio, RecordingError> {
         if self.samples.is_empty() {
             return Err(RecordingError::Empty);
@@ -368,7 +307,6 @@ mod tests {
             catalog.auto_provider_needs_prepare().as_deref(),
             Some("sensevoice-local")
         );
-        // A known-busy downloading state rides the optional fields.
         let downloading = serde_json::json!({
             "providers": [{
                 "id": "sensevoice-local",
@@ -422,7 +360,6 @@ mod tests {
             None,
             "missing selection is malformed"
         );
-        // Unknown phases parse as-is and never trigger a prepare dispatch.
         let future = parse_speech_catalog(&catalog_fixture("verifying")).expect("catalog");
         assert_eq!(future.auto_provider_needs_prepare(), None);
     }
@@ -435,7 +372,6 @@ mod tests {
         let local = &rows[0];
         assert_eq!(local.id, "sensevoice-local");
         assert_eq!(local.name, "SenseVoice Local");
-        assert_eq!(local.location, "host-local");
         assert_eq!(local.languages, ["auto", "zh", "en"]);
         assert!(local.selected);
         assert_eq!(local.phase, "unprepared");
@@ -446,13 +382,10 @@ mod tests {
         assert_eq!(cloud.phase, "unavailable");
         assert_eq!(cloud.reason.as_deref(), Some("sign-in-required"));
         assert!(!cloud.can_prepare, "unavailable providers never prepare");
-        // A prepare in flight owns the slot: no second dispatch, and the
-        // triggered provider offers cancellation instead.
         let busy = voice_setup_rows(&catalog, Some("sensevoice-local"), true);
         assert!(!busy[0].can_prepare);
         assert!(busy[0].can_cancel);
         assert!(!busy[1].can_prepare);
-        // Ready and failed phases gate preparation the Web way.
         let ready = parse_speech_catalog(&catalog_fixture("ready")).expect("catalog");
         assert!(!voice_setup_rows(&ready, None, false)[0].can_prepare);
         let failed = parse_speech_catalog(&catalog_fixture("failed")).expect("catalog");
@@ -570,10 +503,8 @@ mod tests {
             None,
             "system default carries no device id"
         );
-        // No stored selection behaves the same.
         let rows = mic_device_rows(&devices, None);
         assert!(rows[0].selected);
-        // An empty stored id also means system default (Web `''`).
         let rows = mic_device_rows(&devices, Some(""));
         assert!(rows[0].selected);
     }
@@ -616,8 +547,6 @@ mod tests {
 
     #[test]
     fn level_bars_follow_the_web_db_scale() {
-        // dB edges: silence and -60 dBFS light nothing, -30 dB lights
-        // half the meter, 0 dBFS lights all eight.
         assert_eq!(level_bars(0.0), 0);
         assert_eq!(level_bars(1e-5), 0, "-100 dB floor below the window");
         assert_eq!(level_bars(1e-3), 0, "-60 dBFS is the window floor");
@@ -631,73 +560,30 @@ mod tests {
     }
 }
 
-/// Composer microphone state: permission snapshot, live capture, and
-/// the last capture outcome shown inline.
 #[derive(Clone, Debug)]
 pub struct VoiceState {
-    /// Permission last read from the framework recorder.
     pub permission: MicPermission,
-    /// Whether capture is in progress.
     pub recording: bool,
-    /// Retained samples for the in-progress capture.
     pub capture: VoiceCapture,
-    /// Last finished WAV, awaiting transcription.
     pub finished: Option<CapturedAudio>,
-    /// Last typed capture/transcribe error kind.
     pub error: Option<RecordingError>,
-    /// In-flight speech/transcribe request id, when one is pending.
     pub speech_request: Option<u64>,
-    /// Session the pending transcription was started from; the transcript only lands there.
     pub speech_session: Option<String>,
-    /// Last parsed `speech/catalog` roster (mic-open fetch), when one landed.
     pub speech_catalog: Option<SpeechCatalog>,
-    /// In-flight `speech/catalog` request id, when one is pending.
     pub speech_catalog_request: Option<u64>,
-    /// The last catalog fetch failed (malformed or wire error); the
-    /// voice-setup dialog reads unavailable instead of loading forever.
     pub catalog_failed: bool,
-    /// In-flight `speech/prepare` request id and the provider it admitted.
     pub speech_prepare_request: Option<(u64, String)>,
-    /// In-flight `speech/configure` request id, when one is pending.
     pub speech_configure_request: Option<u64>,
-    /// In-flight `speech/cancel-preparation` request id, when one is pending.
     pub speech_cancel_request: Option<u64>,
-    /// The mic-open prepare trigger already dispatched and still awaiting one
-    /// catalog refetch; a second toggle never re-dispatches it. Cleared when
-    /// a refetched catalog reports the provider no longer unprepared, or when
-    /// the pending preparation is cancelled.
     pub preparing_provider: Option<String>,
-    /// Enumerated input devices from the last voice-setup open; empty
-    /// until then (headless/no devices reads as the honest empty section).
     pub mic_devices: Vec<rune_media::AudioInputDevice>,
-    /// Live preview stream while the voice-setup dialog is open; stopped
-    /// on close or selection change, never while recording.
     pub(super) preview_stream: Option<AudioInputStream>,
-    /// Device the preview stream was opened for (`""` = system default),
-    /// so a poll tick can tell a stale preview from a current one.
     pub preview_device_id: String,
-    /// Latest preview RMS amplitude read in poll (`0.0` = silent/idle);
-    /// the dialog maps it to bars purely.
     pub preview_level: f32,
-    /// Latest capture RMS amplitude read in poll while recording
-    /// (`0.0` = silent/idle); the composer mic control maps it to bars
-    /// purely. Separate from `preview_level`: the voice-setup preview
-    /// and a live capture never run together (opening the setup dialog
-    /// stops preview on close, and the modal blocks the composer), but
-    /// keeping the folds distinct stops a stale preview level from
-    /// painting as live capture (or the reverse).
     pub capture_level: f32,
-    /// Scrolling capture-amplitude history (Web `Waveform.tsx`): the
-    /// last [`CAPTURE_WAVEFORM_BARS`] RMS samples taken ≥50 ms apart
-    /// while recording, oldest first; all zeros at capture start.
     pub capture_waveform: [f32; CAPTURE_WAVEFORM_BARS],
-    /// Poll time of the last waveform sample; `None` until the first
-    /// sample of a capture, so the first poll tick always samples.
     pub capture_waveform_at: Option<f64>,
-    /// Opening the preview failed typed (permission/device/unsupported);
-    /// the dialog shows the failure text and no meter.
     pub preview_failed: bool,
-    /// Live input stream while recording.
     pub(super) stream: Option<AudioInputStream>,
 }
 
@@ -731,31 +617,21 @@ impl Default for VoiceState {
     }
 }
 
-/// Bars in the Web capture waveform (`Waveform.tsx` renders 80 lines).
 pub const CAPTURE_WAVEFORM_BARS: usize = 80;
 
-/// Poll cadence of the waveform (`Waveform.tsx` samples every ≥50 ms).
 pub const CAPTURE_WAVEFORM_INTERVAL_SECS: f64 = 0.05;
 
-/// Shift one RMS sample into the waveform history, newest last (the
-/// Web draw loop shifts every bar's level one position per tick).
 pub fn push_capture_level(history: &mut [f32; CAPTURE_WAVEFORM_BARS], level: f32) {
     history.rotate_left(1);
     let last = CAPTURE_WAVEFORM_BARS - 1;
     history[last] = level.max(0.0);
 }
 
-/// Bar half-height in Web viewBox units (40 tall, centered): silent
-/// `1` (a 2-unit dotted baseline), full `18` at RMS ≥ 0.2.
 pub fn capture_waveform_half_height(level: f32) -> f32 {
-    // `clamp` propagates NaN; a NaN sample must read as the baseline.
     let level = if level.is_nan() { 0.0 } else { level };
     1.0 + level.clamp(0.0, 1.0 / 5.0) * 5.0 * 17.0
 }
 
-/// Insert a transcript into the composer draft text (never submits it).
-/// An empty transcript leaves the draft untouched; a non-empty draft that
-/// does not end in whitespace gains one separating space first.
 pub fn insert_transcript(draft: &str, transcript: &str) -> String {
     let text = transcript.trim();
     if text.is_empty() {
@@ -768,17 +644,6 @@ pub fn insert_transcript(draft: &str, transcript: &str) -> String {
     }
 }
 
-/// Current microphone permission on this platform.
-///
-/// The pinned framework reports Restricted outside macOS from its file
-/// Recorder backend, which has no Linux or Windows port yet. Live PCM
-/// capture runs through AudioInputStream instead, whose Linux backend
-/// grants on open (PipeWire/PulseAudio), so this client maps:
-/// - macOS: the Recorder TCC state verbatim.
-/// - Windows and other platforms: Undetermined until open proves it.
-/// - Linux: Granted once a stream opens; before that, Undetermined.
-///
-/// Headless scenes and tests override the field directly.
 pub fn current_permission() -> MicPermission {
     if crate::entry::is_headless_run() {
         return MicPermission::Undetermined;

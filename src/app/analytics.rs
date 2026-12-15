@@ -1,26 +1,15 @@
-//! Product analytics gate: pure event builders and the collection-policy
-//! gate. Nothing is sent unless the Host policy snapshot read enabled;
-//! an unreadable snapshot drops every event (never queue, never retry).
-//! The Host already auto-reports context_compression, so no builder for
-//! that event exists here.
-
 use serde_json::{Value, json};
 
 use super::App;
 
-/// One product event on the wire, mirroring ProductEventMap fields.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProductEvent {
-    /// Event name, for example desktop_app_launch.
     pub event_name: &'static str,
-    /// Selected attributes only; never message contents or credentials.
     pub attributes: Value,
-    /// Occurrence time in Unix epoch milliseconds.
     pub timestamp: u64,
 }
 
 impl ProductEvent {
-    /// The wire object the SDK productAnalytics/report method carries.
     pub fn wire(&self) -> Value {
         json!({
             "eventName": self.event_name,
@@ -30,7 +19,6 @@ impl ProductEvent {
     }
 }
 
-/// Current time in Unix epoch milliseconds.
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -38,7 +26,6 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Build the once-per-runtime-ready launch event; attributes are empty.
 pub fn desktop_app_launch(timestamp: u64) -> ProductEvent {
     ProductEvent {
         event_name: "desktop_app_launch",
@@ -47,25 +34,16 @@ pub fn desktop_app_launch(timestamp: u64) -> ProductEvent {
     }
 }
 
-/// Selected fields for a send-button event.
 pub struct SendButtonClick<'a> {
-    /// Owning Session id, when known.
     pub session_id: Option<&'a str>,
-    /// Model name, when known.
     pub model_name: Option<&'a str>,
-    /// Reasoning effort, when known.
     pub thinking_effort: Option<&'a str>,
-    /// Run mode: plan, goal, or default.
     pub run_mode: &'a str,
-    /// Message type: default, steer, or queue.
     pub msg_type: &'a str,
-    /// Whether this is the first message of a blank Session.
     pub is_new_session: bool,
-    /// Fixed category of the Session preset, when known.
     pub agent_preset: Option<&'a str>,
 }
 
-/// Build a send-button event. Wired at submit sites in a later slice.
 pub fn send_button_click(timestamp: u64, fields: SendButtonClick<'_>) -> ProductEvent {
     let mut attributes = json!({
         "run_mode": fields.run_mode,
@@ -91,7 +69,6 @@ pub fn send_button_click(timestamp: u64, fields: SendButtonClick<'_>) -> Product
     }
 }
 
-/// Build a model-switch event. Wired at model-switch sites in a later slice.
 pub fn model_switch(
     timestamp: u64,
     session_id: Option<&str>,
@@ -109,11 +86,9 @@ pub fn model_switch(
     }
 }
 
-/// Counting fake sender for tests across modules.
 #[cfg(test)]
 #[derive(Default)]
 pub struct FakeSenderForTest {
-    /// Events the gate allowed through.
     pub events: Vec<ProductEvent>,
 }
 
@@ -124,33 +99,23 @@ impl AnalyticsSender for FakeSenderForTest {
     }
 }
 
-/// Sink for gated events. Tests substitute a counting fake.
 pub trait AnalyticsSender {
-    /// Deliver one event the gate allowed through.
     fn report(&mut self, event: &ProductEvent);
 }
 
-/// The collection-policy gate over one runtime startup.
 #[derive(Clone, Debug, Default)]
 pub struct AnalyticsGate {
-    /// Host policy snapshot; None means unreadable, which drops everything.
     pub enabled: Option<bool>,
-    /// Whether desktop_app_launch already fired for this startup.
     pub launch_sent: bool,
 }
 
 impl AnalyticsGate {
-    /// Send one event through the gate; a disabled or unreadable policy
-    /// makes no sender call at all.
     pub fn track<S: AnalyticsSender>(&self, sender: &mut S, event: &ProductEvent) {
         if self.enabled == Some(true) {
             sender.report(event);
         }
     }
 
-    /// Fire desktop_app_launch exactly once for this startup.
-    ///
-    /// Returns whether the event was sent.
     pub fn track_launch<S: AnalyticsSender>(&mut self, sender: &mut S, timestamp: u64) -> bool {
         if self.launch_sent || self.enabled != Some(true) {
             return false;
@@ -161,7 +126,6 @@ impl AnalyticsGate {
     }
 }
 
-/// Sender that forwards through the live SDK bridge.
 struct BridgeSender<'a>(&'a crate::runtime::Bridge);
 
 impl AnalyticsSender for BridgeSender<'_> {
@@ -171,7 +135,6 @@ impl AnalyticsSender for BridgeSender<'_> {
 }
 
 impl App {
-    /// Request the Host collection-policy snapshot once per startup.
     pub(super) fn request_analytics_policy(&mut self) {
         if self.analytics.enabled.is_some() || self.analytics_enabled_request.is_some() {
             return;
@@ -181,8 +144,6 @@ impl App {
         }
     }
 
-    /// Fold the policy snapshot response; an error or malformed result
-    /// leaves the gate unreadable so every later event drops.
     pub(super) fn fold_analytics_policy(
         &mut self,
         result: &Result<Value, crate::runtime::RpcError>,
@@ -197,7 +158,6 @@ impl App {
         }
     }
 
-    /// Report one event when the policy snapshot allows it; otherwise drop.
     pub(super) fn track_product_event(&mut self, event: &ProductEvent) {
         if self.analytics.enabled != Some(true) {
             return;
@@ -208,7 +168,6 @@ impl App {
         }
     }
 
-    /// Fire desktop_app_launch through the bridge, once per startup.
     fn fire_desktop_app_launch(&mut self) {
         if let Some(bridge) = &self.bridge {
             let mut sender = BridgeSender(bridge);
@@ -304,7 +263,6 @@ mod tests {
             switching.attributes,
             json!({ "switch_from": "m1", "switch_to": "m2" })
         );
-        // The Host auto-reports context_compression; no builder may exist.
         for name in [
             desktop_app_launch(0).event_name,
             send.event_name,

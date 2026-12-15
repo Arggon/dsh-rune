@@ -1,5 +1,3 @@
-//! Credential, feedback, and sign-out dialogs.
-
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use rune::{El, col, row, text};

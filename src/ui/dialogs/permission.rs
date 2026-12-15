@@ -1,6 +1,3 @@
-//! Composer permission dropdown: current-session presets anchored to the chip,
-//! plus the durable default for new sessions in the footer.
-
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_kit::{Placement, Popover};
 use rune_theme_opencode::icons;
@@ -11,7 +8,6 @@ use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 
 use super::button;
 
-/// Mount the permission dropdown popover anchored above the composer chip.
 pub(super) fn permission_menu(app: &App, t: &Theme, layer: &mut Vec<El>) {
     Popover::new("permission-menu")
         .anchor_key("composer-permission")

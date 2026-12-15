@@ -1,5 +1,3 @@
-//! Views for the DSH Rune shell.
-
 pub mod action_card;
 pub mod activity;
 pub mod automation;

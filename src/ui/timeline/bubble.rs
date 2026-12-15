@@ -1,25 +1,13 @@
-//! User and queued bubbles: reference chips plus per-credential reveal.
-//!
-//! Display-only: masked text is drawn here, while the stored message (and any
-//! copy action) keeps the original. A secret counts as revealed while the raw
-//! value held in [`App::revealed_secrets`] still equals its current raw text,
-//! so edited text re-masks, mirroring Web's `SecretText`.
-
 use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::model::references::Segment as RefSegment;
 use crate::secret_mask::{MaskSegment, mask_segments};
-use crate::theme::{
-    BUBBLE_MAX_W, FONT_CAPTION, FONT_SMALL, RADIUS_XL, Theme,
-};
+use crate::theme::{BUBBLE_MAX_W, FONT_CAPTION, FONT_SMALL, RADIUS_XL, Theme};
 
 type SecretKey = (String, u32, usize);
 
-/// One credential as an inline run: its drawn text plus an eye toggle. The
-/// button carries `checked(revealed)`, Rune's aria-pressed for buttons, and a
-/// localized label naming the action it performs next.
 fn secret_run(app: &App, t: &Theme, key: &SecretKey, masked: &str, raw: &str) -> El {
     let revealed = app.secret_revealed(key, raw);
     let key = key.clone();
@@ -28,12 +16,16 @@ fn secret_run(app: &App, t: &Theme, key: &SecretKey, masked: &str, raw: &str) ->
         .gap(2.0)
         .center_y()
         .child(
-            text(if revealed { raw.clone() } else { masked.to_string() })
-                .font(t.text_font)
-                .color(t.text)
-                .wrap_anywhere()
-                .shrink()
-                .min_w(0.0),
+            text(if revealed {
+                raw.clone()
+            } else {
+                masked.to_string()
+            })
+            .font(t.text_font)
+            .color(t.text)
+            .wrap_anywhere()
+            .shrink()
+            .min_w(0.0),
         )
         .child(
             el().key("secret-toggle")
@@ -69,8 +61,6 @@ fn secret_run(app: &App, t: &Theme, key: &SecretKey, masked: &str, raw: &str) ->
         )
 }
 
-/// A text run as an inline child of a wrapping row: segments flow and wrap
-/// like one paragraph, instead of each segment taking its own line.
 fn plain_run(t: &Theme, value: &str) -> El {
     text(value.to_string())
         .font(t.text_font)
@@ -80,8 +70,6 @@ fn plain_run(t: &Theme, value: &str) -> El {
         .min_w(0.0)
 }
 
-/// Expands one text source into inline segment runs. `ordinal` numbers the
-/// secrets across the whole bubble, so reference boundaries cannot collide.
 #[allow(clippy::too_many_arguments)]
 fn text_runs(
     app: &App,
@@ -136,14 +124,7 @@ pub(crate) fn user_bubble(app: &App, t: &Theme, id: &str, prompt: &str, turn_ind
         match segment {
             RefSegment::Text(body_text) => {
                 let mut line = row().flex_wrap();
-                for run in text_runs(
-                    app,
-                    t,
-                    &app.session.id,
-                    turn_index,
-                    &mut ordinal,
-                    body_text,
-                ) {
+                for run in text_runs(app, t, &app.session.id, turn_index, &mut ordinal, body_text) {
                     line = line.child(run);
                 }
                 body = body.child(line);
@@ -246,8 +227,6 @@ pub(crate) fn queued_bubble(app: &App, t: &Theme, prompt: &str) -> El {
                     ),
             );
     }
-    // The queued prompt has no turn yet; its session id plus the sentinel
-    // turn index keeps its reveals apart from committed turns.
     let mut ordinal = 0;
     let mut body = row().flex_wrap();
     for run in text_runs(app, t, &app.session.id, u32::MAX, &mut ordinal, prompt) {

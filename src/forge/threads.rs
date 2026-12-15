@@ -1,57 +1,13 @@
-//! Remote forge review threads: pure parsers and wire-value builders for
-//! the review-page twins of the `forgePanel` namespace
-//! (`reviewThreads` / `reviewThreadWrite` / `reviewSubmit`), landing on
-//! Rune-owned thread rows.
-//!
-//! Wire shapes are pinned from the host types
-//! (`packages/experimental/forge/src/types.ts`: `ForgeAnchor` :326,
-//! `ForgeReviewComment` :349, `ForgeReviewThread` :373,
-//! `ForgePendingReview` :406, `ForgeReviewData` :414,
-//! `ForgeReviewEvent` :438, `ForgeReviewWrite` :445,
-//! `ForgeReviewWriteResult` :462, `ForgeReviewRequest` :308,
-//! `ForgeReviewResult` :476) and the generated remote-client table
-//! (`forgePanel/reviewThreads` etc., all unary;
-//! `forgePanel/follow`: `{sessionId}` -> stream of `ForgePanelState`).
-//! The session-scoped
-//! twins need a `forge-session` track binding plus a polled snapshot,
-//! neither of which the CLI pull-request list maintains, so Rune calls
-//! the review-page twins, which serve any provider-known URL.
-//!
-//! The head commit is never fabricated: thread reads and writes carry
-//! the `headSha` a successful list response reported for the request
-//! (the CLI listing's `headRefOid`/`sha`), cached per pull/merge
-//! request by the app fold. Without a warm host snapshot the host
-//! answers a typed stale/review failure and the caller degrades to the
-//! CLI comment path, which stays the fallback.
-//!
-//! The `forgePanel/follow` stream warms that snapshot: opening it
-//! registers the host's `forge.watch(ref, …, {maxAgeMs})` per bound
-//! change request (client-ui-forge `index.ts:408`), so polls refresh
-//! `latest` snapshots. Panel items carry each binding's latest
-//! snapshot at `changeRequests[].snapshot.headSha` (client-ui-forge
-//! `types.ts:280-290` `ForgePanelChangeRequest` extends
-//! `SessionChangeRequest{url, ref, update}` from forge-session
-//! `types.ts:142-152`; `snapshot` is the forge
-//! `ChangeRequestSnapshot` whose `headSha` sits at forge
-//! `types.ts:109-125`), which [`parse_panel_state`] reads back as
-//! fence seeds keyed by binding URL.
-
 use serde_json::{Value, json};
 
-/// One anchor position of a thread: lines on one side of one commit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReviewAnchor {
-    /// Commit the lines number.
     pub commit: String,
-    /// First line, inclusive.
     pub start_line: u64,
-    /// Last line, inclusive.
     pub end_line: u64,
 }
 
 impl ReviewAnchor {
-    /// Range label such as `R12` or `L3–5`, mirroring the Web client's
-    /// `anchorRange` (`review-threads.ts`).
     pub fn range_label(&self, side: &str) -> String {
         if self.end_line == self.start_line {
             format!("{side}{}", self.start_line)
@@ -61,60 +17,35 @@ impl ReviewAnchor {
     }
 }
 
-/// One comment of a review thread.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReviewComment {
-    /// Host identity of the comment.
     pub id: String,
-    /// Author login, or `None` when the account no longer exists.
     pub author_login: Option<String>,
-    /// Whether the author is an app or bot.
     pub author_bot: bool,
-    /// Markdown source as the author wrote it.
     pub body: String,
-    /// ISO 8601 creation time as the host reported it.
     pub created_at: String,
-    /// Whether the comment belongs to the signed-in user's unsubmitted review.
     pub pending: bool,
-    /// Web page of the comment, when the host reports one.
     pub url: Option<String>,
-    /// Whether the signed-in user can edit this comment.
     pub viewer_can_edit: bool,
-    /// Whether the signed-in user can delete this comment.
     pub viewer_can_delete: bool,
 }
 
-/// One review thread on a file of a change request.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReviewThread {
-    /// Host identity of the thread.
     pub id: String,
-    /// Repository-relative path the thread is on.
     pub path: String,
-    /// Old (`L`) or new (`R`) side of the diff.
     pub side: String,
-    /// `line` or `file`.
     pub subject: String,
-    /// Lines on the head commit of the read; `None` when outdated or a file thread.
     pub current: Option<ReviewAnchor>,
-    /// Lines as written, on the commit the thread was written on.
     pub original: Option<ReviewAnchor>,
-    /// Diff hunk recorded when the thread was written.
     pub diff_hunk: Option<String>,
-    /// Whether the thread is marked resolved.
     pub resolved: bool,
-    /// Whether the signed-in user can reply through the wire.
     pub viewer_can_reply: bool,
-    /// Whether the signed-in user can resolve or unresolve the thread.
     pub viewer_can_resolve: bool,
-    /// Comments oldest first; the first starts the thread.
     pub comments: Vec<ReviewComment>,
 }
 
 impl ReviewThread {
-    /// Display anchor: the current position when the host still places
-    /// the thread on the head, else the original lines, else empty for
-    /// a file thread or a thread without a recorded position.
     pub fn anchor_label(&self) -> String {
         self.current
             .as_ref()
@@ -124,31 +55,20 @@ impl ReviewThread {
     }
 }
 
-/// The signed-in user's unsubmitted review, when one exists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingReview {
-    /// Host identity of the review.
     pub id: String,
-    /// Comments the review holds.
     pub comments: u64,
 }
 
-/// Review threads of one change request read at one head commit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReviewData {
-    /// Head commit the threads were read at.
     pub head_sha: String,
-    /// Login of the signed-in user, when the host names one.
     pub viewer: Option<String>,
-    /// Threads in host order.
     pub threads: Vec<ReviewThread>,
-    /// Whether the host holds more threads than `threads`.
     pub truncated: bool,
-    /// The pending review, when one exists.
     pub pending_review: Option<PendingReview>,
-    /// Whether the signed-in user can review through the wire.
     pub viewer_can_review: bool,
-    /// Decisions the host lets the signed-in user record.
     pub review_events: Vec<String>,
 }
 
@@ -232,9 +152,6 @@ fn parse_thread(row: &Value) -> ReviewThread {
     }
 }
 
-/// Parse one `ForgeReviewData` value. A non-object value yields `None`;
-/// missing fields inside an object tolerate to empty/false defaults,
-/// matching the CLI row parsers.
 pub fn parse_review_data(value: &Value) -> Option<ReviewData> {
     value.as_object()?;
     Some(ReviewData {
@@ -269,11 +186,6 @@ pub fn parse_review_data(value: &Value) -> Option<ReviewData> {
     })
 }
 
-/// Outcome of a `ForgeReviewWriteResult`: `Ok(())` when the host took
-/// the write, else the host's refusal message (the wire `code` —
-/// unsupported/stale/failed/unknown — travels in `message` for the
-/// toast; an absent or malformed result reads as a generic refusal,
-/// never as success).
 pub fn parse_write_outcome(value: &Value) -> Result<(), String> {
     match flag(value, "ok") {
         true => Ok(()),
@@ -284,9 +196,6 @@ pub fn parse_write_outcome(value: &Value) -> Result<(), String> {
     }
 }
 
-/// Outcome of a `ForgeReviewResult`: `Ok(url)` when the host accepted
-/// the submission (the URL may be empty when the provider reports
-/// none), else the host's refusal message.
 pub fn parse_submit_outcome(value: &Value) -> Result<String, String> {
     match flag(value, "ok") {
         true => Ok(text_of(value, "url")),
@@ -303,8 +212,6 @@ fn non_empty_or(value: Option<String>, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
-/// `ForgeReviewWrite` reply value (wire kind `reply`): published at
-/// once, or added to the pending review when `pending` is set.
 pub fn reply_write(head_sha: &str, thread_id: &str, body: &str, pending: bool) -> Value {
     json!({
         "headSha": head_sha,
@@ -315,7 +222,6 @@ pub fn reply_write(head_sha: &str, thread_id: &str, body: &str, pending: bool) -
     })
 }
 
-/// `ForgeReviewWrite` resolve value (wire kind `resolve`).
 pub fn resolve_write(head_sha: &str, thread_id: &str, resolved: bool) -> Value {
     json!({
         "headSha": head_sha,
@@ -325,8 +231,6 @@ pub fn resolve_write(head_sha: &str, thread_id: &str, resolved: bool) -> Value {
     })
 }
 
-/// `ForgeReviewRequest` completed-review value (wire kind `review`)
-/// with no inline line comments: the summary body plus the decision.
 pub fn submit_review_request(head_sha: &str, event: &str, body: &str) -> Value {
     json!({
         "headSha": head_sha,
@@ -337,13 +241,6 @@ pub fn submit_review_request(head_sha: &str, event: &str, body: &str) -> Value {
     })
 }
 
-/// Head-sha fences read from one `ForgePanelState` follow item: for
-/// each binding with a snapshot, `(url, headSha)`. The URL is the
-/// binding's first-recorded web URL (`SessionChangeRequest.url`);
-/// `snapshot` is null before the first successful poll, and a
-/// binding without a snapshot or with an empty/missing `headSha`
-/// yields no fence (never fabricated). Order follows the panel's
-/// `changeRequests` array.
 pub fn parse_panel_state(value: &Value) -> Vec<(String, String)> {
     let Some(bindings) = value.get("changeRequests").and_then(Value::as_array) else {
         return Vec::new();
@@ -358,45 +255,28 @@ pub fn parse_panel_state(value: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Per-request thread cache: the head-sha fence plus the last
-/// successful `ForgeReviewData` read for one pull/merge request.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ThreadEntry {
-    /// Head commit fence, seeded from the CLI listing and replaced by
-    /// each successful host read; empty until either is known.
     pub head_sha: String,
-    /// Last successful host read, when one landed.
     pub data: Option<ReviewData>,
-    /// Whether a thread read is in flight for this request.
     pub loading: bool,
-    /// Whether the Remote surface is confirmed absent for this request
-    /// (namespace unavailable or a cold host snapshot), so the UI
-    /// keeps the CLI comment path without retrying blindly.
     pub unavailable: bool,
 }
 
-/// Threads cached per pull/merge request number. Keyed by number
-/// alone: the listing is one forge kind per tab, so a GitHub PR
-/// number and a GitLab MR number never collide in one cache.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ThreadStore {
     entries: std::collections::BTreeMap<u64, ThreadEntry>,
 }
 
 impl ThreadStore {
-    /// Entry for one request number, creating an empty one on first use.
     pub fn entry(&mut self, number: u64) -> &mut ThreadEntry {
         self.entries.entry(number).or_default()
     }
 
-    /// Cached entry for one request number, when any.
     pub fn get(&self, number: u64) -> Option<&ThreadEntry> {
         self.entries.get(&number)
     }
 
-    /// Seed the head-sha fence from the CLI listing (empty never
-    /// overwrites a known fence, and an unchanged fence keeps the
-    /// cached threads; a changed fence drops stale threads).
     pub fn seed_head(&mut self, number: u64, head_sha: &str) {
         if head_sha.is_empty() {
             return;
@@ -408,7 +288,6 @@ impl ThreadStore {
         }
     }
 
-    /// Record a successful host read: fence and threads together.
     pub fn store(&mut self, number: u64, data: ReviewData) {
         let entry = self.entry(number);
         entry.head_sha = data.head_sha.clone();
@@ -417,9 +296,6 @@ impl ThreadStore {
         entry.unavailable = false;
     }
 
-    /// Mark a read/write failure: the host surface is unavailable for
-    /// this request (no namespace, cold snapshot, or refusal), so the
-    /// UI falls back to the CLI path until the next explicit refresh.
     pub fn mark_unavailable(&mut self, number: u64) {
         let entry = self.entry(number);
         entry.loading = false;
@@ -537,7 +413,6 @@ mod tests {
         assert_eq!(parse_review_data(&json!([])), None);
         assert_eq!(parse_review_data(&json!("nope")), None);
         assert_eq!(parse_review_data(&Value::Null), None);
-        // Unknown side/subject spellings fall back instead of panicking.
         let odd = parse_review_data(&json!({
             "threads": [{ "side": "?", "subject": "?" }],
         }))
@@ -549,13 +424,11 @@ mod tests {
     #[test]
     fn thread_store_seeds_fences_and_caches_per_request() {
         let mut store = ThreadStore::default();
-        // Empty seed never creates a fence.
         store.seed_head(7, "");
         assert_eq!(store.get(7), None);
         store.seed_head(7, "aaa");
         assert_eq!(store.get(7).expect("seeded").head_sha, "aaa");
         assert_eq!(store.get(7).expect("seeded").data, None);
-        // Host read replaces fence and threads.
         let data = ReviewData {
             head_sha: "bbb".into(),
             threads: vec![ReviewThread {
@@ -568,14 +441,12 @@ mod tests {
         let entry = store.get(7).expect("stored");
         assert_eq!(entry.head_sha, "bbb");
         assert_eq!(entry.data, Some(data));
-        // Same fence keeps cached threads; a new fence drops them.
         store.seed_head(7, "bbb");
         assert!(store.get(7).expect("kept").data.is_some());
         store.seed_head(7, "ccc");
         let entry = store.get(7).expect("reseeded");
         assert_eq!(entry.head_sha, "ccc");
         assert_eq!(entry.data, None);
-        // Entries are independent per request number.
         store.seed_head(8, "ddd");
         assert_eq!(store.get(8).expect("other").head_sha, "ddd");
         store.mark_unavailable(8);
@@ -640,10 +511,6 @@ mod tests {
 
     #[test]
     fn panel_state_yields_snapshot_fences_per_binding() {
-        // Pinned nesting: changeRequests[].{url, snapshot.headSha} —
-        // ForgePanelChangeRequest (client-ui-forge types.ts:280-290)
-        // extends SessionChangeRequest{url} (forge-session types.ts:142)
-        // and carries ChangeRequestSnapshot|null (forge types.ts:109).
         let value = json!({
             "changeRequests": [
                 { "url": "https://github.com/o/r/pull/7", "snapshot": { "headSha": "def456" } },
@@ -667,8 +534,6 @@ mod tests {
 
     #[test]
     fn panel_state_skips_bindings_without_a_snapshot_head() {
-        // Null snapshot (before the first successful poll), a missing
-        // headSha, and an empty headSha never fabricate a fence.
         let value = json!({
             "changeRequests": [
                 { "url": "https://github.com/o/r/pull/7", "snapshot": null },
@@ -685,7 +550,6 @@ mod tests {
                 "kept".to_string()
             )]
         );
-        // Missing or non-array changeRequests yields no fences.
         assert!(parse_panel_state(&json!({})).is_empty());
         assert!(parse_panel_state(&json!({ "changeRequests": null })).is_empty());
         assert!(parse_panel_state(&json!([])).is_empty());

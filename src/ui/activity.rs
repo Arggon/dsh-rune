@@ -1,11 +1,3 @@
-//! Activity: turns, steps, tool calls, per-turn statistics, and the step drill-down.
-//!
-//! The drill-down shows one step's tool calls and results plus the raw
-//! session-log events whose time falls inside the step window. Log entries
-//! carry no turn or step tag, so the time window is the covering rule.
-//! Events inside no step window are listed in the overview's outside-steps
-//! section, so every session-log event stays reachable.
-
 use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -73,11 +65,6 @@ pub(crate) fn find_step(trajectory: &Trajectory, turn: u64, step: u64) -> Option
         .find(|record| record.step == step)
 }
 
-/// Raw log events covering one step, newest first, capped at 300 rows.
-///
-/// An event covers the step when its time lies between the step start and
-/// end, inclusive. A running step has no end, so later events count. The
-/// query filters kind and summary, case-insensitively.
 pub(crate) fn events_for_step<'a>(
     log: &'a [LogEntry],
     step: &StepRecord,
@@ -93,11 +80,6 @@ pub(crate) fn events_for_step<'a>(
         .collect()
 }
 
-/// Raw log events inside no step window, newest first, capped the same way.
-///
-/// These are the events before the first step, between steps, and after the
-/// last step. The overview lists them so no session-log event is unreachable.
-/// The query filters kind and summary, case-insensitively, as everywhere.
 pub(crate) fn events_outside_steps<'a>(
     trajectory: &Trajectory,
     log: &'a [LogEntry],
@@ -447,7 +429,6 @@ fn stats_tokens(turn: &TurnRecord) -> u64 {
     turn.steps.iter().map(|step| step.usage.total).sum()
 }
 
-/// Compact duration such as `840ms`, `2.4s`, or `1m 12s`.
 pub fn ms_label(ms: u64) -> String {
     if ms < 1_000 {
         return format!("{ms}ms");
@@ -462,7 +443,6 @@ pub fn ms_label(ms: u64) -> String {
     }
 }
 
-/// Compact token counts: 946, 12.4k, 3.2m.
 pub fn compact(value: u64) -> String {
     if value >= 1_000_000 {
         format!("{:.1}m", value as f64 / 1_000_000.0)

@@ -209,9 +209,6 @@ pub(super) fn attachment_chip(app: &App, t: &Theme, tier: ComposerTier) -> El {
     bar
 }
 
-/// Compact comment box for a pending element pick: the picked element
-/// chip (short human summary only), a one-line field, and Add/Cancel.
-/// `None` when no pick is pending, so the caller adds it conditionally.
 pub(super) fn element_comment_box(app: &App, t: &Theme) -> Option<El> {
     if !app.element_picker_comment_open() {
         return None;
@@ -308,10 +305,6 @@ pub(super) fn element_comment_box(app: &App, t: &Theme) -> Option<El> {
     )
 }
 
-/// Atomic quote pills above the composer text (Web `QuotePreview`
-/// removable variant): one capped preview per validated draft span,
-/// whole-span removal per pill. The quoted block stays in the draft
-/// text (and on the wire verbatim); the pill only annotates it.
 pub(super) fn quote_pills(app: &App, t: &Theme, tier: ComposerTier) -> El {
     let quotes = app.live_draft_quotes();
     if quotes.is_empty() {

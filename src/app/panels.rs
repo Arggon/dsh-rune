@@ -1,5 +1,3 @@
-//! Pull requests, host panels, connectors, and settings requests.
-
 use std::sync::mpsc;
 
 use rune::{TextEdit, Tx};
@@ -10,7 +8,6 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Refresh workspaces, automation tasks, and the profile inventory on a worker thread.
     pub fn refresh_panels(&mut self) {
         if self.panel_busy {
             return;
@@ -67,7 +64,6 @@ impl App {
             });
     }
 
-    /// Refresh only the live connector list while an OAuth dialog is open.
     pub(super) fn request_connector_auth_refresh(&mut self) -> bool {
         if !self.phase.is_ready() || self.connectors_request.is_some() {
             return false;
@@ -79,7 +75,6 @@ impl App {
         true
     }
 
-    /// Sync the visible authorization dialog from the latest connector row.
     pub(super) fn sync_connector_auth_from_live(&mut self) -> bool {
         let Some(server) = self.connector_auth.as_ref().map(|auth| auth.server.clone()) else {
             return false;
@@ -113,7 +108,6 @@ impl App {
         changed
     }
 
-    /// Ask the live runtime for plugin and connector inventories when it is ready.
     pub fn request_host_state(&mut self) {
         if !self.phase.is_ready() {
             return;
@@ -140,7 +134,6 @@ impl App {
         self.fetch_context_pressure();
     }
 
-    /// Toggle a plugin through the SDK manager, falling back to the profile patch.
     pub fn toggle_plugin_live(
         &mut self,
         entry_id: Option<&str>,
@@ -158,14 +151,12 @@ impl App {
         self.toggle_plugin(profile_id, package, enabled);
     }
 
-    /// Restart one managed MCP connector through the SDK host method.
     pub fn restart_connector(&mut self, name: &str) {
         if let Some(bridge) = &self.bridge {
             self.connector_restart_request = Some(bridge.restart_connector(name));
         }
     }
 
-    /// Start or join OAuth authorization for one connector.
     pub fn authorize_connector(&mut self, name: &str) {
         let Some(bridge) = &self.bridge else {
             return;
@@ -182,7 +173,6 @@ impl App {
         self.connector_auth_poll_at = self.now + 1.0;
     }
 
-    /// Cancel the attempt shown by the authorization dialog.
     pub fn cancel_connector_auth(&mut self) {
         let Some(auth) = &self.connector_auth else {
             return;
@@ -197,7 +187,6 @@ impl App {
         }
     }
 
-    /// Delete the connector's local grant.
     pub fn sign_out_connector(&mut self) {
         let Some(auth) = &self.connector_auth else {
             return;
@@ -205,14 +194,12 @@ impl App {
         self.sign_out_connector_named(&auth.server.clone());
     }
 
-    /// Delete one connector's local grant by server name.
     pub fn sign_out_connector_named(&mut self, name: &str) {
         if let Some(bridge) = &self.bridge {
             self.connector_signout_request = Some(bridge.sign_out_connector(name));
         }
     }
 
-    /// Open the authorization page in the desktop browser.
     pub fn open_connector_auth_url(&mut self, tx: &mut Tx) {
         let Some(url) = self
             .connector_auth
@@ -230,10 +217,6 @@ impl App {
         }
     }
 
-    /// Select or deselect one bundle through the SDK plugin manager.
-    ///
-    /// Marks the bundle busy and clears its last error only once a request
-    /// is actually issued, so a not-ready runtime leaves no stuck state.
     pub fn toggle_bundle(&mut self, name: &str, enabled: bool) {
         if !self.phase.is_ready() {
             return;
@@ -245,7 +228,6 @@ impl App {
         }
     }
 
-    /// Enable one plugin recommended by an action card.
     pub fn act_action_card(&mut self, card_id: &str, verb: &str, tx: &mut Tx) {
         if self.action_card_request.is_some() {
             return;
@@ -266,7 +248,6 @@ impl App {
         );
     }
 
-    /// Request the Host's redacted settings namespaces.
     pub fn request_settings(&mut self) {
         if !self.phase.is_ready() || self.settings_describe_request.is_some() {
             return;
@@ -277,7 +258,6 @@ impl App {
         }
     }
 
-    /// Load credential presence for the references declared by the settings schemas.
     pub fn request_credentials(&mut self) {
         if !self.phase.is_ready() || self.credential_describe_request.is_some() {
             return;
@@ -295,7 +275,6 @@ impl App {
         }
     }
 
-    /// Open the write-only credential editor.
     pub fn open_credential(&mut self, reference: &str, tx: &mut Tx) {
         self.credential_value = TextEdit::new("");
         self.credential_target = Some(reference.to_string());
@@ -305,7 +284,6 @@ impl App {
         tx.focus("credential-value", true);
     }
 
-    /// Store the credential draft.
     pub fn save_credential(&mut self, tx: &mut Tx) {
         let Some(reference) = self.credential_target.clone() else {
             return;
@@ -317,8 +295,6 @@ impl App {
         }
         if let Some(bridge) = &self.bridge {
             self.credential_write_request = Some(bridge.credential_set(&reference, &value));
-            // From a provider detail page, return to Settings so the
-            // masked status refreshes in place.
             self.overlay = if self.provider_detail.is_some() {
                 Overlay::Settings
             } else {
@@ -328,7 +304,6 @@ impl App {
         }
     }
 
-    /// Remove one credential reference.
     pub fn remove_credential(&mut self, reference: &str, tx: &mut Tx) {
         if let Some(bridge) = &self.bridge {
             self.credential_write_request = Some(bridge.credential_unset(reference));
@@ -336,12 +311,10 @@ impl App {
         }
     }
 
-    /// Whether a settings describe request is in flight.
     pub fn settings_loading(&self) -> bool {
         self.settings_describe_request.is_some()
     }
 
-    /// Plugin rows that can own settings namespaces, profile rows first.
     pub fn settings_plugin_owners(&self) -> Vec<crate::settings_form::PluginOwner> {
         let mut owners = Vec::new();
         if let Some(profile) = &self.profile {
@@ -392,11 +365,6 @@ impl App {
         self.settings_edits.extend(drafts);
     }
 
-    /// Stage or unstage a field reset against the user layer.
-    ///
-    /// Staging shows the composition base value in the draft; unstaging
-    /// restores the effective value. Secret and non-overridden fields
-    /// cannot be reset.
     pub fn toggle_settings_reset(&mut self, key: &str) {
         if self.settings_resets.remove(key) {
             if let Some(field) = self.current_settings_field(key) {
@@ -420,7 +388,6 @@ impl App {
         );
     }
 
-    /// Edit one settings draft, unstaging any reset staged for that field.
     pub fn edit_settings_field(&mut self, key: &str, text: &str) {
         self.settings_resets.remove(key);
         if let Some(edit) = self.settings_edits.get_mut(key) {
@@ -435,7 +402,6 @@ impl App {
             .find(|field| field.key == key)
     }
 
-    /// Apply the changed field drafts to one namespace by name.
     pub fn save_settings_namespace(&mut self, name: &str, tx: &mut Tx) {
         let Some(namespace) = self
             .settings_namespaces
@@ -476,12 +442,6 @@ impl App {
         }
     }
 
-    /// Persist `preset` as the durable default for new sessions.
-    ///
-    /// The danger preset needs a two-step confirmation: the first selection
-    /// only arms `permission_confirm_danger`; selecting it again writes.
-    /// Writes go through the existing revision-fenced `settings/mutate`
-    /// transport against the `permission` namespace.
     pub fn select_permission_default(&mut self, preset: &str, tx: &mut Tx) {
         use crate::settings_form::PermissionAction;
         match crate::settings_form::permission_selection_action(
@@ -499,10 +459,6 @@ impl App {
         self.mutate_permission_default(ops, tx);
     }
 
-    /// Persist the durable default from the composer permission dropdown.
-    ///
-    /// The dropdown closes once the write proceeds; a danger preset first
-    /// click only arms confirmation, so the dropdown stays open for it.
     pub fn select_permission_default_from_menu(&mut self, preset: &str, tx: &mut Tx) {
         self.select_permission_default(preset, tx);
         if !self.permission_confirm_danger {
@@ -510,13 +466,11 @@ impl App {
         }
     }
 
-    /// Reset the durable default from the composer permission dropdown.
     pub fn reset_permission_default_from_menu(&mut self, tx: &mut Tx) {
         self.reset_permission_default(tx);
         self.close_permission_menu();
     }
 
-    /// Reset the durable default to the composition base via `unset`.
     pub fn reset_permission_default(&mut self, tx: &mut Tx) {
         self.permission_confirm_danger = false;
         let ops = vec![crate::settings_form::permission_unset_op()];
@@ -544,8 +498,6 @@ impl App {
         }
     }
 
-    /// Save one subagent model selection state through the settings controller.
-    /// Validation runs before any request, mirroring the host setting rules.
     pub fn save_subagent_models(
         &mut self,
         enabled: bool,

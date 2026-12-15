@@ -1,12 +1,3 @@
-//! Provisional (live, uncommitted) assistant rendering.
-//!
-//! Provisional text renders as plain text outside the committed markdown
-//! path; settlement replaces it. Reasoning mirrors the committed thought
-//! disclosure: a collapsed header until expanded, then the original with
-//! the translation chip and completed-fragment translations below it
-//! while the tail stays original (Web `ReasoningTranslation` running
-//! semantics). No copy, feedback, or action controls besides the chip.
-
 use rune::{Cursor, El, col, row, text};
 use rune_theme_opencode::icons;
 
@@ -15,12 +6,6 @@ use crate::model::provisional::LiveAttempt;
 use crate::theme::{FONT_SMALL, FONT_UI, Theme};
 use crate::ui::timeline::cot_thought_block;
 
-/// Render one live attempt inside its running turn, or `None` when it holds
-/// no non-whitespace text or reasoning yet.
-///
-/// Buffers render in committed-assistant shape: reasoning first behind the
-/// thought disclosure, then prose. Tool-call argument buffers never render
-/// here. The block carries no copy or feedback controls.
 pub fn provisional_row(app: &App, t: &Theme, live: &LiveAttempt) -> Option<El> {
     if !live.has_visible_content() {
         return None;
@@ -50,14 +35,10 @@ pub fn provisional_row(app: &App, t: &Theme, live: &LiveAttempt) -> Option<El> {
     Some(block)
 }
 
-/// Whether live reasoning starts expanded: verbose transcript view, or the
-/// reader already opened this turn's thought disclosure.
 fn provisional_thought_open(app: &App, toggle: &str) -> bool {
     app.transcript_view() == "verbose" || app.expanded.contains(toggle)
 }
 
-/// Collapsed thought header for live reasoning, mirroring committed
-/// `thought_row`: same expanded key (`{turn}-thought`), press toggles it.
 fn provisional_thought_header(t: &Theme, toggle: &str, open: bool) -> El {
     let toggle_owned = toggle.to_string();
     let label = crate::t!("timeline.thought").to_string();
@@ -168,14 +149,11 @@ mod tests {
     fn row_renders_shapes_without_chip_state() {
         let theme = Theme::new(true);
         let app = App::default();
-        // Collapsed: header + prose row only (no translation block yet).
         let state = live_with("thinking\n\nmore", "answer so far");
         assert!(provisional_row(&app, &theme, state.live().expect("live")).is_some());
-        // Expanded: original + chip block below the header.
         let mut app = App::default();
         app.expanded.insert("3-thought".into());
         assert!(provisional_row(&app, &theme, state.live().expect("live")).is_some());
-        // Reasoning-only and prose-only both render; empty renders none.
         let only = live_with("just thinking", "");
         assert!(provisional_row(&app, &theme, only.live().unwrap()).is_some());
         let prose = live_with("", "just prose");

@@ -1,80 +1,53 @@
-//! Pure model-picker logic: catalog flattening, search ranking, and the
-//! favorite, recent, hidden, and per-model reasoning stores.
-//!
-//! Everything here is a pure function over the provider routes and the
-//! persisted picker sets, so the dialog only renders what these return.
-
 use std::collections::BTreeSet;
 
 use crate::dsh_state::ProviderRoute;
 
-/// Maximum stored recents; the oldest drop off beyond this.
 pub const RECENT_CAP: usize = 8;
 
-/// Stored level meaning "the provider default", mapping to no effort.
 pub const DEFAULT_LEVEL: &str = "default";
 
-/// Composite identity of one catalog model across a provider route.
-/// The same model id can appear under two providers, so the provider
-/// route id is part of the identity everywhere the picker stores it.
 pub fn model_key(provider: &str, model: &str) -> String {
     format!("{provider}\u{1f}{model}")
 }
 
-/// Element key of the picker row at one display index.
 pub fn row_key(index: usize) -> String {
     format!("model-row-{index}")
 }
 
-/// Element key of the reasoning affordance on the row at one display index.
 pub fn reasoning_key(index: usize) -> String {
     format!("model-reasoning-{index}")
 }
 
-/// One catalog model with the provider label it was listed under.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelEntry {
-    /// Provider route id, for example `deepseek-official`.
     pub provider: String,
-    /// Provider display name, for example `DeepSeek API`.
     pub provider_label: String,
-    /// Model id as listed by the route.
     pub model: String,
 }
 
 impl ModelEntry {
-    /// Composite picker identity of this entry.
     pub fn key(&self) -> String {
         model_key(&self.provider, &self.model)
     }
 
-    /// Display label derived from the model id, as elsewhere in the UI.
     pub fn label(&self) -> String {
         crate::model::session::model_label(&self.model)
     }
 }
 
-/// Which picker section a visible row belongs to, in display order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickerSection {
-    /// Models the user favorited, in catalog order.
     Favorites,
-    /// Last successful selections, most recent first.
     Recent,
-    /// Every visible model under its provider route.
     Provider,
 }
 
-/// One visible picker row: a catalog entry plus its section.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PickerRow {
-    /// The model shown.
     pub entry: ModelEntry,
-    /// The section the row renders in.
     pub section: PickerSection,
 }
 
-/// Flatten provider routes into catalog entries in route order.
 pub fn catalog_entries(routes: &[ProviderRoute]) -> Vec<ModelEntry> {
     let mut entries = Vec::new();
     for route in routes {
@@ -89,12 +62,6 @@ pub fn catalog_entries(routes: &[ProviderRoute]) -> Vec<ModelEntry> {
     entries
 }
 
-/// Search rank of one entry for a query; lower ranks sort first.
-///
-/// Rank 0 is a model label or model id prefix match, rank 1 a substring
-/// match in the label or id, and rank 2 a provider label or provider id
-/// match. An empty query matches every entry at rank 0, preserving
-/// catalog order. `None` means the entry does not match.
 pub fn search_rank(entry: &ModelEntry, query: &str) -> Option<u8> {
     let needle = query.trim().to_lowercase();
     if needle.is_empty() {
@@ -116,14 +83,10 @@ pub fn search_rank(entry: &ModelEntry, query: &str) -> Option<u8> {
     None
 }
 
-/// Whether an entry matches the query at any rank.
 pub fn matches_query(entry: &ModelEntry, query: &str) -> bool {
     search_rank(entry, query).is_some()
 }
 
-/// Favorited entries excluding hidden models and query non-matches.
-/// Under a query they are search-ranked, with catalog order breaking
-/// ties; an empty query keeps catalog order.
 pub fn favorite_entries(
     entries: &[ModelEntry],
     favorites: &BTreeSet<String>,
@@ -140,11 +103,6 @@ pub fn favorite_entries(
     result
 }
 
-/// Recent entries excluding favorites, hidden models, and query
-/// non-matches. Keys with no catalog entry are skipped; they carry no
-/// provider to render. Under a query they are search-ranked, with
-/// stored recency order breaking ties; an empty query keeps stored
-/// order, most recent first.
 pub fn recent_entries(
     entries: &[ModelEntry],
     recents: &[String],
@@ -163,10 +121,6 @@ pub fn recent_entries(
     result
 }
 
-/// The full picker row list in section order: Favorites, Recent, then
-/// provider groups. Provider rows are catalog-ranked within their
-/// group; a provider with no matching visible model contributes no
-/// rows, so its group collapses under a search.
 pub fn display_rows(
     routes: &[ProviderRoute],
     favorites: &BTreeSet<String>,
@@ -211,7 +165,6 @@ pub fn display_rows(
     rows
 }
 
-/// Toggle one key in a set; returns the new presence state.
 pub fn toggle_key(set: &mut BTreeSet<String>, key: &str) -> bool {
     if set.remove(key) {
         false
@@ -221,16 +174,12 @@ pub fn toggle_key(set: &mut BTreeSet<String>, key: &str) -> bool {
     }
 }
 
-/// Record one selection at the front of the recents list, dropping an
-/// earlier duplicate and capping the list at [`RECENT_CAP`].
 pub fn record_recent(recents: &mut Vec<String>, key: &str) {
     recents.retain(|existing| existing != key);
     recents.insert(0, key.to_string());
     recents.truncate(RECENT_CAP);
 }
 
-/// Normalize a stored or offered effort to a picker level: `off` and
-/// the empty effort both mean the provider default.
 pub fn normalize_level(level: &str) -> String {
     let level = level.trim().to_ascii_lowercase();
     if level.is_empty() || level == "off" {
@@ -240,9 +189,6 @@ pub fn normalize_level(level: &str) -> String {
     }
 }
 
-/// Picker levels offered for a route's efforts, Default first, then the
-/// remaining efforts in listed order without duplicates. A route with
-/// no offered efforts offers only Default.
 pub fn reasoning_levels(efforts: &[String]) -> Vec<String> {
     let mut levels = vec![DEFAULT_LEVEL.to_string()];
     for effort in efforts {
@@ -254,18 +200,11 @@ pub fn reasoning_levels(efforts: &[String]) -> Vec<String> {
     levels
 }
 
-/// The effort to apply for a picker level: Default applies no effort,
-/// which is the runtime's provider-default path.
 pub fn effort_for_level(level: &str) -> Option<String> {
     let level = normalize_level(level);
     (level != DEFAULT_LEVEL).then_some(level)
 }
 
-/// The effort to apply for one model given the efforts it supports:
-/// Default and `off` apply no effort, a supported effort passes
-/// through normalized, and any other effort is dropped. `None` for
-/// `supported` means the route is outside the known inventory, so
-/// support cannot be proved and the effort passes through unchanged.
 pub fn sanitize_effort(supported: Option<&[String]>, effort: Option<&str>) -> Option<String> {
     let effort = effort_for_level(effort?)?;
     match supported {
@@ -277,15 +216,10 @@ pub fn sanitize_effort(supported: Option<&[String]>, effort: Option<&str>) -> Op
     }
 }
 
-/// The picker level for one model given the efforts it supports: the
-/// normalized level when `sanitize_effort` keeps it, else Default.
 pub fn sanitize_level(supported: Option<&[String]>, level: &str) -> String {
     sanitize_effort(supported, Some(level)).unwrap_or_else(|| DEFAULT_LEVEL.to_string())
 }
 
-/// The level a submenu should check for one model: the stored level
-/// when one exists, else the current route's effort when the model is
-/// the current selection, else Default.
 pub fn effective_level(
     stored: Option<&str>,
     is_current: bool,
@@ -373,13 +307,10 @@ mod tests {
                 .map(|row| row.entry.model.clone())
                 .collect()
         };
-        // "acme" prefixes acme-fast (rank 0) and only appears inside
-        // acme-deepseek-chat (rank 1), so the prefix match sorts first.
         assert_eq!(
             provider_models("acme"),
             vec!["acme-fast", "acme-deepseek-chat"]
         );
-        // Provider-label match keeps only the DeepSeek API route.
         assert_eq!(
             provider_models("deepseek api"),
             vec!["deepseek-flash", "deepseek-v4-pro"]

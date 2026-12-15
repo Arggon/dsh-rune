@@ -1,6 +1,3 @@
-//! Structural ops: split / merge / resize / insertPane (port of the matching
-//! sections of `engine/operations.ts`).
-
 use crate::dockkit::operations::{
     assert_free_node, assert_free_tab, empty_dock_pane, focus_snapshot, pane_node, reseat_focus,
     split_node,
@@ -82,8 +79,6 @@ pub(crate) fn apply_split(
         });
     }
 
-    // Wrap: the reference pane's slot takes the new split; compute that swap
-    // before the split node exists, or `find_parent` would find the split itself.
     let rehomed = replace_in_parent(
         state,
         &NodeId::pane(pane_id.clone()),

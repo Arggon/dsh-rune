@@ -1,5 +1,3 @@
-//! Planner intents (port of the `plan*` functions in `engine/planner.ts`).
-
 use crate::dockkit::constraints::{
     FLOAT_DEFAULT_SIZE, MIN_PANE_FRACTION, can_split, clamp_sizes, zone_split,
 };
@@ -15,7 +13,6 @@ use crate::dockkit::types::{
 const FLOAT_CASCADE_STEP: f64 = 24.0;
 const FLOAT_ORIGIN: (f64, f64) = (160.0, 120.0);
 
-/// Expand or collapse the docked area.
 pub fn plan_set_expanded(state: &LayoutState, expanded: bool) -> Vec<LayoutOp> {
     if state.expanded == expanded {
         Vec::new()
@@ -24,7 +21,6 @@ pub fn plan_set_expanded(state: &LayoutState, expanded: bool) -> Vec<LayoutOp> {
     }
 }
 
-/// Switch the presentation.
 pub fn plan_set_mode(state: &LayoutState, mode: DockMode) -> Vec<LayoutOp> {
     if state.mode == mode {
         Vec::new()
@@ -33,7 +29,6 @@ pub fn plan_set_mode(state: &LayoutState, mode: DockMode) -> Vec<LayoutOp> {
     }
 }
 
-/// Split a pane to its right and seed the new pane.
 pub fn plan_split_pane(
     state: &LayoutState,
     mint: &mut IdMinter,
@@ -70,7 +65,6 @@ pub fn plan_split_pane(
     Ok(ops)
 }
 
-/// Seat the embedder's seeded tab at the end of a docked pane's strip.
 pub fn plan_add_tab(
     state: &LayoutState,
     mint: &mut IdMinter,
@@ -92,7 +86,6 @@ pub fn plan_add_tab(
     }])
 }
 
-/// Open content, or focus the tab already showing it.
 pub fn plan_open_content(
     state: &LayoutState,
     mint: &mut IdMinter,
@@ -136,7 +129,6 @@ pub fn plan_open_content(
     })
 }
 
-/// Open a second, independent tab on the same content, beside the original.
 pub fn plan_duplicate_tab(
     state: &LayoutState,
     mint: &mut IdMinter,
@@ -170,7 +162,6 @@ pub fn plan_duplicate_tab(
     })
 }
 
-/// Put a tab at an explicit strip slot.
 pub fn plan_place_tab(
     state: &LayoutState,
     tab_id: &TabId,
@@ -199,7 +190,6 @@ pub fn plan_place_tab(
     Ok(vec![tab_into(&source, tab_id, to_pane_id, index)])
 }
 
-/// Resolve a tab release on a pane body.
 pub fn plan_drop_tab(
     state: &LayoutState,
     mint: &mut IdMinter,
@@ -254,7 +244,6 @@ pub fn plan_drop_tab(
     Ok(ops)
 }
 
-/// Take a tab out into a floating panel.
 pub fn plan_float_tab(
     state: &LayoutState,
     mint: &mut IdMinter,
@@ -279,7 +268,6 @@ pub fn plan_float_tab(
     ))
 }
 
-/// Send a floating panel's tab back into the docked tree.
 pub fn plan_unfloat_pane(
     state: &LayoutState,
     pane_id: &PaneId,
@@ -297,7 +285,6 @@ pub fn plan_unfloat_pane(
     }])
 }
 
-/// Record the net sizes of a divider drag, clamped to the pane minimum.
 pub fn plan_resize_split(
     split_id: &crate::dockkit::types::SplitId,
     sizes: &[f64],

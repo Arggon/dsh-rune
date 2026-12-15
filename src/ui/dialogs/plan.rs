@@ -1,5 +1,3 @@
-//! Submitted plan preview dialog.
-
 use rune::{El, col, row};
 
 use crate::app::Overlay;

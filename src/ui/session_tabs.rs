@@ -1,13 +1,9 @@
-//! Chat and Activity tab bar for the session card.
-
 use rune::{El, col, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, SessionTab, runtime_presentation};
 use crate::theme::{FONT_CAPTION, FONT_UI, FONT_UI_MED, Theme};
 
-/// Open-session tabs over the current session and the saved list, then the
-/// 36-point Chat/Activity tab bar under the session header.
 pub fn view(app: &App, t: &Theme) -> El {
     col()
         .w_full()
@@ -15,8 +11,6 @@ pub fn view(app: &App, t: &Theme) -> El {
         .child(tab_bar(app, t))
 }
 
-/// One tab per open session: the current session first, then saved sessions
-/// in swap order. Archived saved sessions stay out of the tab bar.
 fn open_sessions_row(app: &App, t: &Theme) -> El {
     let mut bar = row()
         .focus_group()
@@ -37,8 +31,6 @@ fn open_sessions_row(app: &App, t: &Theme) -> El {
     bar.child(rune::el().grow(1.0))
 }
 
-/// One open-session tab with its activity dot and, for saved sessions, a
-/// park-close control.
 fn session_chip(app: &App, t: &Theme, index: Option<usize>, session: &crate::model::Session) -> El {
     let title = if session.title.is_empty() {
         crate::t!("session.new_session").to_string()

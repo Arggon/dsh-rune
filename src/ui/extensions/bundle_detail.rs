@@ -1,10 +1,3 @@
-//! Bundle detail inside Extensions > Installed.
-//!
-//! Shows the reported bundle row (live by name, so an install refresh
-//! flips its state), its composed-profile member plugins, and the
-//! primary install/select action. Core bundles show their state and
-//! members with no action.
-
 use rune::{Cursor, El, col, el, row, text};
 
 use crate::app::App;

@@ -2,13 +2,6 @@ use super::*;
 
 use super::connector_parse::parse_block_lines;
 
-/// Whether the patch text already contains an entry whose loader id is `id`.
-///
-/// The check is line-level: a line with at most two leading spaces, `- id:`,
-/// and a scalar equal to `id` (quoted or not) matches. Comment lines never
-/// match. Block-scalar content indented past two spaces does not match, while
-/// an unusually shallow block scalar could; ids are not searched in YAML
-/// structure.
 pub fn has_entry(text: &str, id: &str) -> bool {
     if id.is_empty() {
         return false;
@@ -17,23 +10,6 @@ pub fn has_entry(text: &str, id: &str) -> bool {
         .any(|line| entry_scalar(line).is_some_and(|value| value == id))
 }
 
-/// Append an id-targeted disable/enable override for an existing plugin.
-///
-/// A patch entry can only override an entry a lower layer already mounted, so
-/// this emits a bare `- id: ... name: ... disabled: ...` row targeting the
-/// plugin's loader id. The caller supplies the package name the profile
-/// inventory reported, because the loader skips a patch whose `name` differs
-/// from the targeted entry.
-///
-/// Leading comment and blank lines are preserved. An empty patch, or one whose
-/// body is only `[]`, becomes a YAML list holding the new entry; a non-empty
-/// list gets the entry appended after it.
-///
-/// # Errors
-///
-/// Returns an error for an empty or control-character-bearing id or package,
-/// and refuses when the patch already has an entry with that id, directing the
-/// user to the raw editor.
 pub fn append_plugin_override(
     text: &str,
     id: &str,
@@ -54,18 +30,6 @@ pub fn append_plugin_override(
     Ok(append_entry(text, &entry))
 }
 
-/// Set one plugin entry's enabled state in the user patch text.
-///
-/// When the patch already carries an entry with `id`, its entry-level
-/// `disabled:` line is rewritten in place (or inserted after `name:`),
-/// preserving every other line. Otherwise an id-targeted override row
-/// is appended via [`append_plugin_override`], the same row the
-/// Extensions toggle fallback writes.
-///
-/// # Errors
-///
-/// Returns an error for an invalid id or package, or when the patch
-/// has an `id` entry whose block cannot be located.
 pub fn set_plugin_entry_enabled(
     text: &str,
     id: &str,
@@ -110,16 +74,6 @@ pub fn set_plugin_entry_enabled(
     Ok(splice_block(text, (start, end), &replacement))
 }
 
-/// Structural checks for an edited preset `plugins` YAML list, before any profile write.
-///
-/// The list must be non-empty, tab-free (YAML indentation forbids tabs), free of
-/// control characters other than newlines, start its first entry line with `- `, and
-/// name at least one plugin row. Full YAML validation still happens in the profile
-/// dump during [`super::apply`], which rolls the patch back on failure.
-///
-/// # Errors
-///
-/// Returns an error naming the first structural problem found.
 pub fn preset_plugins_problem(text: &str) -> Result<(), String> {
     if text.contains('\t') {
         return Err(
@@ -158,18 +112,6 @@ pub fn preset_plugins_problem(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Write one preset composition override into the profile patch text.
-///
-/// The override targets loader id `preset-<id>` with the shipped declaration
-/// package and carries the complete replacement `plugins` list from the editor;
-/// an existing override block for the same preset is replaced whole, otherwise
-/// the row is appended (or inserted as the only row of an empty patch). Saving
-/// therefore replaces a shipped preset's child list outright, with no merge.
-///
-/// # Errors
-///
-/// Returns an error for an empty or control-bearing preset id, or when
-/// [`preset_plugins_problem`] rejects the edited list.
 pub fn preset_override(text: &str, preset_id: &str, plugins_yaml: &str) -> Result<String, String> {
     validate_token("preset id", preset_id)?;
     preset_plugins_problem(plugins_yaml)?;
@@ -210,40 +152,17 @@ pub fn preset_override(text: &str, preset_id: &str, plugins_yaml: &str) -> Resul
     }
     Ok(out)
 }
-/// One external MCP server to add to the profile.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConnectorSpec {
-    /// Server name published as the tool namespace; ASCII alphanumeric, `_`,
-    /// or `-`, 1 to 32 characters.
     pub server: String,
-    /// Transport: `stdio` or `streamable-http`.
     pub transport: String,
-    /// Executable for a stdio server.
     pub command: Option<String>,
-    /// Executable arguments for a stdio server.
     pub args: Vec<String>,
-    /// Endpoint for a streamable-http server.
     pub url: Option<String>,
-    /// OAuth credential key (`mcp-client/<id>`) for a streamable-http server.
     pub oauth_key: Option<String>,
-    /// Environment variables for a stdio server; may be empty.
     pub env: Vec<(String, String)>,
 }
 
-/// Build the `- insert:` patch entry text for one connector.
-///
-/// The entry is inserted through a `- insert:` row (a bare entry naming an id
-/// no layer mounted is skipped by the loader). The loader id is
-/// `mcp-<server>`; stdio servers require `command` and emit any `args` and
-/// `env`, while streamable-http servers require `url`. Scalars are emitted as
-/// JSON-quoted YAML strings and the argument list as a JSON-style YAML flow
-/// sequence, so spaces, quotes, and other YAML-special characters round-trip.
-///
-/// # Errors
-///
-/// Returns an error for an invalid server name or transport, a missing
-/// command or URL, control characters in the command, URL, or environment
-/// values, an invalid environment variable name, or a NUL byte in an argument.
 pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
     if !valid_server(&spec.server) {
         return Err(
@@ -321,8 +240,6 @@ pub fn connector_entry(spec: &ConnectorSpec) -> Result<String, String> {
     ))
 }
 
-/// Append a `@deepseek-ai/dsh-mcp-manager/server` entry for the connector; see
-/// [`connector_entry`] for the emitted shape and validation.
 pub fn append_connector(text: &str, spec: &ConnectorSpec) -> Result<String, String> {
     let id = format!("mcp-{}", spec.server);
     if contains_entry(text, &id) {
@@ -332,13 +249,6 @@ pub fn append_connector(text: &str, spec: &ConnectorSpec) -> Result<String, Stri
     Ok(append_entry(text, &entry))
 }
 
-/// Locate the line range of the connector block inserted for `id`.
-///
-/// The block starts at the `- insert:` line directly above the `- id:`
-/// line (or at the id line itself) and ends before the next top-level
-/// entry, comment, or blank line.
-///
-/// Returns `None` when no entry-like line names `id`.
 fn connector_block_range(lines: &[&str], id: &str) -> Option<(usize, usize)> {
     let id_line = lines.iter().position(|line| {
         let trimmed = line.trim_start_matches(' ');
@@ -367,8 +277,6 @@ fn connector_block_range(lines: &[&str], id: &str) -> Option<(usize, usize)> {
     Some((start, end))
 }
 
-/// Replace the lines in `range` with `replacement`, preserving every line
-/// outside the range byte-for-byte (each kept line ends with one newline).
 fn splice_block(text: &str, range: (usize, usize), replacement: &[&str]) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let mut out = String::new();
@@ -387,7 +295,6 @@ fn splice_block(text: &str, range: (usize, usize), replacement: &[&str]) -> Stri
     out
 }
 
-/// Insert `disabled: true` after the entry `name:` line when `disabled`.
 fn with_disabled(entry: &str, disabled: bool) -> String {
     if !disabled {
         return entry.to_string();
@@ -402,16 +309,6 @@ fn with_disabled(entry: &str, disabled: bool) -> String {
     lines.join("\n")
 }
 
-/// Replace the inserted connector block for `original_server` with `spec`.
-/// The block [`append_connector`] emitted is located by entry id and
-/// replaced whole; surrounding patch text is preserved byte-for-byte. A
-/// disabled original stays disabled. Renaming onto an id the patch
-/// already contains is refused.
-///
-/// # Errors
-///
-/// Returns an error when the original block is absent, the new spec is
-/// invalid (see [`connector_entry`]), or the new id collides.
 pub fn replace_connector(
     text: &str,
     original_server: &str,
@@ -437,12 +334,6 @@ pub fn replace_connector(
     Ok(splice_block(text, range, &replacement))
 }
 
-/// Remove the inserted connector block for `server`, preserving all
-/// surrounding patch text byte-for-byte.
-///
-/// # Errors
-///
-/// Returns an error when the patch has no such connector entry.
 pub fn remove_connector(text: &str, server: &str) -> Result<String, String> {
     if !valid_server(server) {
         return Err("The server name is invalid".to_string());
@@ -455,12 +346,6 @@ pub fn remove_connector(text: &str, server: &str) -> Result<String, String> {
     Ok(splice_block(text, range, &[]))
 }
 
-/// Enable or disable the inserted connector block for `server` by editing
-/// its entry-level `disabled:` line in place; surrounding text is kept.
-///
-/// # Errors
-///
-/// Returns an error when the patch has no such connector entry.
 pub fn set_connector_enabled(text: &str, server: &str, enabled: bool) -> Result<String, String> {
     if !valid_server(server) {
         return Err("The server name is invalid".to_string());
@@ -497,17 +382,6 @@ pub fn set_connector_enabled(text: &str, server: &str, enabled: bool) -> Result<
     Ok(splice_block(text, (start, end), &replacement))
 }
 
-/// Parse the inserted connector block for `server` directly from patch
-/// text, returning its spec and whether the entry is enabled.
-///
-/// Unlike the composed-dump inventory, this never truncates: the edit
-/// form is seeded from the exact patch block.
-///
-/// # Errors
-///
-/// Returns an error when the block is absent or lacks fields the form
-/// needs (server name matching `server`, a known transport, and a
-/// command for stdio or a URL for streamable-http).
 pub fn parse_connector_block(text: &str, server: &str) -> Result<(ConnectorSpec, bool), String> {
     if !valid_server(server) {
         return Err("The server name is invalid".to_string());
@@ -520,8 +394,6 @@ pub fn parse_connector_block(text: &str, server: &str) -> Result<(ConnectorSpec,
     parse_block_lines(&lines[start..end], server)
 }
 
-/// The id on one candidate `- id:` line, provided the line has at most two
-/// leading spaces.
 pub(super) fn entry_scalar(line: &str) -> Option<String> {
     let trimmed = line.trim_start_matches(' ');
     if line.len() - trimmed.len() > 2 {
@@ -532,9 +404,6 @@ pub(super) fn entry_scalar(line: &str) -> Option<String> {
     scalar_value(rest)
 }
 
-/// Whether any entry-like line at indentation 0 through 6 names `id`. This
-/// covers both top-level override rows and rows nested one level under
-/// `- insert:`; a comment line cannot match.
 pub(super) fn contains_entry(text: &str, id: &str) -> bool {
     text.lines().any(|line| {
         let trimmed = line.trim_start_matches(' ');
@@ -551,8 +420,6 @@ pub(super) fn contains_entry(text: &str, id: &str) -> bool {
     })
 }
 
-/// Parse one YAML scalar: double-quoted, single-quoted, or plain up to a
-/// trailing comment.
 pub(super) fn scalar_value(rest: &str) -> Option<String> {
     let value = rest.trim_start_matches(' ').trim_end();
     if value.is_empty() {
@@ -572,7 +439,6 @@ pub(super) fn scalar_value(rest: &str) -> Option<String> {
     }
 }
 
-/// Decode a JSON-style double-quoted scalar up to its closing quote.
 pub(super) fn double_quoted(value: &str) -> Option<String> {
     let mut out = String::with_capacity(value.len());
     let mut chars = value.chars();
@@ -600,7 +466,6 @@ pub(super) fn double_quoted(value: &str) -> Option<String> {
     None
 }
 
-/// Decode a YAML single-quoted scalar, where `''` is one quote.
 pub(super) fn single_quoted(value: &str) -> Option<String> {
     let mut out = String::with_capacity(value.len());
     let mut chars = value.chars().peekable();
@@ -619,7 +484,6 @@ pub(super) fn single_quoted(value: &str) -> Option<String> {
     None
 }
 
-/// Cut a plain YAML scalar at a ` #` comment.
 pub(super) fn strip_comment(value: &str) -> &str {
     let bytes = value.as_bytes();
     for (index, byte) in bytes.iter().enumerate() {
@@ -630,8 +494,6 @@ pub(super) fn strip_comment(value: &str) -> &str {
     value
 }
 
-/// Render a value as a bare YAML scalar when it is a safe token, otherwise as
-/// a JSON-quoted string.
 pub(super) fn yaml_scalar(value: &str) -> String {
     let bare = value
         .chars()
@@ -647,7 +509,6 @@ pub(super) fn yaml_scalar(value: &str) -> String {
     }
 }
 
-/// Render a JSON string, which is also a valid YAML double-quoted scalar.
 pub(super) fn json_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
@@ -668,8 +529,6 @@ pub(super) fn json_string(value: &str) -> String {
     out
 }
 
-/// Append one top-level patch entry, replacing an empty `[]` body while keeping
-/// leading comment and blank lines.
 pub(super) fn append_entry(text: &str, entry: &str) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let header_len = lines
@@ -701,7 +560,6 @@ pub(super) fn append_entry(text: &str, entry: &str) -> String {
     out
 }
 
-/// Reject empty tokens and control characters where a scalar is expected.
 pub(super) fn validate_token(label: &str, value: &str) -> Result<(), String> {
     let mut label = label.to_string();
     if let Some(first) = label.get_mut(..1) {
@@ -716,7 +574,6 @@ pub(super) fn validate_token(label: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Reject a required scalar that is blank or contains control characters.
 pub(super) fn validate_label(label: &str, value: &str) -> Result<(), String> {
     let mut label = label.to_string();
     if let Some(first) = label.get_mut(..1) {
@@ -731,7 +588,6 @@ pub(super) fn validate_label(label: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether `server` is a valid MCP server name.
 pub(super) fn valid_server(server: &str) -> bool {
     let count = server.chars().count();
     (1..=MAX_SERVER_CHARS).contains(&count)
@@ -740,7 +596,6 @@ pub(super) fn valid_server(server: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
 }
 
-/// Whether one credential-key segment matches `^[a-z][a-z0-9-]*$`.
 fn valid_key_segment(segment: &str) -> bool {
     let mut chars = segment.chars();
     match chars.next() {
@@ -750,12 +605,6 @@ fn valid_key_segment(segment: &str) -> bool {
     chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
 }
 
-/// Validate an OAuth credential key of the form `mcp-client/<id>`.
-///
-/// # Errors
-///
-/// Returns an error when the key is not exactly two valid segments or its
-/// scope is not `mcp-client`.
 fn validate_oauth_key(key: &str) -> Result<(), String> {
     let mut segments = key.split('/');
     let scope = segments.next().unwrap_or_default();
@@ -772,7 +621,6 @@ fn validate_oauth_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether `key` is a usable environment variable name.
 pub(super) fn valid_env_key(key: &str) -> bool {
     let mut chars = key.chars();
     match chars.next() {
@@ -782,7 +630,6 @@ pub(super) fn valid_env_key(key: &str) -> bool {
     chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
-/// Error shown when an id is already present in the patch.
 pub(super) fn duplicate_message(id: &str) -> String {
     format!(
         "The patch already contains an entry with id {id:?}; change it in the raw editor instead"

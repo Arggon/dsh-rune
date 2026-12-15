@@ -1,5 +1,3 @@
-//! Page frame: sidebar on the page, one inset content card, and the modal layer.
-
 use rune::{Cursor, El, Phase, col, el, row, text};
 
 use crate::app::{App, SessionTab, View};
@@ -9,25 +7,15 @@ use crate::ui::{
     session_tabs, sidebar, timeline, workspaces,
 };
 
-/// Minimum window width that fits the docked inspector beside the transcript.
 pub const INSPECTOR_DOCK_MIN_W: f32 = 1_100.0;
 
-/// How the inspector presents at one window width.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InspectorPresentation {
-    /// Docked beside the transcript, with the resize handle.
     Docked,
-    /// Floating over the transcript with a scrim.
     Overlay,
-    /// Not rendered.
     Hidden,
 }
 
-/// Pick the inspector presentation for one width and open state.
-///
-/// Mirrors the Web panel visibility rule: docked only when the window fits
-/// it and the panel is open; an open panel overlays at narrower widths;
-/// a closed panel is hidden.
 pub fn inspector_presentation(width: f32, open: bool) -> InspectorPresentation {
     if !open {
         InspectorPresentation::Hidden
@@ -38,27 +26,15 @@ pub fn inspector_presentation(width: f32, open: bool) -> InspectorPresentation {
     }
 }
 
-/// Minimum window width that docks the sidebar in flow beside the
-/// content card. Below it an open sidebar presents as a drawer overlay
-/// instead of pushing the content column (and its composer) narrower.
 pub const SIDEBAR_DOCK_MIN_W: f32 = 760.0;
 
-/// How the sidebar presents at one window width.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SidebarPresentation {
-    /// In flow beside the content card, pushing it narrower.
     Docked,
-    /// Floating over the content with a scrim (compact widths only).
     Drawer,
-    /// Not rendered.
     Hidden,
 }
 
-/// Pick the sidebar presentation for one width and open state.
-///
-/// At or above [`SIDEBAR_DOCK_MIN_W`] an open sidebar stays in flow, so
-/// resizing below the wide docked threshold narrows the content instead
-/// of covering the composer with a drawer. Only compact widths overlay.
 pub fn sidebar_presentation(width: f32, open: bool) -> SidebarPresentation {
     if !open {
         SidebarPresentation::Hidden
@@ -69,19 +45,13 @@ pub fn sidebar_presentation(width: f32, open: bool) -> SidebarPresentation {
     }
 }
 
-/// Minimum main-column width beside a docked inspector. Below it the
-/// inspector overlays instead, so the composer bar keeps a legible width
-/// even when a wide inspector width persists from a larger window.
 pub const DOCK_MIN_MAIN_W: f32 = 460.0;
 
-/// Whether a docked inspector of this width fits beside the main column.
 pub fn dock_fits(window_width: f32, show_sidebar: bool, inspector_width: f32) -> bool {
     main_column_width(window_width, show_sidebar, Some(inspector_width), SIDEBAR_W)
         >= DOCK_MIN_MAIN_W
 }
 
-/// Main-column width inside the page gutter, minus the sidebar when it
-/// is docked and the inspector (plus its resize handle) when docked.
 fn main_column_width(
     window_width: f32,
     show_sidebar: bool,
@@ -103,8 +73,6 @@ fn app_toast_message(view: View, toast: &Option<(String, f64)>) -> Option<&str> 
         .filter(|message| !message.trim().is_empty())
 }
 
-/// Build the root view for `app`. `reduced_motion` is the runtime preference
-/// from the view's `Cx`; the home whale refuses to play under it.
 #[allow(clippy::too_many_arguments)]
 pub fn view(
     app: &App,
@@ -181,11 +149,6 @@ pub fn view(
     rune_kit::root(body, layer)
 }
 
-/// Transparent full-window layer while element-pick mode is on: a click
-/// there picks the topmost interactive element under the pointer (within
-/// `app-root`) and references it in the chat draft. Moving the pointer
-/// frames the same element the click would reference. The banner strip is
-/// a child of the layer, so clicks on it still hit the layer's press.
 fn element_picker_layer(app: &App, t: &Theme) -> El {
     let mut layer = col()
         .key("element-picker-layer")
@@ -215,7 +178,9 @@ fn element_picker_layer(app: &App, t: &Theme) -> El {
             }
         })
         .on_background_press(|_app: &mut App, tx: &mut rune::Tx| {
-            let Some(point) = tx.press_point() else { return };
+            let Some(point) = tx.press_point() else {
+                return;
+            };
             tx.element_at_in_with::<App>(
                 "app-root",
                 point.window_x,
@@ -240,35 +205,32 @@ fn element_picker_layer(app: &App, t: &Theme) -> El {
                     text(picker_banner_text(app))
                         .font(crate::theme::FONT_SMALL)
                         .color(t.text_secondary),
-                )
+                ),
         );
     if let Some(target) = &app.element_picker.hover {
         layer = layer.child(element_picker_hover_frame(t, target.rect));
         if !target.caption.is_empty() {
-            layer = layer.child(element_picker_hover_caption(t, target.rect, &target.caption));
+            layer = layer.child(element_picker_hover_caption(
+                t,
+                target.rect,
+                &target.caption,
+            ));
         }
     }
     layer
 }
 
-/// Banner copy naming the effective toggle binding when one is bound.
 fn picker_banner_text(app: &App) -> String {
     match app.session_state.shortcut_binding("toggle-element-picker") {
-        Some(binding) => crate::t!(
-            "element_picker.banner_key",
-            binding = binding.display()
-        )
-        .to_string(),
+        Some(binding) => {
+            crate::t!("element_picker.banner_key", binding = binding.display()).to_string()
+        }
         None => crate::t!("element_picker.banner").to_string(),
     }
 }
 
-/// Inert frame around the hovered pick target, pinned at its window rect.
-/// Inert so it never becomes a hit target or swallows the press. Takes the
-/// rect by value because the target type lives in a private module.
 fn element_picker_hover_frame(t: &Theme, rect: [f32; 4]) -> El {
-    el()
-        .key("element-picker-hover")
+    el().key("element-picker-hover")
         .pin(Some(rect[0]), Some(rect[1]), None, None)
         .w(rect[2])
         .h(rect[3])
@@ -278,7 +240,6 @@ fn element_picker_hover_frame(t: &Theme, rect: [f32; 4]) -> El {
         .inert()
 }
 
-/// Inert caption chip above the hover frame naming the picked element.
 fn element_picker_hover_caption(t: &Theme, rect: [f32; 4], caption: &str) -> El {
     let top = (rect[1] - 22.0).max(0.0);
     row()
@@ -300,8 +261,6 @@ fn element_picker_hover_caption(t: &Theme, rect: [f32; 4], caption: &str) -> El 
         )
 }
 
-/// Drag handle on the docked sidebar's right edge, mirroring the inspector
-/// resize drag; persists `sidebar_width` clamped 200-420 on release.
 fn sidebar_drag_handle(app: &App, t: &Theme) -> El {
     let _ = app;
     el().key("sidebar-drag")
@@ -324,7 +283,6 @@ fn sidebar_drag_handle(app: &App, t: &Theme) -> El {
         )
 }
 
-/// Scrim-backed inspector panel for widths that cannot dock it.
 fn inspector_overlay(app: &App, t: &Theme) -> El {
     row()
         .key("inspector-overlay")
@@ -353,7 +311,6 @@ fn inspector_overlay(app: &App, t: &Theme) -> El {
         )
 }
 
-/// Scrim-backed sidebar drawer for widths below the docked sidebar minimum.
 fn sidebar_drawer(app: &App, t: &Theme) -> El {
     row()
         .key("sidebar-drawer")
@@ -694,8 +651,6 @@ mod tests {
 
     #[test]
     fn sidebar_docks_in_flow_until_compact_widths() {
-        // Resizing from wide to 900 keeps the sidebar in flow beside a
-        // narrower content card instead of covering the composer.
         assert_eq!(
             sidebar_presentation(1_280.0, true),
             SidebarPresentation::Docked
@@ -728,11 +683,8 @@ mod tests {
 
     #[test]
     fn dock_fits_requires_a_legible_main_column() {
-        // 1100 - 24 gutters - 256 sidebar - (560 inspector + 5 handle) = 255.
         assert!(!dock_fits(1_100.0, true, 560.0));
-        // 1280 - 24 - 256 - 285 = 715.
         assert!(dock_fits(1_280.0, true, 280.0));
-        // Without the sidebar the same window fits more.
         assert!(dock_fits(1_100.0, false, 560.0));
     }
 

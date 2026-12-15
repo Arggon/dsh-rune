@@ -1,10 +1,7 @@
-//! Deliverables folding: per-turn changed-file attribution and presented files.
-
 use serde_json::Value;
 
 use super::session::Session;
 
-/// Attribute changed-file paths to one turn, first-seen order.
 pub(crate) fn attribute_changed(session: &mut Session, turn_index: u32, paths: Vec<String>) {
     if let Some(entry) = session
         .turns
@@ -19,7 +16,6 @@ pub(crate) fn attribute_changed(session: &mut Session, turn_index: u32, paths: V
     }
 }
 
-/// Fold one deliverables/presented event into its turn.
 pub(crate) fn apply_presented(session: &mut Session, data: &Value, at: u64) -> bool {
     let turn = data.get("turn").and_then(Value::as_u64).unwrap_or(0) as u32;
     let files: Vec<String> = data

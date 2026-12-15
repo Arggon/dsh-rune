@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # sync-runtime.sh — generate runtime-host/ (compiled deploy tree) from a pinned
-# deepseek-harness checkout. Pin: runtime/HARNESS_REV. Design: docs/self-host-runtime.md §6.2.
+# deepseek-harness checkout. Pin: runtime/HARNESS_REV (never record a SHA in prose).
 # Usage: scripts/sync-runtime.sh [SRC]   (or $DSH_RUNE_HARNESS_SRC, default /home/arggondev/Projects/dsh-base/deepseek-harness)
 # SRC is only ever READ: the build happens in a private clone of the pin
 # (BUILD_SRC under .runtime-tmp/) with the vendored Rune patches from patches/
@@ -15,13 +15,7 @@ SRC="${1:-${DSH_RUNE_HARNESS_SRC:-/home/arggondev/Projects/dsh-base/deepseek-har
 fail() { echo "sync-runtime: ERROR: $*" >&2; exit 1; }
 warn() { echo "sync-runtime: WARN: $*" >&2; }
 
-# --- TMPDIR guard (measured 2026-12-13) ---
-# The native-addon gate runs cc, which writes its assembly temp file under
-# $TMPDIR (/tmp by default): "error writing to /tmp/ccXXXXXX.s: Disk quota
-# exceeded" even when df shows free space (per-user tmpfs quota; /tmp sits
-# at 80%). A build temp quota failure is indistinguishable from a real
-# compile failure downstream, so pin TMPDIR under the repo unless the caller
-# already set a non-/tmp one.
+# Incident (measured): cc writes temps under $TMPDIR=/tmp (tmpfs 80%, per-user quota) -> "Disk quota exceeded" despite free df space; pin TMPDIR under the repo unless caller set a non-/tmp one.
 if [ -z "${TMPDIR:-}" ] || [ "$TMPDIR" = "/tmp" ] || [ "$TMPDIR" = "/tmp/" ]; then
   mkdir -p "$SCRIPT_REPO/.runtime-tmp"
   TMPDIR="$SCRIPT_REPO/.runtime-tmp"
@@ -29,27 +23,19 @@ if [ -z "${TMPDIR:-}" ] || [ "$TMPDIR" = "/tmp" ] || [ "$TMPDIR" = "/tmp/" ]; th
   echo "sync-runtime: TMPDIR=$TMPDIR (cc/build temps avoid the /tmp quota)"
 fi
 
-# --- pin ---
 [ -f "$PIN_FILE" ] || fail "pin file missing: $PIN_FILE"
 PIN="$(tr -d '[:space:]' < "$PIN_FILE")"
 [ -n "$PIN" ] || fail "pin file empty: $PIN_FILE"
 
-# --- source exists (clean failure before any other work) ---
 [ -d "$SRC" ] || fail "source checkout not found: $SRC"
 SRC="$(cd "$SRC" && pwd -P)"
 
-# --- refuse SRC == repo root ---
 [ "$SRC" != "$SCRIPT_REPO" ] || fail "refusing SRC == repo root ($SRC); source must be a separate deepseek-harness checkout"
 
-# --- tools ---
 for t in node pnpm git python3; do
   command -v "$t" >/dev/null 2>&1 || fail "required tool not found on PATH: $t"
 done
 
-# --- pin check ---
-# SRC only needs to CONTAIN the pin object; it is never built in place and never
-# needs to be clean or checked out at the pin. The build runs in BUILD_SRC, a
-# private clone of SRC at exactly $PIN with the vendored Rune patches applied.
 git -C "$SRC" cat-file -e "$PIN^{commit}" 2>/dev/null || fail "pin $PIN not found in SRC=$SRC (fetch the harness repo or point DSH_RUNE_HARNESS_SRC at a complete clone)"
 echo "sync-runtime: pin $PIN present in $SRC"
 
@@ -63,8 +49,7 @@ else
   git clone --shared --no-checkout "$SRC" "$BUILD_SRC" || fail "private clone of SRC failed"
   git -C "$BUILD_SRC" checkout --detach "$PIN" || fail "checkout of pin in private clone failed"
 fi
-# The private clone must be exactly the pin plus the vendored patches: reset any
-# drift (stale patches from a previous pin, half-applied state) before applying.
+# Reset the private clone to pin+vendored patches before applying: clears drift from a previous pin.
 git -C "$BUILD_SRC" reset --hard "$PIN" >/dev/null || fail "reset of private build clone failed"
 git -C "$BUILD_SRC" clean -fdx -e node_modules >/dev/null 2>&1 || true
 
@@ -78,7 +63,6 @@ for patch in "$PATCHES_DIR"/*.patch; do
 done
 echo "sync-runtime: vendored patches applied:$APPLIED_PATCHES"
 
-# --- build prerequisites (in the private clone) ---
 BUILD_SRC="$(cd "$BUILD_SRC" && pwd -P)"
 if [ ! -d "$BUILD_SRC/node_modules" ]; then
   # The default pnpm store (~/.local/share/pnpm/store) failed with
@@ -89,7 +73,6 @@ if [ ! -d "$BUILD_SRC/node_modules" ]; then
   ( cd "$BUILD_SRC" && pnpm install --prefer-offline --store-dir "$PNPM_STORE" ) || fail "pnpm install failed in private build clone"
 fi
 
-# --- staging / output paths + safety ---
 STAGE="$(mktemp -d "$SCRIPT_REPO/.runtime-stage.XXXXXX")"
 OUT_TMP="$SCRIPT_REPO/runtime-host.tmp.$$"
 OLD_TMP="$SCRIPT_REPO/runtime-host.old.$$"
@@ -104,29 +87,14 @@ done
 case "$SRC" in
   "$STAGE"|"$STAGE"/*|"$OUT_TMP"|"$OUT_TMP"/*) fail "refusing SRC inside staging/output path" ;;
 esac
-# From here on the build tree is BUILD_SRC; SRC is read-only origin.
+# Build tree is BUILD_SRC from here; SRC stays read-only origin.
 SRC="$BUILD_SRC"
 
-# --- build (mirror canonical build-exe-for-python-sdk.ts: it runs the
-# workspace build, or pnpm run build:artifacts with --build-artifacts, BEFORE
-# deployStaging; --skip-build exists there for prebuilt trees) ---
-# pnpm deploy only copies the lib/ already on disk in the build tree. Without
-# this step a stale lib/ ships silently: on 2026-12-13 the published bundle
-# carried a dsh-sdk-jsonrpc-server lib compiled before that pin added the
-# readAloud/* stdio dispatch, so initialize answered but readAloud/follow
-# returned -32603 unknown method. build:artifacts is the canonical artifacts
-# scope (tsx scripts/build.ts --scope artifacts at the pin). Since the rc.2
-# re-pin the readAloud dispatch ships via patches/sdk-readaloud-bridge.patch,
-# applied above; the anti-stale verify below proves it landed in the lib.
-# Set DSH_RUNE_SYNC_SKIP_BUILD=1 only when the build tree was just built.
+# Build BEFORE deploy: deploy only copies lib/ on disk, so an unbuilt tree ships a stale lib silently (measured: initialize ok but readAloud/follow -32603). DSH_RUNE_SYNC_SKIP_BUILD=1 only if just built.
 if [ "${DSH_RUNE_SYNC_SKIP_BUILD:-0}" = "1" ]; then
   warn "DSH_RUNE_SYNC_SKIP_BUILD=1: skipping pre-deploy build; deploy ships build-tree lib/ as-is (must already be built at the pin with patches)"
 else
-  # Pin gap (measured 2026-12-13): the old bb1d075 pin added
-  # @deepseek-ai/dsh-text-to-speech-espeak but never referenced it from
-  # tsconfig.host.json, while tsdown host bundling discovers it by tsdown
-  # entry and fails UNRESOLVED_ENTRY. That package does not exist at the rc.2
-  # pin; the guard stays so a future pin reintroducing it self-heals.
+  # espeak precompile: pin added the package but tsdown entry discovery fails UNRESOLVED_ENTRY; guard self-heals future pins.
   ESPEAK_PKG="$SRC/packages/experimental/text-to-speech-espeak"
   if [ -f "$ESPEAK_PKG/package.json" ] && [ ! -f "$ESPEAK_PKG/lib/types/index.js" ]; then
     echo "sync-runtime: compiling unreferenced pin package @deepseek-ai/dsh-text-to-speech-espeak (tsc -b its tsconfig)"
@@ -137,11 +105,7 @@ else
   ( cd "$SRC" && pnpm run build:artifacts )
 fi
 
-# --- deploy (mirror canonical scripts/build-exe-for-python-sdk.ts deployStaging:341-353) ---
-# Same repo-local store as the install step: the default store DB failed with
-# ERR_SQLITE_ERROR at deploy time during the rc.2 re-pin (install passed with
-# the local store, deploy re-opened the global DB). PNPM_STORE is set above
-# only when the install ran in this invocation; define it unconditionally here.
+# Repo-local pnpm store: the shared store DB failed ERR_SQLITE_ERROR at deploy (rc.2 re-pin) even though install passed; define PNPM_STORE unconditionally.
 PNPM_STORE="${PNPM_STORE:-$SCRIPT_REPO/.runtime-tmp/pnpm-store}"
 echo "sync-runtime: pnpm deploy -> $STAGE (store $PNPM_STORE)"
 ( cd "$SRC" && pnpm --filter dsh-python-runtime-closure deploy --prod \
@@ -153,12 +117,6 @@ echo "sync-runtime: pnpm deploy -> $STAGE (store $PNPM_STORE)"
   --config.hoist-workspace-packages=false \
   "$STAGE" )
 
-# --- materialize / dedupe / verify ---
-# Canonical exports (verified at bb1d075, re-verified at pin 3c8592f5 2026-12-14):
-#   build-exe-for-python-sdk-staging.ts:19 deduplicateStagedWorkspacePackages(staging, metadataRoot)
-#   build-exe-for-python-sdk-staging.ts:73 materializeStagedLinks(staging)
-#   executable-packaging.ts:73            verifyStagedDependencies(staging)
-#   build-exe-for-python-sdk.ts:371-373 calls materialize -> dedupe -> verify.
 materialize_via_canonical() {
   ( cd "$SRC" && TSX_TSCONFIG_PATH="$SRC/apps/cli/tsconfig.json" node --import tsx/esm -e '
     const stage = process.argv[2];
@@ -222,14 +180,12 @@ else
   materialize_fallback
 fi
 
-# --- strip (mirror build-exe-for-python-sdk.ts:359-361) ---
 for f in README.md README.zh.md README.i18n.yaml; do rm -f "$STAGE/$f"; done
 find "$STAGE/node_modules" -type f \
   \( -name 'README*.md' -o -name 'CHANGELOG*.md' -o -name 'HISTORY*.md' \
      -o -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) \
   -not -path '*/assets/*' -delete
 
-# --- node-pty trim to host platform ---
 PTY_PRE="$STAGE/node_modules/node-pty/prebuilds"
 if [ -d "$PTY_PRE" ]; then
   PLATFORM="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -244,7 +200,6 @@ if [ -d "$PTY_PRE" ]; then
   done
 fi
 
-# --- zen-proxy copy-in (gap §3.6: not in deploy closure) ---
 ZEN_SRC="$(SRC_DIR="$SRC" python3 - <<'PY'
 import os, json, sys
 src = os.environ["SRC_DIR"]
@@ -283,16 +238,12 @@ else
   warn "dsh-llm-zen-proxy not found under $SRC/{packages,apps,vendor} (name @deepseek-ai/dsh-llm-zen-proxy); continuing without it"
 fi
 
-# --- anti-stale verify (guards the stale-lib bug above) ---
-# Rune speaks readAloud/* over stdio; the pin's SDK server must carry that
-# dispatch in its compiled lib. Fail loud instead of publishing a bundle
-# whose initialize works but whose readAloud methods are unknown (-32603).
+# Anti-stale: fail loud rather than publish a bundle whose initialize works but readAloud/* is unknown (-32603).
 SERVER_LIB="$STAGE/node_modules/@deepseek-ai/dsh-sdk-jsonrpc-server/lib/index.js"
 [ -f "$SERVER_LIB" ] || fail "postcondition failed: $SERVER_LIB missing"
 grep -q "readAloud/follow" "$SERVER_LIB" || fail "stale bundle: $SERVER_LIB has no readAloud/follow dispatch — build-tree lib/ predates the vendored readAloud bridge (patches/sdk-readaloud-bridge.patch); check the patch applied and the build ran (or unset DSH_RUNE_SYNC_SKIP_BUILD)"
 echo "sync-runtime: anti-stale verify OK (readAloud/follow present in staged SDK server lib)"
 
-# --- marker + publish ---
 {
   echo "rev=$PIN"
   echo "generated=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -310,7 +261,6 @@ rm -rf "$OLD_TMP"
 echo "sync-runtime: published $SCRIPT_REPO/runtime-host"
 du -sh "$SCRIPT_REPO/runtime-host"
 ls "$SCRIPT_REPO/runtime-host"
-# head -n under pipefail turns SIGPIPE into exit 2 after a good publish.
 { ls "$SCRIPT_REPO/runtime-host/node_modules/@deepseek-ai" | head -n 50; } || true
 test -f "$SCRIPT_REPO/runtime-host/node_modules/@deepseek-ai/dsh/lib/bin.js" || fail "published bundle missing node_modules/@deepseek-ai/dsh/lib/bin.js"
 cat "$SCRIPT_REPO/runtime-host/.complete"

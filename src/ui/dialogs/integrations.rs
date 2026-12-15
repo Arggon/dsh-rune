@@ -1,9 +1,3 @@
-//! Integrations dialog: connected providers, the add-provider template
-//! catalog, and the per-template add form. Templates come from
-//! `provider_templates`, which only lists routes the pi-ai repertoire
-//! can add end-to-end; submitting runs the same validated profile
-//! patch path as every other profile write.
-
 use rune::{Cursor, El, Tx, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -15,7 +9,6 @@ use super::model_picker::section_heading;
 use super::{button, modal};
 use crate::ui::settings::shared::{back_row, field};
 
-/// Mount the integrations dialog: catalog list, or one template's form.
 pub(super) fn integrations(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let in_form = app.integrations_template.is_some();
     let body = if in_form {
@@ -444,8 +437,6 @@ fn protocol_picker(app: &App, t: &Theme) -> El {
         .child(row_el)
 }
 
-/// Detect-models controls and checklist for the add form. Detection
-/// runs on a worker; this renders only typed form state.
 fn detection_section(app: &App, t: &Theme) -> El {
     use crate::app::ModelDetectionState;
     let detecting = matches!(app.provider_form_detection, ModelDetectionState::Detecting)
@@ -619,7 +610,6 @@ fn detection_section(app: &App, t: &Theme) -> El {
     col_el
 }
 
-/// Small square checkbox used by the checklist and the Zen enable row.
 fn check_box(t: &Theme, checked: bool) -> El {
     let mut box_el = el()
         .size(16.0, 16.0)
@@ -637,7 +627,6 @@ fn check_box(t: &Theme, checked: bool) -> El {
     box_el
 }
 
-/// "Enable the Zen proxy plugin" checkbox row, Zen template only.
 fn zen_enable_row(app: &App, t: &Theme) -> El {
     let checked = app.provider_form_enable_zen_proxy;
     row()

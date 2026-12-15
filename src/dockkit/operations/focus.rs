@@ -1,6 +1,3 @@
-//! Focus and float ops: focusTab / focusPane / float / unfloat / moveFloat /
-//! resizeFloat / restoreFocus.
-
 use std::collections::BTreeMap;
 
 use crate::dockkit::operations::{assert_free_node, focus_snapshot, pane_node, raise};

@@ -1,18 +1,3 @@
-//! IM bots: `imConnector/watch` snapshot and per-bot `imConnector/check`
-//! readiness, the credential write slice (create, update, setSecret,
-//! removeBot), and the `imConnector/provision` QR/link stream (notice
-//! frames, then the final `created` frame), folded into app state for
-//! the Extensions Bots tab.
-//!
-//! The wire shapes mirror `client-ui-im-connector/src/types.ts`: a watch
-//! item is `{platforms, bots}` and each bot carries `id, platform, label,
-//! appId, enabled, options, access{chats,users,writable,dispatch?},
-//! state{kind,...}`; readiness is a discriminated
-//! `{kind: ready|incomplete|unknown}`. Parsing tolerates missing optional
-//! fields and keeps unknown state kinds visible as `Unknown` rather than
-//! dropping the row. A bot's secret never enters this state: the draft
-//! holds it only while the dialog is open and is cleared on submit.
-
 use std::collections::BTreeMap;
 
 use rune::{TextEdit, Tx};
@@ -29,11 +14,8 @@ pub(crate) use self::builders::{
 };
 pub(crate) use self::provision::ImBotProvisionState;
 
-/// Platform options of one bot, restricted to the scalar values the page
-/// reads and writes (`ImBotOptions`).
 pub(crate) type ImBotOptions = BTreeMap<String, ImBotOptionValue>;
 
-/// One scalar platform option value.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ImBotOptionValue {
     Text(String),
@@ -51,26 +33,17 @@ impl ImBotOptionValue {
     }
 }
 
-/// Run state of one IM bot, as reported by the connector.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ImBotState {
     Stopped,
     Unavailable,
     Conflict,
     Starting,
-    Running {
-        status: String,
-    },
-    Failed {
-        error: String,
-    },
-    /// A state kind this build does not know; kept visible, never dropped.
-    Unknown {
-        kind: String,
-    },
+    Running { status: String },
+    Failed { error: String },
+    Unknown { kind: String },
 }
 
-/// The dispatcher session of a bot's messages (`ImBotDispatchView`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ImBotDispatch {
     pub agent_preset: String,
@@ -97,8 +70,6 @@ impl ImBotDispatch {
             && trimmed.cwd.is_empty()
     }
 
-    /// Why this draft cannot be saved, mirroring Web `dispatchProblem`:
-    /// a partially filled dispatcher, or a relative working directory.
     pub(crate) fn problem(&self) -> Option<ImBotDispatchProblem> {
         if self.is_empty() {
             return None;
@@ -129,15 +100,12 @@ impl ImBotDispatch {
     }
 }
 
-/// Why a dispatcher draft cannot be saved (Web `DispatchProblem`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ImBotDispatchProblem {
     Incomplete,
     RelativeCwd,
 }
 
-/// Whether a path is absolute on a POSIX or Windows Host (Web
-/// `isAbsolutePath`): `/…`, `C:\…`, `C:/…`, or `\\…`.
 pub(crate) fn is_absolute_path(path: &str) -> bool {
     if path.starts_with('/') || path.starts_with("\\\\") {
         return true;
@@ -149,8 +117,6 @@ pub(crate) fn is_absolute_path(path: &str) -> bool {
         && (bytes[2] == b'\\' || bytes[2] == b'/')
 }
 
-/// Which chats and senders a bot admits, and where its messages go
-/// (`ImBotAccessView`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ImBotAccess {
     pub chats: Vec<String>,
@@ -184,7 +150,6 @@ impl ImBotAccess {
     }
 }
 
-/// One stored bot as the Bots tab reads it (secret never leaves the Host).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ImBot {
     pub id: String,
@@ -197,7 +162,6 @@ pub(crate) struct ImBot {
     pub state: ImBotState,
 }
 
-/// One readiness issue reported by a platform.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ImBotIssue {
     pub code: String,
@@ -206,7 +170,6 @@ pub(crate) struct ImBotIssue {
     pub url: Option<String>,
 }
 
-/// Readiness of one bot's platform application.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ImBotReadiness {
     Ready,
@@ -214,9 +177,6 @@ pub(crate) enum ImBotReadiness {
     Unknown { error: String },
 }
 
-/// Bots-tab load state. `Unavailable` is the typed namespace-absent state:
-/// the watch dispatch failed (bundle not mounted) and the tab shows the
-/// unavailable notice instead of hanging.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ImBotsStatus {
     #[default]
@@ -226,7 +186,6 @@ pub(crate) enum ImBotsStatus {
     Unavailable,
 }
 
-/// IM bots state owned by the App.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ImBotsState {
     pub status: ImBotsStatus,
@@ -235,35 +194,22 @@ pub(crate) struct ImBotsState {
     pub watch_request: Option<u64>,
     pub check_requests: BTreeMap<u64, String>,
     pub readiness: BTreeMap<String, ImBotReadiness>,
-    /// In-flight write request id and the pending follow-up, when any.
     pub write_request: Option<u64>,
     pub write_pending: Option<ImBotWritePending>,
-    /// Two-step remove arm: the bot id the armed Remove button names.
     pub confirm_remove: Option<String>,
-    /// Bot dialog draft, while the dialog is open.
     pub draft: ImBotDraft,
-    /// In-flight provision stream state (create dialog only).
     pub provision: ImBotProvisionState,
 }
 
-/// What a successful write should do next in the draft flow.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ImBotWritePending {
-    /// A setSecret landed; send the queued update patch next.
     UpdateAfterSecret { id: String, patch: Value },
 }
 
-/// The bot dialog's editable fields (create mode or one stored bot).
-///
-/// The secret field is the only secret in Rune state, and only while the
-/// dialog is open: submit clones it into the request and clears the
-/// field before the request leaves, mirroring the credential editor's
-/// write-only handling in `panels.rs`.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ImBotDraft {
     pub mode: ImBotDraftMode,
     pub platform: String,
-    /// Typed platform entry used when no platform is registered yet.
     pub platform_edit: TextEdit,
     pub label: TextEdit,
     pub app_id: TextEdit,
@@ -272,8 +218,6 @@ pub(crate) struct ImBotDraft {
     pub chats: TextEdit,
     pub users: TextEdit,
     pub writable: bool,
-    /// Provision-only toggle (create mode): admit the person who
-    /// completes the platform flow. Web default is true.
     pub admit_owner: bool,
     pub dispatch_preset: TextEdit,
     pub dispatch_provider: TextEdit,
@@ -385,7 +329,6 @@ fn parse_im_access(value: &Value) -> ImBotAccess {
     }
 }
 
-/// Parse one `ImBotView` from a watch snapshot or a create/update result.
 pub(crate) fn parse_im_bot(value: &Value) -> Option<ImBot> {
     let id = value.get("id")?.as_str()?.to_string();
     let empty = Value::Object(Default::default());
@@ -407,8 +350,6 @@ pub(crate) fn parse_im_bot(value: &Value) -> Option<ImBot> {
     })
 }
 
-/// Parse one `imConnector/watch` snapshot item. Rows without an `id` are
-/// skipped; every other missing field falls back to empty/false.
 pub(crate) fn parse_im_snapshot(value: &Value) -> (Vec<String>, Vec<ImBot>) {
     let platforms: Vec<String> = value
         .get("platforms")
@@ -428,7 +369,6 @@ pub(crate) fn parse_im_snapshot(value: &Value) -> (Vec<String>, Vec<ImBot>) {
     (platforms, bots)
 }
 
-/// Parse one `imConnector/check` readiness result.
 pub(crate) fn parse_im_readiness(value: &Value) -> ImBotReadiness {
     match value.get("kind").and_then(Value::as_str) {
         Some("ready") => ImBotReadiness::Ready,
@@ -469,9 +409,6 @@ pub(crate) fn parse_im_readiness(value: &Value) -> ImBotReadiness {
 }
 
 impl App {
-    /// Fetch the IM snapshot unless one is already in flight. A missing
-    /// bridge or a not-ready runtime leaves the tab in its typed empty
-    /// state; the failure fold is what lands `Unavailable`.
     pub(crate) fn request_im_bots(&mut self) {
         if self.im_bots.watch_request.is_some() {
             return;
@@ -486,15 +423,12 @@ impl App {
         self.im_bots.status = ImBotsStatus::Loading;
     }
 
-    /// Re-dispatch the watch (manual refresh = re-open the snapshot stream
-    /// and take its first item).
     pub(crate) fn refresh_im_bots(&mut self) {
         self.im_bots.watch_request = None;
         self.im_bots.status = ImBotsStatus::Idle;
         self.request_im_bots();
     }
 
-    /// Ask the platform whether one bot's application is ready.
     pub(crate) fn check_im_bot(&mut self, bot_id: &str, tx: &mut Tx) {
         if self.im_bots.check_requests.values().any(|id| id == bot_id) {
             return;
@@ -510,9 +444,6 @@ impl App {
         tx.instant();
     }
 
-    /// Open the create dialog with Web defaults: the first registered
-    /// platform, enabled, writable, no dispatcher (messages ignored until
-    /// one is set, per Web `DispatchFields`).
     pub(crate) fn open_im_bot_create(&mut self, tx: &mut Tx) {
         self.im_bots.provision = ImBotProvisionState::Idle;
         self.im_bots.draft = ImBotDraft {
@@ -527,8 +458,6 @@ impl App {
         tx.focus("im-bot-label", true);
     }
 
-    /// Open the edit dialog for one stored bot: fields prefill from its
-    /// view and the secret stays blank ("leave blank to keep").
     pub(crate) fn open_im_bot_edit(&mut self, bot_id: &str, tx: &mut Tx) {
         let Some(bot) = self.im_bots.bots.iter().find(|bot| bot.id == bot_id) else {
             return;
@@ -554,10 +483,6 @@ impl App {
         tx.focus("im-bot-label", true);
     }
 
-    /// Validate the draft and dispatch the write (create, update, and —
-    /// when the secret field is non-empty in edit mode — setSecret first,
-    /// with the patch queued behind it). The draft secret is consumed
-    /// into the request and cleared before the request leaves.
     pub(crate) fn submit_im_bot(&mut self, tx: &mut Tx) {
         if self.im_bots.write_request.is_some() {
             return;
@@ -628,8 +553,6 @@ impl App {
         tx.instant();
     }
 
-    /// Dispatch `imConnector/removeBot` for the armed bot (two-step arm
-    /// on the card, mirroring the connector rows).
     pub(crate) fn remove_im_bot(&mut self, bot_id: &str, tx: &mut Tx) {
         if self.im_bots.write_request.is_some() {
             return;
@@ -668,8 +591,6 @@ impl App {
         }
     }
 
-    /// Fold one `imConnector/*` response. Returns `Err(result)` untouched
-    /// when the id belongs to neither the watch nor any check.
     pub(crate) fn fold_im_bots_response(
         &mut self,
         id: u64,

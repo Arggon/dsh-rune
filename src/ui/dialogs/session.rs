@@ -1,5 +1,3 @@
-//! Session menu, rename, and queued-prompt dialogs.
-
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CAPTION, FONT_UI, FONT_UI_MED, Theme};
 use rune::{El, col, row, text};

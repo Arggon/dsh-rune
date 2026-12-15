@@ -1,5 +1,3 @@
-//! Shared settings helpers.
-
 use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -22,8 +20,6 @@ pub(crate) fn detail_row(t: &Theme, label: &str, value: &str, mono: bool) -> El 
         )
 }
 
-/// Labeled input field: caption label (with an optional inline hint) over a
-/// bordered code-background row holding `input`.
 pub(crate) fn field(t: &Theme, label: &str, hint: Option<&str>, input: El) -> El {
     let mut head = row()
         .w_full()
@@ -47,7 +43,6 @@ pub(crate) fn field(t: &Theme, label: &str, hint: Option<&str>, input: El) -> El
     )
 }
 
-/// Back navigation row: left arrow + "Back" label, keyed and pressable.
 pub(crate) fn back_row(
     t: &Theme,
     key: &'static str,

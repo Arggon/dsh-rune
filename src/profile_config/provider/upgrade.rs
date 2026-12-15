@@ -1,16 +1,6 @@
-//! Detection of submitted models an existing provider entry carries
-//! without a route they can resolve through, so a merge can rewrite
-//! those entries with a per-model route instead of leaving them plain.
-
 use super::super::entries::scalar_value;
 use super::{indent_of, pi_ai_range, route_api_of, route_range};
 
-/// Submitted models already on the entry as plain or `id`-only lines
-/// with no per-model `api`, where
-/// [`crate::provider_templates::live_model_route`] supplies a route and
-/// no route `api` covers them. Catalog models resolve from the catalog
-/// and never need this upgrade; a model already carrying a per-model
-/// `api` is likewise left alone.
 pub(super) fn models_needing_route_upgrade(
     text: &str,
     provider: &str,

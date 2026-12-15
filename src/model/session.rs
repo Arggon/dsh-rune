@@ -1,113 +1,74 @@
-//! Long-lived session state for the transcript.
-
 use std::fmt;
 
-/// Appearance preference; `Auto` follows the window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ColorScheme {
-    /// Follow the system appearance.
     #[default]
     Auto,
-    /// Force the light palette.
     Light,
-    /// Force the dark palette.
     Dark,
 }
 
-/// Whole-agent activity for one session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RunStatus {
-    /// No turn is executing.
     #[default]
     Idle,
-    /// The runtime is starting or reconnecting.
     Starting,
-    /// A turn is executing (or queued input is waiting to run).
     Running,
-    /// The runtime died; the session is readable but cannot continue until restart.
     Failed,
 }
 
-/// One retained session event, shown in the Activity step drill-down.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LogEntry {
-    /// Event time in milliseconds since the epoch.
     pub time: u64,
-    /// Event discriminator, such as `tool/result`.
     pub kind: String,
-    /// One-line, bounded description.
     pub summary: String,
 }
 
-/// The terminal state of one turn.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum TurnStatus {
-    /// The turn opened and is still executing.
     #[default]
     Running,
-    /// The model finished the turn normally.
     Completed,
-    /// The turn failed; carries the visible reason.
     Error(String),
-    /// The user or a parent agent stopped the turn.
     Aborted(String),
-    /// The turn was cut off by process loss and repaired on resume.
     Interrupted,
-    /// The turn stopped at the output-token cap.
     MaxTokens,
-    /// The turn stopped because a dependency rejected it.
     Blocked(String),
 }
 
 impl TurnStatus {
-    /// Whether the turn is still open.
     pub fn is_running(&self) -> bool {
         matches!(self, Self::Running)
     }
 }
 
-/// Whether an assistant tool invocation is still executing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolStatus {
-    /// The model requested the call and no result has arrived.
     #[default]
     Running,
-    /// The tool returned without `isError`.
     Ok,
-    /// The tool returned `isError` or an error identity.
     Error,
 }
 
-/// Notice severity for inline timeline rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoticeLevel {
-    /// Neutral context: command output, compactions, queue notices.
     Info,
-    /// Recoverable warning: retries, degraded features.
     Warning,
-    /// Failure: turn errors, disconnects, rejected operations.
     Error,
 }
 
-/// Settlement status of a workflow run or one of its members.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WorkflowRunStatus {
-    /// Still executing.
     #[default]
     Running,
-    /// Finished successfully.
     Completed,
-    /// Finished with a failure.
     Failed,
-    /// Cancelled by the caller.
     Cancelled,
-    /// The owning turn was abandoned before settlement.
     Interrupted,
 }
 
 impl WorkflowRunStatus {
-    /// Short label for cards and exports.
     pub fn label(self) -> &'static str {
         match self {
             Self::Running => crate::t!("workflow.member_status_running"),
@@ -119,163 +80,99 @@ impl WorkflowRunStatus {
     }
 }
 
-/// One member agent of a workflow run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WorkflowMember {
-    /// 1-based sequence within the run.
     pub seq: u64,
-    /// Display label from the workflow script.
     pub label: String,
-    /// Phase identity, or None when the start event omitted it.
     pub phase: Option<String>,
-    /// Child session id published at start.
     pub child_id: String,
-    /// Settlement state.
     pub status: WorkflowRunStatus,
 }
 
-/// One durable workflow run folded from tool-workflow events.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WorkflowRun {
-    /// Stable run identity from the events.
     pub run_id: String,
-    /// Display name from run-start.
     pub name: String,
-    /// Run settlement state.
     pub status: WorkflowRunStatus,
-    /// Members in start order.
     pub members: Vec<WorkflowMember>,
 }
 
-/// One nested PTC sub-call dispatched inside a parent tool call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubCall {
-    /// Provider-issued sub-call correlation id.
     pub call_id: String,
-    /// Tool name as dispatched.
     pub name: String,
-    /// JSON arguments exactly as dispatched, stringified by the reducer.
     pub arguments: String,
-    /// Execution state.
     pub status: ToolStatus,
-    /// Result text, capped by the reducer.
     pub result: Option<String>,
-    /// Failure reason when the sub-call failed.
     pub error: Option<String>,
-    /// Dispatch start time in milliseconds, when a start event was folded.
     pub started_ms: Option<u64>,
-    /// Settlement time in milliseconds.
     pub finished_ms: Option<u64>,
-    /// Nested sub-calls dispatched by this sub-call, in dispatch order.
     pub sub_calls: Vec<SubCall>,
 }
 
-/// One renderable row inside a turn.
 #[derive(Clone, Debug)]
 pub enum Item {
-    /// A human prompt (chat bubble).
     User {
-        /// Durable message id.
         id: String,
-        /// Prompt text.
         text: String,
     },
-    /// One committed assistant message (one step).
     Assistant {
-        /// Durable message id.
         id: String,
-        /// Visible prose.
         text: String,
-        /// Reasoning content, when the route returned any.
         reasoning: Option<String>,
-        /// The turn was cancelled after this prefix was delivered.
         interrupted: bool,
-        /// Event time in milliseconds (used for relative labels).
         at_ms: u64,
     },
-    /// One tool invocation and its result.
     Tool {
-        /// Provider-issued correlation id.
         call_id: String,
-        /// Tool name as called.
         name: String,
-        /// Raw JSON arguments, exactly as the model produced them.
         arguments: String,
-        /// Execution state.
         status: ToolStatus,
-        /// Result text, capped by the reducer.
         result: Option<String>,
-        /// Failure reason when the tool failed.
         error: Option<String>,
-        /// Call time in milliseconds; the duration source for tool cards.
         started_ms: Option<u64>,
-        /// Result time in milliseconds, when settled.
         finished_ms: Option<u64>,
-        /// Nested PTC sub-calls dispatched inside this call, in dispatch order.
         sub_calls: Vec<SubCall>,
     },
-    /// A system row: errors, retries, commands, compaction.
     Notice {
-        /// Severity.
         level: NoticeLevel,
-        /// One-line account.
         text: String,
     },
-    /// A model attempt that committed no message.
     Attempt {
-        /// Short account for the disclosure.
         text: String,
     },
-    /// One durable workflow run and its member agents.
     WorkflowRun {
-        /// Folded run state keyed by run_id.
         run: WorkflowRun,
     },
-    /// One context compaction and its summary.
     Compaction {
-        /// Compaction identity from the events.
         compaction_id: String,
-        /// Lifecycle label: running, compacted, or failed.
         status: String,
-        /// Summary text from the summary event, when it arrived.
         summary: Option<String>,
-        /// Messages shadowed by the summary.
         shadowed_messages: usize,
-        /// Tokens shadowed by the summary.
         shadowed_tokens: u64,
     },
 }
 
-/// Token counts for one assistant step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Usage {
-    /// Uncached input tokens.
     pub input: u64,
-    /// Output tokens.
     pub output: u64,
-    /// Provider-reported total, when present.
     pub total: Option<u64>,
 }
 
-/// The model route a session runs on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Route {
-    /// Provider id, such as `deepseek-official`.
     pub provider: String,
-    /// Model id, such as `deepseek-flash`.
     pub model: String,
-    /// Adapter-owned reasoning effort, when selected.
     pub effort: Option<String>,
 }
 
 impl Route {
-    /// Short model label for chips and menus.
     pub fn label(&self) -> String {
         model_label(&self.model)
     }
 }
 
-/// Turn a model id into a sentence-case label: `deepseek-flash` → `DeepSeek Flash`.
 pub fn model_label(model: &str) -> String {
     if model.is_empty() {
         return "Model".to_string();
@@ -302,40 +199,26 @@ pub fn model_label(model: &str) -> String {
         .join(" ")
 }
 
-/// One turn of the session: a user prompt and everything the agent did in response.
 #[derive(Clone, Debug, Default)]
 pub struct Turn {
-    /// Turn number from the session log.
     pub index: u32,
-    /// Current step (one model call plus its tools).
     pub step: u32,
-    /// Terminal state, or `Running` while the turn executes.
     pub status: TurnStatus,
-    /// Event time when the turn opened, in milliseconds.
     pub started_at: u64,
-    /// Event time when the turn closed, in milliseconds.
     pub ended_at: Option<u64>,
-    /// Inclusive session seq of the closing `turn/end` event.
     pub end_seq: Option<u64>,
-    /// Slash commands started on this turn and not yet settled by `command/done`.
     pub running_commands: u32,
-    /// First user prompt text, when the turn has one.
     pub prompt: Option<String>,
-    /// Renderable rows in commit order.
     pub items: Vec<Item>,
-    /// Files changed by this turn's tool results, first-seen order.
     pub changed_files: Vec<String>,
-    /// Files this turn presented as deliverables, first-seen order.
     pub presented_files: Vec<String>,
 }
 
 impl Turn {
-    /// Whether the turn is still open.
     pub fn is_running(&self) -> bool {
         self.status.is_running()
     }
 
-    /// Reasoning duration for the latest assistant message, when both ends are known.
     pub fn thought_secs(&self) -> Option<f64> {
         let at = self.items.iter().rev().find_map(|item| match item {
             Item::Assistant { at_ms, .. } => Some(*at_ms),
@@ -345,142 +228,83 @@ impl Turn {
     }
 }
 
-/// One side conversation forked from a session, folded from its
-/// `plugin:client-ui-sidechat/forked` records.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SideChild {
-    /// Child session id.
     pub id: String,
-    /// Child creation time in milliseconds, from the record's
-    /// `childCreatedAt` (or the local fork time for same-run forks).
     pub created_at: u64,
 }
 
-/// One checkout the Host worktree service created for a session.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CreatedWorktree {
-    /// Canonical absolute checkout directory.
     pub path: String,
-    /// Newly created branch name.
     pub branch: String,
-    /// Resolved commit the branch started from.
     pub base_commit: String,
-    /// Canonical root of the source checkout.
     pub repository_root: String,
 }
 
-/// One existing checkout a session entered.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnteredWorktree {
-    /// Canonical absolute checkout directory.
     pub path: String,
-    /// Branch checked out there at entry; absent on a detached HEAD.
     pub branch: Option<String>,
-    /// Canonical root of the checkout whose pool holds the worktree.
     pub repository_root: String,
 }
 
-/// One recorded creation and whether this session created it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WorktreeCreation {
-    /// The checkout the service created.
     pub worktree: CreatedWorktree,
-    /// False for a creation inside the fork-inherited prefix.
     pub owned: bool,
-    /// Record sequence; lets the fold recompute `owned` at the marker.
     pub seq: u64,
 }
 
-/// One in-memory session and its transcript.
 #[derive(Clone, Debug, Default)]
 pub struct Session {
-    /// Durable session id (the SDK mints it client-side).
     pub id: String,
-    /// Durable or derived title.
     pub title: String,
-    /// Absolute workspace directory recorded on the session header.
     pub workspace: String,
-    /// Turns in log order.
     pub turns: Vec<Turn>,
-    /// Whole-agent status.
     pub status: RunStatus,
-    /// Resolved model route, when the runtime reported one.
     pub route: Option<Route>,
-    /// Permission preset name, when known.
     pub permission: Option<String>,
-    /// Sandbox mode, when known.
     pub sandbox: Option<String>,
-    /// Whether plan mode is active.
     pub plan: bool,
-    /// Highest committed event sequence observed.
     pub seq: u64,
-    /// Accumulated usage across steps.
     pub usage: Usage,
-    /// Prompt text queued while a turn runs.
     pub queued: Option<String>,
-    /// Number of known event types the reducer skipped.
     pub unsupported: u32,
-    /// Event time of the latest append, milliseconds.
     pub updated_at: u64,
-    /// File changes announced by write/edit tool results, for the Review panel.
     pub review: crate::review::Review,
-    /// Latest whole-list todo snapshot.
     pub todos: Vec<TodoItem>,
-    /// Recorded action-card decisions by card id.
     pub card_decisions: std::collections::BTreeMap<String, CardDecision>,
-    /// Turns, steps, tools, and host records derived from the same events.
     pub trajectory: crate::trajectory::Trajectory,
-    /// Bounded event log shown in the Activity drill-down and filtered there.
     pub log: Vec<LogEntry>,
-    /// Transient live assistant-stream state; never part of committed items.
     pub provisional: super::provisional::ProvisionalAttempt,
-    /// Agent preset this session composes, when one was named or selected.
     pub preset: Option<String>,
-    /// Latest Host token-meter context pressure, when the runtime reported one.
     pub context_pressure: Option<super::context_meter::ContextPressure>,
-    /// Side conversations forked from this session, in creation order.
     pub side_children: Vec<SideChild>,
-    /// Checkouts the Host worktree service created for this session,
-    /// in creation order, folded from `plugin:worktree/created`.
     pub worktree_creations: Vec<WorktreeCreation>,
-    /// Existing checkouts this session entered, one per directory,
-    /// folded from `plugin:worktree/entered`.
     pub worktree_entered: Vec<EnteredWorktree>,
-    /// Seq of the end-seed marker closing the inherited prefix; 0 if unseeded.
     pub inherited_cut: u64,
 }
 
-/// Lifecycle state of one todo.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TodoStatus {
-    /// Not started.
     #[default]
     Pending,
-    /// Being worked on now.
     InProgress,
-    /// Finished.
     Completed,
 }
 
-/// Recorded outcome of one action card.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CardDecision {
-    /// Host-recorded phase.
     pub phase: String,
-    /// Optional failure code from the decision data.
     pub error: Option<String>,
-    /// Install scripts awaiting approval, recorded by a failed plugin install.
     pub pending_builds: Vec<String>,
-    /// Placement slot recorded by a personalized-page decision.
     pub slot: Option<String>,
-    /// Custom placement text recorded by a personalized-page decision.
     pub custom_location: Option<String>,
-    /// Reserved bundle name recorded by a personalized-page decision.
     pub bundle_name: Option<String>,
 }
 
 impl CardDecision {
-    /// Fold one decision event payload into the recorded outcome fields.
     pub fn from_event(data: &serde_json::Value) -> Self {
         let field = |key: &str| {
             data.get("data")
@@ -514,17 +338,13 @@ impl CardDecision {
     }
 }
 
-/// One item of the agent's todo list.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TodoItem {
-    /// Short imperative description.
     pub content: String,
-    /// Lifecycle state.
     pub status: TodoStatus,
 }
 
 impl Session {
-    /// Append one event to the bounded inspector log.
     pub fn push_log(&mut self, entry: LogEntry) {
         const MAX_LOG: usize = 2_000;
         if self.log.len() >= MAX_LOG {
@@ -535,7 +355,6 @@ impl Session {
 }
 
 impl Session {
-    /// Create an empty live session with a durable id and workspace.
     pub fn new(id: impl Into<String>, workspace: impl Into<String>) -> Self {
         Self {
             id: id.into(),
@@ -545,7 +364,6 @@ impl Session {
         }
     }
 
-    /// Open a turn, or reuse the one already opened for `index`.
     pub fn turn_mut(&mut self, index: u32, at_ms: u64) -> &mut Turn {
         if let Some(pos) = self.turns.iter().position(|turn| turn.index == index) {
             return &mut self.turns[pos];
@@ -560,12 +378,10 @@ impl Session {
         &mut self.turns[last]
     }
 
-    /// Whether any turn is still open.
     pub fn has_running_turn(&self) -> bool {
         self.turns.iter().any(Turn::is_running)
     }
 
-    /// Derive a title from the first human prompt when no title event arrives.
     pub fn ensure_title(&mut self) {
         if !self.title.trim().is_empty() {
             return;
@@ -587,14 +403,11 @@ impl Session {
         }
     }
 
-    /// Human-readable workspace label: the last two path components.
     pub fn workspace_label(&self) -> String {
         workspace_label(&self.workspace, "No workspace")
     }
 }
 
-/// Human-readable workspace label for `path`: its last two components,
-/// or `fallback` when the path has none.
 pub fn workspace_label(path: &str, fallback: &str) -> String {
     let parts: Vec<&str> = path
         .trim_end_matches('/')
@@ -609,11 +422,6 @@ pub fn workspace_label(path: &str, fallback: &str) -> String {
     }
 }
 
-/// Read a submitted plan from raw exit_plan_mode tool arguments.
-///
-/// Returns the heading title and the complete Markdown, or None when the
-/// arguments are not a JSON object with a text plan whose first heading
-/// line starts with `# `.
 pub fn submitted_plan(arguments: &str) -> Option<(String, String)> {
     let value: serde_json::Value = serde_json::from_str(arguments).ok()?;
     let markdown = value.get("plan")?.as_str()?;
@@ -629,7 +437,6 @@ pub fn submitted_plan(arguments: &str) -> Option<(String, String)> {
     Some((title.to_string(), markdown.to_string()))
 }
 
-/// Clip `text` to at most `max` characters, appending an ellipsis when shortened.
 pub fn clip(text: &str, max: usize) -> String {
     let mut out = String::with_capacity(text.len().min(max + 1));
     for (count, ch) in text.chars().enumerate() {
@@ -642,11 +449,6 @@ pub fn clip(text: &str, max: usize) -> String {
     out
 }
 
-/// Project visible text as an ordinary Markdown blockquote, mirroring
-/// Web `formatQuoteText` (`quote-text.ts`): normalize CRLF/CR to LF,
-/// then prefix every line — including empty lines and lines already
-/// starting with `>` — with `> `. A trailing newline yields a final
-/// bare `> ` line, and the empty string yields `> `.
 pub fn format_quote_text(text: &str) -> String {
     let mut normalized = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -680,45 +482,28 @@ impl fmt::Display for RunStatus {
     }
 }
 
-/// One atomic quote annotation over the draft text, mirroring Web
-/// `DraftQuote` (`draft-editor.ts`) in UTF-16 code-unit coordinates
-/// (clipboard-text projection): `text` is the selected text before
-/// Markdown quote prefixes, `offset`/`length` point at the formatted
-/// blockquote inside the draft, and `summary` is display-only (Rune
-/// leaves it `None`; the first line drives the pill preview).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct DraftQuote {
-    /// UTF-16 offset of the formatted quote block in the draft.
     pub offset: u32,
-    /// UTF-16 length of the formatted quote block.
     pub length: u32,
-    /// Selected text before Markdown quote prefixes.
     pub text: String,
-    /// Display-only summary; `None` previews the first line of `text`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
 }
 
 impl DraftQuote {
-    /// Inclusive UTF-16 end offset.
     pub fn end(&self) -> u32 {
         self.offset.saturating_add(self.length)
     }
 
-    /// The formatted block exactly as it sits in the draft.
     pub fn formatted(&self) -> String {
         format_quote_text(&self.text)
     }
 
-    /// Whether the draft slice at this span still equals the formatted
-    /// text. Spans failing this check are stale (edited or restored
-    /// against different text) and are dropped silently.
     pub fn matches(&self, draft: &str) -> bool {
         draft_slice(draft, self.offset, self.end()) == Some(self.formatted().as_str())
     }
 
-    /// One-line pill preview: the first non-empty line of `text`,
-    /// clipped. Display-only; the draft text carries the full block.
     pub fn preview(&self) -> String {
         let line = self
             .text
@@ -729,26 +514,19 @@ impl DraftQuote {
     }
 }
 
-/// Length of `text` in UTF-16 code units (the Web clipboard-text unit).
 pub fn utf16_len(text: &str) -> u32 {
     text.encode_utf16().count() as u32
 }
 
-/// The `&str` slice at UTF-16 `[start, end)`, or `None` when either
-/// bound falls inside a surrogate pair or past the text.
 pub fn draft_slice(draft: &str, start: u32, end: u32) -> Option<&str> {
     if end < start {
         return None;
     }
-    // Delegates to byte_at_unit so the two conversions agree by
-    // construction; both reject bounds inside a surrogate pair.
     let a = byte_at_unit(draft, start)?;
     let b = byte_at_unit(draft, end)?;
     draft.get(a..b)
 }
 
-/// Byte offset of UTF-16 `units` in `text`, or `None` when it lands
-/// inside a surrogate pair or past the text.
 pub fn byte_at_unit(text: &str, units: u32) -> Option<usize> {
     let mut seen = 0u32;
     for (byte, ch) in text.char_indices() {
@@ -763,13 +541,6 @@ pub fn byte_at_unit(text: &str, units: u32) -> Option<usize> {
     (seen == units).then_some(text.len())
 }
 
-/// Conservative span maintenance after one text change. Keeps the
-/// spans the Web Lexical editor keeps atomically, without tracking
-/// every edit kind: a span wholly after the change shifts by
-/// `delta_units`; a span the edit begins inside is dropped (its bytes
-/// no longer form the formatted block); a span wholly before the
-/// change, or one the edit ends exactly at its end, is kept. The
-/// result is re-validated against `new_text` by the caller.
 pub fn shift_quotes(
     quotes: &mut Vec<DraftQuote>,
     edit_start: u32,
@@ -785,9 +556,6 @@ pub fn shift_quotes(
     });
 }
 
-/// Drop spans whose formatted text no longer matches the draft slice
-/// at their offset (edited, restored, or hand-corrupted drafts).
-/// Sent text is never affected: it is the draft text regardless.
 pub fn valid_quotes(draft: &str, quotes: &[DraftQuote]) -> Vec<DraftQuote> {
     quotes
         .iter()

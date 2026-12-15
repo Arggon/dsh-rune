@@ -1,12 +1,9 @@
-//! Session header inside the content card.
-
 use rune::{Cursor, El, el, row};
 use rune_theme_opencode::icons;
 
 use crate::app::{App, SettingsTab, View, runtime_presentation};
 use crate::theme::{FONT_SMALL, FONT_UI_MED, HEADER_H, Theme};
 
-/// Header band: title, workspace, route, and status.
 pub fn view(app: &App, t: &Theme, show_toggle: bool, narrow: bool) -> El {
     let mut left = row().min_w(0.0).grow(1.0).center_y().gap(8.0);
     if show_toggle {
@@ -204,7 +201,6 @@ fn icon_button(
         .child(rune::icon(icon, 16.0).color(t.text_tertiary))
 }
 
-/// Like `icon_button`, with an active fill while the toggle is on.
 fn toggle_button(
     t: &Theme,
     icon: &'static rune::Icon,
@@ -218,7 +214,11 @@ fn toggle_button(
         .size(28.0, 28.0)
         .center()
         .radius(6.0)
-        .fill(if active { t.selected } else { rune::Color::TRANSPARENT })
+        .fill(if active {
+            t.selected
+        } else {
+            rune::Color::TRANSPARENT
+        })
         .hover(t.hover)
         .cursor(Cursor::Pointer)
         .role("button")

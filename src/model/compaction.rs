@@ -1,10 +1,7 @@
-//! Compaction folding for compaction/start, summary, and end events.
-
 use serde_json::Value;
 
 use super::session::{Item, Session};
 
-/// Fold one compaction event into its card item.
 pub(crate) fn apply_compaction(
     session: &mut Session,
     kind: &str,

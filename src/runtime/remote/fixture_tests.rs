@@ -1,20 +1,3 @@
-//! Live-fixture integration tests for the gateway backend. Ignored by
-//! default: each needs manually started `dsh web` hosts.
-//!
-//! Single host (tests 1-2):
-//!   DSH_HOME=<temp> pnpm dsh web --port 0 --host 127.0.0.1 --no-open
-//!   DSH_RUNE_TEST_WEB_ORIGIN=http://127.0.0.1:<port>
-//!   DSH_RUNE_TEST_WEB_TOKEN=<token from the printed dsh web URL>
-//!   cargo test --manifest-path apps/rune/Cargo.toml runtime::remote::fixture_tests -- --ignored --nocapture
-//!
-//! Lock test additionally needs a second host on another port sharing the
-//! same DSH_HOME:
-//!   DSH_RUNE_TEST_WEB_ORIGIN_2 / DSH_RUNE_TEST_WEB_TOKEN_2
-//!
-//! The contention test needs a credentialed host whose model will run a
-//! tool that stops for approval; without an approval waterfall it skips
-//! with an explanatory line instead of passing vacuously.
-
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -59,7 +42,6 @@ fn backend_for(origin: &str, cookie: &str) -> Bridge {
     bridge
 }
 
-/// Drain events until one matches, collecting everything seen on the way.
 fn wait_for<F: Fn(&Event) -> bool>(
     bridge: &Bridge,
     timeout: Duration,
@@ -105,12 +87,6 @@ fn create_session(origin: &str, cookie: &str) -> String {
         .and_then(Value::as_str)
         .expect("created sessionId")
         .to_owned()
-}
-
-#[allow(dead_code)]
-fn response_for(seen: &[Event], id: u64) -> Option<&Event> {
-    seen.iter()
-        .find(|event| matches!(event, Event::Response { id: found, .. } if *found == id))
 }
 
 #[test]
@@ -272,7 +248,6 @@ fn second_host_sees_writer_held() {
         Some(Event::Response { result: Ok(_), .. })
     ));
 
-    // Host A admits a prompt so its process holds the session write lease.
     let prompt_a = bridge_a.prompt(&session_id, "lease holder prompt", None, None);
     let _ = wait_for(
         &bridge_a,
@@ -293,7 +268,6 @@ fn second_host_sees_writer_held() {
         )
         .is_some()
     );
-    // Reading through the second host still works (passive follow snapshot).
     let resume_c = bridge_c.resume(&session_id);
     let read_outcome = wait_for(
         &bridge_c,
@@ -305,7 +279,6 @@ fn second_host_sees_writer_held() {
         matches!(read_outcome, Some(Event::Response { result: Ok(_), .. })),
         "second host passive read should succeed: {read_outcome:?}"
     );
-    // Writing through the second host must surface session/writer-held.
     let prompt_c = bridge_c.prompt(&session_id, "second host must be held", None, None);
     let outcome = wait_for(
         &bridge_c,
@@ -374,8 +347,6 @@ fn answering_contention_first_answer_wins() {
             Some(Event::Response { result: Ok(_), .. })
         ));
     }
-    // Same preset gate as the kill-mux fixture: Read Only first, so
-    // the write attempt raises one waterfall for both clients.
     let preset_id = bridge_a.prompt(&session_id, "/permission read-only", None, None);
     assert!(
         matches!(
@@ -434,16 +405,10 @@ fn answering_contention_first_answer_wins() {
     bridge_b.shutdown();
 }
 
-/// Fixture-owned web host under test control: spawn, stop by exact
-/// PID, respawn. Env-gated by DSH_RUNE_FIXTURE_REPO (the EXT/canonical
-/// checkout root holding apps/cli + node_modules) and inherits the
-/// caller's DEEPSEEK_API_KEY only through the process environment.
 struct FixtureHost {
     child: std::process::Child,
     origin: String,
     token: String,
-    #[allow(dead_code)] // kept for fixture diagnostics; home is the respawn dir
-    home: std::path::PathBuf,
 }
 
 impl FixtureHost {
@@ -491,7 +456,6 @@ impl FixtureHost {
             child,
             origin,
             token,
-            home: home.to_path_buf(),
         })
     }
 
@@ -507,23 +471,6 @@ impl Drop for FixtureHost {
     }
 }
 
-/// Kill-mux mid-waterfall reconnect replay harness.
-///
-/// Must prove: after the mux/host is killed mid-waterfall, a reconnect
-/// surfaces the same waterfall id, the first answer still wins (no
-/// duplicate answer — the loser sees `ApprovalCancelled`, as in
-/// `answering_contention_first_answer_wins`), and generation replay
-/// occurs exactly once under the same waterfall id.
-///
-/// Prerequisites this fixture cannot yet meet: a credentialed waterfall
-/// host PLUS a fixture-owned host handle (spawn/kill/respawn). Current
-/// fixtures only shut the client bridge (`Bridge::shutdown`); they
-/// cannot kill or respawn the host/mux, so there is no way to kill the
-/// mux mid-waterfall and observe reconnect + replay. The body therefore
-/// self-skips with an explanatory line even when the
-/// `DSH_RUNE_TEST_WEB_ORIGIN`/`DSH_RUNE_TEST_WEB_TOKEN` env is present,
-/// rather than passing vacuously. Wire a fixture-owned host handle
-/// (spawn/kill/respawn) before asserting replay here.
 #[test]
 #[ignore = "requires DSH_RUNE_FIXTURE_REPO + DEEPSEEK_API_KEY; spawns/kills its own fixture hosts (see doc comment)"]
 fn kill_mux_mid_waterfall_reconnect_replay() {
@@ -532,7 +479,9 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
         return;
     };
     if env_required("DEEPSEEK_API_KEY").is_none() {
-        eprintln!("skipping kill_mux: DEEPSEEK_API_KEY unset (credentialed waterfall host required)");
+        eprintln!(
+            "skipping kill_mux: DEEPSEEK_API_KEY unset (credentialed waterfall host required)"
+        );
         return;
     }
     let repo = std::path::PathBuf::from(repo);
@@ -540,7 +489,6 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
     let _ = std::fs::remove_dir_all(&home);
     let _ = std::fs::create_dir_all(&home);
 
-    // Host #1: raise the waterfall on client A.
     let Some(mut host) = FixtureHost::spawn(&repo, &home) else {
         eprintln!("skipping kill_mux: fixture host did not come up");
         return;
@@ -549,10 +497,12 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
     let bridge_a = backend_for(&host.origin, &cookie_a);
     let mut seen_a: Vec<Event> = Vec::new();
     assert!(
-        wait_for(&bridge_a, Duration::from_secs(30), &mut seen_a, |e| matches!(
-            e,
-            Event::Ready { .. }
-        ))
+        wait_for(
+            &bridge_a,
+            Duration::from_secs(30),
+            &mut seen_a,
+            |e| matches!(e, Event::Ready { .. })
+        )
         .is_some(),
         "host1 never ready"
     );
@@ -570,9 +520,6 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
         ),
         "resume before waterfall failed"
     );
-    // Raise the waterfall the way the Web e2e does (approval-composer):
-    // switch the session to the Read Only permission preset first, so
-    // the write attempt stops for approval instead of running free.
     let preset_id = bridge_a.prompt(&session_id, "/permission read-only", None, None);
     let preset_seen = wait_for(
         &bridge_a,
@@ -593,7 +540,10 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
     let approval = wait_for(&bridge_a, Duration::from_secs(90), &mut seen_a, |e| {
         matches!(e, Event::ApprovalRequest { .. })
     });
-    let Some(Event::ApprovalRequest { id: waterfall_id, .. }) = approval else {
+    let Some(Event::ApprovalRequest {
+        id: waterfall_id, ..
+    }) = approval
+    else {
         eprintln!(
             "no approval waterfall raised; kill-mux unproven in this fixture (seen {})",
             seen_a.len()
@@ -604,13 +554,14 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
         return;
     };
 
-    // Kill the mux/host mid-waterfall (exact PID only), respawn on the
-    // same home, reconnect a fresh client, resume the session.
     host.stop();
     let disconnected = wait_for(&bridge_a, Duration::from_secs(10), &mut seen_a, |e| {
         matches!(e, Event::Disconnected { .. })
     });
-    assert!(disconnected.is_some(), "client never saw Disconnected after host kill");
+    assert!(
+        disconnected.is_some(),
+        "client never saw Disconnected after host kill"
+    );
     bridge_a.shutdown();
 
     let Some(host2) = FixtureHost::spawn(&repo, &home) else {
@@ -621,10 +572,12 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
     let bridge_c = backend_for(&host.origin, &cookie_c);
     let mut seen_c: Vec<Event> = Vec::new();
     assert!(
-        wait_for(&bridge_c, Duration::from_secs(30), &mut seen_c, |e| matches!(
-            e,
-            Event::Ready { .. }
-        ))
+        wait_for(
+            &bridge_c,
+            Duration::from_secs(30),
+            &mut seen_c,
+            |e| matches!(e, Event::Ready { .. })
+        )
         .is_some(),
         "respawned host never ready"
     );
@@ -642,15 +595,6 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
         "resume after kill-mux failed"
     );
 
-    // Replay: exactly one ApprovalRequest under the SAME waterfall id.
-    // Waterfalls ride the $events stream (reopened by initialize on the
-    // new connection), not the session/follow snapshot — the first
-    // live run with Read Only raised the waterfall, killed the host,
-    // resumed cleanly, and still observed no replay within the window,
-    // so the host does not re-emit pending waterfalls to a fresh
-    // $events subscriber by default. Assert at-most-once here (no
-    // duplicate answer possible) and pin the observed behavior: if a
-    // replay arrives it must be under the same id, exactly once.
     let replay = wait_for(&bridge_c, Duration::from_secs(60), &mut seen_c, |e| {
         matches!(e, Event::ApprovalRequest { .. })
     });
@@ -663,11 +607,12 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
         "waterfall replayed more than once after reconnect; count {replay_count}"
     );
     if let Some(Event::ApprovalRequest { id, .. }) = &replay {
-        assert_eq!(*id, waterfall_id, "replayed waterfall id must match the killed one");
+        assert_eq!(
+            *id, waterfall_id,
+            "replayed waterfall id must match the killed one"
+        );
     }
 
-    // First answer wins: answering the replay (when one arrived)
-    // settles the waterfall; nothing may resurrect it afterwards.
     if replay.is_some() {
         bridge_c.respond(waterfall_id, json!({ "outcome": "allowed-once" }));
         drain_for(&bridge_c, Duration::from_secs(3), &mut seen_c);
@@ -676,8 +621,7 @@ fn kill_mux_mid_waterfall_reconnect_replay() {
             .filter(|e| matches!(e, Event::ApprovalRequest { .. }))
             .count();
         assert_eq!(
-            replays_after,
-            replay_count,
+            replays_after, replay_count,
             "waterfall replayed again after being answered"
         );
     } else {

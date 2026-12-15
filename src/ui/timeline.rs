@@ -1,5 +1,3 @@
-//! Transcript: turns on a hairline spine, with prose, reasoning, and tool cards.
-
 use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 use rune_kit::Markdown;
 use rune_theme_opencode::icons;
@@ -7,8 +5,8 @@ use rune_theme_opencode::icons;
 use crate::app::App;
 use crate::model::{Item, NoticeLevel, Turn, TurnStatus};
 use crate::theme::{
-    CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_UI, PIPELINE_GUTTER, RADIUS_MD, RHYTHM_L,
-    RHYTHM_M, Theme,
+    CONTENT_W, FONT_CAPTION, FONT_SMALL, FONT_UI, PIPELINE_GUTTER, RADIUS_MD, RHYTHM_L, RHYTHM_M,
+    Theme,
 };
 
 mod bubble;
@@ -23,7 +21,6 @@ use self::duration::duration;
 use self::feedback::feedback_row;
 use self::read_aloud::read_aloud_button;
 
-/// The scrollable transcript column.
 pub fn view(app: &App, t: &Theme) -> El {
     let session = &app.session;
     let mut turns = col().w_full().gap(RHYTHM_L);
@@ -460,7 +457,6 @@ fn assistant_block(
     block
 }
 
-/// Markdown with a Copy action above every fenced code block.
 fn code_copy_frames(prose: String, t: &Theme) -> El {
     let faint = t.text_faint;
     let hover = t.hover;

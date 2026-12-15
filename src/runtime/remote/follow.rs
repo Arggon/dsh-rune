@@ -1,20 +1,9 @@
-//! session/follow journal handling: snapshot records, live events, and
-//! assistant-stream frames become the same Events the stdio backend emits.
-//!
-//! Follow frame union (session-controller types): snapshot {header, cursor,
-//! records, hasMore, projections, assistantStream?}, event entries
-//! {type:event, event}, and assistant-stream {type:assistant-stream, frame}.
-//! The gateway assistant-stream frame shape matches the SDK notification
-//! frame, so the existing assistant_stream parser is the adapter.
-
 use serde_json::{Value, json};
 
 use super::backend::RemoteInner;
 use crate::runtime::Event;
 
 impl RemoteInner {
-    /// Apply one follow item for session_id. Snapshot items also mark the
-    /// stream ready for its resume waiter.
     pub(super) fn on_follow_item(&self, session_id: &str, value: &Value) {
         match value.get("type").and_then(Value::as_str) {
             Some("snapshot") => self.on_snapshot(session_id, value),
@@ -71,9 +60,6 @@ impl RemoteInner {
     }
 }
 
-/// Rebuild live assistant-stream frames from a follow opening baseline: a
-/// start frame, one chunk frame per accumulated chunk, positioned at the
-/// attempt's nextIndex, so the provisional assembler sees a dense sequence.
 fn baseline_events(session_id: &str, baseline: &Value) -> Vec<Event> {
     let Some(attempt) = baseline
         .get("activeAttempt")

@@ -1,4 +1,6 @@
-use super::super::cot_translation::tests::{SentFrames, app_with_recorder, limits_fixture, translate_frames};
+use super::super::cot_translation::tests::{
+    SentFrames, app_with_recorder, limits_fixture, translate_frames,
+};
 use super::*;
 
 fn seed_live_attempt(app: &mut App, turn: u32, reasoning: &str) {
@@ -76,9 +78,6 @@ fn toggle_on_running_provisional_dispatches_completed_only() {
     let (mut app, sent) = provisional_app();
     let mut tx = Tx::default();
     seed_live_attempt(&mut app, 1, "done\n\ntail growing");
-    // Chip press on the live block: running=true, tail never sent (Web
-    // TranslationBody running spec: unfinished tail dispatches nothing,
-    // completed "First" dispatches, tail stays original).
     app.toggle_cot_translation("s1", 1, "done\n\ntail growing", true, &mut tx);
     let key = CotKey::new("s1", 1, "done\n\ntail growing");
     assert!(
@@ -111,12 +110,8 @@ fn sync_adopts_provisional_growth_dispatching_only_new_completed() {
         .expect("latest");
     app.fold_cot_translation_response(id, Ok(serde_json::json!("1")), &mut tx)
         .expect("handled");
-    // Unchanged provisional text: sweep is a no-op (no dispatch storm).
     assert!(!app.sync_cot_live_blocks(&mut tx));
     assert_eq!(translate_frames(&sent).len(), 1);
-    // Growth through the provisional buffer (no committed item yet):
-    // only the newly completed middle fragment dispatches; the new tail
-    // stays incomplete/original.
     grow_live_attempt(&mut app, "\n\nthree");
     assert!(app.sync_cot_live_blocks(&mut tx));
     let adopted = CotKey::new("s1", 1, "one\n\ntwo growing\n\nthree");
@@ -130,7 +125,6 @@ fn sync_adopts_provisional_growth_dispatching_only_new_completed() {
         app.cot.cache.get(&adopted),
         Some(&CotState::Ready("1\n\ntwo growing\n\nthree".to_string()))
     );
-    // Repeated sweep with unchanged provisional text stays quiet.
     assert!(!app.sync_cot_live_blocks(&mut tx));
     assert_eq!(translate_frames(&sent).len(), 2);
 }
@@ -149,7 +143,6 @@ fn settle_completes_provisional_tail_exactly_once() {
     fold_next(&mut app, &mut tx, "1");
     fold_next(&mut app, &mut tx, "2");
     assert_eq!(translate_frames(&sent).len(), 2, "provisional tail held");
-    // Settle: committed item appears, provisional tombstoned, turn closed.
     app.session.provisional.settle_turn(1);
     app.session.turns[0].items = vec![crate::model::Item::Assistant {
         id: "m1".into(),
@@ -169,7 +162,6 @@ fn settle_completes_provisional_tail_exactly_once() {
         app.cot.cache.get(&adopted),
         Some(&CotState::Ready("1\n\n2\n\n3".to_string()))
     );
-    // Exactly once: further sweeps dispatch nothing and stay quiet.
     assert!(!app.sync_cot_live_blocks(&mut tx));
     assert!(!app.sync_cot_live_blocks(&mut tx));
     assert_eq!(translate_frames(&sent).len(), 3);

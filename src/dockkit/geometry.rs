@@ -1,10 +1,6 @@
-//! Pure geometry for the drag interaction (port of `engine/geometry.ts`).
-//! Free of DOM types so the drop rules can be asserted without a browser.
-
 use crate::dockkit::constraints::DOCK_EDGE_FRACTION;
 use crate::dockkit::types::{DockZone, FloatRect, PaneId};
 
-/// A measured rectangle in viewport coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
     pub x: f64,
@@ -13,19 +9,16 @@ pub struct Rect {
     pub height: f64,
 }
 
-/// Where a drag would land if released now.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DropTarget {
     Strip { pane_id: PaneId, index: usize },
     Zone { pane_id: PaneId, zone: DockZone },
 }
 
-/// Whether a point is inside a rectangle, edges included.
 pub fn contains_point(rect: &Rect, x: f64, y: f64) -> bool {
     x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
 }
 
-/// Dock region a point falls in, relative to one pane's rectangle.
 pub fn zone_in_rect(rect: &Rect, x: f64, y: f64) -> DockZone {
     zone_in_rect_edge(rect, x, y, DOCK_EDGE_FRACTION)
 }
@@ -39,7 +32,6 @@ pub fn zone_in_rect_edge(rect: &Rect, x: f64, y: f64, edge: f64) -> DockZone {
     crate::dockkit::constraints::zone_at_edge(fx, fy, edge)
 }
 
-/// Slot a tab would take in a strip, by comparing the pointer with midpoints.
 pub fn insertion_index(tab_rects: &[Rect], x: f64) -> usize {
     let mut index = 0;
     for rect in tab_rects {
@@ -51,7 +43,6 @@ pub fn insertion_index(tab_rects: &[Rect], x: f64) -> usize {
     index
 }
 
-/// What one pane's strip measured, for the room rule.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaneMeasure {
     pub pane: Rect,
@@ -61,7 +52,6 @@ pub struct PaneMeasure {
     pub split_control_width: Option<f64>,
 }
 
-/// Pixel minimums the room rule holds each half to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SplitMinimums {
     pub divider: f64,
@@ -69,21 +59,18 @@ pub struct SplitMinimums {
     pub body: f64,
 }
 
-/// The minimums where no computed style can be read.
 pub const SPLIT_MINIMUMS: SplitMinimums = SplitMinimums {
     divider: 0.0,
     chip: 100.0,
     body: 48.0,
 };
 
-/// Whether a pane's two halves after an equal split would each still work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HalvesFit {
     pub row: bool,
     pub column: bool,
 }
 
-/// The room rule: an unmeasured pane fits; the rule only blocks on a positive reading.
 pub fn halves_fit(measure: &PaneMeasure, minimums: &SplitMinimums) -> HalvesFit {
     let pane = measure.pane;
     let strip = measure.strip;
@@ -110,15 +97,12 @@ pub fn halves_fit(measure: &PaneMeasure, minimums: &SplitMinimums) -> HalvesFit 
     }
 }
 
-/// How far a pointer must travel before a press becomes a drag, in pixels.
 pub const DRAG_THRESHOLD: f64 = 4.0;
 
-/// Whether a press has travelled far enough to be a drag.
 pub fn passed_threshold(start_x: f64, start_y: f64, x: f64, y: f64) -> bool {
     (x - start_x).abs() >= DRAG_THRESHOLD || (y - start_y).abs() >= DRAG_THRESHOLD
 }
 
-/// Split fractions after a divider drag; neighbours absorb the whole change.
 pub fn divider_sizes(sizes: &[f64], index: usize, delta: f64) -> Vec<f64> {
     let before = sizes.get(index).copied();
     let after = sizes.get(index + 1).copied();
@@ -131,14 +115,12 @@ pub fn divider_sizes(sizes: &[f64], index: usize, delta: f64) -> Vec<f64> {
     next
 }
 
-/// A width/height pair used as a floating-panel bound.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Size {
     pub width: f64,
     pub height: f64,
 }
 
-/// A floating panel's rectangle after a drag.
 pub fn moved_rect(rect: &FloatRect, dx: f64, dy: f64) -> FloatRect {
     FloatRect {
         x: rect.x + dx,
@@ -147,7 +129,6 @@ pub fn moved_rect(rect: &FloatRect, dx: f64, dy: f64) -> FloatRect {
     }
 }
 
-/// A floating panel's rectangle after a bottom-right resize.
 pub fn resized_rect(rect: &FloatRect, dx: f64, dy: f64, min: &Size) -> FloatRect {
     FloatRect {
         width: (rect.width + dx).max(min.width),
@@ -156,7 +137,6 @@ pub fn resized_rect(rect: &FloatRect, dx: f64, dy: f64, min: &Size) -> FloatRect
     }
 }
 
-/// The viewport region floating panels stay inside.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FloatBounds {
     pub top: f64,
@@ -164,14 +144,12 @@ pub struct FloatBounds {
     pub height: f64,
 }
 
-/// How far past an edge the resistance lets a dragged panel travel, at most.
 pub const FLOAT_RESISTANCE: f64 = 120.0;
 
 fn clamp_axis(value: f64, min: f64, max: f64) -> f64 {
     value.max(min).min(max)
 }
 
-/// The nearest rectangle inside the bounds, per axis.
 pub fn legal_float_rect(rect: &FloatRect, bounds: &FloatBounds) -> FloatRect {
     let width = rect.width.min(bounds.width);
     let height = rect.height.min(bounds.height - bounds.top);
@@ -187,7 +165,6 @@ fn resist(overflow: f64) -> f64 {
     overflow.signum() * FLOAT_RESISTANCE * overflow.abs() / (FLOAT_RESISTANCE + overflow.abs())
 }
 
-/// Where a dragged panel draws past an edge: legal rect plus resisted overflow.
 pub fn resisted_rect(desired: &FloatRect, bounds: &FloatBounds) -> FloatRect {
     let legal = legal_float_rect(desired, bounds);
     FloatRect {
@@ -204,7 +181,6 @@ fn unresist(displacement: f64) -> f64 {
     displacement.signum() * FLOAT_RESISTANCE * shown / (FLOAT_RESISTANCE - shown)
 }
 
-/// The start rectangle so zero travel draws `drawn` (inverse of `resisted_rect`).
 pub fn unresisted_rect(drawn: &FloatRect, bounds: &FloatBounds) -> FloatRect {
     let legal = legal_float_rect(drawn, bounds);
     FloatRect {
@@ -214,7 +190,6 @@ pub fn unresisted_rect(drawn: &FloatRect, bounds: &FloatBounds) -> FloatRect {
     }
 }
 
-/// A resized rectangle whose bottom-right corner stays inside the bounds.
 pub fn bounded_resize(rect: &FloatRect, bounds: &FloatBounds, min: &Size) -> FloatRect {
     FloatRect {
         width: min.width.max(rect.width.min(bounds.width - rect.x)),
@@ -223,7 +198,6 @@ pub fn bounded_resize(rect: &FloatRect, bounds: &FloatBounds, min: &Size) -> Flo
     }
 }
 
-/// Where a panel should appear when dropped outside the docked area.
 pub fn float_rect_at(x: f64, y: f64, size: &Size) -> FloatRect {
     FloatRect {
         x: (x - GRAB_OFFSET.0).max(0.0),
@@ -233,7 +207,6 @@ pub fn float_rect_at(x: f64, y: f64, size: &Size) -> FloatRect {
     }
 }
 
-/// How far the new panel's origin sits above and left of the drop point.
 const GRAB_OFFSET: (f64, f64) = (60.0, 14.0);
 
 #[cfg(test)]
@@ -350,7 +323,6 @@ mod tests {
             resisted.x < 0.0 && resisted.x > -FLOAT_RESISTANCE,
             "{resisted:?}"
         );
-        // unresisted inverts resisted for drawn rects within reach
         let drawn = resisted_rect(
             &FloatRect {
                 x: 900.0,

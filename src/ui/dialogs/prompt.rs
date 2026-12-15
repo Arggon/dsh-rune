@@ -1,5 +1,3 @@
-//! Prompt editing, connector authorization, approval, and question dialogs.
-
 use crate::app::{App, Overlay, QuestionRequest};
 use crate::model::{Item, Session};
 use crate::theme::{

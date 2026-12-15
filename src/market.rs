@@ -1,65 +1,39 @@
-//! Plugin market indexes and search results projected for the
-//! Extensions view Discover tab.
-
 use serde_json::Value;
 
-/// One configured market index source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MarketIndex {
-    /// Source URL.
     pub url: String,
-    /// Market title from the last successful read.
     pub title: String,
-    /// Last read failure, when any.
     pub error: Option<String>,
 }
 
-/// One plugin returned by a market search.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MarketEntry {
-    /// Package name.
     pub name: String,
-    /// Localized title, flattened to display text.
     pub title: String,
-    /// Localized description, flattened to display text.
     pub description: String,
-    /// Version installed by default.
     pub version: Option<String>,
-    /// Install spec accepted by the plugin manager.
     pub install_spec: Option<String>,
-    /// Installation status reported by the market.
     pub status: String,
-    /// Installed version when known.
     pub installed_version: Option<String>,
-    /// Category id.
     pub category: Option<String>,
-    /// Label ids.
     pub labels: Vec<String>,
 }
 
-/// One category or label offered by an index.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MarketFilter {
-    /// Stable id used in queries.
     pub id: String,
-    /// Display title.
     pub title: String,
 }
 
-/// One page of market search results.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MarketPage {
-    /// Market title.
     pub title: String,
-    /// Number of matches.
     pub total: usize,
-    /// Entries on this page.
     pub entries: Vec<MarketEntry>,
-    /// Categories declared by the index.
     pub categories: Vec<MarketFilter>,
 }
 
-/// Parse a `market/list-indexes` result.
 pub fn parse_indexes(value: &Value) -> Vec<MarketIndex> {
     value
         .get("indexes")
@@ -79,7 +53,6 @@ pub fn parse_indexes(value: &Value) -> Vec<MarketIndex> {
         .unwrap_or_default()
 }
 
-/// Parse a `market/search` result.
 pub fn parse_search(value: &Value) -> MarketPage {
     let entries: Vec<MarketEntry> = value
         .get("entries")
@@ -153,7 +126,6 @@ pub fn parse_search(value: &Value) -> MarketPage {
     }
 }
 
-/// Pick English text, then the first available language.
 fn localized(value: Option<&Value>) -> Option<String> {
     match value? {
         Value::String(text) => Some(text.clone()),
@@ -167,18 +139,13 @@ fn localized(value: Option<&Value>) -> Option<String> {
     }
 }
 
-/// Long description for one market entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MarketDetail {
-    /// Entry name the detail was read for.
     pub name: String,
-    /// Markdown document.
     pub markdown: String,
-    /// Source of the document.
     pub origin: String,
 }
 
-/// Parse a `market/read-detail` result into markdown, when present.
 pub fn parse_detail(value: &Value, name: &str) -> Option<MarketDetail> {
     if value.get("status").and_then(Value::as_str) != Some("found") {
         return None;

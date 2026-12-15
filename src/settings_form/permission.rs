@@ -1,27 +1,19 @@
-//! Permission namespace helpers over the settings form model.
-
 use serde_json::{Value, json};
 
 use super::SettingsNamespace;
 use super::reset::overridden;
 
-/// Settings namespace key for the permission presets service.
 pub const PERMISSION_NS: &str = "permission";
 
-/// Shipped permission preset keys offered when the describe value carries
-/// no `presets` table.
 pub const SHIPPED_PERMISSION_PRESETS: [&str; 3] =
     ["read-only", "workspace-write", "danger-full-access"];
 
-/// Preset requiring a two-step confirmation before it is written.
 pub const DANGER_PERMISSION_PRESET: &str = "danger-full-access";
 
-/// The permission namespace in a described set, when the runtime serves it.
 pub fn permission_namespace(namespaces: &[SettingsNamespace]) -> Option<&SettingsNamespace> {
     namespaces.iter().find(|row| row.ns == PERMISSION_NS)
 }
 
-/// Durable default preset: the raw user layer wins over the resolved value.
 pub fn permission_current(namespace: &SettingsNamespace) -> String {
     let from_user = namespace
         .user
@@ -35,7 +27,6 @@ pub fn permission_current(namespace: &SettingsNamespace) -> String {
         .to_string()
 }
 
-/// Composition base default preset a reset reverts to.
 pub fn permission_base(namespace: &SettingsNamespace) -> String {
     namespace
         .base
@@ -45,9 +36,6 @@ pub fn permission_base(namespace: &SettingsNamespace) -> String {
         .to_string()
 }
 
-/// Selectable default presets: keys of the `presets` table in the describe
-/// value when present, else the shipped keys. The current default is
-/// always included, even when the table does not advertise it.
 pub fn permission_options(namespace: &SettingsNamespace) -> Vec<String> {
     let table = namespace
         .value
@@ -68,21 +56,16 @@ pub fn permission_options(namespace: &SettingsNamespace) -> Vec<String> {
     options
 }
 
-/// Whether the durable default is user-overridden (resettable to base).
 pub fn permission_is_overridden(namespace: &SettingsNamespace) -> bool {
     overridden(namespace, &["defaultPreset".to_string()])
 }
 
-/// What a preset selection click should do next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PermissionAction {
-    /// Write the preset now.
     Proceed,
-    /// Show the confirmation step first (danger preset, not yet confirmed).
     NeedsConfirm,
 }
 
-/// Decide whether selecting `preset` writes now or needs confirmation.
 pub fn permission_selection_action(preset: &str, confirm_pending: bool) -> PermissionAction {
     if preset == DANGER_PERMISSION_PRESET && !confirm_pending {
         PermissionAction::NeedsConfirm
@@ -91,12 +74,10 @@ pub fn permission_selection_action(preset: &str, confirm_pending: bool) -> Permi
     }
 }
 
-/// Path operation writing the durable default preset.
 pub fn permission_set_op(preset: &str) -> Value {
     json!({"op": "set", "path": ["defaultPreset"], "value": preset})
 }
 
-/// Path operation unsetting the durable default preset (reset to base).
 pub fn permission_unset_op() -> Value {
     json!({"op": "unset", "path": ["defaultPreset"]})
 }

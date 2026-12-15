@@ -1,5 +1,3 @@
-//! Keyboard shortcut assignments.
-
 use crate::app::App;
 use crate::keymap::{COMMANDS, FIXED_BINDINGS};
 use crate::theme::{FONT_CAPTION, FONT_UI_MED, Theme};

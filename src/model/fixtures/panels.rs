@@ -1,4 +1,3 @@
-/// Sample Host workspaces for the Workspaces scene.
 pub fn panel_workspaces() -> Vec<crate::dsh_state::Workspace> {
     vec![
         crate::dsh_state::Workspace {
@@ -22,7 +21,6 @@ pub fn panel_workspaces() -> Vec<crate::dsh_state::Workspace> {
     ]
 }
 
-/// Sample automation tasks for the Automation scene.
 pub fn panel_tasks() -> Vec<crate::dsh_state::AutomationTask> {
     vec![
         crate::dsh_state::AutomationTask {
@@ -58,7 +56,6 @@ pub fn panel_tasks() -> Vec<crate::dsh_state::AutomationTask> {
     ]
 }
 
-/// Sample composed profile for the Plugins and Model scenes.
 pub fn panel_profile() -> crate::dsh_state::ProfileInventory {
     use crate::dsh_state::{PluginRow, PluginState, ProfileInventory, ProviderRoute};
     ProfileInventory {
@@ -133,7 +130,6 @@ pub fn panel_profile() -> crate::dsh_state::ProfileInventory {
     }
 }
 
-/// Sample workspace files for the inspector scene.
 pub fn panel_files() -> Vec<crate::workspace_files::FileEntry> {
     let entries = [
         ("apps", "apps", true, 0, 0),
@@ -170,7 +166,6 @@ pub fn panel_files() -> Vec<crate::workspace_files::FileEntry> {
         .collect()
 }
 
-/// Expanded folders for scenes that show the full panel_files tree.
 pub fn panel_expanded_folders() -> std::collections::BTreeSet<String> {
     panel_files()
         .into_iter()
@@ -179,7 +174,6 @@ pub fn panel_expanded_folders() -> std::collections::BTreeSet<String> {
         .collect()
 }
 
-/// Sample preview for the inspector scene.
 pub fn panel_preview() -> crate::workspace_files::Preview {
     crate::workspace_files::Preview {
         text: "pub fn view(app: &App, t: &Theme) -> El {\n    let mut rows = col().w_full().gap(2.0);\n    for turn in &app.session.turns {\n        rows = rows.child(turn_row(t, turn));\n    }\n    rows\n}".into(),
@@ -188,7 +182,6 @@ pub fn panel_preview() -> crate::workspace_files::Preview {
     }
 }
 
-/// Sample git environment for the inspector scene.
 pub fn panel_environment() -> crate::workspace_files::Environment {
     crate::workspace_files::Environment {
         branch: "dsh-69397111-928c".into(),
@@ -199,7 +192,6 @@ pub fn panel_environment() -> crate::workspace_files::Environment {
     }
 }
 
-/// Sample terminal screen for the Terminal inspector scene.
 pub fn panel_terminal() -> crate::terminal::Screen {
     let mut lines = vec![
         "~/deepseek-harness/apps/rune on  dsh-69397111-928c".to_string(),
@@ -253,7 +245,6 @@ pub fn panel_terminal() -> crate::terminal::Screen {
     }
 }
 
-/// Sample configured MCP connectors for the Plugins scene.
 pub fn panel_connectors() -> Vec<crate::connectors::Connector> {
     vec![
         crate::connectors::Connector {
@@ -280,7 +271,6 @@ pub fn panel_connectors() -> Vec<crate::connectors::Connector> {
     ]
 }
 
-/// Sample profile file locations for scenes.
 pub fn panel_profile_files() -> crate::connectors::ProfileFiles {
     crate::connectors::ProfileFiles {
         dir: "/home/you/.dsh/profiles/sdk".into(),

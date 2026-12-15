@@ -1,5 +1,3 @@
-//! Skills tab: Host skill inventory for the active workspace.
-
 use rune::{Cursor, El, col, el, row, text};
 use rune_kit::Markdown;
 use rune_theme_opencode::icons;
@@ -8,8 +6,6 @@ use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::panel;
 
-/// Skills matching `query` by name, description, when-to-use, source, or
-/// provider (case-insensitive substring). An empty query matches all.
 pub(super) fn filter_skills<'a>(
     skills: &'a [crate::host_state::SkillInfo],
     query: &str,
@@ -181,7 +177,6 @@ fn skill_row(t: &Theme, skill: &crate::host_state::SkillInfo) -> El {
 }
 
 impl App {
-    /// Open one skill's detail view and load its body.
     pub fn open_skill_detail(&mut self, name: &str) {
         self.skill_detail_name = Some(name.to_string());
         self.skill_detail = None;
@@ -189,14 +184,12 @@ impl App {
         self.request_skill_detail();
     }
 
-    /// Return from the detail view to the inventory.
     pub fn close_skill_detail(&mut self) {
         self.skill_detail_name = None;
         self.skill_detail = None;
         self.skill_detail_error = None;
     }
 
-    /// Retry loading the open skill's detail after a failure.
     pub fn retry_skill_detail(&mut self) {
         self.skill_detail_error = None;
         self.request_skill_detail();

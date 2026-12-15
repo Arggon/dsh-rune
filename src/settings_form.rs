@@ -1,5 +1,3 @@
-//! Host settings descriptors projected into a native form model.
-
 use serde_json::{Map, Value, json};
 
 mod coverage;
@@ -12,77 +10,47 @@ pub use general::*;
 pub use permission::*;
 pub use reset::*;
 
-/// One redacted settings namespace from `settings/describe`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingsNamespace {
-    /// Profile entry id.
     pub ns: String,
-    /// Monotonic revision a write must name.
     pub revision: u64,
-    /// Redacted resolved value.
     pub value: Value,
-    /// Redacted composition base layer with defaults resolved.
     pub base: Value,
-    /// Redacted raw user section; a field present here is user-overridden.
     pub user: Option<Value>,
-    /// Schema-declared secret slots.
     pub secrets: Vec<SecretSlot>,
-    /// Serialized schemastery envelope.
     pub schema: Value,
 }
 
-/// One schema-declared secret position.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SecretSlot {
-    /// Path from the section root.
     pub path: Vec<String>,
-    /// Whether the slot currently holds a value.
     pub set: bool,
 }
 
-/// The control a field renders.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldKind {
-    /// Free text.
     Text,
-    /// Numeric text.
     Number,
-    /// Boolean toggle.
     Boolean,
-    /// One of a fixed set of strings.
     Enum(Vec<String>),
-    /// JSON object or array rendered as text.
     Json,
 }
 
-/// One editable leaf of a namespace.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingsField {
-    /// Stable key (`ns` plus path).
     pub key: String,
-    /// Path from the section root.
     pub path: Vec<String>,
-    /// Display label.
     pub label: String,
-    /// Schema description.
     pub description: Option<String>,
-    /// Control to render.
     pub kind: FieldKind,
-    /// Current resolved value.
     pub value: Value,
-    /// Whether this is a write-only secret slot.
     pub secret: bool,
-    /// Whether a secret currently holds a value.
     pub secret_set: bool,
-    /// Whether the schema requires the field.
     pub required: bool,
-    /// Whether the raw user layer carries this field (presence, not value inequality).
     pub overridden: bool,
-    /// Composition base value a staged reset reverts the draft to.
     pub base_value: Value,
 }
 
-/// Parse a `settings/describe` result.
 pub fn parse_describe(value: &Value) -> Result<Vec<SettingsNamespace>, String> {
     let rows = value
         .get("namespaces")
@@ -131,7 +99,6 @@ pub fn parse_describe(value: &Value) -> Result<Vec<SettingsNamespace>, String> {
     Ok(namespaces)
 }
 
-/// Parse one namespace returned by `settings/mutate` or `settings/update`.
 pub fn parse_namespace(value: &Value) -> Option<SettingsNamespace> {
     parse_describe(&json!({ "namespaces": [value] }))
         .ok()?
@@ -139,7 +106,6 @@ pub fn parse_namespace(value: &Value) -> Option<SettingsNamespace> {
         .next()
 }
 
-/// Flatten one namespace schema into editable leaves.
 pub fn fields(namespace: &SettingsNamespace) -> Vec<SettingsField> {
     let Some(refs) = namespace.schema.get("refs").and_then(Value::as_object) else {
         return Vec::new();
@@ -258,7 +224,6 @@ fn lookup<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
     Some(current)
 }
 
-/// Render a value as the initial editor text.
 pub fn edit_text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
@@ -267,7 +232,6 @@ pub fn edit_text(value: &Value) -> String {
     }
 }
 
-/// Build a path-addressed set operation from a field draft.
 pub fn set_op(field: &SettingsField, text: &str) -> Result<Option<Value>, String> {
     if field.secret && text.is_empty() {
         return Ok(None);
@@ -298,11 +262,6 @@ pub fn set_op(field: &SettingsField, text: &str) -> Result<Option<Value>, String
     Ok(Some(Value::Object(op)))
 }
 
-/// Collect credential references declared by the settings schemas.
-///
-/// A `credential-ref` schema node names the environment-like key its value
-/// resolves from; the default is the reference a configuration surface
-/// should offer to write.
 pub fn credential_refs(namespaces: &[SettingsNamespace]) -> Vec<String> {
     let mut refs = std::collections::BTreeSet::new();
     for namespace in namespaces {
@@ -330,16 +289,10 @@ pub fn credential_refs(namespaces: &[SettingsNamespace]) -> Vec<String> {
     refs.into_iter().collect()
 }
 
-/// Settings namespace id of the pi-ai adapter, whose `providers` dict
-/// holds one credential reference per route.
 pub const PI_AI_NAMESPACE: &str = "llm-pi-ai";
-/// Settings namespace id of the DeepSeek API-key adapter.
 pub const DEEPSEEK_NAMESPACE: &str = "llm-deepseek";
-/// Route id of the DeepSeek API-key adapter's provider.
 pub const DEEPSEEK_OFFICIAL_PROVIDER: &str = "deepseek-official";
 
-/// The `apiKeyEnv` string at `providers.<route>` in one of a namespace's
-/// layers (resolved value first, then the user layer, then the base).
 fn pi_ai_ref_in(namespace: &SettingsNamespace, provider: &str) -> Option<String> {
     let layers = [
         &namespace.value,
@@ -357,10 +310,6 @@ fn pi_ai_ref_in(namespace: &SettingsNamespace, provider: &str) -> Option<String>
     })
 }
 
-/// The credential reference tied to one provider route, when the
-/// settings describe data names one: a pi-ai route's `apiKeyEnv`, or the
-/// DeepSeek official route's reference (its resolved `apiKeyEnv`, else
-/// the schema-declared credential-ref default).
 pub fn credential_ref_for_provider(
     namespaces: &[SettingsNamespace],
     provider: &str,
@@ -383,10 +332,6 @@ pub fn credential_ref_for_provider(
     pi_ai_ref_in(pi_ai, provider)
 }
 
-/// Every credential reference tied to a provider route: each pi-ai
-/// route's `apiKeyEnv` plus the DeepSeek official reference. These move
-/// to the provider detail page in Settings > Models; untied references
-/// stay in the Extensions API keys group.
 pub fn provider_tied_refs(namespaces: &[SettingsNamespace]) -> std::collections::BTreeSet<String> {
     let mut refs = std::collections::BTreeSet::new();
     if let Some(reference) = credential_ref_for_provider(namespaces, DEEPSEEK_OFFICIAL_PROVIDER) {
@@ -405,20 +350,15 @@ pub fn provider_tied_refs(namespaces: &[SettingsNamespace]) -> std::collections:
     }
     refs
 }
-/// Settings namespace that authorizes model-selected subagent delegation.
 pub const SUBAGENT_MODEL_SELECTION_NS: &str = "subagent-model-selection-settings";
 
-/// One provider and model route a subagent delegation may run on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ModelRoute {
-    /// Provider id.
     pub provider: String,
-    /// Model id within the provider.
     pub model: String,
 }
 
 impl ModelRoute {
-    /// The route as its settings wire object.
     pub fn to_json(&self) -> Value {
         json!({"provider": self.provider, "model": self.model})
     }
@@ -436,14 +376,12 @@ fn model_route(value: &Value) -> Option<ModelRoute> {
     })
 }
 
-/// The subagent model selection namespace in a described set, when mounted.
 pub fn subagent_namespace(namespaces: &[SettingsNamespace]) -> Option<&SettingsNamespace> {
     namespaces
         .iter()
         .find(|row| row.ns == SUBAGENT_MODEL_SELECTION_NS)
 }
 
-/// Read enabled, allowed routes, and default route from the namespace value.
 pub fn subagent_value(
     namespace: &SettingsNamespace,
 ) -> (bool, Vec<ModelRoute>, Option<ModelRoute>) {
@@ -462,7 +400,6 @@ pub fn subagent_value(
     (enabled, allowed, default)
 }
 
-/// The allowed list with one route toggled in or out, preserving order.
 pub fn subagent_toggle(allowed: &[ModelRoute], route: &ModelRoute) -> Vec<ModelRoute> {
     if allowed.contains(route) {
         allowed
@@ -477,7 +414,6 @@ pub fn subagent_toggle(allowed: &[ModelRoute], route: &ModelRoute) -> Vec<ModelR
     }
 }
 
-/// The default route after an edit: the kept default when still allowed, else the first allowed route.
 pub fn subagent_default_after(
     allowed: &[ModelRoute],
     default: &Option<ModelRoute>,
@@ -488,7 +424,6 @@ pub fn subagent_default_after(
     }
 }
 
-/// Refuse an enabled selection with no allowed route, mirroring the host setting validation.
 pub fn subagent_validate(enabled: bool, allowed: &[ModelRoute]) -> Result<(), String> {
     if enabled && allowed.is_empty() {
         return Err(
@@ -499,7 +434,6 @@ pub fn subagent_validate(enabled: bool, allowed: &[ModelRoute]) -> Result<(), St
     Ok(())
 }
 
-/// Path operations that write one subagent model selection state.
 pub fn subagent_ops(
     enabled: bool,
     allowed: &[ModelRoute],

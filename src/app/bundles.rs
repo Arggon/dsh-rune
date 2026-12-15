@@ -1,39 +1,16 @@
-//! Bundle classification, member derivation, and detail/install actions
-//! for Extensions > Installed bundle rows.
-//!
-//! The SDK host reports bundles through `plugins/bundles`: name, enabled
-//! (selected), installed (declared in the profile), version, description,
-//! removable, and optional. It does not report a bundle's patch rows, so
-//! member plugins come from the composed profile inventory, grouping
-//! `PluginRow` entries by the section the dump attributes to the bundle.
-//! A bundle the installation ships but the profile does not declare is
-//! switched on through `plugins/set-bundle-enabled`, which the plugin
-//! manager resolves against the installation copy; a bundle with no local
-//! copy reported installs through the package install dialog.
-
 use rune::TextEdit;
 
 use super::App;
 use super::types::*;
 
-/// How one reported bundle relates to the sdk profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BundleKind {
-    /// Shipped core layer (`dsh-base`, `dsh-sdk-app`): always present and
-    /// never installable or removable from this surface.
     Core,
-    /// Declared in the profile; selection is reported separately.
     Installed,
-    /// Shipped with the installation (a manifest version is reported) but
-    /// not declared in the profile: selecting it installs it for the
-    /// profile through the installation copy.
     Available,
-    /// No local copy reported (no manifest version): installing it needs
-    /// the package install dialog.
     Catalog,
 }
 
-/// Classify one bundle row from its reported fields.
 pub fn bundle_kind(bundle: &crate::host_state::SdkBundle) -> BundleKind {
     if bundle.name == "@deepseek-ai/dsh-base" || bundle.name == "@deepseek-ai/dsh-sdk-app" {
         return BundleKind::Core;
@@ -47,21 +24,13 @@ pub fn bundle_kind(bundle: &crate::host_state::SdkBundle) -> BundleKind {
     BundleKind::Catalog
 }
 
-/// What the primary bundle action does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BundleAction {
-    /// No action is offered from this surface.
     None,
-    /// Select or deselect the bundle layer (`plugins/set-bundle-enabled`).
-    Toggle {
-        /// Whether the layer contributes after the change.
-        enabled: bool,
-    },
-    /// Open the package install dialog prefilled with the bundle package.
+    Toggle { enabled: bool },
     InstallDialog,
 }
 
-/// The primary action for one bundle row or detail page.
 pub fn bundle_action(bundle: &crate::host_state::SdkBundle) -> BundleAction {
     match bundle_kind(bundle) {
         BundleKind::Core => BundleAction::None,
@@ -73,10 +42,6 @@ pub fn bundle_action(bundle: &crate::host_state::SdkBundle) -> BundleAction {
     }
 }
 
-/// The composed-profile section a bundle contributes.
-///
-/// Mirrors the profile dump's section display: the package name without
-/// the `@deepseek-ai/dsh-` prefix, or the last path segment otherwise.
 pub fn bundle_section(name: &str) -> String {
     name.strip_prefix("@deepseek-ai/dsh-").map_or_else(
         || name.rsplit('/').next().unwrap_or(name).to_owned(),
@@ -84,11 +49,6 @@ pub fn bundle_section(name: &str) -> String {
     )
 }
 
-/// Member plugins of one bundle in the composed profile inventory.
-///
-/// A bundle that contributes no composed entries (not selected, or not
-/// installed) has no members here; the SDK bundle report carries no patch
-/// rows to derive them from.
 pub fn bundle_members<'a>(
     profile: &'a crate::dsh_state::ProfileInventory,
     bundle_name: &str,
@@ -102,7 +62,6 @@ pub fn bundle_members<'a>(
 }
 
 impl App {
-    /// The live bundle row named by a detail snapshot, when still reported.
     pub fn live_bundle(&self, detail: &BundleDetail) -> crate::host_state::SdkBundle {
         self.sdk_bundles
             .as_deref()
@@ -111,9 +70,6 @@ impl App {
             .unwrap_or_else(|| detail.bundle.clone())
     }
 
-    /// Open one bundle's detail page inside Extensions > Installed.
-    ///
-    /// Unknown names (no longer reported) open nothing.
     pub fn open_bundle_detail(&mut self, name: &str) {
         let Some(bundle) = self
             .sdk_bundles
@@ -130,17 +86,11 @@ impl App {
         self.overlay = Overlay::None;
     }
 
-    /// Return from the bundle detail page to the Installed list.
     pub fn close_bundle_detail(&mut self) {
         self.extensions_bundle = None;
         self.bundle_error = None;
     }
 
-    /// Run the primary action for one bundle.
-    ///
-    /// Shipped and installed bundles toggle their layer through the SDK
-    /// plugin manager; catalog bundles open the package install dialog
-    /// prefilled with the bundle package.
     pub fn install_bundle(&mut self, name: &str) {
         if self.bundle_busy.is_some() {
             return;
@@ -160,10 +110,6 @@ impl App {
         }
     }
 
-    /// Open the package remove dialog prefilled with one removable bundle.
-    ///
-    /// The dialog's first submit arms removal confirmation; the second runs
-    /// the remove through the plugin manager.
     pub fn open_bundle_remove_dialog(&mut self, name: &str) {
         self.plugin_install_is_bundle = true;
         self.plugin_field = TextEdit::new(name);
@@ -177,10 +123,6 @@ impl App {
         };
     }
 
-    /// Open the package install dialog prefilled with one catalog bundle.
-    ///
-    /// Inspection, progress, pending-build, and failure state reset so the
-    /// dialog starts from the bundle spec alone.
     pub fn open_bundle_install_dialog(&mut self, name: &str) {
         self.plugin_install_is_bundle = true;
         self.plugin_field = TextEdit::new(name);

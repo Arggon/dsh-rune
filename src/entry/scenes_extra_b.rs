@@ -1,5 +1,3 @@
-//! Extracted fixture scenes (line-cap split from scenes_extra.rs).
-
 use crate::app::{App, RuntimePhase};
 use crate::model::fixtures;
 
@@ -23,7 +21,6 @@ fn inspector_preview_error_scene(app: &mut App) {
 
 fn dock_split_scene(app: &mut App) {
     app.session = fixtures::chat();
-    // Two-pane dock: Files left, Terminal-seeded right (split keeps Files).
     let mut layout =
         crate::ui::dock_surface::seed_inspector_layout(crate::app::InspectorTab::Files);
     let pane_id = layout.active_pane_id.clone();

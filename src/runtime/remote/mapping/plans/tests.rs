@@ -84,7 +84,6 @@ fn forge_review_args_pin_the_flat_wire_shapes() {
         })),
         json!({ "url": "https://github.com/o/r/pull/7", "headSha": "abc123", "fresh": true })
     );
-    // fresh defaults to false (host cache serves) when omitted.
     assert_eq!(
         forge_review_threads_args(&json!({ "url": "u", "headSha": "h" }))["fresh"],
         json!(false)
@@ -111,7 +110,6 @@ fn forge_review_args_pin_the_flat_wire_shapes() {
 
 #[test]
 fn forge_panel_follow_args_pin_flat_session_id() {
-    // The generated table pins flat {sessionId} (no request wrap).
     let flat = json!({ "sessionId": "s1" });
     assert_eq!(forge_panel_follow_args(&flat), flat);
     assert_eq!(forge_panel_follow_args(&json!({ "request": flat })), flat);
@@ -205,8 +203,6 @@ fn maps_forge_review_threads_to_unary_endpoints() {
 
 #[test]
 fn worktree_args_pin_flat_session_id_and_named_request() {
-    // createRemote: absent optionals dropped (Host defaults: generated
-    // name, HEAD, no fetch); supplied ones ride under `request`.
     assert_eq!(
         worktree_create_args(&json!({ "sessionId": "s1" })),
         json!({ "sessionId": "s1", "request": {} })
@@ -237,7 +233,6 @@ fn worktree_args_pin_flat_session_id_and_named_request() {
             },
         })
     );
-    // exitRemote takes no request parameter.
     assert_eq!(
         worktree_exit_args(&json!({ "sessionId": "s1" })),
         json!({ "sessionId": "s1" })
@@ -297,7 +292,6 @@ fn maps_worktree_writes_to_unary_endpoints() {
             args: json!({ "sessionId": "s1" }),
         }
     );
-    // Removal has no Host Remote: the local name stays unmapped.
     assert_eq!(
         plan("worktrees/removeRemote", &json!({ "sessionId": "s1" })),
         Plan::Unsupported
@@ -337,7 +331,6 @@ fn provision_args_assemble_flat_params_into_the_nested_request() {
             "admitOwner": false,
         } })
     );
-    // Absent optionals dropped; admitOwner defaults to the Web `true`.
     let bare = im_bot_provision_args(&json!({ "request": { "platform": "qq", "label": "S" } }));
     assert!(bare["request"].get("options").is_none());
     assert!(bare["request"].get("enabled").is_none());
@@ -379,7 +372,6 @@ fn provision_maps_to_a_stream_plan() {
             session_id: None,
         }
     );
-    // Empty params still plan a stream (the Host validates), never a fallback.
     assert!(matches!(
         plan("imConnector/provision", &json!({})),
         Plan::Stream { .. }

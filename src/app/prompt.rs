@@ -1,5 +1,3 @@
-//! Prompt dispatch, runtime control, browser, and dialogs state.
-
 use std::sync::mpsc;
 
 use rune::{TextEdit, Tx};
@@ -11,15 +9,9 @@ use super::types::*;
 
 use super::App;
 
-/// Seconds a Stop cancel may run before the composer settles locally.
 pub(super) const STOP_WATCHDOG_SECS: f64 = 10.0;
 
 impl App {
-    /// Apply a provider route and restart the runtime so new sessions use it.
-    /// An effort the target model does not support is dropped before
-    /// the restart, and stored levels the known inventory proves
-    /// unsupported are removed with it, so neither the restart nor a
-    /// later reconnect can send the rejected effort to `initialize`.
     pub fn apply_route(
         &mut self,
         provider: String,
@@ -47,12 +39,6 @@ impl App {
         self.restart_runtime(tx);
     }
 
-    /// Install or remove a profile plugin, then restart the runtime when it lands.
-    /// Record a failed plugin change in the dialog state.
-    ///
-    /// The dialog reopens (or stays) on the failed action with the
-    /// package, mode, and enabled choice retained, and the failure detail
-    /// available for the Retry action instead of a transient notice only.
     pub(super) fn fail_plugin_change(
         &mut self,
         action: crate::dsh_state::PluginAction,
@@ -63,10 +49,6 @@ impl App {
         self.overlay = Overlay::InstallPlugin { action };
     }
 
-    /// Submit the install dialog, arming removal confirmation first.
-    ///
-    /// The first Remove submit only arms `plugin_confirm_remove`; the
-    /// second performs the removal.
     pub fn submit_plugin_dialog(&mut self, action: crate::dsh_state::PluginAction, tx: &mut Tx) {
         if action == crate::dsh_state::PluginAction::Remove && !self.plugin_confirm_remove {
             self.plugin_confirm_remove = true;
@@ -77,13 +59,11 @@ impl App {
         self.change_plugin(action, package, tx);
     }
 
-    /// Retry the failed plugin change shown in the dialog.
     pub fn retry_plugin_change(&mut self, action: crate::dsh_state::PluginAction, tx: &mut Tx) {
         let package = self.plugin_field.text.trim().to_string();
         self.change_plugin(action, package, tx);
     }
 
-    /// Open the raw profile patch editor and load the current patch.
     pub fn open_profile_editor(&mut self) {
         self.overlay = Overlay::ProfileEditor;
         self.profile_error = None;
@@ -110,13 +90,11 @@ impl App {
             });
     }
 
-    /// Write the draft, validate the profile, and restart the runtime.
     pub fn save_profile(&mut self) {
         let text = self.profile_draft.text.clone();
         self.spawn_profile_job(ProfileJob::Save(text));
     }
 
-    /// Append an id-targeted enable/disable override for one plugin.
     pub fn toggle_plugin(&mut self, id: String, package: String, enabled: bool) {
         self.spawn_profile_job(ProfileJob::Override {
             id,
@@ -125,7 +103,6 @@ impl App {
         });
     }
 
-    /// Open the connector form with empty fields.
     pub fn open_connector_form(&mut self) {
         self.connector_server = TextEdit::new("");
         self.connector_command = TextEdit::new("");
@@ -140,11 +117,6 @@ impl App {
         self.overlay = Overlay::AddConnector;
     }
 
-    /// Open the connector form seeded from the patch block for `id`.
-    ///
-    /// The block is parsed on a worker thread from `cordis.patch.yml`
-    /// directly (never the truncated dump inventory); the form opens when
-    /// the parsed spec lands.
     pub fn open_connector_edit(&mut self, id: &str) {
         if self.profile_rx.is_none() {
             let (tx, rx) = mpsc::channel();
@@ -182,7 +154,6 @@ impl App {
             });
     }
 
-    /// Remove one inserted connector block through the profile apply path.
     pub fn remove_connector(&mut self, server: &str) {
         self.connector_confirm_remove = None;
         self.spawn_profile_job(ProfileJob::ConnectorRemove {
@@ -190,7 +161,6 @@ impl App {
         });
     }
 
-    /// Enable or disable one inserted connector block in the patch.
     pub fn set_connector_enabled(&mut self, server: &str, enabled: bool) {
         self.spawn_profile_job(ProfileJob::ConnectorEnabled {
             server: server.to_string(),
@@ -198,7 +168,6 @@ impl App {
         });
     }
 
-    /// Append the connector described by the form and validate the profile.
     pub fn add_connector(&mut self) {
         let env = self
             .connector_env
@@ -318,7 +287,6 @@ impl App {
             });
     }
 
-    /// Stage one preset for the current blank session, selecting it at once when the runtime already owns the session.
     pub fn choose_preset(&mut self, preset: String, _tx: &mut Tx) {
         if !self.session.turns.is_empty() {
             return;
@@ -338,7 +306,6 @@ impl App {
         }
     }
 
-    /// Open the composition editor for one preset in Extensions > Profile and load its declaration.
     pub fn open_preset_editor(&mut self, preset: String, _tx: &mut Tx) {
         self.view = View::Extensions;
         self.extensions_tab = ExtensionsTab::Profile;
@@ -350,7 +317,6 @@ impl App {
         self.refresh_preset_editor();
     }
 
-    /// Re-read the selected preset's declaration and composition from the runtime.
     pub fn refresh_preset_editor(&mut self) {
         let Some(id) = self.preset_editor_id.clone() else {
             return;
@@ -361,9 +327,6 @@ impl App {
         }
     }
 
-    /// Validate the edited plugins list, then save it as a profile patch override.
-    /// Structural problems surface in the editor and submit no profile job; the
-    /// job's dump validation remains the second gate and rolls back on failure.
     pub fn save_preset_override(&mut self) {
         let Some(id) = self.preset_editor_id.clone() else {
             return;
@@ -376,19 +339,13 @@ impl App {
         self.preset_editor_error = None;
         self.spawn_profile_job(ProfileJob::Preset { id, plugins });
     }
-    /// Persist one preset as the roster default.
     pub fn set_default_preset(&mut self, preset: String, _tx: &mut Tx) {
         if let Some(bridge) = &self.bridge {
             self.preset_default_request = Some(bridge.presets_set_default(&preset));
         }
     }
 
-    /// Send the composer contents as the next prompt.
     pub fn send(&mut self, tx: &mut Tx) {
-        // Enter with a completion menu pending completes its first row
-        // instead of sending the fragment: the rows are mouse targets in
-        // the composer card, but focus stays in the field, so `on_submit`
-        // is the only keyboard path into them.
         if let Some(command) = self.matching_commands().first() {
             let name = command.name.clone();
             self.complete_command(&name, tx);
@@ -458,17 +415,11 @@ impl App {
         tx.scroll_to_bottom("transcript");
     }
 
-    /// Run a slash command through the normal send path.
     pub fn run_slash_command(&mut self, command: &str, tx: &mut Tx) {
         self.draft = TextEdit::new(command);
         self.send(tx);
     }
 
-    /// The wire text for send: the draft text with each live element-card
-    /// span (a `DraftQuote` whose `summary` holds the full wire note, see
-    /// `element_picker`) replaced by its formatted note. Plain turn quotes
-    /// (`summary: None`) and stale spans pass through unchanged. Applied
-    /// last-to-first so earlier offsets stay valid.
     fn wire_text_with_notes(&self) -> String {
         let mut text = self.draft.text.clone();
         let mut notes: Vec<(u32, u32, String)> = self
@@ -492,13 +443,11 @@ impl App {
         text
     }
 
-    /// Open the composer permission dropdown and refresh the served namespaces.
     pub fn open_permission_menu(&mut self) {
         self.overlay = Overlay::PermissionMenu;
         self.request_settings();
     }
 
-    /// Close the composer permission dropdown and disarm its danger confirmation.
     pub fn close_permission_menu(&mut self) {
         if matches!(self.overlay, Overlay::PermissionMenu) {
             self.overlay = Overlay::None;
@@ -506,28 +455,18 @@ impl App {
         self.permission_confirm_danger = false;
     }
 
-    /// Apply `preset` to the current session through the `/permission` slash command.
     pub fn select_current_permission_preset(&mut self, preset: &str, tx: &mut Tx) {
         self.close_permission_menu();
         self.run_slash_command(&format!("/permission {preset}"), tx);
         tx.focus("composer-permission", true);
     }
 
-    /// Prefill the composer with an edit of the current goal objective.
     pub fn edit_current_goal(&mut self) {
         if let Some(goal) = current_goal(&self.session) {
             self.draft = TextEdit::new(format!("/goal edit {}", goal.objective));
         }
     }
 
-    /// Insert one turn's prompt into the current session's draft as a
-    /// Markdown blockquote (Web message quotes: the formatted text is
-    /// ordinary prompt text on the wire), register its atomic span
-    /// (UTF-16 `DraftQuote` sidecar, restored with the draft), and
-    /// focus the composer. The draft is per-session state, so only the
-    /// open session's draft is touched. The span covers exactly the
-    /// inserted block; `sync_draft` maintains or drops it as the draft
-    /// is edited.
     pub fn quote_turn_at(&mut self, position: usize, tx: &mut Tx) {
         let Some(prompt) = self
             .session
@@ -552,19 +491,14 @@ impl App {
             summary: None,
         });
         self.draft_quotes.sort_by_key(|quote| quote.offset);
-        // `draft_seen` is sync_draft's diff baseline: rebase it to the
-        // post-insert text so span maintenance diffs from the text the
-        // spans validated against, not from a stale pre-quote value.
         self.draft_seen = self.draft.text.clone();
         tx.focus("composer", true);
     }
 
-    /// Open the full text of one submitted plan.
     pub fn open_plan_preview(&mut self, title: String, markdown: String) {
         self.overlay = Overlay::PlanPreview { title, markdown };
     }
 
-    /// Retry the latest failed generation by submitting an empty prompt.
     pub fn retry_turn(&mut self, tx: &mut Tx) {
         if !self.phase.is_ready() || self.bridge.is_none() {
             self.notify(crate::t!("notify.runtime_not_ready"), tx);
@@ -585,7 +519,6 @@ impl App {
         tx.scroll_to_bottom("transcript");
     }
 
-    /// Send an already-receipted prompt now.
     pub(super) fn dispatch_prompt(
         &mut self,
         text: String,
@@ -638,9 +571,6 @@ impl App {
         tx.scroll_to_bottom("transcript");
     }
 
-    /// Stop the running turn through the Host cancel wire. The runtime and
-    /// session stay alive; queued input is retained by the Host. If the
-    /// cancel itself fails, fall back to the older runtime restart.
     pub fn stop(&mut self, tx: &mut Tx) {
         if self.session.id.is_empty() || self.stop_request.is_some() {
             return;
@@ -654,7 +584,6 @@ impl App {
         self.notify(crate::t!("notify.stopping_turn"), tx);
     }
 
-    /// Restart the runtime so a changed route or profile takes effect.
     pub fn restart_runtime(&mut self, tx: &mut Tx) {
         if let Some(bridge) = self.bridge.take() {
             bridge.shutdown();
@@ -662,8 +591,6 @@ impl App {
         self.resume_on_ready = (!self.session.id.is_empty()).then(|| self.session.id.clone());
         self.init_request = None;
         self.prompt_request = None;
-        // Inventory requests in flight on the old bridge die with it; clearing
-        // their ids lets the ready-state refresh re-ask on the new bridge.
         self.plugins_request = None;
         self.connectors_request = None;
         self.bundles_request = None;
@@ -676,13 +603,11 @@ impl App {
         self.notify(crate::t!("notify.runtime_restarted"), tx);
     }
 
-    /// Open a transient toast.
     pub fn notify(&mut self, message: impl Into<String>, tx: &mut Tx) {
         self.toast = Some((message.into(), self.now + 4.0));
         tx.instant();
     }
 
-    /// Quit immediately when idle; confirm first while a turn is active.
     pub fn request_quit(&mut self, tx: &mut Tx) {
         if matches!(self.session.status, RunStatus::Running) || self.awaiting_turn {
             self.overlay = Overlay::ConfirmQuit;
@@ -693,7 +618,6 @@ impl App {
         }
     }
 
-    /// Answer the open approval and show the next queued one.
     pub fn resolve_approval(&mut self, outcome: &str) {
         if let Overlay::Approval(request) = std::mem::take(&mut self.overlay)
             && let Some(bridge) = &self.bridge
@@ -703,7 +627,6 @@ impl App {
         self.open_next_approval();
     }
 
-    /// Show the next queued approval when no overlay is open.
     pub fn open_next_approval(&mut self) {
         if matches!(self.overlay, Overlay::None)
             && let Some(next) = self.approval_queue.pop()
@@ -712,7 +635,6 @@ impl App {
         }
     }
 
-    /// Submit the open question batch, one answer per question.
     pub fn submit_questions(&mut self) {
         let Overlay::Question(request) = std::mem::take(&mut self.overlay) else {
             return;
@@ -735,7 +657,6 @@ impl App {
         }
     }
 
-    /// Cancel the open question batch.
     pub fn cancel_questions(&mut self) {
         if let Overlay::Question(request) = std::mem::take(&mut self.overlay)
             && let Some(bridge) = &self.bridge
@@ -744,7 +665,6 @@ impl App {
         }
     }
 
-    /// Toggle a disclosure row.
     pub fn toggle(&mut self, key: impl Into<String>) {
         let key = key.into();
         if !self.expanded.remove(&key) {
@@ -752,16 +672,12 @@ impl App {
         }
     }
 
-    /// Whether the secret at `key` is currently revealed: the stored raw
-    /// value still equals `raw`, so changed text re-masks automatically.
     pub fn secret_revealed(&self, key: &(String, u32, usize), raw: &str) -> bool {
         self.revealed_secrets
             .get(key)
             .is_some_and(|held| held == raw)
     }
 
-    /// Toggle one credential's reveal. Revealing stores its raw value;
-    /// hiding drops the entry.
     pub fn toggle_secret(&mut self, key: (String, u32, usize), raw: &str) {
         if self.secret_revealed(&key, raw) {
             self.revealed_secrets.remove(&key);
@@ -770,15 +686,12 @@ impl App {
         }
     }
 
-    /// Drop reveals belonging to sessions other than `active`
-    /// (keyed by session id, so leftovers are inert but pruned on switch).
     pub fn prune_revealed_secrets(&mut self, active: &str) {
         self.revealed_secrets
             .retain(|(session, _, _), _| session == active);
     }
 }
 
-/// The current non-complete goal, when the trajectory holds one.
 pub(crate) fn current_goal(
     session: &crate::model::Session,
 ) -> Option<&crate::trajectory::GoalRecord> {

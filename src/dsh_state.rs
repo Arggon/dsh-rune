@@ -1,11 +1,3 @@
-//! Authoritative DSH state readers for the Rune panels.
-//!
-//! The readers cover the Host workspace store, the Host schedule store, and a
-//! profile's composed plugin configuration. Every entry point is safe on a
-//! background thread: each one only reads what it is given, bounds how much it
-//! parses, and reports missing or malformed state as an empty result or a typed
-//! error instead of panicking.
-
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fs;
@@ -14,7 +6,6 @@ use std::process::Command;
 
 use serde_json::Value;
 
-// Every bound keeps one damaged store or dump from stalling the panel thread.
 const MAX_STATE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_DUMP_BYTES: usize = 32 * 1024 * 1024;
 const MAX_DUMP_LINES: usize = 200_000;
@@ -27,91 +18,54 @@ const MAX_ROUTES: usize = 64;
 const MAX_MODELS: usize = 512;
 const MAX_DIAGNOSTIC_CHARS: usize = 4_000;
 
-/// One Host workspace row, ordered as the workspace store lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Workspace {
-    /// Durable workspace identity.
     pub id: String,
-    /// Display title, falling back to the workspace directory name.
     pub title: String,
-    /// Absolute workspace directory.
     pub path: String,
-    /// Saved sessions that belong to this workspace, in stored order.
     pub session_ids: Vec<String>,
-    /// Whether the workspace store names this workspace as the default.
     pub is_default: bool,
 }
 
-/// One Host automation task row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AutomationTask {
-    /// Durable task identity.
     pub id: String,
-    /// Stored task title; empty only for a malformed or legacy row.
     pub title: String,
-    /// Prompt delivered on each occurrence.
     pub prompt: String,
-    /// Schedule rule discriminator: `after`, `at`, `every`, `daily`, `weekly`, `cron`, or `rrule`.
     pub kind: String,
-    /// Delivery state: `active`, `paused`, or `ended`.
     pub status: String,
-    /// Next or final occurrence as a canonical UTC instant.
     pub scheduled_at: Option<String>,
-    /// Human label for the delivery destination.
     pub target: String,
-    /// Canonical UTC time of the latest stored change.
     pub updated_at: Option<String>,
 }
 
-/// Whether a profile plugin contributes to the running composition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginState {
-    /// The entry is enabled, including an explicit `disabled: false`.
     Enabled,
-    /// The entry is disabled for every run.
     Disabled,
-    /// The entry's `disabled:` value is a `!!js` expression evaluated at load.
     Conditional,
 }
 
-/// One plugin entry from a composed profile dump.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginRow {
-    /// Bundle heading the entry belongs to, for example `base` from `# == @deepseek-ai/dsh-base`.
     pub section: String,
-    /// Entry identity inside the composed profile.
     pub id: String,
-    /// NPM package the entry loads.
     pub package: String,
-    /// Whether the entry is enabled.
     pub state: PluginState,
-    /// Whether the shipped Rune launch patch inserts this entry. Its
-    /// toggle writes the per-profile Rune overlay above that patch
-    /// instead of the profile user patch.
     pub rune_patch: bool,
 }
 
-/// One model provider route offered by an enabled adapter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProviderRoute {
-    /// Provider discriminator, for example `deepseek-official`.
     pub provider: String,
-    /// Provider display name.
     pub label: String,
-    /// Known model catalog; empty when the route supplies none.
     pub models: Vec<String>,
-    /// Reasoning efforts declared for each model id in this route, in
-    /// declaration order. A model absent here declares no selectable
-    /// effort and offers only the provider default; the llm seam rejects
-    /// any explicit effort for such a model.
     pub model_efforts: BTreeMap<String, Vec<String>>,
 }
 
-/// Efforts the DeepSeek route models support, in picker order.
 pub const DEEPSEEK_EFFORTS: [&str; 4] = ["off", "low", "high", "max"];
 
 impl ProviderRoute {
-    /// Route whose every listed model supports each of `efforts`.
     pub fn with_model_efforts(
         provider: String,
         label: String,
@@ -132,31 +86,21 @@ impl ProviderRoute {
     }
 }
 
-/// Plugin and provider inventory of one composed profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProfileInventory {
-    /// Bundle headings in dump order, each appearing once.
     pub sections: Vec<String>,
-    /// Every plugin entry in dump order.
     pub plugins: Vec<PluginRow>,
-    /// Enabled provider routes in dump order, one row per provider.
     pub routes: Vec<ProviderRoute>,
-    /// Default model provider from `agent-default-model`, when configured.
     pub default_provider: Option<String>,
-    /// Default model id from `agent-default-model`, when configured.
     pub default_model: Option<String>,
 }
 
-/// A profile plugin dependency change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginAction {
-    /// Declare the package as a profile plugin dependency.
     Add,
-    /// Remove the package from the profile plugin dependencies.
     Remove,
 }
 
-/// Replace one store file after serializing it.
 fn write_state_file(path: &Path, value: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value)
         .map_err(|_| "cannot encode workspace store".to_string())?;
@@ -165,7 +109,6 @@ fn write_state_file(path: &Path, value: &Value) -> Result<(), String> {
     fs::rename(&temp, path).map_err(|_| "cannot replace workspace store".to_string())
 }
 
-/// Read and parse one JSON state file, refusing files beyond the size bound.
 fn read_state_file(path: &Path) -> Option<Value> {
     let metadata = fs::metadata(path).ok()?;
     if metadata.len() > MAX_STATE_BYTES {
@@ -175,7 +118,6 @@ fn read_state_file(path: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// Whether the store envelope names one known unit and version.
 fn unit_matches(value: &Value, name: &str, versions: &[u64]) -> bool {
     let Some(unit) = value.get("unit") else {
         return false;
@@ -189,7 +131,6 @@ fn unit_matches(value: &Value, name: &str, versions: &[u64]) -> bool {
     unit_name == name && versions.contains(&version)
 }
 
-/// Last non-empty segment of a workspace path, or the path itself.
 fn directory_name(path: &str) -> String {
     Path::new(path)
         .file_name()
@@ -217,7 +158,6 @@ mod tests {
     use super::*;
     use crate::workspace_files::test_support::TempDir;
 
-    /// Write one storage file under the temp home.
     fn store(home: &Path, name: &str, document: &Value) {
         fs::write(home.join("storages").join(name), document.to_string())
             .expect("write storage file");

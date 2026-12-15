@@ -1,24 +1,11 @@
-//! Design tokens for DSH Rune.
-//!
-//! The neutral ramp and ink ladder are DSH's; semantic roles, state colours, and syntax come
-//! from Rune's OpenCode theme. The accent is DeepSeek blue. Values and metrics follow
-//! `.cache/research/design-spec.md`; controls built from `rune-kit` keep the OpenCode kit.
-//!
-//! The scale is intentionally complete: screens consume a subset, and a token that no view
-//! reads yet is still the single place the next surface looks up its value.
-
 #![allow(dead_code)]
 
 use rune::{Color, Family, TextStyle};
 use rune_kit::Kit;
 
-/// Window page behind the inset content card.
 pub const SIDEBAR_W: f32 = 256.0;
-/// Header band inside the content card.
 pub const HEADER_H: f32 = 48.0;
-/// Width of the transcript column inside the card.
 pub const CONTENT_W: f32 = 696.0;
-/// Composer dock is the content column plus its side gutters.
 pub const DOCK_W: f32 = 720.0;
 pub const PAGE_GUTTER: f32 = 12.0;
 pub const PIPELINE_GUTTER: f32 = 24.0;
@@ -31,34 +18,19 @@ pub const RADIUS_MD: f32 = 6.0;
 pub const RADIUS_LG: f32 = 8.0;
 pub const RADIUS_XL: f32 = 10.0;
 
-/// UI text: sidebar rows, chrome, buttons.
 pub const FONT_UI: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04);
-/// Selected rows, tool names, emphasized labels.
 pub const FONT_UI_MED: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0).tracking(-0.04);
-/// Badges, timestamps, metadata.
 pub const FONT_SMALL: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
-/// Capability captions and section labels.
 pub const FONT_CAPTION: TextStyle = TextStyle::new(11.0, 530.0).lh(12.0).tracking(0.05);
-/// Markdown body and assistant prose.
 pub const FONT_BODY: TextStyle = TextStyle::new(14.0, 440.0).lh(22.4);
-/// Empty-state display line.
 pub const FONT_DISPLAY: TextStyle = TextStyle::new(26.0, 560.0).lh(32.0).tracking(-0.5);
-/// Markdown headings.
 pub const FONT_H2: TextStyle = TextStyle::new(15.0, 600.0).lh(24.0);
 pub const FONT_H3: TextStyle = TextStyle::new(13.0, 600.0).lh(20.0);
-/// Composer input.
 pub const FONT_PROMPT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
-/// Reasoning disclosure.
 pub const FONT_THOUGHT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0);
-/// Code blocks and tool output.
 pub const FONT_CODE: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).mono();
-/// Tool arguments and paths.
 pub const FONT_TOOL_CODE: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).mono().tracking(-0.04);
 
-/// Resolved colours for one appearance.
-///
-/// Every field is read during a view pass; constructing a `Theme` per frame is cheap (token
-/// lookup only) and keeps light/dark switches free of cached state.
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
     pub dark: bool,
@@ -99,11 +71,8 @@ pub struct Theme {
     pub bubble: Color,
     pub scrim: Color,
 
-    /// Conversation text style, from the per-role font settings.
     pub text_font: TextStyle,
-    /// Code and tool-output style, from the per-role font settings.
     pub code_font: TextStyle,
-    /// Sidebar terminal style, from the per-role font settings.
     pub terminal_font: TextStyle,
 
     pub syntax_keyword: Color,
@@ -114,13 +83,11 @@ pub struct Theme {
     pub syntax_comment: Color,
 }
 
-/// Parse a design-spec literal. Literals are compile-time review input, not user data.
 fn c(literal: &str) -> Color {
     rune::color::hex(literal).unwrap_or(Color::WHITE)
 }
 
 impl Theme {
-    /// Resolve the palette for `dark`.
     pub fn new(dark: bool) -> Self {
         let opencode = rune_theme_opencode::theme(dark);
         let token = |name: &str| opencode.color(name);
@@ -213,31 +180,26 @@ impl Theme {
         }
     }
 
-    /// The `rune-kit` component kit for this appearance.
     pub fn kit(&self) -> &'static Kit {
         rune_theme_opencode::kit(self.dark)
     }
 
-    /// Conversation text style at one size and family.
     pub fn text_style(size: f32, family: Family) -> TextStyle {
         TextStyle::new(size, 440.0).lh(size * 1.6).family(family)
     }
 
-    /// Code style at one size and family.
     pub fn code_style(size: f32, family: Family) -> TextStyle {
         TextStyle::new(size, 440.0)
             .lh(size * 20.0 / 13.0)
             .family(family)
     }
 
-    /// Terminal style at one size and family.
     pub fn terminal_style(size: f32, family: Family) -> TextStyle {
         TextStyle::new(size, 420.0)
             .lh(size * 13.0 / 10.5)
             .family(family)
     }
 
-    /// The appearance follows the window unless an explicit scheme is selected.
     pub fn resolve(scheme: crate::model::ColorScheme, system_dark: bool) -> Self {
         Self::new(match scheme {
             crate::model::ColorScheme::Auto => system_dark,
@@ -247,10 +209,6 @@ impl Theme {
     }
 }
 
-/// Resolve a stored font-family choice to a framework family.
-///
-/// Named families need a static name in the framework, so only the catalog
-/// choices resolve by name; anything else falls back to the role default.
 pub fn resolve_family(stored: &str, fallback: Family) -> Family {
     match stored {
         "" => fallback,

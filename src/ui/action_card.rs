@@ -1,7 +1,3 @@
-//! Action-card rendering: plugin recommendations with catalog details and
-//! personalized-page cards with placement controls. Pure view code over
-//! App state; card actions dispatch through App methods.
-
 use rune::{El, col, row, text};
 use serde_json::{Value, json};
 
@@ -13,7 +9,6 @@ use crate::remote_profile::validate_origin;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::dialogs::button;
 
-/// Placement slots a personalized page card offers (wire value, label).
 fn page_slots() -> [(&'static str, &'static str); 4] {
     [
         ("sidebar-right", crate::t!("action_card.slot_sidebar_right")),
@@ -23,17 +18,11 @@ fn page_slots() -> [(&'static str, &'static str); 4] {
     ]
 }
 
-/// Browser-pane target for an installed personalized page: the serving
-/// Host's Web UI at the active remote origin root. The create result
-/// carries application status only (no per-page path), so the origin root
-/// is the target. Re-validates defensively; `None` in local mode or for a
-/// malformed origin, so an arbitrary stored string is never opened.
 pub(crate) fn page_view_url(origin: Option<&str>) -> Option<String> {
     let origin = validate_origin(origin?).ok()?;
     Some(format!("{origin}/"))
 }
 
-/// Human copy for one recorded card phase, with its failure code when present.
 pub(crate) fn phase_copy(phase: &str, error: Option<&str>) -> String {
     match phase {
         "enabled" => crate::t!("extensions.state.enabled").to_string(),
@@ -54,8 +43,6 @@ pub(crate) fn phase_copy(phase: &str, error: Option<&str>) -> String {
     }
 }
 
-/// Placement payload for create/dismiss on a personalized-page card.
-/// A custom choice keeps the fallback slot and adds the trimmed custom text.
 pub(crate) fn page_payload(chosen: &str, fallback_slot: &str, custom_text: &str) -> Value {
     if chosen == "custom" {
         let custom = custom_text.trim();
@@ -81,7 +68,6 @@ fn detail_string(card: &ActionCard, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Render one action card under its assistant message.
 pub(crate) fn render(
     app: &App,
     t: &Theme,
@@ -90,7 +76,6 @@ pub(crate) fn render(
     decision: Option<&CardDecision>,
 ) -> El {
     if !app.action_cards_enabled() {
-        // Host still projects a written card block, but offers no actions.
         return shell(t, &card.title, &card.brief);
     }
     match card.action.as_str() {
@@ -539,8 +524,6 @@ mod tests {
     fn remote_origin_accessor_rejects_stale_attached_origin() {
         let mut app = remote_app("http://127.0.0.1:8787");
         assert_eq!(app.remote_origin(), Some("http://127.0.0.1:8787"));
-        // Disconnect/switch clears the active marker before the restart
-        // lands: the attached origin alone must not read as remote.
         app.remote_doc.active_id = None;
         assert_eq!(app.remote_origin(), None);
         let mut app = remote_app("http://127.0.0.1:8787");
@@ -564,9 +547,6 @@ mod tests {
             phase: "installed".to_string(),
             ..CardDecision::default()
         };
-        // Rendering the installed branch (View page beside Undo) must not
-        // panic; the press behavior itself is covered by the
-        // view_installed_page tests above.
         let _el = render(&app, &t, &card, "c1", Some(&decision));
         crate::i18n::set_locale("");
     }

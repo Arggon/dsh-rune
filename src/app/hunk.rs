@@ -1,5 +1,3 @@
-//! Guarded hunk apply/revert actions for the review pane.
-
 use rune::Tx;
 
 use crate::hunk::{HunkOp, HunkState};
@@ -8,16 +6,11 @@ use super::App;
 use super::types::Overlay;
 
 impl App {
-    /// Open the confirmation dialog for one hunk (`hunk: Some`) or a whole
-    /// file (`hunk: None`) apply/revert. Nothing writes before confirmation.
     pub fn open_hunk_op(&mut self, path: String, hunk: Option<usize>, op: HunkOp) {
         self.hunk_error = None;
         self.overlay = Overlay::ConfirmHunk { path, hunk, op };
     }
 
-    /// Run the confirmed hunk operation: read the workspace file, splice in
-    /// memory, write atomically, and mark the local hunk state. A refusal
-    /// keeps the dialog open with the reason and writes nothing.
     pub fn confirm_hunk_op(&mut self, tx: &mut Tx) {
         let Overlay::ConfirmHunk { path, hunk, op } = &self.overlay else {
             return;
@@ -130,7 +123,6 @@ mod tests {
             "oldText": "stream.onError(() => reconnect())\n}",
             "newText": "stream.onError(() => reconnect())\n  armWatchdog(stream)\n}"
         }]}));
-        // The recorded change is not in the file yet; apply it, then revert it.
         app.session.review.files[0].hunks[0].state = HunkState::Pending;
         let mut tx = rune::Tx::default();
         app.open_hunk_op(

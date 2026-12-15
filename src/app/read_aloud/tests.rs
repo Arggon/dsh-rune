@@ -1,7 +1,5 @@
 use super::*;
 
-/// Recording backend seam (mirrors voice tests): captures dispatch
-/// frames and answers the plan unary, then folds synthesize frames.
 struct RecordingBackend {
     sent: std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>,
 }
@@ -98,7 +96,6 @@ fn toggle_dispatches_plan_and_folds_to_first_segment() {
             "start": 0, "end": 120,
         })
     );
-    // One audio frame folds into the player queue without advancing.
     app.handle_response_host(
         segment_id,
         Ok(serde_json::json!({ "pcm": "AQD+/ywB" })),
@@ -107,8 +104,6 @@ fn toggle_dispatches_plan_and_folds_to_first_segment() {
     .expect("handled");
     assert_eq!(app.read_aloud.next_segment, 0);
     assert!(app.read_aloud.audible);
-    // Stream end advances and dispatches segment 1 (paced: queue drained
-    // below the generous fixture threshold).
     app.handle_response_host(
         segment_id,
         Ok(serde_json::json!({ "streamEnded": true })),
@@ -174,7 +169,6 @@ fn empty_plan_and_not_found_notify_without_playing() {
     .expect("handled");
     assert!(app.read_aloud.reading.is_none());
     assert!(app.toast.is_some());
-    // A fresh toggle refused by the host folds the typed notice.
     app.toggle_read_aloud("s1", "missing", &mut tx);
     let plan_id = app.read_aloud_plan_request.expect("second plan id");
     let error = crate::runtime::RpcError {
@@ -221,7 +215,6 @@ fn passing_synthesis_failure_keeps_plan_for_resume() {
     assert_eq!(kept.0, "s1");
     assert_eq!(kept.1, "m1");
     assert_eq!(kept.3, 0, "resume restarts at the failed segment");
-    // Toggling Listen again resumes without a new plan request.
     app.toggle_read_aloud("s1", "m1", &mut tx);
     assert!(app.reading_message("m1"));
     assert!(app.read_aloud_segment_request.is_some());
@@ -235,7 +228,8 @@ fn segment_sign_in_required_shows_typed_toast() {
     let mut tx = Tx::default();
     app.toggle_read_aloud("s1", "m1", &mut tx);
     let plan_id = app.read_aloud_plan_request.expect("plan id");
-    app.handle_response_host(plan_id, Ok(plan_fixture()), &mut tx).expect("handled");
+    app.handle_response_host(plan_id, Ok(plan_fixture()), &mut tx)
+        .expect("handled");
     let segment_id = app.read_aloud_segment_request.expect("segment id");
     app.toast = None;
     let error = crate::runtime::RpcError {
@@ -247,7 +241,8 @@ fn segment_sign_in_required_shows_typed_toast() {
             "code": "sign-in-required",
         })),
     };
-    app.handle_response_host(segment_id, Err(error), &mut tx).expect("handled");
+    app.handle_response_host(segment_id, Err(error), &mut tx)
+        .expect("handled");
     let expected = crate::t!("notify.read_aloud.sign_in_required").to_string();
     assert_eq!(
         app.toast.as_ref().map(|(text, _)| text.as_str()),
@@ -278,7 +273,6 @@ fn configure_dispatches_and_applies_on_ok_fold() {
     let (mut app, sent) = app_with_recording_bridge();
     seed_ready_status(&mut app);
     let mut tx = Tx::default();
-    // The saved voice is a no-op.
     app.configure_read_aloud_voice("stella", &mut tx);
     assert!(sent.lock().expect("recording lock").is_empty());
     app.configure_read_aloud_voice("tide", &mut tx);
@@ -345,7 +339,6 @@ fn sample_toggle_dispatches_folds_frames_and_stops_on_repress() {
     .expect("handled");
     assert_eq!(app.read_aloud.sample_request, None);
     assert!(app.read_aloud.sample_closing);
-    // Re-press stops the audition; nothing is left to cancel.
     app.toggle_read_aloud_sample(&mut tx);
     assert_eq!(app.read_aloud.sample, None);
     assert!(!app.read_aloud.sample_closing);

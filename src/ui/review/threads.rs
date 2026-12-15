@@ -1,14 +1,3 @@
-//! Remote review threads inside one pull/merge-request row: the
-//! thread list at each thread's path/line anchor, per-thread reply
-//! composers, a resolve toggle, and a two-step submit-review control.
-//!
-//! Precedence: when a Remote read has landed for the request, this
-//! section is the thread surface (reply/resolve/submit go through the
-//! wire). When no read has landed or the host answered unavailable
-//! (no namespace, cold snapshot), the row states that plainly and the
-//! existing CLI comment composer below remains the fallback — it is
-//! never consulted for replies while threads are shown.
-
 use rune::{El, col, row, text};
 
 use crate::app::App;
@@ -19,10 +8,6 @@ use crate::ui::panel;
 
 use super::{disarm, is_armed, toggle_arm};
 
-/// Threads section under one PR/MR row header: loads lazily on first
-/// expand and caches per request number. A cold host (no warm
-/// snapshot, no shared namespace) shows the typed unavailable note;
-/// the CLI comment composer in the row stays available either way.
 pub(super) fn pr_threads_section(app: &App, t: &Theme, number: u64) -> El {
     let open_key = format!("forge-threads-open:{number}");
     if !app.expanded.contains(&open_key) {
@@ -79,8 +64,6 @@ pub(super) fn pr_threads_section(app: &App, t: &Theme, number: u64) -> El {
     }
 }
 
-/// One row per thread: anchor, resolved state, comments, then the
-/// per-thread reply composer and resolve toggle when the host allows.
 fn thread_rows(app: &App, t: &Theme, number: u64, data: &crate::forge::threads::ReviewData) -> El {
     let mut rows = col().w_full().gap(6.0);
     if data.threads.is_empty() {
@@ -173,9 +156,6 @@ fn thread_card(app: &App, t: &Theme, number: u64, thread: &ReviewThread) -> El {
     card
 }
 
-/// Per-thread reply composer (two-step send arms, mirroring the
-/// row comment composer): first tap arms with the confirm label,
-/// second tap dispatches the wire reply.
 fn thread_reply_row(app: &App, t: &Theme, number: u64, thread: &ReviewThread) -> El {
     let open_key = format!("forge-reply-open:{}", thread.id);
     if !app.expanded.contains(&open_key) {
@@ -256,9 +236,6 @@ fn thread_reply_row(app: &App, t: &Theme, number: u64, thread: &ReviewThread) ->
     composer
 }
 
-/// Live reply draft for one thread (pointer passed to `text_input` by
-/// value copy of the current edit; edits write back through the
-/// `on_edit` closure).
 fn reply_draft(app: &App, thread_id: &str) -> rune::TextEdit {
     app.forge_reply_bodies
         .get(thread_id)
@@ -266,10 +243,6 @@ fn reply_draft(app: &App, thread_id: &str) -> rune::TextEdit {
         .unwrap_or_else(|| rune::TextEdit::new(""))
 }
 
-/// Two-step submit-review control (comment/approve/request-changes
-/// with the shared `pr_review_body` summary draft): first tap arms,
-/// second tap dispatches `forgePanel/reviewSubmit`. Only offered when
-/// the cached read says the viewer may review.
 fn submit_review_row(
     app: &App,
     t: &Theme,

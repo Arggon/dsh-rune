@@ -1,18 +1,9 @@
-//! Pure @reference segmentation for rendered user text.
-
-/// One run of user text: plain prose or a known file reference.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Segment {
-    /// Ordinary text, kept exactly as written.
     Text(String),
-    /// A known workspace path named with an @ prefix (without the @).
     Reference(String),
 }
 
-/// Split text into plain and reference segments.
-///
-/// A reference is an @ at a word boundary followed by a known path; trailing
-/// sentence punctuation stays with the following plain text.
 pub fn reference_segments(text: &str, known_paths: &[String]) -> Vec<Segment> {
     if known_paths.is_empty() || !text.contains('@') {
         return vec![Segment::Text(text.to_string())];

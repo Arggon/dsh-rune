@@ -21,7 +21,6 @@ fn parse_status_mirrors_the_protocol_types() {
         parse_read_aloud_status(&serde_json::json!({ "state": "unavailable" }));
     assert_eq!(state, ReadAloudStatusState::Unavailable);
     assert_eq!(synthesis, None);
-    // Unknown states never claim readiness.
     assert_eq!(
         parse_read_aloud_status(&serde_json::json!({ "state": "future" })).0,
         ReadAloudStatusState::Unavailable
@@ -59,7 +58,6 @@ fn parse_plan_mirrors_the_protocol_types() {
     assert_eq!(plan.dispatch_below_ms, 15_000);
     assert_eq!(plan.sample_rate, 24_000);
     assert_eq!(plan.voice, "stella");
-    // A message with no readable text is an empty-segment plan, not a refusal.
     let empty = parse_reading_plan(&serde_json::json!({
         "seq": 1, "segments": [], "dispatchBelowMs": 15000, "sampleRate": 24000, "voice": "tide",
     }))
@@ -75,7 +73,6 @@ fn parse_plan_mirrors_the_protocol_types() {
 
 #[test]
 fn parse_audio_frame_decodes_base64_le_pcm() {
-    // i16 LE samples [1, -2, 300] = 01 00 FE FF 2C 01 -> "AQD+/ywB".
     let frame = serde_json::json!({ "pcm": "AQD+/ywB" });
     assert_eq!(parse_audio_frame(&frame), Some(vec![1, -2, 300]));
     assert_eq!(
@@ -109,7 +106,6 @@ fn pacing_dispatches_segment_zero_then_below_threshold() {
     assert!(should_dispatch_segment(1, 15_000.0, 15_000));
     assert!(should_dispatch_segment(1, 0.0, 15_000));
     assert!(should_dispatch_segment(2, 14_999.0, 15_000));
-    // A zero threshold still dispatches segment zero and drained runs.
     assert!(should_dispatch_segment(0, 0.0, 0));
     assert!(should_dispatch_segment(1, 0.0, 0));
     assert!(!should_dispatch_segment(1, 1.0, 0));
@@ -152,8 +148,6 @@ fn buffered_ms_math() {
 
 #[test]
 fn push_output_queues_and_drains() {
-    // Silent output keeps the test off the host audio device; push mode
-    // mirrors the Web player's enqueue/bufferedSeconds/close shape.
     let mut state = ReadAloudState {
         plan: Some(ReadingPlan {
             seq: 1,
@@ -191,7 +185,6 @@ fn status_fold_caches_facts_and_keeps_them_across_gated_items() {
     assert_eq!(state.voices, ["stella", "tide"]);
     assert_eq!(state.current_voice(), "stella");
     assert_eq!(state.current_sample_rate(), 24_000);
-    // A gated item without synthesis keeps the last facts.
     state.fold_status(&serde_json::json!({ "state": "sign-in-required" }));
     assert_eq!(state.status_state, ReadAloudStatusState::SignInRequired);
     assert_eq!(state.voices, ["stella", "tide"]);

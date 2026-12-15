@@ -1,21 +1,13 @@
-//! Customizable keyboard shortcuts: the command catalog, binding
-//! serialization, and conflict rules.
-
 use std::collections::BTreeMap;
 
-/// One shortcut binding: the primary modifier, optional Shift, and one key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Binding {
-    /// Whether the primary modifier (Ctrl off macOS, Cmd on macOS) is held.
     pub cmd: bool,
-    /// Whether Shift is held.
     pub shift: bool,
-    /// The key character, lowercased for letters.
     pub key: char,
 }
 
 impl Binding {
-    /// A binding with only the primary modifier held.
     pub const fn primary(key: char) -> Self {
         Binding {
             cmd: true,
@@ -24,7 +16,6 @@ impl Binding {
         }
     }
 
-    /// A binding with the primary modifier and Shift held.
     pub const fn primary_shift(key: char) -> Self {
         Binding {
             cmd: true,
@@ -33,7 +24,6 @@ impl Binding {
         }
     }
 
-    /// Serialize as `cmd[+shift]+key`, for example `cmd+shift+t`.
     pub fn format(self) -> String {
         let mut text = String::new();
         if self.cmd {
@@ -52,7 +42,6 @@ impl Binding {
         text
     }
 
-    /// Parse a serialized binding; the key must be exactly one character.
     pub fn parse(serialized: &str) -> Option<Binding> {
         let tokens: Vec<&str> = serialized.split('+').collect();
         let (last, head) = tokens.split_last()?;
@@ -76,10 +65,6 @@ impl Binding {
         Some(binding)
     }
 
-    /// The binding an event denotes, when it carries the primary modifier.
-    ///
-    /// Letters match either case and arrive as a command key or as typed
-    /// text, mirroring the platform key reporting.
     pub fn from_event(event: &rune::KeyEvent) -> Option<Binding> {
         if !event.mods.cmd {
             return None;
@@ -98,7 +83,6 @@ impl Binding {
         })
     }
 
-    /// Human-readable form for settings rows, for example `Ctrl+Shift+T`.
     pub fn display(self) -> String {
         let mut parts: Vec<String> = Vec::new();
         if self.cmd {
@@ -116,18 +100,13 @@ impl Binding {
     }
 }
 
-/// One customizable command in the catalog.
 #[derive(Clone, Copy, Debug)]
 pub struct CommandSpec {
-    /// Stable command id, also the keymap storage key.
     pub id: &'static str,
-    /// Settings row label.
     pub label: &'static str,
-    /// Default binding before any user override.
     pub default: Binding,
 }
 
-/// Every customizable shortcut, dispatched table-driven from the catalog.
 pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: "new-session",
@@ -226,24 +205,17 @@ pub const COMMANDS: &[CommandSpec] = &[
     },
 ];
 
-/// Fixed bindings that cannot be recorded over: attach and quit.
 pub const FIXED_BINDINGS: &[(&str, Binding)] = &[
     ("Attach file (fixed)", Binding::primary('k')),
     ("Quit (fixed)", Binding::primary('q')),
 ];
 
-/// Fixed Ctrl+digit view keys; recording over one is a conflict.
 pub const FIXED_VIEW_KEYS: &[char] = &['1', '2', '3', '4', '5', '6'];
 
-/// The catalog entry for one command id.
 pub fn spec(id: &str) -> Option<&'static CommandSpec> {
     COMMANDS.iter().find(|spec| spec.id == id)
 }
 
-/// The effective binding for one command under serialized overrides.
-///
-/// An absent entry uses the catalog default; an empty entry means the
-/// command was cleared and has no binding.
 pub fn effective_binding(overrides: &BTreeMap<String, String>, id: &str) -> Option<Binding> {
     match overrides.get(id) {
         Some(serialized) => Binding::parse(serialized),
@@ -251,9 +223,6 @@ pub fn effective_binding(overrides: &BTreeMap<String, String>, id: &str) -> Opti
     }
 }
 
-/// Why a candidate binding cannot be assigned to one command, if it cannot.
-///
-/// Returns the label of the command or fixed binding already holding it.
 pub fn binding_conflict(
     overrides: &BTreeMap<String, String>,
     id: &str,

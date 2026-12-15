@@ -1,40 +1,19 @@
-//! Guarded hunk apply/revert over recorded tool diffs.
-//!
-//! A hunk records the text a write/edit tool replaced (`old`) and the text it
-//! put in its place (`new`); tools usually already applied the change, so
-//! revert is the meaningful operation and apply redoes a reverted hunk. Both
-//! directions splice only when the needle occurs exactly once in the current
-//! file content: zero or multiple occurrences refuse without writing. Batch
-//! revert walks hunks in reverse order (undo newest first); batch apply walks
-//! forward. Writes go through the workspace atomic write; reads refuse binary
-//! and oversized files.
-
 use std::fmt;
 use std::path::{Component, Path};
 
 use crate::review::{Hunk, ReviewFile};
 
-/// Largest file a hunk operation will read.
 const MAX_HUNK_BYTES: u64 = 8 * 1024 * 1024;
 
-/// Local pane state of one hunk after user apply/revert actions.
-///
-/// This is client-local bookkeeping only: apply/revert are filesystem effects
-/// (like terminal edits), so no session event records them and the recorded
-/// review collection is stale after an operation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HunkState {
-    /// No user apply/revert has run on this hunk.
     #[default]
     Pending,
-    /// The user re-applied this hunk after reverting it.
     Applied,
-    /// The user reverted this hunk.
     Reverted,
 }
 
 impl HunkState {
-    /// Short label for the diff pane badge; empty while pending.
     pub fn label(self) -> &'static str {
         match self {
             Self::Pending => "",
@@ -44,17 +23,13 @@ impl HunkState {
     }
 }
 
-/// Which direction a hunk operation moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HunkOp {
-    /// Replace the recorded old text with the new text.
     Apply,
-    /// Replace the recorded new text with the old text.
     Revert,
 }
 
 impl HunkOp {
-    /// Verb label for buttons and confirmation copy.
     pub fn label(self) -> &'static str {
         match self {
             Self::Apply => crate::t!("hunk.op_apply"),
@@ -62,7 +37,6 @@ impl HunkOp {
         }
     }
 
-    /// Resulting hunk state after a successful operation.
     pub fn resulting_state(self) -> HunkState {
         match self {
             Self::Apply => HunkState::Applied,
@@ -71,25 +45,15 @@ impl HunkOp {
     }
 }
 
-/// Why a hunk operation refused. Every refusal is shown in the UI; no refusal
-/// writes anything.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// The needle is empty (for example reverting a pure deletion).
     EmptyNeedle,
-    /// Needle and replacement are identical.
     NoChange,
-    /// The needle does not occur in the current content.
     NotFound,
-    /// The needle occurs more than once; the splice point is ambiguous.
     Ambiguous(usize),
-    /// The file is not valid UTF-8 text (or carries NUL bytes).
     Binary,
-    /// The file exceeds the hunk operation size cap.
     TooLarge,
-    /// The recorded path escapes the workspace.
     PathEscape,
-    /// Reading or writing the file failed.
     Io(String),
 }
 
@@ -112,7 +76,6 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// Replace the single occurrence of `find` in `content` with `replace`.
 pub fn splice_once(content: &str, find: &str, replace: &str) -> Result<String, Refusal> {
     if find.is_empty() {
         return Err(Refusal::EmptyNeedle);
@@ -135,7 +98,6 @@ pub fn splice_once(content: &str, find: &str, replace: &str) -> Result<String, R
     Ok(out)
 }
 
-/// Apply one hunk: replace its old text with its new text, once.
 pub fn apply_hunk(content: &str, hunk: &Hunk) -> Result<String, Refusal> {
     let old = hunk
         .old
@@ -145,11 +107,6 @@ pub fn apply_hunk(content: &str, hunk: &Hunk) -> Result<String, Refusal> {
     splice_once(content, old, &hunk.new)
 }
 
-/// Revert one hunk: replace its new text with its old text, once.
-///
-/// A create hunk records `old: None`; reverting it deletes the recorded new
-/// text only when the file still holds exactly that text (optionally followed
-/// by the trailing newline the line join stripped).
 pub fn revert_hunk(content: &str, hunk: &Hunk) -> Result<String, Refusal> {
     if hunk.new.is_empty() {
         return Err(Refusal::EmptyNeedle);
@@ -163,7 +120,6 @@ pub fn revert_hunk(content: &str, hunk: &Hunk) -> Result<String, Refusal> {
     splice_once(content, &hunk.new, hunk.old.as_deref().unwrap_or(""))
 }
 
-/// Revert every not-yet-reverted hunk of one file, newest first.
 pub fn revert_file(content: &str, file: &ReviewFile) -> Result<String, Refusal> {
     let mut current = content.to_string();
     for hunk in file.hunks.iter().rev() {
@@ -175,7 +131,6 @@ pub fn revert_file(content: &str, file: &ReviewFile) -> Result<String, Refusal> 
     Ok(current)
 }
 
-/// Apply every reverted hunk of one file, oldest first.
 pub fn apply_file(content: &str, file: &ReviewFile) -> Result<String, Refusal> {
     let mut current = content.to_string();
     for hunk in &file.hunks {
@@ -187,11 +142,6 @@ pub fn apply_file(content: &str, file: &ReviewFile) -> Result<String, Refusal> {
     Ok(current)
 }
 
-/// Resolve a recorded hunk path to a workspace-relative path.
-///
-/// Relative paths pass through after the traversal check; absolute paths must
-/// sit inside the canonical workspace root (tool payloads stamp canonical
-/// absolute paths). Anything else refuses.
 pub fn relative_inside(root: &Path, path: &str) -> Result<String, Refusal> {
     if path.is_empty() {
         return Err(Refusal::PathEscape);
@@ -236,7 +186,6 @@ fn relative_text(relative: &Path) -> Result<String, Refusal> {
     }
 }
 
-/// Read one workspace file as UTF-8 text, refusing binary or oversized files.
 pub fn read_text(root: &Path, path: &str) -> Result<String, Refusal> {
     let relative = relative_inside(root, path)?;
     let target =
@@ -260,7 +209,6 @@ pub fn read_text(root: &Path, path: &str) -> Result<String, Refusal> {
     String::from_utf8(bytes).map_err(|_| Refusal::Binary)
 }
 
-/// Write spliced content through the atomic workspace write.
 pub fn write_text(root: &Path, path: &str, contents: &str) -> Result<(), Refusal> {
     let relative = relative_inside(root, path)?;
     crate::workspace_files::write_file(root, &relative, contents).map_err(Refusal::Io)
@@ -338,8 +286,6 @@ mod tests {
 
     #[test]
     fn batch_revert_runs_newest_first_and_apply_oldest_first() {
-        // Sequential edits: hunk2 builds on hunk1's result, so only reverse
-        // order reverts cleanly.
         let first = hunk(Some("alpha"), "beta");
         let second = hunk(Some("beta\ngamma"), "BETA\ngamma");
         let mut file = ReviewFile {
@@ -347,8 +293,6 @@ mod tests {
             hunks: vec![first.clone(), second.clone()],
         };
         let current = "BETA\ngamma\n";
-        // Forward revert would fail on the first hunk (beta alone is ambiguous context);
-        // batch revert succeeds newest-first.
         let reverted = revert_file(current, &file).expect("batch revert");
         assert_eq!(reverted, "alpha\ngamma\n");
         file.hunks
@@ -364,7 +308,6 @@ mod tests {
             path: "f.txt".into(),
             hunks: vec![hunk(Some("one"), "1"), hunk(Some("two"), "2")],
         };
-        // Second hunk's new text is absent, so the whole batch refuses.
         assert_eq!(revert_file("1\npresent\n", &file), Err(Refusal::NotFound));
     }
 

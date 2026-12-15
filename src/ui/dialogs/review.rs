@@ -1,5 +1,3 @@
-//! Pull request, diff, and market detail dialogs.
-
 use crate::app::{App, Overlay};
 use crate::theme::{FONT_CODE, FONT_SMALL, FONT_UI, Theme};
 use rune::{Cursor, El, ScrollSpec, col, row, text};

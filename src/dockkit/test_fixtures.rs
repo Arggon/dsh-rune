@@ -1,5 +1,3 @@
-//! Shared test fixtures (port of `tests/fixtures.client.ts`).
-
 use crate::dockkit::initial::{IdMinter, TabFactory, create_initial_state};
 use crate::dockkit::types::{DockMode, PaneId, SplitId, TabId, TabRecord};
 

@@ -1,13 +1,3 @@
-//! RemoteBackend: the Backend that speaks the Host gateway protocol.
-//!
-//! initialize opens the mux socket and the $events stream and synthesizes
-//! Ready from its ready frame. dispatch translates Bridge methods through
-//! mapping::plan: unary calls run on a thread each (dispatch never blocks
-//! the UI), prompts compose preset selection when asked, resume opens a
-//! session/follow stream and answers after its snapshot lands. respond
-//! posts $events/result for pending waterfalls. shutdown only disconnects;
-//! it never asks the host to shut down.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -16,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::super::backend::{Backend, Route};
+use super::super::backend::Backend;
 use super::events::{DownlinkFrame, next_outcome, parse_downlink};
 use super::mux::{MuxHandle, ServerFrame, new_stream_id, open_frame, parse_server_frame};
 use super::read_aloud_stream::StreamOutcome;
@@ -26,11 +16,8 @@ use super::rpc::{agent, post_unary};
 use crate::runtime::protocol::RpcError;
 use crate::runtime::{Event, RpcId};
 
-/// How long initialize waits for the $events ready frame.
 const READY_TIMEOUT: Duration = Duration::from_secs(10);
-/// How long resume waits for the follow opening snapshot.
 const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(15);
-/// Poll interval for ready/snapshot waits.
 const POLL: Duration = Duration::from_millis(20);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,14 +32,11 @@ struct Pending {
     request_id: String,
 }
 
-/// Shared state behind the trait object; cloned into every worker thread.
 pub(super) struct RemoteInner {
     pub(super) origin: String,
     pub(super) cookie_pair: String,
     agent: ureq::Agent,
     agent_long_timeout: ureq::Agent,
-    #[allow(dead_code)]
-    route: Route,
     events: Sender<Event>,
     wake: Arc<dyn Fn() + Send + Sync>,
     mux: Mutex<Option<MuxHandle>>,
@@ -69,25 +53,20 @@ pub(super) struct RemoteInner {
     follow_errors: Mutex<HashMap<String, String>>,
     pub(super) follow_cursors: Mutex<HashMap<String, i64>>,
     pub(super) read_aloud_streams: Mutex<HashMap<String, std::sync::mpsc::Sender<StreamOutcome>>>,
-    /// Open streams by Bridge request id, for `readAloud/cancel`.
     pub(super) stream_cancels: Mutex<HashMap<u64, String>>,
     shutting_down: AtomicBool,
     silent_close: AtomicBool,
     disconnected: AtomicBool,
 }
 
-/// The gateway backend. Construct with start, then hand to Bridge.
 pub(crate) struct RemoteBackend {
     inner: Arc<RemoteInner>,
 }
 
 impl RemoteBackend {
-    /// Create the backend and its event receiver. Connecting is deferred to
-    /// initialize, mirroring the stdio spawn/initialize split.
     pub(crate) fn start(
         origin: String,
         cookie_pair: String,
-        route: Route,
         wake: Arc<dyn Fn() + Send + Sync>,
     ) -> (Self, Receiver<Event>) {
         let (tx, rx) = channel::<Event>();
@@ -96,7 +75,6 @@ impl RemoteBackend {
             cookie_pair,
             agent: agent(Duration::from_secs(30)),
             agent_long_timeout: agent(Duration::from_secs(600)),
-            route,
             events: tx,
             wake,
             mux: Mutex::new(None),
@@ -698,12 +676,6 @@ mod tests {
         let (backend, rx) = RemoteBackend::start(
             "http://127.0.0.1:9".into(),
             "cookie".into(),
-            crate::runtime::backend::Route {
-                cwd: "/work".into(),
-                provider: "p".into(),
-                model: "m".into(),
-                effort: None,
-            },
             std::sync::Arc::new(|| {}),
         );
         let inner = Arc::clone(&backend.inner);

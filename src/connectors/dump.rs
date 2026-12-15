@@ -1,6 +1,5 @@
 use super::*;
 
-/// Split a dump into entries, ending each one at the next entry or section comment.
 pub(super) fn dump_entries(dump: &str) -> Vec<DumpEntry> {
     let mut entries: Vec<DumpEntry> = Vec::new();
     let mut current: Option<DumpEntry> = None;
@@ -34,7 +33,6 @@ pub(super) fn dump_entries(dump: &str) -> Vec<DumpEntry> {
     entries
 }
 
-/// Build the connector row for one dump entry, or `None` for any other plugin.
 pub(super) fn connector_from(entry: &DumpEntry) -> Option<Connector> {
     let name = top_level_value(entry, "name")?;
     if !is_mcp_client(&name) {
@@ -60,7 +58,6 @@ pub(super) fn connector_from(entry: &DumpEntry) -> Option<Connector> {
     })
 }
 
-/// Whether a `name:` value mounts a managed MCP connector row or client.
 pub(super) fn is_mcp_client(name: &str) -> bool {
     name == MCP_MANAGER_SERVER_PACKAGE
         || name == MCP_CLIENT_PACKAGE
@@ -68,7 +65,6 @@ pub(super) fn is_mcp_client(name: &str) -> bool {
         || (name.starts_with('@') && name.ends_with("/dsh-mcp-client"))
 }
 
-/// Read the first top-level (`  key:`) scalar of an entry body.
 pub(super) fn top_level_value(entry: &DumpEntry, key: &str) -> Option<String> {
     for line in &entry.lines {
         if indent_of(line) != 2 {
@@ -82,7 +78,6 @@ pub(super) fn top_level_value(entry: &DumpEntry, key: &str) -> Option<String> {
     None
 }
 
-/// Read the raw first top-level `disabled:` value, keeping `!!js` markers.
 pub(super) fn top_level_raw<'a>(entry: &'a DumpEntry, key: &str) -> Option<&'a str> {
     for line in &entry.lines {
         if indent_of(line) != 2 {
@@ -95,7 +90,6 @@ pub(super) fn top_level_raw<'a>(entry: &'a DumpEntry, key: &str) -> Option<&'a s
     None
 }
 
-/// Interpret an entry's `disabled:` value; conditional expressions stay enabled.
 pub(super) fn enabled(entry: &DumpEntry) -> bool {
     match top_level_raw(entry, "disabled") {
         Some(value) if !is_js(value) => scalar(value) != "true",
@@ -103,11 +97,6 @@ pub(super) fn enabled(entry: &DumpEntry) -> bool {
     }
 }
 
-/// Read the first occurrence of a configuration scalar anywhere in the entry.
-///
-/// YAML serializers fold long scalars at spaces onto deeper-indented
-/// continuation lines, so those lines are stitched back with single spaces.
-/// A `!!js` expression ends the scan immediately: its text is never read.
 pub(super) fn field_value(entry: &DumpEntry, key: &str) -> Option<String> {
     for (index, line) in entry.lines.iter().enumerate() {
         let indent = indent_of(line);
@@ -134,7 +123,6 @@ pub(super) fn field_value(entry: &DumpEntry, key: &str) -> Option<String> {
     None
 }
 
-/// Read an entry's `args`, from an inline flow list or a block list.
 pub(super) fn args_of(entry: &DumpEntry) -> Vec<String> {
     for (index, line) in entry.lines.iter().enumerate() {
         let indent = indent_of(line);
@@ -188,7 +176,6 @@ pub(super) fn args_of(entry: &DumpEntry) -> Vec<String> {
     Vec::new()
 }
 
-/// Push the pending block-list item once it is complete.
 pub(super) fn flush_arg(args: &mut Vec<String>, item: &mut Option<(usize, String)>) {
     if let Some((_, value)) = item.take() {
         let value = clean_value(&value);
@@ -198,7 +185,6 @@ pub(super) fn flush_arg(args: &mut Vec<String>, item: &mut Option<(usize, String
     }
 }
 
-/// Parse an inline flow list such as `['-y', 'pkg']` or a single scalar.
 pub(super) fn inline_args(raw: &str) -> Vec<String> {
     if is_js(raw) {
         return vec!["<env>".to_owned()];
@@ -222,7 +208,6 @@ pub(super) fn inline_args(raw: &str) -> Vec<String> {
         .collect()
 }
 
-/// Split a flow list body on commas that are outside quotes.
 pub(super) fn split_flow(inner: &str) -> Vec<&str> {
     let mut items = Vec::new();
     let mut start = 0;
@@ -248,7 +233,6 @@ pub(super) fn split_flow(inner: &str) -> Vec<&str> {
     items
 }
 
-/// Join the command and arguments, falling back to the URL, into a short detail.
 pub(super) fn detail(command: &str, args: &[String], url: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     if !command.is_empty() {
@@ -268,12 +252,10 @@ pub(super) fn detail(command: &str, args: &[String], url: &str) -> String {
     truncate_detail(text)
 }
 
-/// Collapse runs of whitespace to single spaces.
 pub(super) fn collapse_whitespace(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Cap a detail at [`MAX_DETAIL_CHARS`], marking the cut with an ellipsis.
 pub(super) fn truncate_detail(value: String) -> String {
     if value.chars().count() <= MAX_DETAIL_CHARS {
         return value;
@@ -283,7 +265,6 @@ pub(super) fn truncate_detail(value: String) -> String {
     truncated
 }
 
-/// Replace an unevaluated JavaScript expression with a placeholder; strip quotes otherwise.
 pub(super) fn clean_value(raw: &str) -> String {
     let value = raw.trim();
     if is_js(value) {
@@ -292,12 +273,10 @@ pub(super) fn clean_value(raw: &str) -> String {
     scalar(value)
 }
 
-/// Whether a scalar starts with the `!!js` or `!js` tag.
 pub(super) fn is_js(value: &str) -> bool {
     value.trim().starts_with("!!js") || value.trim().starts_with("!js")
 }
 
-/// Strip one pair of surrounding YAML quotes from a scalar value.
 pub(super) fn scalar(raw: &str) -> String {
     let value = raw.trim();
     for quote in ['\'', '"'] {
@@ -311,17 +290,14 @@ pub(super) fn scalar(raw: &str) -> String {
     value.to_owned()
 }
 
-/// Match `key:` at the start of one trimmed line.
 pub(super) fn key_value<'a>(trimmed: &'a str, key: &str) -> Option<&'a str> {
     trimmed.strip_prefix(key)?.strip_prefix(':')
 }
 
-/// Leading spaces of one line.
 pub(super) fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }
 
-/// Keep the last `limit` characters of a diagnostic.
 pub(super) fn tail(value: &str, limit: usize) -> String {
     let count = value.chars().count();
     if count <= limit {

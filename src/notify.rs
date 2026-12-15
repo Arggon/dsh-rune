@@ -1,51 +1,29 @@
-//! Desktop notification decisions, delivery, and attention sounds.
-
 use std::process::Command;
 
-/// Whether the app window currently holds keyboard focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowFocus {
-    /// The window is focused; the user can already see the surface.
     Focused,
-    /// The window is unfocused or hidden.
     Unfocused,
 }
 
-/// Events that can request a desktop notification.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotifyEvent {
-    /// A scheduled task delivered its prompt as a user message.
     ScheduleDelivered(String),
-    /// A turn ended without an error.
     TurnComplete,
-    /// A turn ended with an error.
     TurnFailed,
-    /// A tool approval is waiting for a decision.
     ApprovalNeeded,
-    /// The agent asked the user a structured question.
     UserQuestion,
-    /// A plan was submitted for review.
     PlanReview,
-    /// A background job settled; `ok` mirrors its completed status.
     JobSettled { ok: bool },
 }
 
-/// One notification ready to post.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingNotification {
-    /// Stable id; posting again replaces the previous notification.
     pub id: &'static str,
-    /// Notification title.
     pub title: String,
-    /// Notification body.
     pub body: String,
 }
 
-/// Decide whether an event posts a notification at the given focus.
-///
-/// Action-required events (approval, plan review, turn failure) notify at
-/// any focus. Informational events (turn complete, user question, job
-/// settled) notify only while unfocused, when nothing on screen explains them.
 pub fn notification_for(event: NotifyEvent, focus: WindowFocus) -> Option<PendingNotification> {
     if let NotifyEvent::ScheduleDelivered(text) = &event {
         if focus == WindowFocus::Focused {
@@ -118,9 +96,6 @@ pub fn notification_for(event: NotifyEvent, focus: WindowFocus) -> Option<Pendin
     })
 }
 
-/// The sound player to try first: canberra, then paplay, then none.
-///
-/// Returns the binary and arguments for the first available player.
 pub fn sound_plan(
     canberra_available: bool,
     paplay_available: bool,
@@ -137,30 +112,23 @@ pub fn sound_plan(
     }
 }
 
-/// Whether a binary exists on PATH.
 fn on_path(binary: &str) -> bool {
     std::env::var_os("PATH")
         .map(|paths| std::env::split_paths(&paths).any(|dir| dir.join(binary).is_file()))
         .unwrap_or(false)
 }
 
-/// Play the attention sound with the first available player, if any.
 pub fn play_sound() {
     if let Some((binary, args)) = sound_plan(on_path("canberra-gtk-play"), on_path("paplay")) {
         let _ = Command::new(binary).args(args).spawn();
     }
 }
 
-/// Register the app identity for system notifications. Call before any window opens.
 pub fn register_identity() {
     let identity = rune_notify::Identity::new("ai.dsh.rune", "DSH Rune");
     let _ = rune_notify::register(&identity);
 }
 
-/// Post one notification, with sound when requested.
-///
-/// Posts through the framework notification crate; when no notification
-/// server accepted it, falls back to `notify-send` plus the sound chain.
 pub fn post(pending: &PendingNotification, sound: bool) {
     let notification = rune_notify::Notification::new(pending.id, pending.title.clone())
         .body(pending.body.clone())

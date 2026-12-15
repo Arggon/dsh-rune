@@ -10,7 +10,6 @@ fn entry(name: &str, relative: &str, dir: bool, depth: usize) -> crate::workspac
     }
 }
 
-/// Visible rows in display order: folders expanded over their children.
 fn tree_files() -> Vec<crate::workspace_files::FileEntry> {
     vec![
         entry("docs", "docs", true, 0),
@@ -27,8 +26,6 @@ fn tree_app(selected: Option<&str>) -> App {
     app.inspector_open = true;
     app.inspector_tab = InspectorTab::Files;
     app.files = tree_files();
-    // Seed both folders expanded so the visible rows are tree_files
-    // in full, as the pre-collapse tests assumed.
     app.file_tree_expanded = ["docs", "src"].into_iter().map(str::to_string).collect();
     app.selected_file = selected.map(str::to_string);
     app
@@ -62,22 +59,18 @@ fn tree_step_moves_one_visible_row_and_clamps() {
         .collect();
     let target =
         |selected: Option<&str>, step: TreeStep| tree_nav_target(&relatives, selected, step);
-    // One press = exactly one visible row, folders included.
     assert_eq!(target(Some("docs"), TreeStep::Down), Some(1));
     assert_eq!(target(Some("docs/a.txt"), TreeStep::Down), Some(2));
     assert_eq!(target(Some("docs/b.txt"), TreeStep::Down), Some(3));
     assert_eq!(target(Some("root.txt"), TreeStep::Down), Some(4));
     assert_eq!(target(Some("src/main.rs"), TreeStep::Down), Some(5));
     assert_eq!(target(Some("root.txt"), TreeStep::Up), Some(2));
-    // Boundaries clamp instead of wrapping.
     assert_eq!(target(Some("docs"), TreeStep::Up), Some(0));
     assert_eq!(target(Some("src/main.rs"), TreeStep::Down), Some(5));
-    // No selection enters like the focus group does.
     assert_eq!(target(None, TreeStep::Down), Some(0));
     assert_eq!(target(None, TreeStep::Up), Some(5));
     assert_eq!(target(None, TreeStep::PageUp), Some(0));
     assert_eq!(target(None, TreeStep::PageDown), Some(5));
-    // Home/End and pages clamp to the ends.
     assert_eq!(target(Some("root.txt"), TreeStep::Home), Some(0));
     assert_eq!(target(Some("root.txt"), TreeStep::End), Some(5));
     assert_eq!(target(Some("docs/a.txt"), TreeStep::PageDown), Some(5));
@@ -93,7 +86,6 @@ fn discrete_down_selects_one_row_focuses_it_and_repaints_instantly() {
     assert_eq!(app.selected_file.as_deref(), Some("docs/b.txt"));
     let _ = tx;
 
-    // Landing on a folder selects it and clears any preview.
     let mut app = tree_app(Some("root.txt"));
     app.file_preview = Some(crate::app::FilePreview {
         relative: "root.txt".to_string(),
@@ -108,13 +100,11 @@ fn discrete_down_selects_one_row_focuses_it_and_repaints_instantly() {
         "a folder row carries no preview"
     );
 
-    // At the last row, Down is consumed and selection stays put.
     let mut app = tree_app(Some("src/main.rs"));
     let (handled, _tx) = plain(&mut app, rune::Key::Down);
     assert!(handled);
     assert_eq!(app.selected_file.as_deref(), Some("src/main.rs"));
 
-    // No selection: Down enters at the first row.
     let mut app = tree_app(None);
     let (handled, _tx) = plain(&mut app, rune::Key::Down);
     assert!(handled);
@@ -135,8 +125,6 @@ fn modified_arrows_are_not_tree_steps() {
     assert!(!on_key(&mut app, &event, &mut tx));
     assert_eq!(app.selected_file.as_deref(), Some("docs/a.txt"));
 
-    // Another inspector tab, a closed inspector, and an overlay all
-    // leave the key to their other handlers.
     let mut app = tree_app(Some("docs/a.txt"));
     app.inspector_tab = InspectorTab::Environment;
     let (handled, _tx) = plain(&mut app, rune::Key::Down);
@@ -178,12 +166,9 @@ fn inspector_tree_arrows_step_one_row_from_a_clicked_row() {
     rt.try_click("file-1").expect("docs/a.txt row present");
     rt.frame(0.1);
     assert_eq!(rt.state.selected_file.as_deref(), Some("docs/a.txt"));
-    // One discrete press moves exactly one visible row, focus included.
     press_key(&mut rt, rune::Key::Down);
     assert_eq!(rt.state.selected_file.as_deref(), Some("docs/b.txt"));
     assert_eq!(rt.presented_focus_key(), Some("file-2"));
-    // Repeated presses keep stepping one row at a time (held-key repeat
-    // arrives as repeated presses).
     press_key(&mut rt, rune::Key::Down);
     assert_eq!(rt.state.selected_file.as_deref(), Some("root.txt"));
     assert_eq!(rt.presented_focus_key(), Some("file-3"));
@@ -193,7 +178,6 @@ fn inspector_tree_arrows_step_one_row_from_a_clicked_row() {
     assert_eq!(rt.state.selected_file.as_deref(), Some("src/main.rs"));
     press_key(&mut rt, rune::Key::Home);
     assert_eq!(rt.state.selected_file.as_deref(), Some("docs"));
-    // At the boundary the selection clamps.
     press_key(&mut rt, rune::Key::Up);
     assert_eq!(rt.state.selected_file.as_deref(), Some("docs"));
 }
@@ -227,7 +211,6 @@ fn right_on_collapsed_folder_expands_and_keeps_selection() {
     assert!(handled);
     assert!(app.file_tree_expanded.contains("docs"));
     assert_eq!(app.selected_file.as_deref(), Some("docs"));
-    // The revealed child sits directly beneath the folder.
     let (handled, _tx) = plain(&mut app, rune::Key::Down);
     assert!(handled);
     assert_eq!(app.selected_file.as_deref(), Some("docs/a.txt"));
@@ -334,12 +317,9 @@ fn clicking_folder_toggles_expansion_and_selects_it() {
 #[test]
 fn left_right_arrows_expand_descend_ascend_and_collapse_from_a_clicked_row() {
     let mut rt = runtime_with(collapsed_tree_app(Some("root.txt")));
-    // Visible rows collapsed: docs file-0, root.txt file-1, src file-2.
     rt.try_click("file-1").expect("root.txt row present");
     rt.frame(0.1);
     assert_eq!(rt.state.selected_file.as_deref(), Some("root.txt"));
-    // Arrow-landing on the folder sole selects it; expansion is
-    // unchanged until Right.
     press_key(&mut rt, rune::Key::Up);
     assert_eq!(rt.state.selected_file.as_deref(), Some("docs"));
     assert!(

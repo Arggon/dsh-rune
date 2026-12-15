@@ -1,5 +1,3 @@
-//! Discover tab: plugin market indexes and their search results.
-
 use rune::{Cursor, El, col, row, text};
 use rune_theme_opencode::icons;
 

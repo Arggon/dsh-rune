@@ -1,80 +1,35 @@
-//! Unary Host gateway RPC: Connection envelopes over HTTP POST.
-//!
-//! Wire shape (packages/client/connection/src/rpc.ts): the client posts
-//! {type:client-request, rpcId, method, payload:{args}} to /api/<endpoint>
-//! and the host answers {type:server-response, rpcId, result:{ok:true,value}
-//! or {ok:false,error:{code,message,details}}}. Args are keyed by the
-//! endpoint's wire parameter names (see the generated remote-client tables).
-
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-/// Failure of one unary gateway call. Messages never carry the session
-/// cookie or any launch token.
 #[derive(Debug, thiserror::Error)]
 pub(super) enum UnaryError {
-    /// The host answered with a well-formed remote failure.
     #[error("remote error {code}: {message}")]
     Remote {
-        /// Wire error code, for example session/writer-held.
         code: String,
-        /// Wire error message.
         message: String,
-        /// Wire error details object (empty when the host sent none).
         details: Value,
     },
-    /// The host answered with a non-200 HTTP status (for example 401 when
-    /// the stored cookie no longer authenticates).
     #[error("gateway HTTP status {0}")]
     HttpStatus(u16),
-    /// The response was not a valid server-response envelope.
     #[error("invalid gateway response: {0}")]
     Protocol(String),
-    /// The request never completed (DNS, connect, timeout, body read).
     #[error("gateway transport failure: {0}")]
     Transport(String),
 }
 
-/// One line of the DeepSeek chat import upload answer
-/// (`application/x-ndjson`): progress while Sessions are written, then
-/// exactly one outcome line. Wire pinned from the host types
-/// (`DeepseekChatImportLine`) and the browser reader (`client/upload.ts`
-/// `lineOf`/`responseOf`): a line that is not an object, not a known
-/// `type`, or whose fields do not match that type is invalid and settles
-/// the answer (first invalid line wins; later lines cannot replace it).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum ImportLine {
-    /// Sessions imported so far and the Sessions the import tries to write.
-    Progress {
-        /// Sessions imported so far.
-        done: u64,
-        /// Sessions the import tries to write.
-        total: u64,
-    },
-    /// The terminal outcome line.
+    Progress { done: u64, total: u64 },
     Outcome(ImportOutcome),
 }
 
-/// The terminal outcome of one upload, mirroring the host
-/// `DeepseekChatImportResponse` (`{ok:true,value}` / `{ok:false,error}`).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum ImportOutcome {
-    /// The import completed; `value` is the host result object untouched
-    /// (workspaceId, workspacePath, sessionIds, conversationCount,
-    /// omittedByLimit, skipped[{conversationId,title,reason}]).
     Ok(Value),
-    /// The import stopped as a whole with a typed failure reason.
-    Failed {
-        /// One of the host failure reasons (see FAILURE_REASONS).
-        reason: String,
-        /// English diagnostic from the host.
-        message: String,
-    },
+    Failed { reason: String, message: String },
 }
 
-/// Failure categories the host may report; a decoded line claiming
-/// another one is invalid (mirror of client/upload.ts FAILURE_REASONS).
 pub(super) const IMPORT_FAILURE_REASONS: [&str; 8] = [
     "too-large",
     "unreadable-archive",
@@ -124,8 +79,6 @@ fn import_result_is_valid(value: &Value) -> bool {
         && skipped
 }
 
-/// Validate one decoded outcome value (mirror of client/upload.ts
-/// `responseOf`); `None` marks a value that is not a response.
 fn import_response_of(value: &Value) -> Option<ImportOutcome> {
     if !import_line_is_object(value) {
         return None;
@@ -151,9 +104,6 @@ fn import_response_of(value: &Value) -> Option<ImportOutcome> {
     }
 }
 
-/// Validate one decoded answer line (mirror of client/upload.ts
-/// `lineOf`). A progress line needs numeric `done`/`total`; an outcome
-/// line needs a valid outcome under `outcome`.
 pub(super) fn parse_import_line(value: &Value) -> Option<ImportLine> {
     if !import_line_is_object(value) {
         return None;
@@ -169,16 +119,11 @@ pub(super) fn parse_import_line(value: &Value) -> Option<ImportLine> {
     }
 }
 
-/// Parse one NDJSON text line; `None` marks a line that is not JSON or
-/// not a valid line value (mirror of client/upload.ts `parseLine`).
 pub(super) fn parse_import_text_line(text: &str) -> Option<ImportLine> {
     let value: Value = serde_json::from_str(text).ok()?;
     parse_import_line(&value)
 }
 
-/// Encode one query component for the upload route (URLSearchParams
-/// shape): the workspace id is a token, percent-encoding only the
-/// characters that would change the query structure.
 fn encode_query_component(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
@@ -192,11 +137,6 @@ fn encode_query_component(value: &str) -> String {
     encoded
 }
 
-/// Build the upload route URL for one workspace (mirror of
-/// client/upload.ts `uploadArchive`: `UPLOAD_ROUTE?workspaceId=...`
-/// resolved against the origin). The host requires a non-empty
-/// `workspaceId` query parameter (400 otherwise) and an
-/// `application/octet-stream` body (415 otherwise).
 pub(super) fn import_upload_url(origin: &str, workspace_id: &str) -> String {
     format!(
         "{}/api/deepseek-chat-import/archive?workspaceId={}",
@@ -205,42 +145,20 @@ pub(super) fn import_upload_url(origin: &str, workspace_id: &str) -> String {
     )
 }
 
-/// How one upload attempt ended without an outcome line.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum ImportTransport {
-    /// The host answered with a non-200 HTTP status; the body text is
-    /// kept for the diagnostic (mirror of the browser `HTTP {status}: ...`).
-    Http {
-        /// HTTP status code.
-        status: u16,
-        /// Response body text.
-        body: String,
-    },
-    /// The request never completed (DNS, connect, timeout, body read).
+    Http { status: u16, body: String },
     Network(String),
-    /// The answer ended without an outcome line: it was interrupted,
-    /// or its first line was malformed (when `invalid` is set).
-    Ended {
-        /// Whether a malformed line settled the answer.
-        invalid: bool,
-    },
+    Ended { invalid: bool },
 }
 
-/// Fold one complete NDJSON text (every line received so far, as the
-/// browser reader does) into progress callbacks and the single outcome.
-/// The first invalid line settles the answer; later lines and an
-/// outcome cannot replace it.
 pub(super) struct ImportAnswer {
-    /// Bytes already consumed by complete lines.
     parsed: usize,
-    /// The terminal outcome, once an outcome line arrived.
     outcome: Option<ImportOutcome>,
-    /// Whether an invalid line settled the answer.
     invalid: bool,
 }
 
 impl ImportAnswer {
-    /// Start a fresh collector for one answer stream.
     pub(super) fn new() -> Self {
         Self {
             parsed: 0,
@@ -249,8 +167,6 @@ impl ImportAnswer {
         }
     }
 
-    /// Fold the whole answer text received so far. Returns true once an
-    /// invalid line has settled the answer (the caller stops reading).
     pub(super) fn take(&mut self, text: &str, on_progress: &mut dyn FnMut(u64, u64)) -> bool {
         while let Some(end) = text[self.parsed..].find('\n') {
             let line_end = self.parsed + end;
@@ -268,10 +184,6 @@ impl ImportAnswer {
         false
     }
 
-    /// The settled outcome, or the transport failure that replaced it:
-    /// an invalid line reports the invalid-answer diagnostic; an answer
-    /// that ended without an outcome reports the interrupted diagnostic
-    /// (mirror of client/upload.ts `finish`).
     pub(super) fn finish(self) -> Result<ImportOutcome, ImportTransport> {
         if self.invalid {
             return Err(ImportTransport::Ended { invalid: true });
@@ -280,26 +192,11 @@ impl ImportAnswer {
             .ok_or(ImportTransport::Ended { invalid: false })
     }
 
-    /// Whether an outcome line has arrived.
     pub(super) fn has_outcome(&self) -> bool {
         self.outcome.is_some()
     }
 }
 
-/// POST one raw archive to the import upload route and stream the
-/// NDJSON answer back line by line.
-///
-/// This is the raw-body twin of [`post_unary`]: same agent, same
-/// origin/cookie threading (`cookie_pair` is the whole `name=value`
-/// pair from the pairing exchange, sent verbatim), same `origin`
-/// header echo. The body is the complete export archive as
-/// `application/octet-stream`; the host buffers it in memory under its
-/// `maxUploadBytes` cap, then streams progress lines and one outcome
-/// line. Each complete line is folded through [`ImportAnswer`] as it
-/// arrives; the first malformed line settles the answer and the rest
-/// of the stream is not read. Callers supply an agent whose per-call
-/// timeout covers the whole import (the unary 30 s agent would cut a
-/// large import short; timeouts are per call here on purpose).
 pub(super) fn post_import_archive(
     agent: &ureq::Agent,
     origin: &str,
@@ -343,7 +240,6 @@ pub(super) fn post_import_archive(
     answer.finish()
 }
 
-/// Build one client-request envelope for endpoint with the given args object.
 pub(super) fn build_request_envelope(rpc_id: &str, endpoint: &str, args: Value) -> Value {
     json!({
         "type": "client-request",
@@ -353,26 +249,6 @@ pub(super) fn build_request_envelope(rpc_id: &str, endpoint: &str, args: Value) 
     })
 }
 
-/// Build the $events/result envelope: payload.args is the RemoteEventResult
-/// {clientId, eventId, outcome} the gateway parses (stream-protocol.ts).
-/// Kept as the typed wire builder; the live path inlines the same args via
-/// post_unary in the remote backend.
-#[allow(dead_code)]
-pub(super) fn build_event_result_envelope(
-    rpc_id: &str,
-    client_id: &str,
-    event_id: &str,
-    outcome: Value,
-) -> Value {
-    build_request_envelope(
-        rpc_id,
-        "$events/result",
-        json!({ "clientId": client_id, "eventId": event_id, "outcome": outcome }),
-    )
-}
-
-/// Parse one server-response envelope. A successful void result arrives
-/// without a value field (JSON drops undefined) and parses as Null.
 pub(super) fn parse_response_envelope(value: &Value) -> Result<Value, UnaryError> {
     let Some(object) = value.as_object() else {
         return Err(UnaryError::Protocol("response is not an object".to_owned()));
@@ -420,9 +296,6 @@ pub(super) fn parse_response_envelope(value: &Value) -> Result<Value, UnaryError
     }
 }
 
-/// HTTP agent for gateway calls: redirects are never followed (the connect
-/// exchange needs the raw 302) and HTTP error statuses are returned to the
-/// caller instead of raised, so statuses map to typed errors here.
 pub(super) fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::new_with_config(
         ureq::config::Config::builder()
@@ -433,9 +306,6 @@ pub(super) fn agent(timeout: Duration) -> ureq::Agent {
     )
 }
 
-/// Describe a ureq failure without echoing request URLs: URLs on this path
-/// carry no secret once the token exchange is done, but error text is shown
-/// in diagnostics, so only the io cause is kept.
 pub(super) fn transport_message(error: &ureq::Error) -> String {
     match error {
         ureq::Error::Io(inner) => inner.to_string(),
@@ -444,11 +314,6 @@ pub(super) fn transport_message(error: &ureq::Error) -> String {
     }
 }
 
-/// POST one unary envelope to /api/<endpoint> and parse the response.
-///
-/// endpoint is a TypertRemoteMap key such as session/list; args is keyed by
-/// that endpoint's wire parameter names. The sent rpcId is minted here and
-/// the echoed rpcId must match, mirroring the browser Connection caller.
 pub(super) fn post_unary(
     agent: &ureq::Agent,
     origin: &str,
@@ -496,21 +361,6 @@ mod tests {
         assert_eq!(envelope["rpcId"], "rpc-1");
         assert_eq!(envelope["method"], "session/list");
         assert_eq!(envelope["payload"], json!({ "args": { "_request": {} } }));
-    }
-
-    #[test]
-    fn builds_event_result_envelope_with_result_args() {
-        let envelope = build_event_result_envelope(
-            "rpc-2",
-            "client-1",
-            "event-9",
-            json!({ "kind": "result", "value": { "outcome": "allowed-once" } }),
-        );
-        assert_eq!(envelope["method"], "$events/result");
-        assert_eq!(
-            envelope["payload"],
-            json!({ "args": { "clientId": "client-1", "eventId": "event-9", "outcome": { "kind": "result", "value": { "outcome": "allowed-once" } } } }),
-        );
     }
 
     #[test]

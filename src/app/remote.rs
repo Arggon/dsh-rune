@@ -1,9 +1,3 @@
-//! Remote connection profile actions: pair, re-pair, activate, remove.
-//!
-//! Pairing exchanges the launch token from a pasted dsh web URL on a worker
-//! thread; the stored result is the signed cookie pair only. The token lives
-//! just long enough for that one exchange and is never persisted.
-
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use rune::Tx;
@@ -12,28 +6,18 @@ use crate::remote_profile::{ProfileStore, RemoteProfile, parse_pasted_url};
 
 use super::App;
 
-/// Outcome of one background pairing exchange, landed by poll.
 pub(super) enum RemoteExchange {
-    /// New profile paired and stored (profile id minted by the handler).
     Added {
-        /// Stored profile to upsert.
         profile: RemoteProfile,
     },
-    /// Existing profile cookie refreshed after a host restart.
     Repaired {
-        /// Profile whose cookie changed.
         profile_id: String,
-        /// Fresh cookie pair for the same origin.
         cookie_pair: String,
     },
-    /// Pairing failed; message is operator-readable and secret-free.
     Failed(String),
 }
 
 impl App {
-    /// Origin serving this launch when it attached to a remote Host.
-    /// Cross-checked against the active profile so a profile switch that
-    /// has not landed yet (or a disconnect) reads as local, never stale.
     pub fn remote_origin(&self) -> Option<&str> {
         let attached = self.remote_origin.as_deref()?;
         match self.remote_doc.active() {
@@ -42,11 +26,6 @@ impl App {
         }
     }
 
-    /// Open an installed personalized page in the embedded browser pane:
-    /// the serving Host's Web UI at the active remote origin root (the
-    /// create result carries no per-page path). Local mode has no Web
-    /// origin, so it refuses with the typed unavailable notice instead of
-    /// fabricating a localhost URL.
     pub fn view_installed_page(&mut self, tx: &mut Tx) {
         match crate::ui::action_card::page_view_url(self.remote_origin()) {
             Some(url) => self.open_browser_url(&url, tx),
@@ -54,12 +33,10 @@ impl App {
         }
     }
 
-    /// The profile store for the local home, when a home resolves.
     pub(super) fn remote_store(&self) -> Option<ProfileStore> {
         ProfileStore::from_local_home()
     }
 
-    /// Persist the in-memory profile document; notify on failure.
     pub(super) fn save_remote_doc(&mut self, tx: &mut Tx) -> bool {
         let Some(store) = self.remote_store() else {
             self.notify(crate::t!("notify.no_harness_home_profile"), tx);
@@ -83,7 +60,6 @@ impl App {
         }
     }
 
-    /// Pair a new profile from the pasted host URL draft (token included).
     pub fn add_remote_profile(&mut self, tx: &mut Tx) {
         let raw = self.remote_url_draft.text.clone();
         let (origin, token) = match parse_pasted_url(&raw) {
@@ -106,9 +82,6 @@ impl App {
         self.spawn_exchange(origin, token, ExchangeMode::Add(profile), tx);
     }
 
-    /// Re-pair the active profile using a fresh token from the URL draft.
-    /// Needed after a host restart: launch tokens and API peers are
-    /// per-process, so the stored cookie stops authenticating.
     pub fn repair_remote_profile(&mut self, tx: &mut Tx) {
         let Some(active) = self.remote_doc.active().cloned() else {
             self.notify(crate::t!("notify.no_active_profile_repair"), tx);
@@ -133,7 +106,6 @@ impl App {
         self.spawn_exchange(origin, token, ExchangeMode::Repair(active.id), tx);
     }
 
-    /// Make one stored profile active and restart onto it.
     pub fn set_active_remote(&mut self, id: &str, tx: &mut Tx) {
         if !self
             .remote_doc
@@ -149,7 +121,6 @@ impl App {
         }
     }
 
-    /// Remove one stored profile; restart locally when it was serving.
     pub fn remove_remote(&mut self, id: &str, tx: &mut Tx) {
         let was_active = self.remote_doc.active_id.as_deref() == Some(id);
         self.remote_doc.remove(id);
@@ -162,7 +133,6 @@ impl App {
         }
     }
 
-    /// Disconnect the remote profile and restart on the local runtime.
     pub fn disconnect_remote(&mut self, tx: &mut Tx) {
         if self.remote_doc.active_id.is_none() && self.remote_origin.is_none() {
             self.notify(crate::t!("notify.no_remote_profile"), tx);
@@ -201,7 +171,6 @@ impl App {
             });
     }
 
-    /// Land one finished pairing exchange (called from poll).
     pub(super) fn apply_remote_exchange(&mut self, outcome: RemoteExchange, tx: &mut Tx) {
         match outcome {
             RemoteExchange::Added { profile } => {
@@ -245,7 +214,6 @@ enum ExchangeMode {
     Repair(String),
 }
 
-/// Display name for a new profile: its authority.
 fn origin_name(origin: &str) -> String {
     origin.split("://").nth(1).unwrap_or(origin).to_owned()
 }

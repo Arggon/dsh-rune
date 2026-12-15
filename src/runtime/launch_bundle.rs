@@ -1,34 +1,17 @@
-//! Compiled-bundle launch for the DSH runtime subprocess.
-//!
-//! A bundle root is a deployed `node_modules` tree (see
-//! `docs/self-host-runtime.md` §3 and §6.1): launching it needs no `tsx`
-//! loader and no source patch, only the shipped `lib/bin.js` entry and
-//! absolute patch paths. Source-checkout launching stays in
-//! [`super::launch`]; this module owns the bundle predicate, the implicit
-//! bundle candidates, the bundled argv, and the bundled environment.
-
 use std::path::{Path, PathBuf};
 
 use super::Options;
 use super::launch::{Environment, LaunchError};
 
-/// Environment variable naming an explicit bundle root.
 pub const BUNDLED_HOST_ENV: &str = "DSH_RUNE_BUNDLED_HOST";
 
-/// A launch root resolved for auxiliary `node` invocations (profile dumps,
-/// connector reads, plugin changes): either a source checkout or a compiled
-/// bundle, discovered with the same precedence the runtime bridge uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuxRoot {
-    /// Root path (checkout or bundle).
     pub root: PathBuf,
-    /// Whether `root` is a compiled bundle (`lib/bin.js` launch).
     pub bundle: bool,
 }
 
 impl AuxRoot {
-    /// Node argv prefix for the CLI entry inside this root: the bundled
-    /// `lib/bin.js` for a bundle, the `tsx` source entry for a checkout.
     pub fn cli_args(&self) -> Vec<String> {
         if self.bundle {
             vec![self.root.join(BUNDLE_ENTRY).to_string_lossy().into_owned()]
@@ -41,24 +24,20 @@ impl AuxRoot {
         }
     }
 
-    /// Environment additions for running the CLI from this root. Bundles
-    /// must not inherit `TSX_TSCONFIG_PATH` (there is no TypeScript source
-    /// for a loader to compile); checkouts pin it at their own tsconfig.
     pub fn env_additions(&self) -> Vec<(String, String)> {
         if self.bundle {
             Vec::new()
         } else {
             vec![(
                 "TSX_TSCONFIG_PATH".to_owned(),
-                self.root.join(super::launch::TSCONFIG).to_string_lossy().into_owned(),
+                self.root
+                    .join(super::launch::TSCONFIG)
+                    .to_string_lossy()
+                    .into_owned(),
             )]
         }
     }
 
-    /// Patch arguments every auxiliary composition must carry, mirroring the
-    /// runtime launch: for a checkout the source patch plus the Rune patch;
-    /// for a bundle the Rune patch plus the four preset patches, all
-    /// absolute. The per-profile Rune overlay is appended by callers.
     pub fn patch_args(&self) -> Vec<String> {
         let rune_patch = super::launch::rune_patch_arg(&self.root);
         let mut args = Vec::new();
@@ -67,7 +46,11 @@ impl AuxRoot {
             args.push(rune_patch);
             for name in BUNDLE_PRESET_NAMES {
                 args.push("--patch".to_owned());
-                args.push(bundle_preset(&self.root, name).to_string_lossy().into_owned());
+                args.push(
+                    bundle_preset(&self.root, name)
+                        .to_string_lossy()
+                        .into_owned(),
+                );
             }
         } else {
             args.push("--patch".to_owned());
@@ -78,16 +61,12 @@ impl AuxRoot {
         args
     }
 
-    /// Apply this root's environment additions to a command.
     pub fn apply_env(&self, command: &mut std::process::Command) {
         for (key, value) in self.env_additions() {
             command.env(key, value);
         }
     }
 
-    /// Shell launcher for the installed `dsh` command: bundled
-    /// `lib/bin.js` needs no loader; a checkout keeps the `tsx` source
-    /// entry with its tsconfig pinned.
     pub fn launcher_script(&self) -> String {
         if self.bundle {
             let entry = self.root.join(BUNDLE_ENTRY);
@@ -103,8 +82,6 @@ impl AuxRoot {
         }
     }
 
-    /// `node <cli> --profile <profile> <patch args...> <tail...>` argument
-    /// vector for one auxiliary dump-style invocation.
     pub fn profile_args(&self, profile: &str, tail: &[&str]) -> Vec<String> {
         let mut args = self.cli_args();
         args.push("--profile".to_owned());
@@ -114,13 +91,9 @@ impl AuxRoot {
         args
     }
 }
-/// Directory name of the vendored bundle inside an installation or crate root.
 pub const RUNTIME_HOST_DIR: &str = "runtime-host";
-/// Compiled `dsh` entry inside a bundle, relative to its root.
 pub const BUNDLE_ENTRY: &str = "node_modules/@deepseek-ai/dsh/lib/bin.js";
-/// Preset stems shipped in the web-app package, in launch order.
 pub const BUNDLE_PRESET_NAMES: [&str; 4] = ["standard", "ptc", "minimal", "cordis"];
-/// Paths a complete bundle must contain, in first-missing reporting order.
 pub const BUNDLE_REQUIRED: [&str; 6] = [
     "node_modules/@deepseek-ai/dsh/package.json",
     BUNDLE_ENTRY,
@@ -130,53 +103,39 @@ pub const BUNDLE_REQUIRED: [&str; 6] = [
     "node_modules/@deepseek-ai/dsh-web-app/presets/cordis.patch.yml",
 ];
 
-/// A resolved launch root: a source checkout or a compiled bundle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResolvedRoot {
-    /// Source checkout root (the `tsx` source launch).
     Checkout(PathBuf),
-    /// Compiled bundle root (the `lib/bin.js` launch).
     Bundle(PathBuf),
 }
 
 impl ResolvedRoot {
-    /// The root path, whichever kind it is.
     pub fn path(&self) -> &Path {
         match self {
             ResolvedRoot::Checkout(path) | ResolvedRoot::Bundle(path) => path,
         }
     }
 
-    /// Whether this root is a compiled bundle rather than a source checkout.
     pub fn is_bundle(&self) -> bool {
         matches!(self, ResolvedRoot::Bundle(_))
     }
 }
 
-/// Whether `path` is a complete bundle.
 pub fn is_bundle(path: &Path) -> bool {
     missing_bundle_part(path).is_none()
 }
 
-/// First required path missing from a candidate bundle, or `None` when the
-/// bundle is complete.
 pub fn missing_bundle_part(path: &Path) -> Option<&'static str> {
     BUNDLE_REQUIRED
         .into_iter()
         .find(|relative| !path.join(relative).exists())
 }
 
-/// Absolute path of one shipped preset patch inside a bundle, by stem name
-/// (for example `"standard"` -> `.../presets/standard.patch.yml`).
 pub fn bundle_preset(root: &Path, name: &str) -> PathBuf {
     root.join("node_modules/@deepseek-ai/dsh-web-app/presets")
         .join(format!("{name}.patch.yml"))
 }
 
-/// Bundled-launch argv for a bundle at `root`: the compiled entry, the Rune
-/// overlay patch, then the four preset patches, all absolute (the caller
-/// passes the Rune patch already resolved to an absolute path). No `tsx`
-/// import and no source patch, unlike [`super::launch::runtime_args_for`].
 pub fn bundle_args(root: &Path, rune_patch: &str) -> Vec<String> {
     let mut args = vec![
         root.join(BUNDLE_ENTRY).to_string_lossy().into_owned(),
@@ -192,9 +151,6 @@ pub fn bundle_args(root: &Path, rune_patch: &str) -> Vec<String> {
     args
 }
 
-/// Environment additions for a bundled launch: only `DSH_HOME` when set.
-/// There is no `TSX_TSCONFIG_PATH` because a bundle has no TypeScript source
-/// for a loader to compile.
 pub fn bundle_env(options: &Options) -> Vec<(String, String)> {
     match &options.dsh_home {
         Some(home) => vec![("DSH_HOME".to_owned(), home.to_string_lossy().into_owned())],
@@ -202,19 +158,15 @@ pub fn bundle_env(options: &Options) -> Vec<(String, String)> {
     }
 }
 
-/// `<exe_dir>/runtime-host`: the bundle shipped beside an installed binary.
 pub fn exe_adjacent_bundle() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     exe.parent().map(|dir| dir.join(RUNTIME_HOST_DIR))
 }
 
-/// `<crate root>/runtime-host`: the bundle generated for `cargo run` development.
 pub fn manifest_bundle() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(RUNTIME_HOST_DIR)
 }
 
-/// Implicit bundle candidates in resolution order: exe-adjacent first (the
-/// installed-binary layout), then the crate-root bundle (`cargo run`).
 pub fn implicit_bundle_candidates() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(dir) = exe_adjacent_bundle() {
@@ -224,19 +176,11 @@ pub fn implicit_bundle_candidates() -> Vec<PathBuf> {
     candidates
 }
 
-/// Resolve a bundle root from the explicit environment override and the
-/// implicit candidates, in design §6.1 order (steps 2-4).
-///
-/// The explicit override (`DSH_RUNE_BUNDLED_HOST`) must be complete: when it
-/// names an incomplete directory the error names the first missing part.
-/// Implicit candidates that are absent or incomplete fall through silently.
-/// `tried` records every candidate considered, for diagnostics.
 pub fn resolve_bundle_root(
     environment: &dyn Environment,
     implicit: &[PathBuf],
     tried: &mut Vec<PathBuf>,
 ) -> Result<Option<PathBuf>, LaunchError> {
-    // 2. Explicit bundle override.
     if let Some(value) = environment.var(BUNDLED_HOST_ENV) {
         let candidate = PathBuf::from(&value);
         if let Some(missing) = missing_bundle_part(&candidate) {
@@ -247,7 +191,6 @@ pub fn resolve_bundle_root(
         }
         return Ok(Some(candidate));
     }
-    // 3-4. Implicit exe-adjacent / manifest bundles.
     for candidate in implicit {
         if is_bundle(candidate) {
             return Ok(Some(candidate.clone()));
@@ -257,16 +200,6 @@ pub fn resolve_bundle_root(
     Ok(None)
 }
 
-/// Resolve the launch root for auxiliary node invocations from a caller
-/// hint (usually the persisted runtime config), using the same precedence
-/// as [`super::launch::resolve`]: complete hint checkout → explicit bundle
-/// env → implicit bundles → `DSH_RUNE_REPO` → `DSH_INSTALL_DIR` parent →
-/// ancestor walk. Auxiliary panels must not hardcode the source launch:
-/// with no checkout reachable they previously spawned
-/// `node --import tsx/esm` inside the rune tree itself and died with
-/// `ERR_MODULE_NOT_FOUND: Cannot find package 'tsx'`, which cascaded the
-/// profile inventory to empty defaults. Returns the typed launch error
-/// (naming the first missing part) when no root resolves.
 pub fn resolve_aux_root(
     hint: &Path,
     cwd: &Path,
@@ -280,11 +213,8 @@ pub fn resolve_aux_root(
         reasoning_effort: None,
         dsh_home: None,
     };
-    let spec = super::launch::resolve_with_bundles(
-        &options,
-        environment,
-        &implicit_bundle_candidates(),
-    )?;
+    let spec =
+        super::launch::resolve_with_bundles(&options, environment, &implicit_bundle_candidates())?;
     Ok(AuxRoot {
         root: spec.cwd,
         bundle: spec.bundle,
@@ -303,7 +233,6 @@ mod tests {
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-    /// Test bundle with the required files; removed on drop.
     struct Bundle {
         root: PathBuf,
     }
@@ -329,7 +258,6 @@ mod tests {
         }
     }
 
-    /// Test checkout with the required files; removed on drop.
     struct Checkout {
         root: PathBuf,
     }
@@ -387,8 +315,6 @@ mod tests {
         }
     }
 
-    /// A PATH containing `/bin` so the `node` fallback resolves on Linux and
-    /// macOS test hosts; skipped when `/bin` has no node.
     fn node_on_path() -> Option<HashMap<String, String>> {
         let found = std::env::split_paths("/bin:/usr/bin")
             .map(|directory| directory.join("node"))
@@ -403,8 +329,6 @@ mod tests {
         )]))
     }
 
-    /// Expected bundled argv: the fixture has no vendored `apps/rune` patch,
-    /// so `rune_patch_arg` resolves the shipped crate-root copy.
     fn expected_bundle_args(root: &Path) -> Vec<String> {
         let rune_patch = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(RUNE_PATCH_FILE)
@@ -627,15 +551,8 @@ mod tests {
 
     #[test]
     fn aux_root_prefers_bundle_over_non_checkout_hint() {
-        // Regression: with no DSH_INSTALL_DIR / DSH_RUNE_REPO the persisted
-        // hint falls back to the rune tree itself (not a checkout). Aux
-        // launches must resolve the manifest bundle instead of spawning
-        // `tsx` there (ERR_MODULE_NOT_FOUND) and emptying the inventory.
         let bundle = Bundle::new();
         let hint = Path::new("/nonexistent-dsh-rune-tree");
-        // The fixture bundle wins via explicit env (production implicit
-        // candidates include the real manifest bundle; `resolve` supplies
-        // them, this test drives `resolve_aux_root`'s env step directly).
         let mut map = node_on_path().expect("node");
         map.insert(
             BUNDLED_HOST_ENV.to_owned(),
@@ -645,9 +562,23 @@ mod tests {
         assert!(aux.bundle);
         assert_eq!(aux.root, bundle.root);
         let args = aux.profile_args("sdk", &["--dump-config"]);
-        assert_eq!(args[0], bundle.root.join(BUNDLE_ENTRY).to_string_lossy().into_owned());
-        assert!(!args.iter().any(|arg| arg == "tsx/esm" || arg == SOURCE_PATCH));
-        assert!(args.iter().any(|arg| arg.contains("presets/standard.patch.yml")));
+        assert_eq!(
+            args[0],
+            bundle
+                .root
+                .join(BUNDLE_ENTRY)
+                .to_string_lossy()
+                .into_owned()
+        );
+        assert!(
+            !args
+                .iter()
+                .any(|arg| arg == "tsx/esm" || arg == SOURCE_PATCH)
+        );
+        assert!(
+            args.iter()
+                .any(|arg| arg.contains("presets/standard.patch.yml"))
+        );
         assert!(aux.env_additions().is_empty());
     }
 

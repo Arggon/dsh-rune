@@ -1,29 +1,19 @@
-//! Linear operation history over `apply_op` (port of `engine/sequence.ts`).
-//!
-//! Recording is grouped by intent; stepping collapses a run of consecutive
-//! focus-only entries into one step. Redoing re-applies the recorded
-//! operations; undoing applies the captured inverses. A new entry after an
-//! undo drops the redo branch.
-
 use crate::dockkit::operations::apply_op;
 use crate::dockkit::tree::LayoutResult;
 use crate::dockkit::types::{LayoutOp, LayoutState};
 
-/// One recorded intent: its operations, and the operations that undo them all.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HistoryEntry {
     pub ops: Vec<LayoutOp>,
     pub inverse: Vec<LayoutOp>,
 }
 
-/// A recorded sequence and how much of it is applied. Plain data, safe to store.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct History {
     pub entries: Vec<HistoryEntry>,
     pub cursor: usize,
 }
 
-/// A history and the state it produced, returned together.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HistoryStep {
     pub history: History,
@@ -40,22 +30,18 @@ fn is_focus_entry(history: &History, index: isize) -> bool {
     !entry.ops.is_empty() && entry.ops.iter().all(|op| op.is_focus_op())
 }
 
-/// Whether an operation only moves focus.
 pub fn is_focus_op(op: &LayoutOp) -> bool {
     op.is_focus_op()
 }
 
-/// Whether a step back exists.
 pub fn can_step_back(history: &History) -> bool {
     history.cursor > 0
 }
 
-/// Whether a step forward exists.
 pub fn can_step_forward(history: &History) -> bool {
     history.cursor < history.entries.len()
 }
 
-/// The operations a sequence has recorded, redo branch included.
 pub fn recorded_ops(history: &History) -> Vec<LayoutOp> {
     history
         .entries
@@ -64,8 +50,6 @@ pub fn recorded_ops(history: &History) -> Vec<LayoutOp> {
         .collect()
 }
 
-/// Apply one intent's operations and record them as one entry, dropping any
-/// redo branch first. An empty intent records nothing.
 pub fn record(
     history: &History,
     state: &LayoutState,
@@ -105,7 +89,6 @@ pub fn record(
     })
 }
 
-/// Step back one intent, or one whole run of consecutive focus-only intents.
 pub fn step_back(history: &History, state: &LayoutState) -> LayoutResult<Option<HistoryStep>> {
     if !can_step_back(history) {
         return Ok(None);
@@ -132,7 +115,6 @@ pub fn step_back(history: &History, state: &LayoutState) -> LayoutResult<Option<
     }))
 }
 
-/// Step forward over the intents the matching step back undid.
 pub fn step_forward(history: &History, state: &LayoutState) -> LayoutResult<Option<HistoryStep>> {
     if !can_step_forward(history) {
         return Ok(None);
@@ -159,8 +141,6 @@ pub fn step_forward(history: &History, state: &LayoutState) -> LayoutResult<Opti
     }))
 }
 
-/// Layout state plus its history cursor. Thin mutable wrapper over the pure
-/// history functions above.
 #[derive(Clone, Debug)]
 pub struct Sequencer {
     current: LayoutState,
@@ -199,12 +179,10 @@ impl Sequencer {
         can_step_forward(&self.recorded)
     }
 
-    /// Apply and record one operation as its own entry.
     pub fn dispatch(&mut self, op: &LayoutOp) -> LayoutResult<LayoutState> {
         self.dispatch_all(std::slice::from_ref(op))
     }
 
-    /// Apply and record one intent's operations as one entry.
     pub fn dispatch_all(&mut self, ops: &[LayoutOp]) -> LayoutResult<LayoutState> {
         let stepped = record(&self.recorded, &self.current, ops)?;
         self.recorded = stepped.history;
@@ -212,7 +190,6 @@ impl Sequencer {
         Ok(self.current.clone())
     }
 
-    /// Step back one intent, or one focus run. `false` when nothing to undo.
     pub fn undo(&mut self) -> LayoutResult<bool> {
         match step_back(&self.recorded, &self.current)? {
             Some(stepped) => {
@@ -224,7 +201,6 @@ impl Sequencer {
         }
     }
 
-    /// Step forward over what the matching undo stepped back.
     pub fn redo(&mut self) -> LayoutResult<bool> {
         match step_forward(&self.recorded, &self.current)? {
             Some(stepped) => {

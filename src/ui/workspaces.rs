@@ -1,5 +1,3 @@
-//! Host workspace registry: directories sessions can run in.
-
 use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -7,7 +5,6 @@ use crate::app::{App, Overlay};
 use crate::theme::{FONT_CODE, FONT_SMALL, FONT_UI, FONT_UI_MED, RADIUS_MD, Theme};
 use crate::ui::panel;
 
-/// Panel body.
 pub fn view(app: &App, t: &Theme) -> El {
     let mut header_actions = vec![panel::refresh_action(t)];
     header_actions.push(panel::action_tx(
@@ -137,13 +134,8 @@ fn workspace_row(
     let delete_id = workspace.id.clone();
     let delete_title = workspace.title.clone();
     let workspace_path = workspace.path.clone();
-    // Pool membership via the shared pure helper (first component
-    // below `<root>/.agents/worktrees/`); also the Enter name.
     let pool_name = crate::app::pool_relative_name(std::path::Path::new(&workspace.path));
     let is_pool_worktree = pool_name.is_some();
-    // The active session is inside this row when its workspace path
-    // is this row's path or nested below it and this row is a pool
-    // checkout — the Exit gate.
     let session_inside_row = is_pool_worktree
         && !app.session.workspace.is_empty()
         && std::path::Path::new(&app.session.workspace).starts_with(&workspace.path);

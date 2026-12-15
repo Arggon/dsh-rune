@@ -1,12 +1,8 @@
-//! Single-binary update actions: manual check, verified install, and
-//! restart-with-session. Polling is silent when unconfigured.
-
 use rune::Tx;
 
 use super::App;
 
 impl App {
-    /// Start one feed check when an origin is configured.
     pub fn check_binary_update(&mut self) {
         if self.binary_update_rx.is_some() || self.update_client.origin.is_empty() {
             return;
@@ -21,7 +17,6 @@ impl App {
         ));
     }
 
-    /// Poll hook: fire a due scheduled check.
     pub(super) fn poll_binary_update(&mut self) {
         let seed = (self.now % 1.0).abs();
         if self.update_client.due(std::time::Instant::now(), seed) {
@@ -29,7 +24,6 @@ impl App {
         }
     }
 
-    /// Land one finished update job.
     pub(super) fn land_binary_update(&mut self, tx: &mut Tx) {
         let Some(rx) = &self.binary_update_rx else {
             return;
@@ -52,12 +46,6 @@ impl App {
         tx.instant();
     }
 
-    /// Verify staged bytes, replace the executable, and restart.
-    ///
-    /// Quitting the current process happens only after a verified
-    /// replace; the child runtime is shut down first so its threads
-    /// reap before exit. A mismatch refuses and the partial staged
-    /// file is removed.
     fn install_downloaded(&mut self, bytes: Vec<u8>, tx: &mut Tx) {
         let Some(feed) = self.update_client.feed.clone() else {
             self.update_client.fold_failure("no feed loaded".into());
@@ -93,8 +81,6 @@ impl App {
         self.restart_with_update(tx, &exe);
     }
 
-    /// Spawn the replacement with original argv plus the session id,
-    /// reap the child runtime, then exit this process.
     fn restart_with_update(&mut self, _tx: &mut Tx, exe: &std::path::Path) {
         let original: Vec<String> = std::env::args().collect();
         let session = (!self.session.id.is_empty()).then(|| self.session.id.clone());
@@ -108,7 +94,6 @@ impl App {
         std::process::exit(0);
     }
 
-    /// Start the verified download for the available feed.
     pub fn install_available_update(&mut self, tx: &mut Tx) {
         let Some(feed) = self.update_client.feed.clone() else {
             self.update_client.fold_failure("no feed loaded".into());

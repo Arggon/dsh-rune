@@ -1,3 +1,4 @@
+use super::worktree::fold_worktree_records;
 use super::*;
 use serde_json::json;
 
@@ -362,7 +363,6 @@ fn sidechat_records_fold_in_creation_order() {
             },
         ]
     );
-    // A duplicate record for the same child changes nothing.
     assert!(!apply_event(
         &mut session,
         &event(
@@ -376,9 +376,6 @@ fn sidechat_records_fold_in_creation_order() {
 
 #[test]
 fn sidechat_records_from_an_ancestor_do_not_list_on_the_fork() {
-    // A fork inherits its parent's log: the inherited records name the
-    // parent as source, so the fork's own list stays empty (the subtle
-    // projection rule in projection.ts).
     let mut fork = Session::new("s2", "/work");
     assert!(!apply_event(
         &mut fork,
@@ -440,8 +437,6 @@ fn worktree_created_records_append_in_log_order() {
             created_json("/repo/.agents/worktrees/b")
         )
     ));
-    // A second record for the same path appends again: the Host fold
-    // appends unconditionally, duplicates included.
     assert!(apply_event(
         &mut session,
         &wt_event(
@@ -468,8 +463,6 @@ fn worktree_created_records_append_in_log_order() {
 #[test]
 fn worktree_owned_follows_the_end_seed_boundary() {
     let mut session = Session::new("s2", "/work");
-    // Inherited prefix: a creation before the marker is a reference
-    // the fork carries, not one it made.
     assert!(apply_event(
         &mut session,
         &wt_event(
@@ -497,8 +490,6 @@ fn worktree_owned_follows_the_end_seed_boundary() {
 
 #[test]
 fn worktree_records_without_a_seed_marker_are_all_owned() {
-    // An unseeded session has boundary 0 on the Host, so every
-    // creation it folded is its own.
     let mut session = Session::new("s3", "/work");
     assert!(apply_event(
         &mut session,

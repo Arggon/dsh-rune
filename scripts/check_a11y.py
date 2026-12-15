@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
-"""Accessibility guardrails for Rune UI builder chains.
-
-Parses each builder chain in apps/rune/src/ui/**/*.rs at its surface:
-a root call (for example el(), row(), button(t, ...), chip(t)) plus the
-dot-calls chained directly on it. Calls nested inside an argument belong
-to their own root chain and are checked there. Rules:
-
-- (a) a chain with .on_press( needs .focusable(true) on the same chain,
-  unless the root is a helper (button(...) and button_danger(...) in
-  ui/dialogs/mod.rs, chip(...) in ui/composer.rs, action_button(...) in
-  ui/automation.rs) whose own
-  definition chains role, label, focusable, and press-on-return, so call
-  sites inherit those semantics and only add on_press. Rule (c) also stays
-  silent in a file that uses the framework focus_group roving mechanism.
-- (b) a chain with .focusable(true) needs .label( on the same chain.
-- (c) a chain with .role("tab") and no ArrowLeft/ArrowRight handling
-  nearby is a warning only, until tab keyboard support lands.
-
-Violations are allowed only through scripts/check_a11y_allowlist.json
-(exact file, rule, and root-line snippet, with a reason). The checker
-fails on an unallowlisted violation, on allowlist growth past its
-recorded size, or on a stale exception. Regenerate with --write after an
-intentional guardrail pass; shrink exceptions as surfaces are fixed.
+"""A11y guardrail: on_press chains need focusable+label (python3 scripts/check_a11y.py; helpers button/chip/action_button exempt, rule c warns only). Allowlist: scripts/check_a11y_allowlist.json (--write ratchets).
 """
 
 import argparse

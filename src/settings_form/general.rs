@@ -1,35 +1,17 @@
-//! General-settings preference helpers over the settings form model.
-//!
-//! The Web General settings rows edit Host-backed namespaces shared with
-//! every client: `ui-settings` (developer tools), `action-cards` (card
-//! offers), `ui-chat` (transcript view, performance usage, link opening),
-//! and `ui-conversation` (busy-Enter delivery). Values read from the raw
-//! user layer first, then the resolved value, mirroring the permission
-//! helpers; absent namespaces and fields fall back to the shipped defaults.
-
 use serde_json::{Value, json};
 
 use super::SettingsNamespace;
 
-/// Namespace carrying the shared developer-tools switch.
 pub const DEVELOPER_TOOLS_NS: &str = "ui-settings";
-/// Namespace carrying the action-card offers switch.
 pub const ACTION_CARDS_NS: &str = "action-cards";
-/// Namespace carrying transcript, performance, and link-opening preferences.
 pub const CHAT_NS: &str = "ui-chat";
-/// Namespace carrying the busy-Enter delivery preference.
 pub const CONVERSATION_NS: &str = "ui-conversation";
 
-/// Transcript work-details modes the General row offers.
 pub const TRANSCRIPT_VIEWS: [&str; 4] = ["compact", "standard", "detailed", "verbose"];
-/// Performance and usage detail levels the General row offers.
 pub const PERFORMANCE_USAGES: [&str; 2] = ["compact", "detailed"];
-/// Chat link destinations the General row offers.
 pub const LINK_OPENINGS: [&str; 2] = ["sidebar", "new-tab"];
-/// Busy-Enter delivery modes the General row offers.
 pub const BUSY_ENTERS: [&str; 2] = ["queue", "steer"];
 
-/// The named namespace in a described set, when the runtime serves it.
 pub fn general_namespace<'a>(
     namespaces: &'a [SettingsNamespace],
     ns: &str,
@@ -45,7 +27,6 @@ fn field_value<'a>(namespace: &'a SettingsNamespace, field: &str) -> Option<&'a 
         .or_else(|| namespace.value.get(field))
 }
 
-/// Boolean preference: the hosted value when bool, else the default.
 pub fn bool_pref(namespace: Option<&SettingsNamespace>, field: &str, default: bool) -> bool {
     namespace
         .and_then(|row| field_value(row, field))
@@ -53,7 +34,6 @@ pub fn bool_pref(namespace: Option<&SettingsNamespace>, field: &str, default: bo
         .unwrap_or(default)
 }
 
-/// Enum preference: the hosted value when it is one of `allowed`, else the default.
 pub fn enum_pref(
     namespace: Option<&SettingsNamespace>,
     field: &str,
@@ -69,8 +49,6 @@ pub fn enum_pref(
     }
 }
 
-/// Transcript view with the legacy two-mode values read as `detailed`
-/// (matching the Web policy, which never writes them back).
 pub fn transcript_view(namespace: Option<&SettingsNamespace>) -> String {
     let hosted = namespace
         .and_then(|row| field_value(row, TRANSCRIPT_VIEW_FIELD))
@@ -82,11 +60,8 @@ pub fn transcript_view(namespace: Option<&SettingsNamespace>) -> String {
     }
 }
 
-/// Field carrying the transcript view in the `ui-chat` namespace.
 pub const TRANSCRIPT_VIEW_FIELD: &str = "transcriptView";
 
-/// The choice after `current` in a cycle list, wrapping at the end; an
-/// unknown current value starts at the first choice.
 pub fn next_choice(current: &str, choices: &[&str]) -> String {
     match choices.iter().position(|choice| *choice == current) {
         Some(index) => choices[(index + 1) % choices.len()].to_string(),
@@ -94,7 +69,6 @@ pub fn next_choice(current: &str, choices: &[&str]) -> String {
     }
 }
 
-/// Path operation writing one General preference field.
 pub fn pref_set_op(field: &str, value: Value) -> Value {
     json!({"op": "set", "path": [field], "value": value})
 }

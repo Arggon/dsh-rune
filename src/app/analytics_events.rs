@@ -1,13 +1,7 @@
-//! Remaining product analytics events: pure builders for every
-//! ProductEventMap entry Rune can originate, plus the tracked set
-//! asserted by coverage tests. context_compression stays Host-only:
-//! no builder exists here by design.
-
 use serde_json::json;
 
 use super::analytics::ProductEvent;
 
-/// Builder for a thinking-level (effort) switch.
 pub fn thinking_level_switch(
     timestamp: u64,
     session_id: Option<&str>,
@@ -26,7 +20,6 @@ pub fn thinking_level_switch(
     }
 }
 
-/// Builder for a branch-session click.
 pub fn branch_session_click(
     timestamp: u64,
     session_id: &str,
@@ -44,7 +37,6 @@ pub fn branch_session_click(
     }
 }
 
-/// Builder for a sidebar menu click.
 pub fn sidebar_menu_click(timestamp: u64, menu_name: &str) -> ProductEvent {
     ProductEvent {
         event_name: "sidebar_menu_click",
@@ -53,7 +45,6 @@ pub fn sidebar_menu_click(timestamp: u64, menu_name: &str) -> ProductEvent {
     }
 }
 
-/// Builder for a plugin toggle.
 pub fn plugin_toggle(
     timestamp: u64,
     plugin_name: &str,
@@ -68,7 +59,6 @@ pub fn plugin_toggle(
     }
 }
 
-/// Builder for an install-plugin result.
 pub fn install_plugin_result(
     timestamp: u64,
     input_value: &str,
@@ -92,7 +82,6 @@ pub fn install_plugin_result(
     }
 }
 
-/// Builder for an agent-preset switch.
 pub fn agent_preset_switch(
     timestamp: u64,
     from: &str,
@@ -106,7 +95,6 @@ pub fn agent_preset_switch(
     }
 }
 
-/// Map a preset id onto the analytics category set.
 pub fn analytics_preset(id: &str) -> &'static str {
     match id {
         "creator" => "creator",
@@ -116,27 +104,6 @@ pub fn analytics_preset(id: &str) -> &'static str {
         _ => "other",
     }
 }
-
-// Wired at Rune action points: desktop_app_launch, send_button_click,
-// model_switch, thinking_level_switch, branch_session_click,
-// sidebar_menu_click, plugin_toggle, install_plugin_result,
-// agent_preset_switch. Events with no Rune action point (excluded):
-// auth_page_view (sign-in opens browser flow; no in-app auth page),
-// auth_page_click (no in-app auth buttons), api_key_save_click
-// (credentials in Owner dotenv/Host config, not a Rune form),
-// onboarding_page_view/onboarding_page_click (single dismissible
-// first-run card, not paged onboarding), onboarding_popup_view/
-// onboarding_popup_click (no popups in native shell),
-// desktop_upgrade_click/desktop_upgrade_download_result/
-// desktop_upgrade_install_restart_click (update row is the install
-// surface; download folds into update state; no upgrade page),
-// context_compression (Host auto-reports; no Rune builder here),
-// more_menu_item_click (no overflow more-menu), code_work_view_toggle
-// (no such toggle in native shell), plugin_add_button_click (install
-// dialog opens from Extensions actions without a counted add button),
-// plugin_install_click (counted once as install_plugin_result),
-// confirm_uninstall_plugin (inline confirmation; counted via install
-// result on removal).
 
 #[cfg(test)]
 mod tests {

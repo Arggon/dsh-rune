@@ -1,5 +1,3 @@
-//! Application state, runtime wiring, and the view entry point.
-
 pub(crate) mod actions;
 mod analytics;
 mod analytics_events;
@@ -13,8 +11,9 @@ pub(crate) mod bundles;
 pub(crate) mod claude_code_mods;
 pub(crate) mod cot_translation;
 mod delete_workspace;
-mod diagnostics; mod element_picker;
+mod diagnostics;
 mod draft_sync;
+mod element_picker;
 pub(crate) mod environment_selection;
 mod failure;
 mod forge;
@@ -55,7 +54,8 @@ pub use types::{
     FileAttachment, FilePreview, FilePreviewError, ImageAttachment, InspectorTab, Overlay,
     Question, QuestionOption, QuestionRequest, ReviewTab, RuntimePhase, SessionTab, SettingsTab,
     StagedAttachment, View,
-}; pub(crate) use workspace_worktree::pool_relative_name;
+};
+pub(crate) use workspace_worktree::pool_relative_name;
 
 #[cfg(test)]
 mod tests {
@@ -104,7 +104,6 @@ mod tests {
         assert_eq!(crate::t!("language.title"), "语言");
         app.set_language("en", &mut tx);
         assert_eq!(crate::t!("language.title"), "Language");
-        // Persisted tests above wrote the real state file; restore detect.
         app.session_state.language = None;
         app.session_state.save();
         crate::i18n::set_locale("en");

@@ -1,5 +1,3 @@
-//! Schedules, workspaces, inspector, terminal, and composer completion.
-
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -11,7 +9,6 @@ use super::types::*;
 use super::App;
 
 impl App {
-    /// Pause or resume one scheduled task through the Host scheduler.
     pub fn set_schedule_active(&mut self, task: &str, active: bool, updated_at: Option<&str>) {
         let Some(bridge) = &self.bridge else {
             return;
@@ -22,7 +19,6 @@ impl App {
         self.schedule_busy = true;
     }
 
-    /// Run one scheduled task now.
     pub fn run_schedule(&mut self, task: &str) {
         let Some(bridge) = &self.bridge else {
             return;
@@ -31,7 +27,6 @@ impl App {
         self.schedule_busy = true;
     }
 
-    /// Delete one scheduled task.
     pub fn delete_schedule(&mut self, task: &str, updated_at: Option<&str>) {
         let Some(bridge) = &self.bridge else {
             return;
@@ -40,7 +35,6 @@ impl App {
         self.schedule_busy = true;
     }
 
-    /// Open a new session in one Host workspace.
     pub fn start_in_workspace(&mut self, index: usize) {
         let Some(workspace) = self.workspaces.get(index).cloned() else {
             return;
@@ -48,7 +42,6 @@ impl App {
         self.start_in_directory(PathBuf::from(workspace.path));
     }
 
-    /// Start a fresh session in an arbitrary directory.
     pub fn start_in_directory(&mut self, directory: PathBuf) {
         self.config.workspace = directory;
         self.new_session();
@@ -70,7 +63,6 @@ impl App {
         }
     }
 
-    /// Open the previewed workspace file in the desktop's default application.
     pub fn open_inspector_file(&mut self, relative: &str, tx: &mut Tx) {
         let Some(root) = &self.inspector_root else {
             self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
@@ -86,7 +78,6 @@ impl App {
         }
     }
 
-    /// Save a copy of the previewed workspace file through the native save dialog.
     pub fn save_inspector_file_as(&mut self, relative: &str, tx: &mut Tx) {
         let Some(root) = &self.inspector_root else {
             self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
@@ -130,7 +121,6 @@ impl App {
         }
     }
 
-    /// Pick files with the native chooser and copy them into the workspace.
     pub fn upload_files(&mut self, tx: &mut Tx) {
         if self.inspector_root.is_none() {
             self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
@@ -167,7 +157,6 @@ impl App {
         self.start_workspace_upload(sources, tx);
     }
 
-    /// Copy files dropped on the workspace tree into the workspace root.
     pub fn accept_dropped_workspace_paths(&mut self, paths: &[PathBuf], tx: &mut Tx) {
         let dropped = super::actions::classify_dropped_paths(paths);
         let mut sources = dropped.images;
@@ -181,7 +170,6 @@ impl App {
         self.start_workspace_upload(sources, tx);
     }
 
-    /// Copy `sources` into the workspace root on the upload thread.
     pub fn start_workspace_upload(&mut self, sources: Vec<PathBuf>, tx: &mut Tx) {
         let Some(root) = self.inspector_root.clone() else {
             self.notify(crate::t!("notify.workspace_tree_not_loaded"), tx);
@@ -223,7 +211,6 @@ impl App {
             });
     }
 
-    /// Copy the previewed image to the clipboard, when an image is showing.
     pub fn copy_preview_image(&mut self, tx: &mut Tx) {
         let (Some(cache), Some(bytes)) = (self.image_cache.clone(), self.file_image.clone()) else {
             self.notify(crate::t!("notify.preview_image_first"), tx);
@@ -234,7 +221,6 @@ impl App {
         self.notify(crate::t!("notify.copied_image"), tx);
     }
 
-    /// Render the previewed document at full fidelity in the browser.
     pub fn render_inspector_file(&mut self, relative: &str, tx: &mut Tx) {
         use crate::workspace_files::RenderKind;
         let Some(root) = self.inspector_root.clone() else {
@@ -278,7 +264,6 @@ impl App {
         }
     }
 
-    /// Open the active workspace in the desktop file manager.
     pub fn open_workspace(&mut self, tx: &mut Tx) {
         let path = self.config.workspace.display().to_string();
         match std::process::Command::new("xdg-open").arg(&path).spawn() {
@@ -290,7 +275,6 @@ impl App {
         }
     }
 
-    /// Open the rename dialog for one workspace.
     pub fn open_workspace_rename(&mut self, id: &str, title: &str, tx: &mut Tx) {
         self.workspace_rename_field = TextEdit::new(title);
         self.workspace_rename_target = Some(id.to_string());
@@ -298,7 +282,6 @@ impl App {
         tx.focus("rename-workspace", true);
     }
 
-    /// Submit the workspace rename dialog.
     pub fn save_workspace_rename(&mut self, tx: &mut Tx) {
         let Some(id) = self.workspace_rename_target.clone() else {
             return;
@@ -317,7 +300,6 @@ impl App {
         }
     }
 
-    /// Remove one workspace from the Host store.
     pub fn delete_workspace(&mut self, id: &str, tx: &mut Tx) {
         let Some(home) = crate::history::home() else {
             self.notify(crate::t!("notify.harness_home_unavailable"), tx);
@@ -332,7 +314,6 @@ impl App {
         }
     }
 
-    /// Pick a directory with the native chooser and add it to the Host workspace store.
     pub fn add_workspace(&mut self, tx: &mut Tx) {
         let output = std::process::Command::new("zenity")
             .args(["--file-selection", "--directory", "--title=Add workspace"])
@@ -372,12 +353,10 @@ impl App {
         }
     }
 
-    /// Show the active session's review panel.
     pub fn open_review(&mut self) {
         self.view = View::Review;
     }
 
-    /// Switch the inspector tab, starting the shell the first time Terminal opens.
     pub fn set_inspector_tab(&mut self, tab: InspectorTab) {
         self.inspector_tab = tab;
         if tab == InspectorTab::Terminal {
@@ -385,7 +364,6 @@ impl App {
         }
     }
 
-    /// Start the PTY shell for the session workspace when it is not running yet.
     pub fn ensure_terminal(&mut self) {
         if !self.terminals.is_empty() || self.terminal_screen.is_some() {
             return;
@@ -393,7 +371,6 @@ impl App {
         self.new_terminal();
     }
 
-    /// Open one more PTY tab in the session workspace.
     pub fn new_terminal(&mut self) {
         let cwd = PathBuf::from(if self.session.workspace.is_empty() {
             self.config.workspace.display().to_string()
@@ -426,7 +403,6 @@ impl App {
         }
     }
 
-    /// Close one terminal tab and keep the active index in range.
     pub fn close_terminal(&mut self, index: usize) {
         if index >= self.terminals.len() {
             return;
@@ -439,12 +415,10 @@ impl App {
         }
     }
 
-    /// Active terminal tab, when one is open.
     pub fn active_terminal(&self) -> Option<&crate::terminal::TerminalSession> {
         self.terminals.get(self.terminal_active)
     }
 
-    /// Show or hide the right inspector.
     pub fn toggle_inspector(&mut self) {
         self.inspector_open = !self.inspector_open;
         if self.inspector_open {
@@ -452,7 +426,6 @@ impl App {
         }
     }
 
-    /// Read the workspace tree and git facts on a worker thread.
     pub fn refresh_inspector(&mut self) {
         if self.inspector_busy {
             return;
@@ -493,7 +466,6 @@ impl App {
             });
     }
 
-    /// Open the Review view at one changed file.
     pub fn open_review_file(&mut self, path: &str) {
         if let Some(index) = self
             .session
@@ -508,11 +480,6 @@ impl App {
         self.view = View::Review;
     }
 
-    /// Toggle one inspector folder between expanded and collapsed.
-    ///
-    /// Selection lands on the folder either way, so collapsing a folder
-    /// that contains the selected file moves selection to the folder row
-    /// and clears any preview through open_file.
     pub fn toggle_file_folder(&mut self, relative: &str) {
         if !self
             .files
@@ -527,14 +494,6 @@ impl App {
         self.open_file(relative);
     }
 
-    /// Select one workspace tree row and load its preview.
-    ///
-    /// Selection lands synchronously (a directory row selects and clears any
-    /// preview); the bounded text or image read then runs on a worker thread
-    /// and lands through InspectorEvent Preview, which the frame poll applies
-    /// and marks the view changed. Callers that already hold a Tx (keyboard
-    /// navigation) add tx.instant() so the selection paints in the same
-    /// interaction.
     pub fn open_file(&mut self, relative: &str) {
         self.selected_file = Some(relative.to_string());
         self.file_preview = None;
@@ -588,7 +547,6 @@ impl App {
             });
     }
 
-    /// Open the selected file in a text editor overlay.
     pub fn open_file_editor(&mut self, tx: &mut Tx) {
         let Some(preview) = &self.file_preview else {
             self.notify(crate::t!("notify.select_text_file_first"), tx);
@@ -609,7 +567,6 @@ impl App {
         tx.focus("file-editor", true);
     }
 
-    /// Save the file editor buffer into the workspace.
     pub fn save_file_editor(&mut self, tx: &mut Tx) {
         let (Some(relative), Some(root)) =
             (self.file_editor_path.clone(), self.file_editor_root.clone())
@@ -629,7 +586,6 @@ impl App {
         self.overlay = Overlay::None;
     }
 
-    /// Put a workspace-reference marker in the composer and focus it for completion.
     pub fn compose_reference(&mut self, tx: &mut Tx) {
         let mut text = self.draft.text.clone();
         if text.chars().last().is_some_and(|c| !c.is_whitespace()) {
@@ -642,7 +598,6 @@ impl App {
         tx.focus("composer", true);
     }
 
-    /// Request the command inventory when the composer enters slash-command mode.
     pub fn on_composer_changed(&mut self) {
         let text = self.draft.text.trim_start();
         if text
@@ -668,14 +623,11 @@ impl App {
         }
     }
 
-    /// Complete a slash command from the popup.
     pub fn complete_command(&mut self, name: &str, tx: &mut Tx) {
         self.draft = TextEdit::new(format!("/{name} "));
         tx.focus("composer", true);
     }
 
-    /// Session-attributed paths in recency order: the selected file, then each
-    /// turn's changed and presented files newest first, then reviewed files.
     pub fn recent_reference_paths(&self) -> Vec<String> {
         let mut paths: Vec<String> = Vec::new();
         let mut push = |path: &str| {
@@ -697,10 +649,6 @@ impl App {
         paths
     }
 
-    /// Files matching the active `@` reference prefix.
-    ///
-    /// A bare `@` lists session-attributed recent paths first; a typed prefix
-    /// ranks attributed paths, then name matches, then path substring matches.
     pub fn matching_files(&self) -> Vec<&crate::workspace_files::FileEntry> {
         let Some(token) = self.draft.text.split_whitespace().last() else {
             return Vec::new();
@@ -736,7 +684,6 @@ impl App {
         matches
     }
 
-    /// Replace the active `@` token with a workspace-relative path.
     pub fn complete_reference(&mut self, relative: &str, tx: &mut Tx) {
         let mut parts: Vec<String> = self
             .draft
@@ -758,7 +705,6 @@ impl App {
         tx.focus("composer", true);
     }
 
-    /// Commands matching the current slash prefix.
     pub fn matching_commands(&self) -> Vec<&crate::host_state::CommandInfo> {
         let text = self.draft.text.trim_start();
         let Some(prefix) = text.strip_prefix('/') else {

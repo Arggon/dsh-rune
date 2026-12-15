@@ -44,7 +44,6 @@ fn cache_hit_after_success_and_miss_on_new_text() {
     app.cot
         .cache
         .insert(key.clone(), CotState::Ready("你好".into()));
-    // Toggle off then on again: cache hit, no new dispatch.
     app.toggle_cot_translation("s1", 1, "hello", false, &mut tx);
     assert!(!app.cot.shown.contains(&App::cot_view_key("s1", 1, "hello")));
     app.toggle_cot_translation("s1", 1, "hello", false, &mut tx);
@@ -53,7 +52,6 @@ fn cache_hit_after_success_and_miss_on_new_text() {
         app.cot.cache.get(&key),
         Some(&CotState::Ready("你好".to_string()))
     );
-    // Different text misses and waits on a limits refetch.
     app.cot.limits = CotLimits::default();
     app.cot.limits_request = Some(9);
     app.toggle_cot_translation("s1", 1, "changed", false, &mut tx);
@@ -131,7 +129,6 @@ fn toggle_without_limits_waits_then_dispatches_once() {
         Some(&CotState::Ready("想想".to_string()))
     );
     assert_eq!(app.draft.text, "keep me");
-    // A second toggle cycle still shows the cached translation.
     app.toggle_cot_translation("s1", 1, "think hard", false, &mut tx);
     app.toggle_cot_translation("s1", 1, "think hard", false, &mut tx);
     assert_eq!(sent.lock().expect("recording lock").len(), 2);
@@ -146,18 +143,15 @@ fn error_path_marks_failed_and_leaves_draft_untouched() {
         ..Default::default()
     };
     let mut tx = Tx::default();
-    // No bridge: toggling on with empty limits fails typed, draft safe.
     app.toggle_cot_translation("s1", 1, "reasoning", false, &mut tx);
     let key = CotKey::new("s1", 1, "reasoning");
     assert_eq!(app.cot.cache.get(&key), Some(&CotState::Failed));
     assert_eq!(app.draft.text, "untouched draft");
-    // Unknown ids pass through untouched (chain contract).
     let stray = Ok(serde_json::json!({ "x": 1 }));
     assert!(
         app.fold_cot_translation_response(999, stray, &mut tx)
             .is_err()
     );
-    // Retry without limits still fails typed and never touches draft.
     app.retry_cot_translation("s1", 1, "reasoning", false, &mut tx);
     assert_eq!(app.cot.cache.get(&key), Some(&CotState::Failed));
     assert_eq!(app.draft.text, "untouched draft");
@@ -233,15 +227,12 @@ fn sequential_dispatch_in_order_with_progressive_ready() {
     let mut tx = Tx::default();
     app.toggle_cot_translation("s1", 1, "one\n\ntwo\n\nthree", false, &mut tx);
     let key = CotKey::new("s1", 1, "one\n\ntwo\n\nthree");
-    // Exactly one fragment in flight; nothing cached yet, so the
-    // block still shows Loading (no progressive text to publish).
     assert_eq!(translate_frames(&sent).len(), 1);
     assert_eq!(translate_frames(&sent)[0].1, "one");
     assert_eq!(app.cot.cache.get(&key), Some(&CotState::Loading));
     let first = *app.cot.latest.get(&key).expect("latest");
     app.fold_cot_translation_response(first, Ok(serde_json::json!("1")), &mut tx)
         .expect("handled");
-    // Progress published; next fragment dispatched.
     assert_eq!(
         app.cot.cache.get(&key),
         Some(&CotState::Ready("1\n\ntwo\n\nthree".to_string()))
@@ -274,8 +265,6 @@ fn fragment_cache_shared_across_blocks_skips_wire() {
     app.cot.limits = parse_cot_limits(&limits_fixture()).expect("limits");
     app.cot.fragment_cache.insert("shared".into(), "共".into());
     let mut tx = Tx::default();
-    // Block whose only complete fragment is already cached resolves
-    // without any wire dispatch.
     app.toggle_cot_translation("s1", 2, "shared", false, &mut tx);
     let key = CotKey::new("s1", 2, "shared");
     assert!(translate_frames(&sent).is_empty());
@@ -283,7 +272,6 @@ fn fragment_cache_shared_across_blocks_skips_wire() {
         app.cot.cache.get(&key),
         Some(&CotState::Ready("共".to_string()))
     );
-    // Mixed block: cached fragment substituted, uncached one sent.
     app.toggle_cot_translation("s1", 3, "shared\n\nfresh", false, &mut tx);
     let key3 = CotKey::new("s1", 3, "shared\n\nfresh");
     assert_eq!(translate_frames(&sent).len(), 1);
@@ -310,7 +298,6 @@ fn failure_stops_loop_and_retry_resumes_from_first_uncached() {
         .expect("handled");
     assert_eq!(app.cot.cache.get(&key), Some(&CotState::Failed));
     assert_eq!(translate_frames(&sent).len(), 1, "loop stopped");
-    // Retry resumes at the same first fragment.
     app.retry_cot_translation("s1", 1, "one\n\ntwo", false, &mut tx);
     assert_eq!(translate_frames(&sent).len(), 2);
     assert_eq!(translate_frames(&sent)[1].1, "one");
@@ -334,7 +321,6 @@ fn stale_fragment_id_is_dropped_without_caching() {
     app.toggle_cot_translation("s1", 1, "one", false, &mut tx);
     let key = CotKey::new("s1", 1, "one");
     let real = *app.cot.latest.get(&key).expect("latest");
-    // A superseded id arrives first: dropped, nothing cached.
     app.cot.latest.insert(key.clone(), real + 100);
     app.fold_cot_translation_response(real, Ok(serde_json::json!("stale")), &mut tx)
         .expect("handled");
@@ -352,8 +338,6 @@ fn running_toggle_translates_only_completed_paragraphs() {
     app.session.id = "s1".into();
     app.cot.limits = parse_cot_limits(&limits_fixture()).expect("limits");
     let mut tx = Tx::default();
-    // Running: tail paragraph incomplete (never sent), completed
-    // paragraphs still translate in order.
     app.toggle_cot_translation("s1", 1, "done\n\ntail growing", true, &mut tx);
     let key = CotKey::new("s1", 1, "done\n\ntail growing");
     assert_eq!(translate_frames(&sent).len(), 1);
@@ -366,7 +350,6 @@ fn running_toggle_translates_only_completed_paragraphs() {
         app.cot.cache.get(&key),
         Some(&CotState::Ready("完\n\ntail growing".to_string()))
     );
-    // Whitespace-only fragments are never sent either.
     app.toggle_cot_translation("s1", 2, "   \n\nok", false, &mut tx);
     let key2 = CotKey::new("s1", 2, "   \n\nok");
     assert_eq!(translate_frames(&sent).len(), 2);
@@ -392,8 +375,6 @@ fn update_growth_dispatches_only_the_newly_completed_fragment() {
     app.fold_cot_translation_response(id, Ok(serde_json::json!("1")), &mut tx)
         .expect("handled");
     assert_eq!(translate_frames(&sent).len(), 1);
-    // The tail completed and a new incomplete tail followed it: only
-    // the newly completed middle fragment goes on the wire.
     app.update_cot_block(old.clone(), "one\n\ntwo growing\n\nthree", true, &mut tx);
     let adopted = CotKey::new("s1", 1, "one\n\ntwo growing\n\nthree");
     assert_eq!(translate_frames(&sent).len(), 2);
@@ -430,7 +411,6 @@ fn update_settle_translates_the_former_tail() {
     app.fold_cot_translation_response(id, Ok(serde_json::json!("完")), &mut tx)
         .expect("handled");
     assert_eq!(translate_frames(&sent).len(), 1);
-    // running -> false: the last fragment completes and dispatches.
     app.update_cot_block(key.clone(), "done\n\ntail growing", false, &mut tx);
     assert!(!app.cot.blocks[&key].running);
     assert_eq!(translate_frames(&sent).len(), 2);
@@ -456,14 +436,11 @@ fn update_keeps_failed_until_retry() {
     app.fold_cot_translation_response(id, Err(crate::runtime::RpcError::local("boom")), &mut tx)
         .expect("handled");
     assert_eq!(app.cot.cache.get(&old), Some(&CotState::Failed));
-    // Growth while failed: re-fragmented and re-keyed, still failed,
-    // and nothing dispatches (Web `run` early-returns on `failed`).
     app.update_cot_block(old.clone(), "one\n\ntwo\n\nthree", false, &mut tx);
     let adopted = CotKey::new("s1", 1, "one\n\ntwo\n\nthree");
     assert_eq!(app.cot.cache.get(&adopted), Some(&CotState::Failed));
     assert!(app.cot.blocks[&adopted].failed);
     assert_eq!(translate_frames(&sent).len(), 1, "failed block stays put");
-    // Retry clears the flag and resumes from the first uncached fragment.
     app.retry_cot_translation("s1", 1, "one\n\ntwo\n\nthree", false, &mut tx);
     assert_eq!(translate_frames(&sent).len(), 2);
     assert_eq!(translate_frames(&sent)[1].1, "one");
@@ -498,7 +475,6 @@ fn update_unchanged_text_and_unknown_key_are_noops() {
     app.update_cot_block(key.clone(), "done\n\ntail", true, &mut tx);
     assert_eq!(translate_frames(&sent).len(), 1, "no dispatch on no-op");
     assert_eq!(app.cot.blocks[&key], before);
-    // Unknown key: no block created, nothing sent.
     app.update_cot_block(
         CotKey::new("s1", 9, "never toggled"),
         "never toggled",
@@ -522,15 +498,11 @@ fn update_with_inflight_fragment_migrates_the_request() {
     app.toggle_cot_translation("s1", 1, "one\n\ntwo tail", true, &mut tx);
     let old = CotKey::new("s1", 1, "one\n\ntwo tail");
     let inflight = *app.cot.latest.get(&old).expect("latest");
-    // Adopt while "one" is in flight: no second dispatch, the request
-    // is re-keyed onto the adopted block.
     app.update_cot_block(old.clone(), "one\n\ntwo tail\n\nthree", true, &mut tx);
     let adopted = CotKey::new("s1", 1, "one\n\ntwo tail\n\nthree");
     assert_eq!(translate_frames(&sent).len(), 1);
     assert_eq!(app.cot.latest.get(&adopted), Some(&inflight));
     assert_eq!(app.cot.cache.get(&adopted), Some(&CotState::Loading));
-    // The in-flight fold lands on the adopted block and drives the next
-    // newly completed fragment.
     app.fold_cot_translation_response(inflight, Ok(serde_json::json!("1")), &mut tx)
         .expect("handled");
     assert_eq!(translate_frames(&sent).len(), 2);
@@ -563,8 +535,6 @@ fn toggle_on_with_grown_text_adopts_the_snapshot() {
         .expect("latest");
     app.fold_cot_translation_response(first, Ok(serde_json::json!("1")), &mut tx)
         .expect("handled");
-    // "two" is in flight; toggle off, then on with the grown text
-    // (the chip press passes the current source + running state).
     app.toggle_cot_translation("s1", 1, "one\n\ntwo", false, &mut tx);
     app.toggle_cot_translation("s1", 1, "one\n\ntwo\n\nthree", false, &mut tx);
     let adopted = CotKey::new("s1", 1, "one\n\ntwo\n\nthree");
@@ -611,20 +581,15 @@ fn sync_cot_live_blocks_adopts_committed_growth_and_settle() {
         .expect("latest");
     app.fold_cot_translation_response(id, Ok(serde_json::json!("1")), &mut tx)
         .expect("handled");
-    // Unchanged committed text: sweep is a no-op.
     assert!(!app.sync_cot_live_blocks(&mut tx));
     assert_eq!(translate_frames(&sent).len(), 1);
-    // Reasoning grew in the committed item: sweep adopts and dispatches
-    // only the newly completed middle fragment.
     if let crate::model::Item::Assistant { reasoning, .. } = &mut app.session.turns[0].items[0] {
         *reasoning = Some("one\n\ntwo growing\n\nthree".into());
     }
     assert!(app.sync_cot_live_blocks(&mut tx));
     assert_eq!(translate_frames(&sent).len(), 2);
     assert_eq!(translate_frames(&sent)[1].1, "two growing");
-    // No further change: sweep quiet again.
     assert!(!app.sync_cot_live_blocks(&mut tx));
-    // Settle: turn completes, tail fragment becomes dispatchable.
     app.session.turns[0].status = crate::model::TurnStatus::Completed;
     assert!(app.sync_cot_live_blocks(&mut tx));
     let adopted = CotKey::new("s1", 1, "one\n\ntwo growing\n\nthree");

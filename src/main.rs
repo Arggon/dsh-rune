@@ -1,5 +1,3 @@
-//! DSH Rune: a native DeepSeek Harness desktop client drawn with Rune.
-
 #![forbid(unsafe_code)]
 
 mod action_card;
@@ -46,8 +44,6 @@ fn init() -> App {
     App::default()
 }
 
-/// The first-frame setup: install the waker and start the SDK runtime. Headless
-/// snapshot runs never spawn a process.
 fn setup(app: &mut App, waker: Waker) {
     crate::i18n::activate_saved(app.session_state.language.as_deref());
     app.wake = Some(waker.clone());

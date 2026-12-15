@@ -1,5 +1,3 @@
-//! General settings.
-
 use crate::app::{App, Overlay};
 use crate::model::ColorScheme;
 use crate::theme::{FONT_CAPTION, FONT_CODE, FONT_UI, FONT_UI_MED, Theme};
@@ -511,7 +509,6 @@ fn general_cycle_row(
     ))
 }
 
-/// One per-role font row: size stepper and family cycle.
 fn font_role_row(app: &App, t: &Theme, role: crate::session_state::FontRole) -> El {
     let size = app.session_state.font_size(role);
     let size_text = if size.fract() == 0.0 {
@@ -663,12 +660,6 @@ fn scheme_button(t: &Theme, current: ColorScheme, scheme: ColorScheme) -> El {
         )
 }
 
-/// Settings > General read-aloud voice row, mirroring the web settings'
-/// voice preference: every known voice with the configured one marked,
-/// select to save via `readAloud/configure`, Listen/Stop for the sample
-/// audition, and the sign-in/unavailable line while the host status gates
-/// audio. Until a `readAloud/follow` status item has folded, the row shows
-/// the last plan's voice with a working sample and no notice (row 121).
 pub(crate) fn read_aloud_voice_row(app: &App, t: &Theme) -> El {
     let mut block = col().w_full().gap(4.0);
     if app.read_aloud.status_known {
@@ -760,8 +751,6 @@ pub(crate) fn read_aloud_voice_row(app: &App, t: &Theme) -> El {
     block
 }
 
-/// Display name of one voice id; unknown ids show as written (the web
-/// settings' `VOICE_NAMES` map keys the same two known ids).
 fn voice_display_name(voice: &str) -> String {
     match voice {
         "stella" => crate::t!("settings.general.voice_stella").to_string(),

@@ -1,29 +1,20 @@
-//! Interaction limits and dock geometry (port of `engine/constraints.ts`).
-
 use crate::dockkit::tree::{LayoutResult, dock_pane_ids};
 use crate::dockkit::types::{DockZone, LayoutState, SplitAxis, SplitDirection};
 
-/// V1 caps the docked grid at four panes; floating panes do not count.
 pub const MAX_DOCK_PANES: usize = 4;
 
-/// Smallest fraction a divider drag may leave a pane, as a share of its split.
 pub const MIN_PANE_FRACTION: f64 = 0.12;
 
-/// Size a tab takes when it first floats, in CSS pixels.
 pub const FLOAT_DEFAULT_SIZE: (f64, f64) = (380.0, 300.0);
 
-/// Smallest size a floating panel may be resized to, in CSS pixels.
 pub const FLOAT_MIN_SIZE: (f64, f64) = (220.0, 140.0);
 
-/// Fraction of a pane's width or height that counts as its dock edge.
 pub const DOCK_EDGE_FRACTION: f64 = 0.25;
 
-/// Number of docked panes.
 pub fn dock_pane_count(state: &LayoutState) -> LayoutResult<usize> {
     Ok(dock_pane_ids(state)?.len())
 }
 
-/// Whether another docked pane is allowed.
 pub fn can_split(state: &LayoutState) -> bool {
     match dock_pane_ids(state) {
         Ok(ids) => ids.len() < MAX_DOCK_PANES,
@@ -31,7 +22,6 @@ pub fn can_split(state: &LayoutState) -> bool {
     }
 }
 
-/// The five dock regions a tab can be dropped on.
 pub const DOCK_ZONES: [DockZone; 5] = [
     DockZone::Center,
     DockZone::Top,
@@ -40,7 +30,6 @@ pub const DOCK_ZONES: [DockZone; 5] = [
     DockZone::Left,
 ];
 
-/// Which dock region a pointer sits in, `x`/`y` as fractions of pane size.
 pub fn zone_at(x: f64, y: f64) -> DockZone {
     zone_at_edge(x, y, DOCK_EDGE_FRACTION)
 }
@@ -67,7 +56,6 @@ pub fn zone_at_edge(x: f64, y: f64, edge: f64) -> DockZone {
     }
 }
 
-/// How a dock region splits the pane it targets; `None` for `'center'`.
 pub fn zone_split(zone: DockZone) -> Option<(SplitAxis, SplitDirection)> {
     match zone {
         DockZone::Center => None,
@@ -78,7 +66,6 @@ pub fn zone_split(zone: DockZone) -> Option<(SplitAxis, SplitDirection)> {
     }
 }
 
-/// Clamp divider sizes so no pane falls under `MIN_PANE_FRACTION`.
 pub fn clamp_sizes(sizes: &[f64], minimum: f64) -> Vec<f64> {
     if sizes.is_empty() {
         return Vec::new();

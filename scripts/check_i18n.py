@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""Ratchet for unlocalized user-visible literals in the Rune UI.
-
-Scans apps/rune/src/ui/**/*.rs for string literals passed directly to
-text(...), button(theme, ...), .label(...), and .placeholder(...), plus
-format!(...) literals in those positions. A literal with no letter is a
-symbol (for example "-" or "+") and is not flagged. Hits are allowed only
-through scripts/check_i18n_allowlist.json: a global literal list (brand
-names), plus one entry per not-yet-extracted file recording its exact
-literals. The checker fails on a hit in a non-allowlisted file, a new
-literal in an allowlisted file, allowlist growth past its recorded size,
-or a stale entry (the ratchet only shrinks). Regenerate the allowlist
-with --write after an intentional extraction pass.
+"""i18n ratchet: no unlocalized UI literals in src/ui (python3 scripts/check_i18n.py). Allowlist: scripts/check_i18n_allowlist.json (--write ratchets; symbol-only literals exempt).
 """
 
 import argparse

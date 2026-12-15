@@ -1,5 +1,3 @@
-//! Modal surfaces: approvals, structured questions, model choice, and settings.
-
 pub mod account;
 pub mod bots;
 pub mod environment;
@@ -37,7 +35,6 @@ use self::schedule_create::schedule_create;
 use self::session::{edit_queued, rename_session, rename_workspace, session_menu};
 use self::voice_setup::voice_setup;
 
-/// Mount the open overlay, if any, into the root layer.
 pub fn mount(app: &App, t: &Theme, layer: &mut Vec<El>) {
     match &app.overlay {
         Overlay::None => {}
@@ -124,7 +121,6 @@ pub(crate) fn button(t: &Theme, label: &str, primary: bool, disabled: bool) -> E
         .child(text(label.to_string()).font(FONT_UI_MED).color(ink))
 }
 
-/// Destructive-action button: danger fill instead of the accent primary.
 pub(crate) fn button_danger(t: &Theme, label: &str, disabled: bool) -> El {
     let ink = if disabled { t.text_faint } else { t.on_accent };
     el().h(28.0)
@@ -146,8 +142,6 @@ pub(crate) fn button_danger(t: &Theme, label: &str, disabled: bool) -> El {
         .child(text(label.to_string()).font(FONT_UI_MED).color(ink))
 }
 
-/// Standard open modal shell: fit-to-content, scrollable body, no close
-/// button, and `Overlay::None` on close unless overridden with `.on_close`.
 pub(crate) fn modal(key: impl Into<String>, title: impl Into<String>, width: f32) -> Dialog {
     Dialog::new(key, title)
         .open(true)
@@ -159,7 +153,6 @@ pub(crate) fn modal(key: impl Into<String>, title: impl Into<String>, width: f32
         .on_close(|app: &mut App| app.overlay = Overlay::None)
 }
 
-/// Footer button row, end-aligned by default.
 pub(crate) fn footer_row(_t: &Theme, justify_end: bool, children: Vec<El>) -> El {
     let mut footer = row().w_full().padding(12.0);
     footer = if justify_end {
@@ -174,22 +167,14 @@ pub(crate) fn footer_row(_t: &Theme, justify_end: bool, children: Vec<El>) -> El
     footer
 }
 
-/// Content of one text confirm dialog.
 pub(crate) struct ConfirmDialog {
-    /// Modal key.
     pub key: &'static str,
-    /// Dialog title.
     pub title: String,
-    /// Body element wrapped in the padded column.
     pub body: El,
-    /// Confirm button label.
     pub confirm_label: &'static str,
-    /// Danger-styled confirm button.
     pub danger: bool,
 }
 
-/// One text confirm: wraps `dialog.body` in a padded column and adds a
-/// cancel + confirm footer (danger-styled when `dialog.danger`).
 pub(crate) fn confirm_dialog(
     t: &Theme,
     layer: &mut Vec<El>,
@@ -224,8 +209,6 @@ pub(crate) fn confirm_dialog(
         .build(t.kit(), layer);
 }
 
-/// Bordered code-background row wrapping one text input (the repeated
-/// `row().fill(code_bg).border…child(field)` block).
 pub(crate) fn field_row(t: &Theme, input: El) -> El {
     row()
         .w_full()
@@ -236,7 +219,6 @@ pub(crate) fn field_row(t: &Theme, input: El) -> El {
         .child(input)
 }
 
-/// Text-entry dialog body: input row, optional note, optional error row.
 pub(crate) fn text_field_dialog_body(
     t: &Theme,
     input: El,

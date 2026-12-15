@@ -96,8 +96,6 @@ fn first_threads_request_opens_follow_and_panel_seeds_the_fence() {
     let (mut app, sent) = app_with_follow_bridge();
     let mut tx = Tx::default();
     app.load_forge_threads(7, false, &mut tx);
-    // Lazy follow first, then the track binding, then the
-    // session-scoped read (never the review-page twin first).
     assert_eq!(
         sent_methods(&sent),
         [
@@ -127,14 +125,10 @@ fn first_threads_request_opens_follow_and_panel_seeds_the_fence() {
         serde_json::json!({ "sessionId": "s1" })
     );
     let (_, follow_id) = app.forge_follow_request.clone().expect("follow open");
-    // A panel item reseeds the fence by URL join; the unlisted
-    // binding (pull/99) seeds nothing.
     app.fold_forge_follow_response(follow_id, Ok(panel_fixture()), &mut tx)
         .expect("follow folded");
     assert_eq!(app.forge_threads.get(7).expect("entry").head_sha, "def456");
     assert_eq!(app.forge_threads.get(99), None);
-    // Successive items keep folding under the same id; a second
-    // open never redispatches the stream.
     app.open_forge_follow(&mut tx);
     assert_eq!(sent_methods(&sent).len(), 3);
     app.fold_forge_follow_response(
@@ -184,17 +178,14 @@ fn follow_error_marks_unavailable_and_never_reopens() {
 #[test]
 fn follow_open_gates_on_session_bridge_and_phase() {
     let mut tx = Tx::default();
-    // No bridge: nothing dispatches.
     let mut bare = App::default();
     bare.session.id = "s1".to_string();
     bare.phase = super::super::super::types::RuntimePhase::Ready;
     bare.open_forge_follow(&mut tx);
     assert_eq!(bare.forge_follow_request, None);
-    // No session id: nothing dispatches.
     let (mut app, sent) = app_with_recording_bridge();
     app.open_forge_follow(&mut tx);
     assert!(sent.lock().expect("recording lock").is_empty());
-    // Not ready: nothing dispatches.
     app.session.id = "s1".to_string();
     app.phase = super::super::super::types::RuntimePhase::Idle;
     app.open_forge_follow(&mut tx);
@@ -224,14 +215,12 @@ fn follow_close_cancels_and_resets_activation() {
             .2,
         serde_json::json!({ "id": follow_id })
     );
-    // The cancel ack folds silently; foreign ids pass through.
     let cancel_id = app.forge_follow_cancel_request.expect("cancel pending");
     app.fold_forge_follow_response(cancel_id, Ok(serde_json::json!({})), &mut tx)
         .expect("cancel ack folded");
     assert_eq!(app.forge_follow_cancel_request, None);
     let foreign = app.fold_forge_follow_response(999, Ok(panel_fixture()), &mut tx);
     assert!(foreign.is_err(), "unknown ids stay for later handlers");
-    // A fresh activation may open again (error state was reset).
     app.open_forge_follow(&mut tx);
     assert!(app.forge_follow_request.is_some());
 }
@@ -279,7 +268,6 @@ fn list_dispatch_folds_into_the_per_request_cache() {
     let data = entry.data.as_ref().expect("threads cached");
     assert_eq!(data.threads.len(), 1);
     assert_eq!(data.threads[0].anchor_label(), "R3–5");
-    // A foreign response id passes through untouched.
     app.forge_thread_request = Some((
         99,
         ForgeThreadOp::List {
@@ -309,10 +297,8 @@ fn unavailable_marks_without_touching_the_cli_path() {
     crate::i18n::set_locale("en");
     let (mut app, sent) = app_with_recording_bridge();
     let mut tx = Tx::default();
-    // Unknown request number / missing fence: dispatch nothing.
     app.load_forge_threads(999, false, &mut tx);
     assert!(sent.lock().expect("recording lock").is_empty());
-    // Host refusal folds to the typed unavailable state.
     app.load_forge_threads(7, false, &mut tx);
     let (request, _) = app.forge_thread_request.clone().expect("dispatched");
     let error = crate::runtime::RpcError::local("forgePanel/review-failed: cold snapshot");
@@ -322,7 +308,6 @@ fn unavailable_marks_without_touching_the_cli_path() {
     assert!(entry.unavailable);
     assert!(!entry.loading);
     assert_eq!(entry.data, None);
-    // The CLI comment path still runs afterwards (bridge-free).
     let comment = crate::forge::comment_command(crate::forge::ForgeKind::GitHub, 7, "still works");
     assert_eq!(comment.program, "gh");
 }
@@ -352,7 +337,6 @@ fn reply_dispatches_the_reply_write_and_refreshes() {
     let (request, _) = app.forge_thread_request.clone().expect("write dispatched");
     app.fold_forge_thread_response(request, Ok(serde_json::json!({ "ok": true })), &mut tx)
         .expect("folded");
-    // A successful write refreshes the list (fresh read).
     assert_eq!(
         sent_methods(&sent),
         [
@@ -377,7 +361,6 @@ fn submit_requires_changes_body_and_dispatches_the_review() {
     let (request, _) = app.forge_thread_request.clone().expect("dispatched");
     app.fold_forge_thread_response(request, Ok(threads_fixture()), &mut tx)
         .expect("folded");
-    // request-changes without a body refuses without dispatching.
     app.forge_submit_review(7, "request-changes", String::new(), &mut tx);
     assert_eq!(sent_methods(&sent), ["forgePanel/reviewThreads"]);
     app.forge_submit_review(7, "approve", String::new(), &mut tx);
@@ -417,7 +400,6 @@ fn session_scoped_first_and_track_dispatches_once_per_pair() {
             "forgePanel/changeRequestReview"
         ]
     );
-    // track-once: a second read for the same pair never rebinds.
     let (request, _) = app.forge_thread_request.clone().expect("dispatched");
     app.fold_forge_thread_response(request, Ok(threads_fixture()), &mut tx)
         .expect("folded");
@@ -436,8 +418,6 @@ fn session_scoped_first_and_track_dispatches_once_per_pair() {
     let (request, _) = app.forge_thread_request.clone().expect("second read");
     app.fold_forge_thread_response(request, Ok(threads_fixture()), &mut tx)
         .expect("second read folded");
-    // A session switch clears the binding set (follow reset): the new
-    // session rebinds its pair before the next session-scoped read.
     app.close_forge_follow(&mut tx);
     app.session.id = "s2".to_string();
     app.load_forge_threads(7, false, &mut tx);
@@ -483,7 +463,6 @@ fn unavailable_on_session_twin_falls_back_once_to_review_page() {
     );
     assert!(!app.forge_threads.get(7).expect("entry").unavailable);
     assert!(app.forge_threads.get(7).expect("entry").loading);
-    // The fallback answer folds into the same cache.
     let (fallback, _) = app
         .forge_thread_request
         .clone()
@@ -491,9 +470,6 @@ fn unavailable_on_session_twin_falls_back_once_to_review_page() {
     app.fold_forge_thread_response(fallback, Ok(threads_fixture()), &mut tx)
         .expect("fallback folded");
     assert!(app.forge_threads.get(7).expect("cached").data.is_some());
-    // A second unavailable (now on the review-page twin) marks the entry
-    // unavailable instead of falling back again: the unavailable class
-    // is keyed read-side (review-failed/stale on the twin's own errors).
     app.load_forge_threads(7, false, &mut tx);
     let (request, _) = app.forge_thread_request.clone().expect("dispatched");
     app.fold_forge_thread_response(

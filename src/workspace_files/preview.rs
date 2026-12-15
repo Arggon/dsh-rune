@@ -1,22 +1,5 @@
 use super::*;
 
-/// Read `relative` beneath `root` and return its text, capped at `max_bytes`.
-///
-/// The target is canonicalized and must stay inside `root`, so absolute paths,
-/// `..` segments, and symlinks resolving outside the workspace are refused. Only
-/// regular files are read; a NUL byte in the first 8 KiB is treated as binary.
-/// A file cut mid-sequence by the byte cap loses that incomplete final character
-/// instead of failing; any other invalid UTF-8 is refused rather than replaced.
-///
-/// # Arguments
-///
-/// * `root` - workspace root directory.
-/// * `relative` - slash- or platform-separated path below `root`.
-/// * `max_bytes` - maximum number of content bytes to decode.
-///
-/// # Returns
-///
-/// The bounded preview, or an error carrying a short user-facing reason.
 pub fn read_preview(root: &Path, relative: &str, max_bytes: usize) -> Result<Preview, String> {
     let requested = Path::new(relative);
     if relative.is_empty() || requested.as_os_str().is_empty() {
@@ -100,7 +83,6 @@ pub fn read_preview(root: &Path, relative: &str, max_bytes: usize) -> Result<Pre
     })
 }
 
-/// Extract a bounded text preview from a PDF with `pdftotext`.
 pub(super) fn pdf_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<Preview, String> {
     let output = Command::new("pdftotext")
         .args(["-layout", "-l", "10"])
@@ -122,8 +104,6 @@ pub(super) fn pdf_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<P
     })
 }
 
-/// Replace form feeds (page breaks) with newlines and drop other control
-/// characters the pane would render as tofu.
 fn clean_preview_text(text: &str) -> String {
     text.chars()
         .filter_map(|c| match c {
@@ -134,7 +114,6 @@ fn clean_preview_text(text: &str) -> String {
         .collect()
 }
 
-/// Convert an Office or HTML document to text with LibreOffice for a bounded preview.
 pub(super) fn office_preview(path: &Path, bytes: u64, max_bytes: usize) -> Result<Preview, String> {
     let dir = std::env::temp_dir().join(format!(
         "dsh-rune-preview-{}-{}",
@@ -175,7 +154,6 @@ pub(super) fn office_preview(path: &Path, bytes: u64, max_bytes: usize) -> Resul
     result
 }
 
-/// Read an image beneath `root`, refusing paths outside it or files over `max_bytes`.
 pub fn read_image(root: &Path, relative: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
     let requested = Path::new(relative);
     if relative.is_empty()
@@ -209,7 +187,6 @@ pub fn read_image(root: &Path, relative: &str, max_bytes: u64) -> Result<Vec<u8>
     fs::read(&target).map_err(|_| "cannot read this file".to_string())
 }
 
-/// Replace one workspace file with UTF-8 text after checking that the path stays inside the root.
 pub fn write_file(root: &Path, relative: &str, contents: &str) -> Result<(), String> {
     let requested = Path::new(relative);
     if relative.is_empty()
@@ -244,7 +221,6 @@ pub fn write_file(root: &Path, relative: &str, contents: &str) -> Result<(), Str
         })
 }
 
-/// Decode preview bytes, dropping only a character cut by the byte cap.
 pub(super) fn decode_text(bytes: &[u8], truncated: bool) -> Result<String, String> {
     match std::str::from_utf8(bytes) {
         Ok(text) => Ok(strip_bom(text)),
@@ -258,7 +234,6 @@ pub(super) fn decode_text(bytes: &[u8], truncated: bool) -> Result<String, Strin
     }
 }
 
-/// Remove a leading UTF-8 byte-order mark.
 pub(super) fn strip_bom(text: &str) -> String {
     text.strip_prefix('\u{feff}').unwrap_or(text).to_string()
 }

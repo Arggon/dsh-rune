@@ -1,110 +1,54 @@
-//! Claude Code mods band: live snapshot state above the composer.
-//!
-//! Transport is `Plan::Stream` (`claudeCodeMods/watchBand`): snapshots
-//! arrive as successive `Event::Response`s under the watch request id and
-//! cancellation reuses the `readAloud/cancel` intercept (`claude_code_mods`
-//! watch ids cancel through the same generic stream-cancel path in
-//! `backend/dispatch.rs`). The host ships the namespace only via a
-//! source-overlay patch, in no shipped profile, so an absent namespace
-//! surfaces as a typed stream error and the band stays hidden (no retry).
-//!
-//! Wire shapes pinned from source: `claudeCodeMods/pressBand` unary
-//! `{agentId, generation, actionId}` -> `SurfaceSnapshot`; `watchBand`
-//! stream `{agentId}` -> `SurfaceSnapshot{generation, tree}` where
-//! `agentId` is the `SessionId`
-//! (`packages/experimental/claude-code-mods/lib/typert.remote-client.d.ts:13-14`,
-//! `src/types.ts:117-135`). `generation` increases per redraw; a press
-//! names the generation it saw, and stale generations are refused
-//! client-side (the fold keeps the latest snapshot only).
-
 use rune::Tx;
 use serde_json::Value;
 
 use super::App;
 
-/// One serialized element of a band tree (`SerializedElement`).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum BandNode {
-    /// A run of text.
     Text(String),
-    /// `Box` container: row/column layout with optional padding, gap, border.
     Box {
-        /// True for `flexDirection: "row"`, column otherwise.
         row: bool,
-        /// Horizontal padding in points (host unit x4), when carried.
         padding_x: Option<f32>,
-        /// Vertical padding in points (host unit x4), when carried.
         padding_y: Option<f32>,
-        /// Gap between children in points (host unit x4), when carried.
         gap: Option<f32>,
-        /// Bordered when the prop is present and not `false`.
         bordered: bool,
-        /// Border color name matched against the theme palette.
         border_color: Option<String>,
-        /// Child nodes.
         children: Vec<BandNode>,
     },
-    /// `Text` element: styled run whose children carry the content.
     Styled {
-        /// Color name (`color` prop) matched against the theme palette.
         color: Option<String>,
-        /// Bold flag (`bold` prop).
         bold: bool,
-        /// Dim flag (`dimColor` prop).
         dim: bool,
-        /// Italic flag (`italic` prop).
         italic: bool,
-        /// Underline flag (`underline` prop).
         underline: bool,
-        /// Child nodes (strings and nested elements).
         children: Vec<BandNode>,
     },
-    /// `Button` element: drawn, pressable only with an `actionId`.
     Button {
-        /// Button label (`label` prop).
         label: String,
-        /// Hotkey hint (`hotkey` prop), drawn as a suffix hint.
         hotkey: Option<String>,
-        /// Disabled flag (`disabled` prop).
         disabled: bool,
-        /// Host-held callback id; `None` means drawn but never pressable.
         action_id: Option<String>,
     },
 }
 
-/// The current band snapshot for the active session.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct BandState {
-    /// Session the snapshot belongs to; folds for another session drop.
     pub session_id: String,
-    /// Latest generation seen (monotonic; stale folds are dropped).
     pub generation: Option<u64>,
-    /// Parsed tree, or `None` when the band is hidden (no snapshot, null
-    /// tree, or an absent namespace).
     pub tree: Option<Vec<BandNode>>,
-    /// True once the namespace errored: the watch never reopens this session.
     pub unavailable: bool,
-    /// In-flight watch stream request id.
     pub watch_request: Option<u64>,
-    /// In-flight press request id and the action being pressed.
     pub press_request: Option<u64>,
-    /// Pending-press generation/action for stale-press refusal.
     pub press_pending: Option<(u64, String)>,
-    /// Set when a press named a stale generation (shown in the band).
     pub stale_notice: bool,
-    /// Set when a press failed on the host (shown in the band).
     pub press_error: Option<String>,
 }
 
 impl BandState {
-    /// Whether the band renders: a tree is present and the namespace lives.
     pub(crate) fn visible(&self) -> bool {
         !self.unavailable && self.tree.is_some()
     }
 
-    /// Fold one snapshot value. Returns `true` when the visible state
-    /// changed. Stale generations (older than the latest kept) drop; equal
-    /// generations replace (a press response may redraw the same number).
     fn fold_snapshot(&mut self, session_id: &str, value: &Value) -> bool {
         let generation = value.get("generation").and_then(Value::as_u64);
         if let (Some(seen), Some(kept)) = (generation, self.generation)
@@ -124,15 +68,11 @@ impl BandState {
         changed
     }
 
-    /// Test seam: fold one snapshot for `session_id` (production folds ride
-    /// the watch/press response path).
     #[cfg(test)]
     pub(crate) fn fold_for_test(&mut self, session_id: &str, value: &Value) -> bool {
         self.fold_snapshot(session_id, value)
     }
 
-    /// Mark the namespace unavailable: hide the band, drop the watch,
-    /// never retry for this session.
     fn mark_unavailable(&mut self) {
         self.unavailable = true;
         self.tree = None;
@@ -140,10 +80,6 @@ impl BandState {
     }
 }
 
-/// Parse a `SurfaceSnapshot` tree. `tree: null` (or a missing/non-array
-/// tree) yields `None` (band hidden). Unknown node types and non-scalar
-/// props are tolerated: unknown elements degrade to their children text
-/// shape, unknown props are ignored.
 pub(crate) fn parse_band_tree(value: &Value) -> Option<Vec<BandNode>> {
     let rows = value.get("tree")?.as_array()?;
     Some(rows.iter().filter_map(parse_band_node).collect())
@@ -212,7 +148,6 @@ fn parse_band_node(node: &Value) -> Option<BandNode> {
             border_color: prop_str("borderColor"),
             children,
         }),
-        // Unknown element: keep its children so text still draws.
         _ if !children.is_empty() => Some(BandNode::Box {
             row: false,
             padding_x: None,
@@ -226,8 +161,6 @@ fn parse_band_node(node: &Value) -> Option<BandNode> {
     }
 }
 
-/// The plain text a node draws (host `textOf`): strings verbatim, Button
-/// labels, children joined in order. Used by render tests and goldens.
 #[cfg(test)]
 pub(crate) fn band_text(nodes: &[BandNode]) -> String {
     nodes.iter().map(node_text).collect()
@@ -245,10 +178,6 @@ fn node_text(node: &BandNode) -> String {
 }
 
 impl App {
-    /// Open the mods watch for the active session (idempotent). Refuses
-    /// locally without a bridge, an empty session id, or an already-open
-    /// or unavailable watch, so a profile without the namespace never
-    /// spams opens.
     pub(crate) fn open_band_watch(&mut self, tx: &mut Tx) {
         if self.band.watch_request.is_some() || self.band.unavailable {
             return;
@@ -270,9 +199,6 @@ impl App {
         tx.instant();
     }
 
-    /// Cancel the open watch and clear band state (session switch/close).
-    /// The cancel rides the generic stream-cancel shim; the pending cancel
-    /// id is kept so its own ack folds silently instead of surfacing.
     pub(crate) fn close_band_watch(&mut self, tx: &mut Tx) {
         if let Some(id) = self.band.watch_request.take()
             && let Some(bridge) = &self.bridge
@@ -286,10 +212,6 @@ impl App {
         tx.instant();
     }
 
-    /// Press one button of the current snapshot. Refused client-side when
-    /// the named generation is stale (the fold kept a newer snapshot) or
-    /// the button carries no action id; the stale refusal shows the Web
-    /// `press.stale` notice copy in the band.
     pub(crate) fn press_band_button(&mut self, action_id: &str, tx: &mut Tx) {
         let Some(generation) = self.band.generation else {
             return;
@@ -297,8 +219,6 @@ impl App {
         if action_id.is_empty() || self.band.press_request.is_some() {
             return;
         }
-        // The press names the currently kept generation; a stale notice is
-        // display-only and never blocks a fresh press.
         let session_id = self.session.id.clone();
         if session_id.is_empty() || session_id != self.band.session_id {
             return;
@@ -314,17 +234,10 @@ impl App {
         tx.instant();
     }
 
-    /// Whether a press naming `generation` is stale against the kept
-    /// snapshot (pure gate, pinned by tests).
     pub(crate) fn band_press_is_stale(&self, generation: u64) -> bool {
         self.band.generation.is_some_and(|kept| generation < kept)
     }
 
-    /// Fold one watch/press/cancel response. Watch items are snapshots;
-    /// `{streamEnded: true}` (host half-close) clears the watch id without
-    /// hiding a drawn band; any stream error hides the band permanently
-    /// for this session (no retry spam). Press results replace the current
-    /// snapshot. Unknown ids pass through untouched to later handlers.
     pub(crate) fn fold_band_response(
         &mut self,
         id: u64,
@@ -443,7 +356,6 @@ mod tests {
         assert!(state.fold_snapshot("s1", &json!({ "generation": 1, "tree": null })));
         assert!(!state.visible());
         assert_eq!(state.tree, None, "null tree stores no rows");
-        // No tree field at all also hides.
         let mut state = BandState::default();
         state.fold_snapshot("s1", &json!({ "generation": 1 }));
         assert!(!state.visible());
@@ -505,13 +417,10 @@ mod tests {
         let mut state = BandState::default();
         state.fold_snapshot("s1", &nested_fixture());
         assert_eq!(state.generation, Some(7));
-        // Older generation drops silently.
         assert!(!state.fold_snapshot("s1", &json!({ "generation": 3, "tree": ["old"] })));
         assert_eq!(state.generation, Some(7));
-        // Equal generation replaces (press redraw).
         assert!(state.fold_snapshot("s1", &json!({ "generation": 7, "tree": ["fresh"] })));
         assert_eq!(band_text(state.tree.as_ref().expect("tree")), "fresh");
-        // App-level gate: a press naming generation 3 is stale.
         let mut app = App::default();
         app.session.id = "s1".to_string();
         app.band.fold_snapshot("s1", &nested_fixture());
@@ -532,7 +441,6 @@ mod tests {
             sent.lock().expect("recording lock")[0].2,
             json!({ "agentId": "s1" })
         );
-        // Second open is a no-op (one watch per session).
         app.open_band_watch(&mut tx);
         assert_eq!(sent_methods(&sent).len(), 1);
         let watch_id = app.band.watch_request.expect("watch id");
@@ -540,7 +448,6 @@ mod tests {
             .expect("handled");
         assert!(app.band.visible());
         assert_eq!(app.band.generation, Some(7));
-        // Press current generation: unary pressBand, response replaces.
         app.press_band_button("a1", &mut tx);
         assert_eq!(
             sent_methods(&sent).last().map(String::as_str),
@@ -562,7 +469,6 @@ mod tests {
         )
         .expect("handled");
         assert_eq!(app.band.generation, Some(8));
-        // Session switch cancels the watch through the stream-cancel shim.
         app.session.id = "s2".to_string();
         app.close_band_watch(&mut tx);
         assert_eq!(

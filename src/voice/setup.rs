@@ -1,26 +1,13 @@
 use super::*;
 
-/// One microphone row of the voice-setup device section, derived purely
-/// from an enumerated device list plus the persisted selection.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MicDeviceRow {
-    /// Stable platform device id, or `""` for the synthetic system-default
-    /// row (Web `selected.id ''`).
     pub id: String,
-    /// Display name.
     pub name: String,
-    /// Whether this row is the system default input.
     pub is_default: bool,
-    /// Whether the persisted selection points at this row.
     pub selected: bool,
 }
 
-/// Pure device-list normalization over a raw enumeration: drops empty
-/// ids, keeps the first default as the single default mark, and prepends
-/// a synthetic system-default row so "use the OS default" is always
-/// selectable (mirrors the Web picker's `id: ''` system row). A stored
-/// selection that is absent from the list (device unplugged) falls back
-/// to the system-default row — never an error.
 pub fn mic_device_rows(
     devices: &[rune_media::AudioInputDevice],
     stored_id: Option<&str>,
@@ -50,8 +37,6 @@ pub fn mic_device_rows(
     let selected_index = stored
         .and_then(|id| rows.iter().position(|row| row.id == id))
         .unwrap_or(usize::MAX);
-    // The system-default row is always present (Web `id: ''`), so the
-    // OS default stays selectable even when a physical device is stored.
     rows.insert(
         0,
         MicDeviceRow {
@@ -69,18 +54,12 @@ pub fn mic_device_rows(
     rows
 }
 
-/// The device id a capture/preview config should carry for one row set:
-/// the selected row's id, or `None` (system default) when the stored id
-/// is unknown, empty, or the list is empty.
 pub fn effective_mic_device_id(rows: &[MicDeviceRow]) -> Option<String> {
     rows.iter()
         .find(|row| row.selected)
         .and_then(|row| (!row.id.is_empty()).then(|| row.id.clone()))
 }
 
-/// Active bars (0..=8) for a linear RMS amplitude on the Web
-/// `InputLevel` scale: `ceil(clamp((dB+60)/60, 0, 1) * 8)` with
-/// `dB = 20*log10(max(amplitude, 1e-5))`.
 pub fn level_bars(amplitude: f32) -> usize {
     let decibels = 20.0 * amplitude.max(1e-5).log10();
     let fraction = ((decibels + 60.0) / 60.0).clamp(0.0, 1.0);
@@ -88,57 +67,30 @@ pub fn level_bars(amplitude: f32) -> usize {
 }
 
 pub struct VoiceSetupRow {
-    /// Registered provider identity.
     pub id: String,
-    /// Display name.
     pub name: String,
-    /// Where recognition runs (`host-local` or `cloud`).
-    #[allow(dead_code)] // Catalog-reported; retained for row parity, not yet rendered.
-    pub location: String,
-    /// Accepted language hints; always includes `auto`.
     pub languages: Vec<String>,
-    /// The resolved selection points at this provider.
     pub selected: bool,
-    /// Readiness phase as reported (`ready`, `unprepared`, peers).
     pub phase: String,
-    /// Why an `unavailable` provider cannot record yet.
     pub reason: Option<String>,
-    /// Failure message for a `failed` provider.
     pub message: Option<String>,
-    /// Resource being downloaded for a `downloading` provider.
     pub resource: Option<String>,
-    /// Downloaded bytes so far for a `downloading` provider.
     pub completed_bytes: Option<u64>,
-    /// Total resource bytes for a `downloading` provider, when known.
     pub total_bytes: Option<u64>,
-    /// Current ordered step kind for in-progress phases.
     pub step: Option<String>,
-    /// Ordered preparation steps for in-progress phases.
     pub steps: Vec<SpeechPreparationStep>,
-    /// Explicit preparation may be dispatched for this provider now:
-    /// it still needs preparation (or failed / was cancelled) and no
-    /// prepare dispatch owns the wire slot.
     pub can_prepare: bool,
-    /// An explicit cancellation may be dispatched for this provider:
-    /// its preparation is in progress or was triggered from here.
     pub can_cancel: bool,
 }
 
-/// Which surface state the voice-setup dialog shows for one snapshot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VoiceSetupGate {
-    /// No bridge, or the catalog fetch already failed typed-unavailable.
     Unavailable,
-    /// No catalog snapshot has landed yet and none has failed.
     Loading,
-    /// A catalog landed with an empty provider roster.
     Empty,
-    /// Provider rows are available.
     Ready,
 }
 
-/// Resolve the dialog surface from bridge presence, the last catalog,
-/// whether its fetch is pending, and whether the fetch failed.
 pub fn voice_setup_gate(
     has_bridge: bool,
     catalog: Option<&SpeechCatalog>,
@@ -157,9 +109,6 @@ pub fn voice_setup_gate(
     }
 }
 
-/// Derive the dialog rows from a catalog snapshot. `preparing_provider`
-/// is the triggered prepare marker and `prepare_pending` whether a
-/// `speech/prepare` request owns the wire slot.
 pub fn voice_setup_rows(
     catalog: &SpeechCatalog,
     preparing_provider: Option<&str>,
@@ -174,7 +123,6 @@ pub fn voice_setup_rows(
             VoiceSetupRow {
                 id: provider.id.clone(),
                 name: provider.name.clone(),
-                location: provider.location.clone(),
                 languages: provider.languages.clone(),
                 selected: provider.id == catalog.selection_provider_id,
                 phase: preparation.phase.clone(),
@@ -254,9 +202,6 @@ fn parse_speech_provider(value: &Value) -> Option<SpeechProvider> {
     })
 }
 
-/// Parse a `speech/catalog` result. Returns `None` when the roster or the
-/// resolved-selection provider is missing (the two fields the mic trigger
-/// reads); every other field defaults like the rest of the client parsers.
 pub fn parse_speech_catalog(value: &Value) -> Option<SpeechCatalog> {
     let providers = value
         .get("providers")?

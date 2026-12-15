@@ -1,5 +1,3 @@
-//! Settings dialog pages: general, models, account, runtime, and shortcuts.
-
 pub mod account;
 pub mod general;
 pub mod models;
@@ -19,7 +17,6 @@ use self::models::settings_models;
 use self::runtime::settings_runtime;
 use self::shortcuts::settings_shortcuts;
 
-/// Mount the Settings dialog into the root layer.
 pub fn dialog(app: &App, t: &Theme, layer: &mut Vec<El>) {
     let mut tabs = row()
         .focus_group()

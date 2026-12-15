@@ -1,12 +1,3 @@
-//! The spring a floating panel follows back inside the viewport after a
-//! release past an edge (port of `engine/spring.ts`). Pure and clock-free:
-//! the caller supplies each frame's elapsed time.
-//!
-//! Included because it is small, pure, and pinned by `spring.client.spec.ts`;
-//! `planner`/`geometry` do not depend on it, but the animation unit that
-//! follows will. (See the unit report.)
-
-/// One axis of a spring: position and velocity, px and px/s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpringAxis {
     pub position: f64,
@@ -20,16 +11,11 @@ const SUBSTEP: f64 = 1.0 / 480.0;
 const REST_DISTANCE: f64 = 1.0;
 const REST_SPEED: f64 = 60.0;
 
-/// Fastest release velocity a return starts with, in pixels per second.
 pub const SPRING_MAX_VELOCITY: f64 = 1500.0;
-/// A return ends at its target after this long even if still moving.
 pub const SPRING_DEADLINE_MS: f64 = 900.0;
-/// A frame longer than this is clamped.
 pub const SPRING_MAX_FRAME_MS: f64 = 64.0;
-/// A gap longer than this ends the return at its target.
 pub const SPRING_STALL_MS: f64 = 250.0;
 
-/// Advance one axis by elapsed time, in equal substeps (semi-implicit Euler).
 pub fn step_spring(axis: &SpringAxis, target: f64, dt_seconds: f64) -> SpringAxis {
     let steps = ((dt_seconds / SUBSTEP).ceil()).max(1.0) as usize;
     let h = dt_seconds / steps as f64;
@@ -43,7 +29,6 @@ pub fn step_spring(axis: &SpringAxis, target: f64, dt_seconds: f64) -> SpringAxi
     SpringAxis { position, velocity }
 }
 
-/// The velocity an axis starts its return with.
 pub fn launch_velocity(position: f64, target: f64, velocity: f64, reach: f64) -> f64 {
     let offset = position - target;
     if offset == 0.0 {
@@ -55,7 +40,6 @@ pub fn launch_velocity(position: f64, target: f64, velocity: f64, reach: f64) ->
     offset.signum() * velocity.abs().min(OMEGA * (reach - offset.abs()).max(0.0))
 }
 
-/// Whether an axis has come to rest at its target.
 pub fn spring_settled(axis: &SpringAxis, target: f64) -> bool {
     (axis.position - target).abs() <= REST_DISTANCE && axis.velocity.abs() <= REST_SPEED
 }
@@ -107,7 +91,6 @@ mod tests {
             capped > 0.0 && capped <= SPRING_MAX_VELOCITY * 4.0,
             "{capped}"
         );
-        // A zero dt step still returns the axis unchanged-ish (1 substep min)
         let stepped = step_spring(
             &SpringAxis {
                 position: 3.0,

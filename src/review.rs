@@ -1,62 +1,31 @@
-//! Code-review data: write/edit tool diffs aggregated per file.
-//!
-//! The filesystem tools attach the changes they applied as an opaque `tool/result`
-//! `meta` payload shaped
-//! `{ "diffs": [{ "path": String, "oldText": String | null, "newText": String }], "operation"?: String }`.
-//! [`Review`] narrows that payload into per-file [`Hunk`]s, keeping every applied change
-//! in insertion order so the reviewer sees the edit history, and [`hunk_lines`] renders
-//! one hunk as a unified line diff for the file pane.
-
 use serde_json::Value;
 use similar::{ChangeTag, TextDiff};
 
 pub use crate::forge::{ForgeKind, ForgeReadiness};
 
-/// One applied change: the text before it (`None` for a pure insertion) and after it
-/// (empty for a pure deletion).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hunk {
-    /// `oldText` from the tool payload; `None` when the tool recorded no prior text.
     pub old: Option<String>,
-    /// `newText` from the tool payload; may be empty.
     pub new: String,
-    /// Local apply/revert state recorded by the review pane.
     pub state: crate::hunk::HunkState,
 }
 
-/// The hunks recorded against one path, in the order the tools applied them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReviewFile {
-    /// Path exactly as stamped by the tool payload.
     pub path: String,
-    /// Applied changes in insertion order; repeated edits to one path accumulate here.
     pub hunks: Vec<Hunk>,
 }
 
-/// Review state for the current session: every valid file hunk received so far.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Review {
-    /// Reviewed files in first-appearance order.
     pub files: Vec<ReviewFile>,
 }
 
 impl Review {
-    /// Parse a tool-result `meta` value and merge its file hunks into this review.
-    ///
-    /// Accepts the filesystem tools' `{"diffs": [...]}` payload and ignores anything
-    /// malformed instead of failing the whole payload: non-object values, a missing or
-    /// non-array `diffs`, and entries whose `path` is missing, non-string, or empty, whose
-    /// `oldText` is neither `null` nor a string, or whose `newText` is not a string.
-    /// Hunks for an already-seen path append to that file's list.
-    ///
-    /// Returns whether at least one hunk was added.
     pub fn add_meta(&mut self, meta: &Value) -> bool {
         self.add_meta_paths(meta).0
     }
 
-    /// Like [`Review::add_meta`], also returning the paths that gained a hunk.
-    ///
-    /// Paths keep payload order and appear once per call.
     pub fn add_meta_paths(&mut self, meta: &Value) -> (bool, Vec<String>) {
         let Some(diffs) = meta.get("diffs").and_then(Value::as_array) else {
             return (false, Vec::new());
@@ -82,48 +51,32 @@ impl Review {
         (added, paths)
     }
 
-    /// Whether no file has been reviewed yet.
     pub fn is_empty(&self) -> bool {
         self.files.is_empty()
     }
 
-    /// Number of reviewed files.
     pub fn file_count(&self) -> usize {
         self.files.len()
     }
 
-    /// Total number of hunks across every reviewed file.
     pub fn hunk_count(&self) -> usize {
         self.files.iter().map(|file| file.hunks.len()).sum()
     }
 }
 
-/// The role of one line in a unified diff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineKind {
-    /// Unchanged on both sides.
     Context,
-    /// Present only in the new text.
     Added,
-    /// Present only in the old text.
     Removed,
 }
 
-/// One line of a unified diff, without its trailing newline.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiffLine {
-    /// Whether the line is unchanged, added, or removed.
     pub kind: LineKind,
-    /// Line content with the `\n` terminator removed.
     pub text: String,
 }
 
-/// Line diff between a hunk's old and new text, grouped as removed lines then added
-/// lines for each changed region.
-///
-/// `old` `None` is treated as empty. Lines are split on `\n`; a trailing newline is a
-/// terminator and never produces a phantom empty line, while a trailing `\r` stays part
-/// of the line.
 pub fn hunk_lines(hunk: &Hunk) -> Vec<DiffLine> {
     let old = hunk.old.as_deref().unwrap_or("");
     let diff = TextDiff::from_lines(old, &hunk.new);
@@ -143,7 +96,6 @@ pub fn hunk_lines(hunk: &Hunk) -> Vec<DiffLine> {
         .collect()
 }
 
-/// Narrow one opaque diff entry to its path and hunk, or `None` when malformed.
 fn parse_diff(entry: &Value) -> Option<(&str, Hunk)> {
     let path = entry.get("path")?.as_str()?;
     if path.is_empty() {
@@ -170,7 +122,6 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// A meta payload with the given diff entries.
     fn meta(diffs: Value) -> Value {
         json!({ "diffs": diffs })
     }
@@ -397,29 +348,18 @@ mod tests {
     }
 }
 
-/// One GitHub pull request from `gh pr list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PullRequest {
-    /// Repository-local number.
     pub number: u64,
-    /// Title.
     pub title: String,
-    /// Author login.
     pub author: String,
-    /// Source branch.
     pub head_ref: String,
-    /// Whether the PR is a draft.
     pub draft: bool,
-    /// Review decision, when one is set.
     pub review: Option<String>,
-    /// Browser URL.
     pub url: String,
-    /// Head commit object name, when the listing reported one; the
-    /// Remote thread reads/writes fence on it (never fabricated).
     pub head_sha: String,
 }
 
-/// Parse `gh pr list --json` output.
 pub fn parse_pull_requests(value: &Value) -> Vec<PullRequest> {
     value
         .as_array()
@@ -466,33 +406,22 @@ pub fn parse_pull_requests(value: &Value) -> Vec<PullRequest> {
         .unwrap_or_default()
 }
 
-/// How one unified-diff line changes a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PullLineKind {
-    /// File or hunk metadata.
     Header,
-    /// Unchanged context.
     Context,
-    /// Added line.
     Added,
-    /// Removed line.
     Removed,
 }
 
-/// One rendered line of a pull-request diff.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PullDiffLine {
-    /// Line text without the leading marker.
     pub text: String,
-    /// Change kind.
     pub kind: PullLineKind,
-    /// New-file path the line belongs to, when known.
     pub path: Option<String>,
-    /// New-file line number for context and added lines.
     pub line: Option<u64>,
 }
 
-/// Split a unified diff into lines with file and new-line coordinates.
 pub fn pull_diff_lines(diff: &str) -> Vec<PullDiffLine> {
     let mut lines = Vec::new();
     let mut path: Option<String> = None;
@@ -573,7 +502,6 @@ pub fn pull_diff_lines(diff: &str) -> Vec<PullDiffLine> {
     lines
 }
 
-/// Parse the new-file start line from an `@@ -a,b +c,d @@` header.
 fn hunk_start(header: &str) -> Option<u64> {
     let plus = header
         .split_whitespace()

@@ -1,9 +1,3 @@
-//! Mapping for `session.assistant-stream` notifications.
-//!
-//! Malformed params drop silently. An unknown chunk variant inside a
-//! well-formed chunk frame maps to [`AssistantChunk::Unknown`], which
-//! advances ordering counters and renders nothing.
-
 use serde_json::Value;
 
 use crate::model::provisional::{AssistantChunk, AssistantStreamFrame, AssistantStreamOutcome};

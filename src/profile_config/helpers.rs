@@ -1,12 +1,9 @@
 use super::*;
 
-/// Path of `profile`'s patch under `home`.
 pub(super) fn patch_path(home: &Path, profile: &str) -> PathBuf {
     home.join("profiles").join(profile).join(PATCH_FILE_NAME)
 }
 
-/// `home` as an absolute path, falling back to the caller's value when the
-/// process directory cannot be read.
 pub(super) fn absolute(home: &Path) -> PathBuf {
     if home.is_absolute() {
         home.to_path_buf()
@@ -15,8 +12,6 @@ pub(super) fn absolute(home: &Path) -> PathBuf {
     }
 }
 
-/// Run `command` with both streams drained concurrently, keeping only each
-/// stream's tail so a runaway dump cannot exhaust memory or deadlock.
 pub(super) fn run_bounded(mut command: Command) -> Result<CapturedOutput, String> {
     command
         .stdin(Stdio::null())
@@ -48,7 +43,6 @@ pub(super) fn run_bounded(mut command: Command) -> Result<CapturedOutput, String
     })
 }
 
-/// Drain one stream, retaining its last [`MAX_STREAM_TAIL_BYTES`] bytes.
 pub(super) fn read_tail(mut stream: impl Read) -> io::Result<String> {
     let mut tail = Vec::new();
     let mut buffer = [0u8; 8 * 1024];
@@ -66,7 +60,6 @@ pub(super) fn read_tail(mut stream: impl Read) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&tail).into_owned())
 }
 
-/// Wait for a stream reader and return its lossy text.
 pub(super) fn join_stream(
     handle: Option<JoinHandle<io::Result<String>>>,
 ) -> Result<String, String> {
@@ -79,9 +72,6 @@ pub(super) fn join_stream(
         .map_err(|error| format!("cannot read node output: {error}"))
 }
 
-/// Interpret a finished config dump. A successful dump that names any
-/// given patch file in a warning is treated as a failure: the loader
-/// skipped that patch.
 pub(super) fn dump_result(
     success: bool,
     code: Option<i32>,
@@ -118,7 +108,6 @@ pub(super) fn dump_result(
     Ok(())
 }
 
-/// Previous patch bytes, or `None` when the file does not exist.
 pub(super) fn read_previous(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::read(path) {
         Ok(bytes) => {
@@ -137,7 +126,6 @@ pub(super) fn read_previous(path: &Path) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-/// Remove a file that may already be gone.
 pub(super) fn remove_if_present(path: &Path) -> Result<(), String> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -146,7 +134,6 @@ pub(super) fn remove_if_present(path: &Path) -> Result<(), String> {
     }
 }
 
-/// Truncate a diagnostic to `max_chars` characters.
 pub(super) fn truncate(value: &str, max_chars: usize) -> String {
     if value.chars().count() <= max_chars {
         return value.to_owned();

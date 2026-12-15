@@ -1,5 +1,3 @@
-//! Embedded Chromium browser page.
-
 use browser_pane::{BrowserHost, EngineStatus};
 use rune::{Cursor, El, col, el, row, text};
 

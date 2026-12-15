@@ -1,5 +1,3 @@
-//! Empty state: whale, wordmark, and starter prompts.
-
 use rune::{Cursor, El, TextEdit, col, el, row, text};
 use rune_theme_opencode::icons;
 
@@ -16,10 +14,6 @@ fn starters() -> [&'static str; 3] {
     ]
 }
 
-/// New-session hero mount (`conversation.hero.options`): environment chip
-/// below the starter prompts. Hidden once hosts are known empty with no
-/// queued pick (same gating as the composer chip); the initial Unknown
-/// window keeps it as the fetch entry point.
 fn environment_chip(app: &App, t: &Theme) -> El {
     if !app.environment_hero_visible() {
         return el().size(0.0, 0.0);
@@ -64,13 +58,6 @@ fn environment_chip(app: &App, t: &Theme) -> El {
         )
 }
 
-/// The first-run view inside the content card.
-///
-/// The home whale canvas layers behind the centered content (Web parity:
-/// transparent at rest, blank-click replay). Blank space is the page itself:
-/// chips and buttons own their presses, so only clicks landing on the page
-/// background reach `on_press` here. `reduced_motion` is the runtime preference
-/// from the view's `Cx`; the whale refuses to play under it (Web parity).
 pub fn view(app: &App, t: &Theme, reduced_motion: bool) -> El {
     crate::ui::home_whale::note_view(true, reduced_motion);
     let ink = t.text;
@@ -118,8 +105,6 @@ pub fn view(app: &App, t: &Theme, reduced_motion: bool) -> El {
                 .font(FONT_CAPTION)
                 .color(t.text_faint),
         );
-    // Focusable + labeled so the blank press is keyboard-reachable too; the
-    // whale itself is decorative (aria-hidden in Web), this only gates play.
     let mut page = col()
         .key("empty-state")
         .w_full()
@@ -162,7 +147,6 @@ pub fn view(app: &App, t: &Theme, reduced_motion: bool) -> El {
         );
     }
     let env_chip = environment_chip(app, t);
-    // Theme switch: the canvas takes the theme's text ink (Web palette redraw).
     crate::ui::home_whale::redraw(t.text);
     page.child(crate::brand::whale(t.text, 42.0))
         .child(

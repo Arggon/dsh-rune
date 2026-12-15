@@ -1,10 +1,5 @@
 use super::*;
 
-/// Read the Host workspace store from `<home>/storages/workspace.json`.
-///
-/// Returns the workspaces in the store's global order. A missing, unreadable,
-/// or malformed file yields an empty list, and rows without a stored path are
-/// skipped.
 pub fn read_workspaces(home: &Path) -> Vec<Workspace> {
     let Some(value) = read_state_file(&home.join("storages").join("workspace.json")) else {
         return Vec::new();
@@ -61,11 +56,6 @@ pub fn read_workspaces(home: &Path) -> Vec<Workspace> {
     workspaces
 }
 
-/// Add one directory to the Host workspace store.
-///
-/// The store is written atomically with a new workspace id appended to the
-/// global order. Existing tables, sessions, and the default workspace are
-/// preserved.
 pub fn create_workspace(home: &Path, path: &Path, title: &str) -> Result<Workspace, String> {
     let file = home.join("storages").join("workspace.json");
     let mut value =
@@ -129,7 +119,6 @@ pub fn create_workspace(home: &Path, path: &Path, title: &str) -> Result<Workspa
     })
 }
 
-/// Rename one workspace in the Host store.
 pub fn rename_workspace(home: &Path, id: &str, title: &str) -> Result<(), String> {
     let file = home.join("storages").join("workspace.json");
     let mut value =
@@ -151,7 +140,6 @@ pub fn rename_workspace(home: &Path, id: &str, title: &str) -> Result<(), String
     write_state_file(&file, &value)
 }
 
-/// Remove one workspace from the Host store and its global order.
 pub fn delete_workspace(home: &Path, id: &str) -> Result<(), String> {
     let file = home.join("storages").join("workspace.json");
     let mut value =

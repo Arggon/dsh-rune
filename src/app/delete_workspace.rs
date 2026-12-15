@@ -4,7 +4,6 @@ use super::App;
 use super::Overlay;
 
 impl App {
-    /// The workspace files on disk are not deleted.
     pub fn confirm_delete_workspace(&mut self, tx: &mut Tx) {
         let Overlay::DeleteWorkspace { id, .. } = &self.overlay else {
             return;

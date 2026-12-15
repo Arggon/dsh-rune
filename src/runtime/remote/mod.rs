@@ -1,12 +1,3 @@
-//! Remote transport: a Backend that speaks the Host gateway protocol.
-//!
-//! Modules split by wire concern: connect (launch-token exchange for the
-//! signed API cookie), rpc (unary Connection envelopes over HTTP), mux
-//! (the multiplexed WebSocket), events ($events ready/waterfalls), mapping
-//! (Bridge method names to gateway endpoints), and follow (session journal
-//! streams). Pure envelope and cookie helpers live beside the network calls
-//! that use them so they stay unit-testable without a host.
-
 pub(super) mod backend;
 pub(super) mod connect;
 pub(super) mod events;
@@ -24,7 +15,6 @@ pub(super) mod rpc;
 mod tests {
     #[test]
     fn remote_modules_wire() {
-        // Compile-time proof the pure helpers are reachable from the parent.
         let url = super::connect::connect_url(
             "http://127.0.0.1:9",
             "tok",

@@ -1,8 +1,3 @@
-//! Dockkit shell glue: seeding, validated restore, and op batches.
-//!
-//! Pure helpers over `crate::dockkit` plus the inspector tab vocabulary.
-//! Rendering lives in `crate::ui::dock_panel::dock_area`.
-
 use crate::app::InspectorTab;
 use crate::dockkit::geometry::{FloatBounds, Size, legal_float_rect, moved_rect, resized_rect};
 use crate::dockkit::sequence::{
@@ -13,14 +8,10 @@ use crate::dockkit::{
     plan_split_pane, plan_unfloat_pane, replay,
 };
 
-/// Content id a seeded inspector tab carries (stable per kind, so dedupe works).
 pub const INSPECTOR_CONTENT_PREFIX: &str = "inspector:";
 
-/// Tab-record kind for inspector content.
 pub const INSPECTOR_KIND: &str = "inspector";
 
-/// The dockkit mint for one session's layout: one past the largest numeric
-/// suffix among its ids, so ops planned here never collide with persisted ids.
 pub fn mint_for(layout: &LayoutState) -> IdMinter {
     let mut max = 0u64;
     let mut bump = |id: &str| {
@@ -43,12 +34,10 @@ pub fn mint_for(layout: &LayoutState) -> IdMinter {
     IdMinter::new(max)
 }
 
-/// Stateless factory for `plan_split_pane` seeds (Files).
 fn files_tab_factory(id: TabId) -> TabRecord {
     inspector_tab(InspectorTab::Files, id)
 }
 
-/// Tab record for one inspector kind under a minted id.
 pub fn inspector_tab(tab: InspectorTab, id: TabId) -> TabRecord {
     TabRecord {
         id,
@@ -58,7 +47,6 @@ pub fn inspector_tab(tab: InspectorTab, id: TabId) -> TabRecord {
     }
 }
 
-/// Stable content-id suffix for one inspector kind.
 fn content_suffix(tab: InspectorTab) -> &'static str {
     match tab {
         InspectorTab::Files => "files",
@@ -67,7 +55,6 @@ fn content_suffix(tab: InspectorTab) -> &'static str {
     }
 }
 
-/// The inspector kind a tab record shows, when any.
 pub fn inspector_tab_kind(layout: &LayoutState, tab_id: &TabId) -> Option<InspectorTab> {
     let record = layout.tabs.get(tab_id)?;
     if record.kind != INSPECTOR_KIND {
@@ -81,9 +68,6 @@ pub fn inspector_tab_kind(layout: &LayoutState, tab_id: &TabId) -> Option<Inspec
     }
 }
 
-/// Seed one pane with the inspector kinds Rune shows today (Files,
-/// Environment, Terminal), the current showing kind active. This is the
-/// preserved single-inspector layout: one docked pane, three tabs.
 pub fn seed_inspector_layout(active: InspectorTab) -> LayoutState {
     let mut mint = IdMinter::default();
     let pane_id = mint.next_pane();
@@ -126,14 +110,6 @@ pub fn seed_inspector_layout(active: InspectorTab) -> LayoutState {
     }
 }
 
-/// Whether one persisted layout satisfies the reference rules
-/// (`packages/client/ui-sidebar-right/src/client/persistence.ts`,
-/// `validateReferences`), generalized from the Web's single root split to
-/// the engine's tree: root reachable from `rootId`, every split sums to 1
-/// with as many sizes as children, every pane tab exists exactly once,
-/// active-tab consistency, floats are rect-carrying single-tab float panes,
-/// `activePaneId` is a pane, and nothing is left unvisited. Invalid entries
-/// (even unparseable ones handled by the caller) are dropped, never panicked.
 pub fn layout_is_valid(layout: &LayoutState) -> bool {
     use crate::dockkit::{LayoutNode, NodeId, PaneHost};
 
@@ -222,13 +198,10 @@ pub fn layout_is_valid(layout: &LayoutState) -> bool {
     )
 }
 
-/// Drop every invalid persisted entry; keep valid ones untouched.
 pub fn sanitized_dock_by_session(map: &mut std::collections::BTreeMap<String, LayoutState>) {
     map.retain(|_, layout| layout_is_valid(layout));
 }
 
-/// The layout to render and record against: the persisted entry when present,
-/// else the seeded inspector layout for the session's current tab.
 pub fn current_layout(
     state: &crate::session_state::SessionState,
     session_id: &str,
@@ -241,10 +214,6 @@ pub fn current_layout(
         .unwrap_or_else(|| seed_inspector_layout(active))
 }
 
-/// Apply one intent and record it in the session's in-memory undo history.
-/// History is runtime-only (`#[serde(skip)]` in `SessionState`): Web persists
-/// only the layout, restoring with `EMPTY_HISTORY`, so an undone redo branch
-/// never reaches the state file. Empty intents record nothing.
 pub fn apply_recorded(
     state: &mut crate::session_state::SessionState,
     session_id: &str,
@@ -270,8 +239,6 @@ pub fn apply_recorded(
     Some(stepped.state)
 }
 
-/// Persist a live drag preview (already-applied layout) without recording it;
-/// the drag's release records the net op against the drag-start base.
 pub fn apply_preview(
     state: &mut crate::session_state::SessionState,
     session_id: &str,
@@ -283,7 +250,6 @@ pub fn apply_preview(
     state.save();
 }
 
-/// Whether the session's dock history can step back.
 pub fn can_undo(state: &crate::session_state::SessionState, session_id: &str) -> bool {
     state
         .dock_history
@@ -291,7 +257,6 @@ pub fn can_undo(state: &crate::session_state::SessionState, session_id: &str) ->
         .is_some_and(can_step_back)
 }
 
-/// Whether the session's dock history can step forward.
 pub fn can_redo(state: &crate::session_state::SessionState, session_id: &str) -> bool {
     state
         .dock_history
@@ -299,7 +264,6 @@ pub fn can_redo(state: &crate::session_state::SessionState, session_id: &str) ->
         .is_some_and(can_step_forward)
 }
 
-/// Step the session's dock layout back one intent (focus runs collapse).
 pub fn undo(
     state: &mut crate::session_state::SessionState,
     session_id: &str,
@@ -308,7 +272,6 @@ pub fn undo(
     stepped(state, session_id, layout, step_back)
 }
 
-/// Step the session's dock layout forward over what undo stepped back.
 pub fn redo(
     state: &mut crate::session_state::SessionState,
     session_id: &str,
@@ -339,19 +302,15 @@ fn stepped(
     Some(next.state)
 }
 
-/// Send a floating pane's tab back into the active docked pane.
 pub fn unfloat_pane_batch(layout: &LayoutState, pane_id: &PaneId) -> Option<Vec<LayoutOp>> {
     plan_unfloat_pane(layout, pane_id, None).ok()
 }
 
-/// Minimum floating-panel size (engine `FLOAT_MIN_SIZE`).
 const FLOAT_MIN: Size = Size {
     width: 220.0,
     height: 140.0,
 };
 
-/// Viewport region a float drag stays inside: generous bounds (no measured
-/// window here), so only negative/out-of-view rects clamp.
 fn float_bounds() -> FloatBounds {
     FloatBounds {
         top: 0.0,
@@ -360,7 +319,6 @@ fn float_bounds() -> FloatBounds {
     }
 }
 
-/// Net move op for a float header drag (`moved_rect` + `legal_float_rect`).
 pub fn move_float_op(layout: &LayoutState, pane_id: &PaneId, dx: f64, dy: f64) -> Option<LayoutOp> {
     let pane = crate::dockkit::get_pane_by_id(layout, pane_id).ok()?;
     let rect = pane.rect?;
@@ -375,7 +333,6 @@ pub fn move_float_op(layout: &LayoutState, pane_id: &PaneId, dx: f64, dy: f64) -
     })
 }
 
-/// Net resize op for a float corner drag (`resized_rect`, min-clamped).
 pub fn resize_float_op(
     layout: &LayoutState,
     pane_id: &PaneId,
@@ -394,8 +351,6 @@ pub fn resize_float_op(
     })
 }
 
-/// Split `pane_id` to the right, seeding the new pane with the same
-/// inspector kind the pane currently shows.
 pub fn split_pane_batch(layout: &LayoutState, pane_id: &PaneId) -> Option<Vec<LayoutOp>> {
     crate::dockkit::get_pane_by_id(layout, pane_id).ok()?;
     let mut mint = mint_for(layout);
@@ -409,8 +364,6 @@ pub fn split_pane_batch(layout: &LayoutState, pane_id: &PaneId) -> Option<Vec<La
     Some(ops)
 }
 
-/// Close one tab, then settle emptied panes away from the root (the engine
-/// refuses to merge a pane that still holds tabs).
 pub fn close_tab_batch(layout: &LayoutState, tab_id: &TabId) -> Option<Vec<LayoutOp>> {
     if crate::dockkit::get_tab(layout, tab_id).is_err() {
         return None;
@@ -424,14 +377,12 @@ pub fn close_tab_batch(layout: &LayoutState, tab_id: &TabId) -> Option<Vec<Layou
     Some(ops)
 }
 
-/// Float one tab into a new floating pane at the engine default rect.
 pub fn float_tab_batch(layout: &LayoutState, tab_id: &TabId) -> Option<Vec<LayoutOp>> {
     let mut mint = mint_for(layout);
     let (ops, _) = plan_float_tab(layout, &mut mint, tab_id, None).ok()?;
     Some(ops)
 }
 
-/// Sync the app's inspector tab to the layout's active tab, when it names one.
 pub fn sync_inspector_tab(app: &mut crate::app::App, layout: &LayoutState) {
     let pane = crate::dockkit::get_pane_by_id(layout, &layout.active_pane_id).ok();
     let tab = pane.as_ref().and_then(|pane| pane.active_tab_id.as_ref());
@@ -440,8 +391,6 @@ pub fn sync_inspector_tab(app: &mut crate::app::App, layout: &LayoutState) {
     }
 }
 
-/// The pane a close should focus next: the pane holding the tab that
-/// follows `tab_id` in its strip (or the active dock pane).
 pub fn focus_after_close(layout: &LayoutState, tab_id: &TabId) -> Option<PaneId> {
     let pane = crate::dockkit::find_tab_pane(layout, tab_id).ok()?;
     let index = pane.tabs.iter().position(|id| id == tab_id)?;
@@ -492,9 +441,7 @@ mod tests {
         let mut empty_sizes = good.clone();
         if let Some(node) = empty_sizes.nodes.values_mut().next()
             && let crate::dockkit::LayoutNode::Pane(_) = node
-        {
-            // no-op: sizes live on splits; keep the fixture minimal
-        }
+        {}
         let mut bad_active = good.clone();
         bad_active.active_pane_id = PaneId("pane404".into());
         let mut map = std::collections::BTreeMap::new();

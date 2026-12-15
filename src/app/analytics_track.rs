@@ -1,14 +1,9 @@
-//! Analytics action points: track helpers called at submit, route,
-//! effort, preset, plugin, sidebar, and fork sites. Every helper goes
-//! through the policy gate; disabled or unreadable sends nothing.
-
 use super::App;
 use super::analytics::{SendButtonClick, now_ms, send_button_click};
 use super::analytics_events::{analytics_preset, thinking_level_switch};
 use crate::model::RunStatus;
 
 impl App {
-    /// Track one send-button click at the composer submit site.
     pub(super) fn track_send(&mut self) {
         let busy = matches!(self.session.status, RunStatus::Running) || self.awaiting_turn;
         let msg_type = if busy {
@@ -49,7 +44,6 @@ impl App {
         self.track_product_event(&event);
     }
 
-    /// Track a model route switch (provider or model change).
     pub(super) fn track_model_switch(&mut self, from_model: &str, to_model: &str) {
         if from_model == to_model {
             return;
@@ -60,7 +54,6 @@ impl App {
         self.track_product_event(&event);
     }
 
-    /// Track a reasoning-effort switch at the current model.
     pub(super) fn track_thinking_switch(&mut self, from: &str, to: &str) {
         if from == to {
             return;
@@ -71,13 +64,11 @@ impl App {
         self.track_product_event(&event);
     }
 
-    /// Track a sidebar menu click.
     pub fn track_sidebar_click(&mut self, menu_name: &str) {
         let event = super::analytics_events::sidebar_menu_click(now_ms(), menu_name);
         self.track_product_event(&event);
     }
 
-    /// Track a plugin enable/disable toggle.
     pub(super) fn track_plugin_toggle(&mut self, package: &str, enabled: bool) {
         let kind = if package.starts_with('@') || package.contains('/') {
             "plugin"
@@ -88,7 +79,6 @@ impl App {
         self.track_product_event(&event);
     }
 
-    /// Track an install/remove outcome.
     pub(super) fn track_install_result(
         &mut self,
         input: &str,
@@ -107,14 +97,12 @@ impl App {
         self.track_product_event(&event);
     }
 
-    /// Track a branch (fork) click from the sidebar.
     pub(super) fn track_branch_click(&mut self, parent_id: &str) {
         let event =
             super::analytics_events::branch_session_click(now_ms(), parent_id, parent_id, None);
         self.track_product_event(&event);
     }
 
-    /// Track an agent-preset switch.
     pub(super) fn track_preset_switch(&mut self, from: Option<&str>, to: &str) {
         let from_cat = from.map(analytics_preset).unwrap_or("other");
         let to_cat = analytics_preset(to);

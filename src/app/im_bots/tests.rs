@@ -186,7 +186,6 @@ fn check_fold_caches_readiness_and_foreign_ids_pass_through() {
         Some(&ImBotReadiness::Ready)
     );
     assert!(app.im_bots.check_requests.is_empty());
-    // A check error becomes the typed unknown readiness, not a toast.
     app.im_bots.check_requests.insert(10, "bot-2".into());
     app.fold_im_bots_response(
         10,
@@ -413,7 +412,6 @@ fn update_patch_sends_changed_fields_only() {
     };
     let patch = build_update_patch(&bot, &toggled);
     assert_eq!(patch["enabled"], json!(false));
-    // An access without dispatch removes the dispatcher host-side.
     assert!(patch["access"].get("dispatch").is_none());
     assert!(patch.get("label").is_none());
 }
@@ -456,7 +454,6 @@ fn provision_frame_parses_notice_created_and_unknown_kinds() {
         }
         other => panic!("expected Created, got {other:?}"),
     }
-    // Unknown kinds and an id-less created bot are tolerated/ignored.
     assert_eq!(
         parse_provision_frame(&json!({ "kind": "mystery", "message": "?" })),
         ImBotProvisionFrame::Ignored
@@ -554,7 +551,6 @@ fn provision_fold_notice_then_created_closes_and_refreshes() {
             }),
         }
     );
-    // A later notice replaces the earlier one wholesale.
     app.fold_im_bots_response(
         42,
         Ok(json!({ "kind": "notice", "message": "Confirm on the phone" })),
@@ -572,7 +568,6 @@ fn provision_fold_notice_then_created_closes_and_refreshes() {
             }),
         }
     );
-    // Foreign ids pass through untouched while pending.
     assert!(
         app.fold_im_bots_response(
             999,
@@ -597,10 +592,7 @@ fn provision_fold_notice_then_created_closes_and_refreshes() {
         }
     );
     assert!(matches!(app.overlay, crate::app::Overlay::None));
-    // Created does not insert locally: the watch refresh (single source) owns the list.
     assert!(app.im_bots.bots.is_empty());
-    // Refresh attempted (no bridge here, so no watch request lands — the
-    // recording-backend test covers the dispatch side).
     assert_eq!(app.im_bots.status, ImBotsStatus::Idle);
     assert!(app.im_bots.watch_request.is_none());
 }
@@ -623,7 +615,6 @@ fn provision_fold_end_without_created_and_errors_land_failed() {
             error: "Provisioning ended before the bot was created.".into()
         }
     );
-    // Typed remote error folds through the shared error copy.
     app.im_bots.provision = ImBotProvisionState::Pending {
         id: 43,
         notice: None,
@@ -655,7 +646,6 @@ fn provision_cancel_clears_pending_and_late_frames_pass_through() {
     };
     app.cancel_im_bot_provision(&mut tx);
     assert_eq!(app.im_bots.provision, ImBotProvisionState::Idle);
-    // A frame in flight at cancel time no longer matches any pending id.
     assert!(
         app.fold_im_bots_response(
             42,
@@ -667,8 +657,6 @@ fn provision_cancel_clears_pending_and_late_frames_pass_through() {
     assert_eq!(app.im_bots.provision, ImBotProvisionState::Idle);
 }
 
-/// Recording backend seam (mirrors read_aloud tests): captures dispatch
-/// frames so the start/cancel wiring is observable without a runtime.
 struct RecordingBackend {
     sent: std::sync::Arc<std::sync::Mutex<Vec<(u64, String, Value)>>>,
 }
@@ -702,7 +690,6 @@ fn provision_start_dispatches_nested_request_and_cancel_rides_stream_cancel() {
     app.im_bots.draft.platform = "lark".into();
     app.im_bots.draft.label = rune::TextEdit::new("Ops");
     app.im_bots.draft.admit_owner = true;
-    // Mirror the open-create defaults (enabled/writable true).
     app.im_bots.draft.enabled = true;
     app.im_bots.draft.writable = true;
     let mut tx = Tx::default();
@@ -723,7 +710,6 @@ fn provision_start_dispatches_nested_request_and_cancel_rides_stream_cancel() {
         app.im_bots.provision,
         ImBotProvisionState::Pending { id, .. } if id == pending_id
     ));
-    // A second start while pending is a no-op (single flight).
     app.start_im_bot_provision(&mut tx);
     assert_eq!(sent.lock().expect("recording lock").len(), 1);
     app.cancel_im_bot_provision(&mut tx);

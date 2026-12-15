@@ -1,9 +1,6 @@
 use super::*;
 
 impl Trajectory {
-    /// Apply one session event: `kind` its type, `time` its Unix epoch milliseconds, `data` its
-    /// payload. Unknown kinds, unreadable numbers, and payloads missing required fields are
-    /// ignored, leaving the model unchanged.
     pub fn push(&mut self, kind: &str, time: u64, data: &Value) {
         match kind {
             "turn/start" => self.push_turn_start(time, data),
@@ -23,10 +20,6 @@ impl Trajectory {
         }
     }
 
-    /// Aggregate the recorded turns into per-turn and session-wide statistics.
-    ///
-    /// Wall time uses `finished_ms - started_ms` when both ends exist, otherwise zero. Tool
-    /// time sums settled tool durations; running tools contribute zero.
     pub fn statistics(&self) -> Statistics {
         let mut statistics = Statistics::default();
         for turn in &self.turns {
@@ -65,7 +58,6 @@ impl Trajectory {
         self.turns.iter().position(|record| record.turn == turn)
     }
 
-    /// Find a turn, appending it when the turn/start event was never recorded.
     fn ensure_turn(&mut self, turn: u64, time: u64) -> usize {
         if let Some(pos) = self.turn_pos(turn) {
             return pos;
@@ -146,7 +138,6 @@ impl Trajectory {
         record.status = StepStatus::Completed;
     }
 
-    /// Replace the step usage named by an assistant message.
     fn apply_usage(&mut self, data: &Value) {
         let (Some(turn), Some(step)) = (number(data, "turn"), number(data, "step")) else {
             return;
@@ -200,7 +191,6 @@ impl Trajectory {
         tool.output = clip(&result_text(data), MAX_TOOL_OUTPUT_CHARS);
     }
 
-    /// Resolve the step a tool event targets, falling back to the newest running step.
     fn resolve_step(&self, data: &Value) -> Option<(usize, usize)> {
         if let (Some(turn), Some(step)) = (number(data, "turn"), number(data, "step"))
             && let Some(turn_pos) = self.turn_pos(turn)
@@ -225,7 +215,6 @@ impl Trajectory {
         None
     }
 
-    /// Find a tool by call id, preferring the step the event names.
     fn tool_mut(
         &mut self,
         call_id: &str,
@@ -264,7 +253,6 @@ impl Trajectory {
         self.upsert_job(time, data, Some(finished_ms));
     }
 
-    /// Merge a job registration or settlement; `finished_ms` is `None` until settled.
     fn upsert_job(&mut self, time: u64, data: &Value, finished_ms: Option<u64>) {
         let Some(id) = non_empty(data, "jobId") else {
             return;
@@ -393,7 +381,6 @@ impl Trajectory {
         cap(&mut self.tasks, MAX_TASKS);
     }
 
-    /// Recompute ready flags: pending tasks whose blockers are all completed.
     fn refresh_task_ready(&mut self) {
         let statuses: Vec<(String, String)> = self
             .tasks

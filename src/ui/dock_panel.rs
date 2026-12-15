@@ -1,21 +1,9 @@
-//! Dockkit inspector rendering: split tree walk, dividers, floating panes,
-//! and the undo/redo chrome over the persisted `LayoutState`.
-
 use rune::{Cursor, El, col, el, row, text};
 use rune_theme_opencode::icons;
 
 use crate::app::App;
 use crate::theme::{FONT_UI, FONT_UI_MED, RADIUS_LG, Theme};
 
-/// Dockkit inspector area: the persisted split layout rendered inside the
-/// session card / overlay. Walks `LayoutState` from `rootId`: split axes
-/// lay children out with fractional grow weights, panes render a minimal
-/// tab strip over the active tab's inspector body, dividers drag through
-/// `plan_resize_split` + the resize op, floats drag by their tab strip and
-/// resize by their corner, an unfloat button sends a float back to the
-/// active dock pane, and undo/redo buttons step the recorded history.
-///
-/// The 1-pane seed is byte-identical chrome to the former fixed inspector.
 pub fn dock_area(app: &App, t: &Theme, overlay: bool) -> El {
     use crate::ui::dock_surface as dock;
 
@@ -53,8 +41,6 @@ pub fn dock_area(app: &App, t: &Theme, overlay: bool) -> El {
 }
 
 thread_local! {
-    /// Drag-start layout per gesture key (split id or float pane id), held
-    /// across Down/Move/Up so the release records one net op against the base.
     static DRAG_BASES: std::cell::RefCell<std::collections::HashMap<String, crate::dockkit::LayoutState>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
@@ -261,8 +247,6 @@ fn layout_is_single_seed(layout: &crate::dockkit::LayoutState) -> bool {
 }
 
 thread_local! {
-    /// Last laid-out span per split id, fed by `on_layout` on split
-    /// containers so divider drags can convert pointer travel to fractions.
     static SPLIT_SPANS: std::cell::RefCell<std::collections::HashMap<String, [f32; 2]>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }

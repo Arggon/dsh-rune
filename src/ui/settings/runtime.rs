@@ -1,5 +1,3 @@
-//! Runtime settings.
-
 use crate::app::App;
 use crate::theme::{FONT_CAPTION, FONT_SMALL, FONT_UI_MED, Theme};
 use crate::ui::dialogs::button;

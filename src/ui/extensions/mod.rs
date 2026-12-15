@@ -1,5 +1,3 @@
-//! Extensions: installed plugins, market discovery, connectors, skills, IM bots, and profile.
-
 pub mod bots;
 pub mod bundle_detail;
 pub mod connectors;
